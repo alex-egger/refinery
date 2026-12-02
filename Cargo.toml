@@ -13,7 +13,7 @@ license = "MIT"
 tokio = { version = "1.54.1", features = ["full"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-toml = "1.2.2+spec-1.1.0"
+toml = "1.2.2"
 rmcp = { version = "3.11.0", features = ["client", "server", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 rig = { version = "0.47.0", features = ["rmcp"] }
 syn = { version = "2", features = ["full", "extra-traits", "visit"] }
