@@ -16,7 +16,7 @@ use ratatui::{
 use super::state::StatusSnapshot;
 use super::theme::{
 	ACCENT_OK, ACCENT_WARN, BADGE_FG_DARK, BRAND_CYAN, BRAND_INDIGO, DRAWER_BORDER,
-	SURFACE_BAR_BG, SURFACE_PILL_BG, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
+	SURFACE_BAR_BG, SURFACE_PILL_BG, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
 };
 
 mod command;
@@ -54,6 +54,16 @@ pub struct Tab {
 	pub queued: usize,
 	pub unread: usize,
 	pub has_draft: bool,
+}
+
+/// Compact description of the tab strip, shown only when more than one tab is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TabSummary {
+	/// One-based position of the active tab.
+	pub index: usize,
+	pub total: usize,
+	/// Another tab is running a turn or has queued prompts.
+	pub activity_elsewhere: bool,
 }
 
 impl Tab {
@@ -542,9 +552,39 @@ impl Workbench {
 			.unwrap_or_default()
 	}
 
-	/// Build a single-line tab strip of exactly `width` display columns.
-	pub fn tabline(&self, width: u16) -> Line<'static> {
-		build_tabline(self, width)
+	/// Remove and return the oldest buffered rows of session `id`, keeping the newest `keep`.
+	/// The caller writes the returned rows into the terminal's scrollback.
+	pub fn take_transcript_overflow(&mut self, id: SessionId, keep: usize) -> Vec<Vec<Cell>> {
+		let Some(buf) = self.transcripts.get_mut(&id) else {
+			return Vec::new();
+		};
+		buf.split_front(buf.len().saturating_sub(keep))
+	}
+
+	/// Remove and return every buffered row that belongs to a session other than `except`.
+	/// Sessions without a window on screen must not hold rows back.
+	pub fn take_transcripts_except(&mut self, except: SessionId) -> Vec<Vec<Cell>> {
+		let mut out = Vec::new();
+		for (id, buf) in self.transcripts.iter_mut() {
+			if *id != except {
+				out.append(&mut buf.split_front(usize::MAX));
+			}
+		}
+		out
+	}
+
+	/// Where the active tab sits in the workbench. `None` while there is only one tab, because
+	/// there is nothing to switch to and nothing to show.
+	pub fn tab_summary(&self) -> Option<TabSummary> {
+		(self.tabs.len() > 1).then(|| TabSummary {
+			index: self.active_idx + 1,
+			total: self.tabs.len(),
+			activity_elsewhere: self
+				.tabs
+				.iter()
+				.enumerate()
+				.any(|(idx, tab)| idx != self.active_idx && (tab.running || tab.queued > 0)),
+		})
 	}
 
 	/// Build ops drawer lines for the current status snapshot, each exactly `width` columns.
@@ -568,7 +608,7 @@ fn prev_char_boundary(text: &str, cursor: usize) -> usize {
 	idx
 }
 
-/// Tab titles are stored bounded so tablines remain predictable even for pathological input.
+/// Tab titles are stored bounded so tab summaries remain predictable even for pathological input.
 fn bounded_title(title: &str) -> String {
 	let trimmed = title.trim();
 	let mut out = String::new();
@@ -650,87 +690,6 @@ fn truncate(text: &str, max: usize) -> String {
 		used += w;
 	}
 	out
-}
-
-/// Exact-width tabline: numbered tabs with status flags, a `+` hint and shared-checkout label.
-pub fn build_tabline(wb: &Workbench, width: u16) -> Line<'static> {
-	let bg = SURFACE_BAR_BG;
-	let w = width as usize;
-	if w == 0 {
-		return Line::default();
-	}
-	let mut tabs: Vec<(usize, String, Style)> = Vec::new();
-	for (idx, tab) in wb.tabs().iter().enumerate() {
-		let active = idx == wb.active_index();
-		let style = Style::default()
-			.fg(if active { BADGE_FG_DARK } else { TEXT_BODY })
-			.bg(if active { BRAND_CYAN } else { bg })
-			.add_modifier(if active {
-				Modifier::BOLD
-			} else {
-				Modifier::empty()
-			});
-		let mut label = format!(" {}·{}", idx + 1, truncate(&tab.title, 20));
-		if tab.running {
-			label.push_str(" ▶");
-		}
-		if tab.queued > 0 {
-			label.push_str(&format!(" Q{}", tab.queued));
-		}
-		if tab.unread > 0 {
-			label.push_str(&format!(" ●{}", tab.unread));
-		}
-		if tab.has_draft {
-			label.push_str(" ✎");
-		}
-		label.push(' ');
-		tabs.push((idx, label, style));
-	}
-	let total: usize = tabs
-		.iter()
-		.map(|(_, label, _)| Span::raw(label.as_str()).width())
-		.sum();
-	// When the strip overflows, show an active-first window so the selected tab is never clipped.
-	let selected: Vec<(usize, String, Style)> = if total <= w {
-		tabs
-	} else {
-		let active = wb.active_index();
-		let mut used = 0usize;
-		let mut out = Vec::new();
-		for offset in 0..tabs.len() {
-			let (idx, label, style) = &tabs[(active + offset) % tabs.len()];
-			let max = w.saturating_sub(used);
-			if max == 0 {
-				break;
-			}
-			let text = truncate(label, max);
-			if text.is_empty() {
-				break;
-			}
-			used += Span::raw(text.as_str()).width();
-			out.push((*idx, text, *style));
-		}
-		out
-	};
-	let mut spans: Vec<Span<'static>> = selected
-		.into_iter()
-		.map(|(_, text, style)| Span::styled(text, style))
-		.collect();
-	let shared = "+ new · shared checkout";
-	let spare = w.saturating_sub(spans.iter().map(Span::width).sum());
-	let hints = if spare >= Span::raw(shared).width() + 2 {
-		format!("  {}", truncate(shared, w))
-	} else if spare >= 8 {
-		"  + new ".to_string()
-	} else if spare >= 2 {
-		" +".to_string()
-	} else {
-		String::new()
-	};
-	if !hints.is_empty() {
-		spans.push(Span::styled(hints, Style::default().fg(TEXT_MUTED).bg(bg)));
-	}
-	exact_width(spans, w, bg)
 }
 
 /// Exact-width ops drawer using real counts from [`StatusSnapshot`].
@@ -879,36 +838,6 @@ pub fn build_palette_lines(palette: &PaletteState, width: u16) -> Vec<Line<'stat
 		bg,
 	));
 	lines
-}
-
-pub fn footer_hint_spans(width: u16, streaming: bool) -> Vec<Span<'static>> {
-	if width < 3 {
-		return Vec::new();
-	}
-	let bg = SURFACE_BAR_BG;
-	let mut out = Vec::new();
-	let mut used = if width < 50 { 1usize } else { 0 };
-	if width >= 50 {
-		out.push(Span::styled(" ", Style::default().bg(bg)));
-	}
-	let mut hints = if streaming {
-		vec!["esc cancel"]
-	} else {
-		vec!["enter submit", "esc clear"]
-	};
-	hints.extend(["^T new", "gt/gT tabs", "F2 palette", "F3 ops"]);
-	for hint in hints {
-		let w = hint.len();
-		if used + w + 1 > width as usize {
-			break;
-		}
-		out.push(Span::styled(
-			hint.to_string(),
-			Style::default().fg(TEXT_MUTED).bg(bg),
-		));
-		used += w + 1;
-	}
-	out
 }
 
 #[cfg(test)]
@@ -1072,9 +1001,6 @@ mod tests {
 		let mut wb = Workbench::new();
 		let id = wb.create_tab(Some("café 会话".to_string())).unwrap();
 		wb.set_running(id, true);
-		wb.set_queued(id, 2);
-		wb.mark_unread(id);
-		wb.set_draft(id, true);
 		let queued = vec!["x".to_string()];
 		let status = StatusSnapshot {
 			workspace: "café-checkout",
@@ -1095,7 +1021,6 @@ mod tests {
 			turn: None,
 		};
 		for width in [10u16, 24, 80, 120] {
-			assert_eq!(build_tabline(&wb, width).width(), width as usize);
 			for line in build_ops_drawer(&wb, &status, width) {
 				assert_eq!(line.width(), width as usize);
 			}
@@ -1105,6 +1030,18 @@ mod tests {
 			}
 			wb.palette_mut().close();
 		}
+		// Creating a tab selects it, so the running tab is the active one: nothing elsewhere.
+		assert_eq!(
+			wb.tab_summary(),
+			Some(TabSummary {
+				index: 2,
+				total: 2,
+				activity_elsewhere: false
+			})
+		);
+		wb.set_running(DEFAULT_SESSION_ID, true);
+		assert!(wb.tab_summary().is_some_and(|t| t.activity_elsewhere));
+		assert_eq!(Workbench::new().tab_summary(), None);
 	}
 
 	#[test]
@@ -1141,19 +1078,5 @@ mod tests {
 		assert!(text.contains("2 active"));
 		assert!(text.contains("5 queued"));
 		assert!(text.contains("8 done"));
-	}
-
-	#[test]
-	fn footer_hints_shrink_with_width_and_preserve_stream_controls() {
-		let wide = footer_hint_spans(120, false).len();
-		let narrow = footer_hint_spans(30, false).len();
-		assert!(wide > narrow);
-		assert!(narrow <= 4);
-		assert_eq!(footer_hint_spans(2, false).len(), 0);
-		assert!(
-			footer_hint_spans(120, true)
-				.iter()
-				.any(|span| span.content.as_ref() == "esc cancel")
-		);
 	}
 }

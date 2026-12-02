@@ -28,16 +28,6 @@ pub enum VimMode {
 	Command,
 }
 
-impl VimMode {
-	pub fn badge_label(self) -> &'static str {
-		match self {
-			Self::Insert => " INSERT ",
-			Self::Normal => " NORMAL ",
-			Self::Command => " COMMAND ",
-		}
-	}
-}
-
 /// High-level action emitted by [`Composer::handle_key`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ComposerAction {
