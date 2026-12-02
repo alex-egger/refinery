@@ -1,4 +1,12 @@
 //! Session-keyed, one-shot human approval for arbitrary shell commands.
+//!
+//! Only the request half is wired into the binary. The `shell` tool calls `request_shell_approval`
+//! and refuses the command when that fails, and nothing registers a listener today, so every
+//! `shell` call is refused. The grant half (subscribe, list pending requests, resolve) is complete
+//! and tested but has no caller in the TUI until an approval prompt exists; it is dead code outside
+//! tests until then, and that is the one thing the attribute below allows.
+
+#![cfg_attr(not(test), allow(dead_code))]
 
 use std::{
 	collections::HashMap,

@@ -11,7 +11,6 @@ use ratatui::{
 };
 use rig::{Agent, message::Message};
 
-use crate::loop_v1::tools::approval::ShellApprovalRequest;
 use crate::{
 	Result,
 	loop_v1::{
@@ -48,8 +47,6 @@ pub(super) struct SessionState {
 	pub session_cached_tokens: u64,
 	pub auto_verify_used: bool,
 	pub pending_bg_wakeups: Vec<usize>,
-	/// Exact shell commands waiting for one-shot interactive approval.
-	pub(crate) pending_shell_approvals: VecDeque<ShellApprovalRequest>,
 	pub announced_bg_wakeups: HashSet<usize>,
 }
 
@@ -70,7 +67,6 @@ impl SessionState {
 			session_cached_tokens: 0,
 			auto_verify_used: false,
 			pending_bg_wakeups: Vec::new(),
-			pending_shell_approvals: VecDeque::new(),
 			announced_bg_wakeups: HashSet::new(),
 		}
 	}
