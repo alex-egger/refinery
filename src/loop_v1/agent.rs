@@ -240,9 +240,12 @@ impl AgentLoop {
 			let Some(agent_loop) = initialized else {
 				return Ok(());
 			};
-			let boot_elapsed = boot_start.elapsed();
+			// The splash holds the screen for its own minimum; the card reports the real wait.
+			let ready_in = boot_state
+				.ready_in()
+				.unwrap_or_else(|| boot_start.elapsed());
 			agent_loop
-				.run_tui(tui, term_rx, &workspace_name, boot_elapsed)
+				.run_tui(tui, term_rx, &workspace_name, ready_in)
 				.await
 		})
 	}

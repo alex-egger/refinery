@@ -82,7 +82,7 @@ pub(crate) struct BootState {
 	agent_ready: bool,
 	ready_hold_ticks: usize,
 	started: Instant,
-	/// When the progress bar first read full; the "ready" band starts from here.
+	/// When the agent became ready; the "ready" band starts from here.
 	ready_after: Option<Instant>,
 }
 
@@ -134,6 +134,14 @@ impl BootState {
 	/// Mark the backend `AgentLoop` initialization future as finished.
 	pub fn mark_agent_ready(&mut self) {
 		self.agent_ready = true;
+		if self.ready_after.is_none() {
+			self.ready_after = Some(Instant::now());
+		}
+	}
+
+	/// How long after launch the agent was ready, once it was.
+	pub fn ready_in(&self) -> Option<Duration> {
+		self.ready_after.map(|at| at.duration_since(self.started))
 	}
 
 	/// Advance smooth progress interpolation by one animation tick (~33ms).
@@ -160,9 +168,6 @@ impl BootState {
 		if self.agent_ready && self.display_progress >= 0.99 {
 			self.display_progress = 1.0;
 			self.ready_hold_ticks += 1;
-		}
-		if self.display_progress >= 0.999 && self.ready_after.is_none() {
-			self.ready_after = Some(Instant::now());
 		}
 	}
 
