@@ -72,7 +72,8 @@ fn cache_lock() -> MutexGuard<'static, HashMap<PathBuf, Arc<CargoMetaIndex>>> {
 
 /// Loads the metadata index for the canonical active workspace root.
 /// Failures are not cached: a corrected manifest/lockfile can be retried, and
-/// every attempt is still `--offline --locked`.
+/// every attempt is still `--offline --locked`, with the resolve graph filtered
+/// to the host platform.
 pub(super) fn load_cargo_meta() -> Result<Arc<CargoMetaIndex>, ToolExecutionError> {
 	let key = workspace_cache_key(&workspace_root());
 	{
@@ -117,10 +118,59 @@ fn configured_cargo() -> OsString {
 	cargo_executable_from(std::env::var_os(CARGO_ENV))
 }
 
+/// The host target triple (`x86_64-unknown-linux-gnu`), assembled from `cfg` values
+/// so no `rustc` subprocess is needed. `None` on a host outside the supported set,
+/// in which case the metadata call simply goes unfiltered.
+fn host_target_triple() -> Option<String> {
+	let arch = if cfg!(target_arch = "x86_64") {
+		"x86_64"
+	} else if cfg!(target_arch = "aarch64") {
+		"aarch64"
+	} else if cfg!(target_arch = "x86") {
+		"x86"
+	} else if cfg!(target_arch = "riscv64") {
+		"riscv64"
+	} else {
+		return None;
+	};
+	let (vendor, os) = if cfg!(target_os = "linux") {
+		("unknown", "linux")
+	} else if cfg!(target_os = "macos") {
+		("apple", "darwin")
+	} else if cfg!(target_os = "windows") {
+		("pc", "windows")
+	} else if cfg!(target_os = "freebsd") {
+		("unknown", "freebsd")
+	} else {
+		return None;
+	};
+	let env = if cfg!(target_env = "gnu") {
+		"gnu"
+	} else if cfg!(target_env = "musl") {
+		"musl"
+	} else if cfg!(target_env = "msvc") {
+		"msvc"
+	} else {
+		""
+	};
+	Some(if env.is_empty() {
+		format!("{arch}-{vendor}-{os}")
+	} else {
+		format!("{arch}-{vendor}-{os}-{env}")
+	})
+}
+
 fn cargo_metadata_command(root: &Path) -> Command {
 	let mut cmd = Command::new(configured_cargo());
-	cmd.args(["metadata", "--format-version", "1", "--offline", "--locked"])
-		.arg("--manifest-path")
+	cmd.args(["metadata", "--format-version", "1", "--offline", "--locked"]);
+	// `cargo metadata --offline` needs the source of every package in the resolve
+	// graph, including crates that are only built for other platforms and that a
+	// host-only build never downloads. Restricting the graph to the host keeps
+	// `--offline` workable on a clean machine: the host build fetched exactly these.
+	if let Some(triple) = host_target_triple() {
+		cmd.arg("--filter-platform").arg(triple);
+	}
+	cmd.arg("--manifest-path")
 		.arg(root.join("Cargo.toml"))
 		.current_dir(root);
 	cmd
@@ -509,25 +559,38 @@ mod tests {
 	}
 
 	#[test]
-	fn metadata_command_is_root_scoped_offline_and_locked() {
+	fn metadata_command_is_root_scoped_offline_locked_and_host_filtered() {
 		let root = Path::new("/synthetic/workspace");
 		let cmd = cargo_metadata_command(root);
 
 		assert_eq!(cmd.get_program(), configured_cargo().as_os_str());
 		assert_eq!(cmd.get_current_dir(), Some(root));
+		let mut expected = vec![
+			OsStr::new("metadata"),
+			OsStr::new("--format-version"),
+			OsStr::new("1"),
+			OsStr::new("--offline"),
+			OsStr::new("--locked"),
+		];
+		// Without the host filter, `--offline` demands the sources of crates that are
+		// only built for other platforms and that a host-only build never downloads.
+		let triple = host_target_triple().expect("test runs on a supported host");
+		expected.extend([OsStr::new("--filter-platform"), OsStr::new(&triple)]);
+		let manifest = root.join("Cargo.toml");
+		expected.extend([OsStr::new("--manifest-path"), manifest.as_os_str()]);
 		let args: Vec<_> = cmd.get_args().collect();
-		assert_eq!(
-			args,
-			vec![
-				OsStr::new("metadata"),
-				OsStr::new("--format-version"),
-				OsStr::new("1"),
-				OsStr::new("--offline"),
-				OsStr::new("--locked"),
-				OsStr::new("--manifest-path"),
-				root.join("Cargo.toml").as_os_str(),
-			]
+		assert_eq!(args, expected);
+	}
+
+	#[test]
+	fn host_target_triple_is_well_formed() {
+		let triple = host_target_triple().expect("test runs on a supported host");
+		let parts: Vec<&str> = triple.split('-').collect();
+		assert!(
+			(3..=4).contains(&parts.len()) && parts.iter().all(|part| !part.is_empty()),
+			"malformed triple {triple}"
 		);
+		assert_eq!(triple, triple.to_ascii_lowercase(), "triples are lowercase");
 	}
 
 	#[test]
