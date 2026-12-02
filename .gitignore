@@ -18,7 +18,17 @@ config.json
 !config.json.example
 !config.json.sample
 
-# Local build/runtime artifacts.
-/target/
+# Local build/runtime artifacts. `target/` is deliberately unanchored: the loop-lab
+# fixture crates under benchmarks/ build into their own target/ directories.
+target/
 *.log
 .DS_Store
+
+# Scratch the harness itself writes inside a workspace when dogfooding.
+.loop/
+.loop-worktrees/
+.loop-tmp-*
+
+# Author's prompt notes. Narrow on purpose -- a bare `*.txt` would also hide
+# test fixtures from a fresh clone.
+/prompt*.txt
