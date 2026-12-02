@@ -4511,6 +4511,7 @@ dependencies = [
  "html2text",
  "pdf-extract",
  "printpdf",
+ "quote",
  "ratatui",
  "regex",
  "rig",
