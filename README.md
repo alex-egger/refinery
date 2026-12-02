@@ -79,3 +79,7 @@ This is an early project and these are real. Roughly in the order they are being
 Deep dives: [Swarm Operator Runbook](docs/SWARM_RUNBOOK.md) ·
 [One Swarm foundation](docs/ONE_SWARM_FOUNDATION.md) · [ProofPatch](docs/PROOFPATCH.md) ·
 [Loop Lab](docs/LOOP_LAB.md) · [RSI handoff](docs/RSI_HANDOFF.md)
+
+## License
+
+[MIT](LICENSE)
