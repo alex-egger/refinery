@@ -71,6 +71,7 @@ pub(crate) const NATIVE_TOOL_COUNT: usize = 29;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
+#[cfg(test)]
 pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -345,6 +346,7 @@ pub(crate) fn estimate_active_tools_schema_cost(
 }
 
 /// Effective root tool catalog: native tools plus the root MCP exposure allowlist.
+#[cfg(test)]
 pub(crate) fn root_allowed_tool_names(
 	mode: OrchestratorMode,
 	swarm: &SwarmConfig,
