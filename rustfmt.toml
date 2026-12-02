@@ -1,0 +1,16 @@
+# Stable rustfmt options -- the ones that actually take effect on a stable toolchain.
+max_width = 95
+hard_tabs = true
+use_field_init_shorthand = true
+
+# Nightly-only options this project used to set. On stable they are ignored with a
+# warning on every run, so they are kept here commented out: `cargo fmt --check`
+# in CI runs on stable and should be warning-free.
+# color = "Always"            # default on stable is "Auto"
+# comment_width = 60
+# enum_discrim_align_threshold = 20
+# fn_single_line = true
+# trailing_comma = "Always"
+
+# tab_spaces = 4
+# use_small_heuristics = "Max"  # or "Default"
