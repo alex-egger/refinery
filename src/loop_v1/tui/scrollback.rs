@@ -272,7 +272,7 @@ impl InlineTui {
 		}
 		let width = self.term_width();
 		let clean = sanitize_text(trimmed);
-		let md_lines = markdown_to_owned_lines(&clean);
+		let md_lines = markdown_to_owned_lines(&clean, width);
 
 		let mut rows = self.separator();
 		rows.extend(render_plain_lines_to_rows(&md_lines, width));
