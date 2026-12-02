@@ -35,7 +35,6 @@ pub(crate) const BORDER_DIM: Color = Color::Rgb(51, 65, 85); // #334155
 pub(crate) const BADGE_FG_DARK: Color = Color::Rgb(15, 23, 42); // #0f172a
 pub(crate) const SURFACE_BAR_BG: Color = Color::Rgb(15, 23, 42); // #0f172a
 pub(crate) const SURFACE_PILL_BG: Color = Color::Rgb(30, 41, 59); // #1e293b
-pub(crate) const ORCHESTRATOR_BADGE: Color = Color::Rgb(99, 102, 241); // #6366f1
 pub(crate) const SUBAGENT_BADGE: Color = Color::Rgb(245, 158, 11); // #f59e0b
 pub(crate) const DRAWER_BORDER: Color = Color::Rgb(71, 85, 105); // #475569
 

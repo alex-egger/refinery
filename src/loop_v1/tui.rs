@@ -1,13 +1,22 @@
 //! Inline Ratatui terminal user interface (`InlineTui`).
 //!
+//! The screen is a scrolling transcript with the input box pinned under it:
+//!
+//! ```text
+//! ┌ transcript tail (the newest buffered rows; older rows live in the terminal's scrollback)
+//! │ live region (streaming text, tool activity, palette — only while something is happening)
+//! │ input box
+//! └ status line
+//! ```
+//!
 //! Submodules:
-//! - [`boot`]: Animated startup viewport (`BootState`) and permanent welcome banner.
-//! - [`chrome`]: Header bar, activity strip, framed composer borders, and Vim statusline footer.
+//! - [`boot`]: Startup viewport (`BootState`) and permanent welcome banner.
+//! - [`chrome`]: Input box borders, queued-prompt rows, and the status line.
 //! - [`composer`]: Modal Vim + Readline multiline prompt editor.
-//! - [`render`]: Live viewport previews, Markdown/gutter layout, and JSON/tool syntax highlighting.
-//! - [`scrollback`]: Permanent scrollback commit formatters (`commit_*`).
+//! - [`render`]: Live region previews, Markdown conversion, and JSON/tool syntax highlighting.
+//! - [`scrollback`]: Transcript formatters (`commit_*`).
 //! - [`state`]: Shared UI snapshots, verbosity modes, and spinner/duration helpers.
-//! - [`theme`]: TrueColor palette, gradients, shimmer spans, and smooth progress bars.
+//! - [`theme`]: TrueColor palette and progress bars.
 
 mod boot;
 mod chrome;
@@ -51,68 +60,81 @@ use tokio::sync::mpsc;
 
 use crate::Result;
 use chrome::{
-	build_activity_bar, build_composer_bottom_border, build_composer_top_border,
-	build_footer_bar, build_header_bar, build_queued_prompts_drawer, composer_border_color,
-	frame_composer_line,
+	build_composer_bottom_border, build_composer_top_border, build_queued_prompt_lines,
+	build_status_line, composer_border_color, frame_composer_line,
 };
-use render::build_live_preview_rows;
+use render::{build_live_preview_rows, render_plain_lines_to_rows};
 
 const DEFAULT_VIEWPORT_HEIGHT: u16 = 18;
 const INSERT_CHUNK_MAX_ROWS: u16 = 8;
+/// Input box rows the composer may grow to before it scrolls its own text.
+const MAX_COMPOSER_ROWS: u16 = 6;
+/// Transcript rows the live region may never take away.
+const MIN_TAIL_ROWS: u16 = 3;
+/// Rows the input box and status line always occupy: two borders, one text row, one status row.
+const CHROME_ROWS: u16 = 4;
 
 static PANIC_HOOK_ONCE: Once = Once::new();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct WorkbenchGeometry {
 	framed: bool,
-	max_comp_h: u16,
 	comp_h: u16,
 	comp_scroll_y: u16,
-	dock_h: u16,
-	overlay_budget: u16,
+	live_h: u16,
+	tail_h: u16,
 }
 
-/// Pure geometry for the workbench viewport: all arithmetic is saturating at tiny sizes.
+/// Pure geometry for one frame, bottom-anchored: the status line takes the last row, the input
+/// box sits above it, the live region grows upward from the box, and the transcript tail gets
+/// whatever is left. All arithmetic saturates at tiny sizes.
 fn workbench_geometry(
 	area: Rect,
-	top_rows: u16,
 	raw_comp_lines: usize,
 	cursor_y: u16,
-	overlay_lines: usize,
+	live_lines: usize,
 ) -> WorkbenchGeometry {
 	let framed = area.height >= 6 && area.width >= 24;
-	let fixed_below = if framed { 3u16 } else { 1u16 };
-	let remaining = area.height.saturating_sub(top_rows);
-	let max_comp_h = remaining.saturating_sub(fixed_below).clamp(1, 6);
-	let comp_scroll_y = if cursor_y >= max_comp_h {
-		cursor_y - max_comp_h + 1
-	} else {
-		0
-	};
-	let comp_h = (raw_comp_lines as u16).clamp(1, max_comp_h);
-	let dock_h = comp_h.saturating_add(fixed_below);
-	let overlay_budget = remaining.saturating_sub(dock_h).min(overlay_lines as u16);
+	let borders = if framed { 2u16 } else { 0 };
+
+	let max_comp_h = area
+		.height
+		.saturating_sub(1 + borders + MIN_TAIL_ROWS)
+		.clamp(1, MAX_COMPOSER_ROWS);
+	let comp_h = u16::try_from(raw_comp_lines)
+		.unwrap_or(u16::MAX)
+		.clamp(1, max_comp_h);
+	let comp_scroll_y = cursor_y.saturating_sub(comp_h.saturating_sub(1));
+
+	let above = area.height.saturating_sub(1 + borders + comp_h);
+	let live_h = u16::try_from(live_lines)
+		.unwrap_or(u16::MAX)
+		.min(above.saturating_sub(MIN_TAIL_ROWS));
+
 	WorkbenchGeometry {
 		framed,
-		max_comp_h,
 		comp_h,
 		comp_scroll_y,
-		dock_h,
-		overlay_budget,
+		live_h,
+		tail_h: above - live_h,
 	}
 }
 
 fn render_cell_rows(frame: &mut ratatui::Frame, area: Rect, rows: &[Vec<Cell>]) -> u16 {
 	let mut rendered = 0u16;
 	let buf = frame.buffer_mut();
+	// Never index outside the buffer itself, whatever `area` claims: a misplaced row should
+	// clip, not panic the terminal UI out of existence.
+	let bottom = area.bottom().min(buf.area.bottom());
+	let right = area.right().min(buf.area.right());
 	for (dy, row) in rows.iter().enumerate() {
-		let y = area.y + dy as u16;
-		if y >= area.bottom() {
+		let y = area.y.saturating_add(u16::try_from(dy).unwrap_or(u16::MAX));
+		if y >= bottom {
 			break;
 		}
 		for (dx, cell) in row.iter().enumerate() {
-			let x = area.x + dx as u16;
-			if x >= area.right() {
+			let x = area.x.saturating_add(u16::try_from(dx).unwrap_or(u16::MAX));
+			if x >= right {
 				break;
 			}
 			buf[(x, y)] = cell.clone();
@@ -128,7 +150,8 @@ pub struct InlineTui {
 	tick: usize,
 	cursor_mode: Option<VimMode>,
 	workbench: Workbench,
-	pending_commits: Vec<(SessionId, Vec<Vec<Cell>>)>,
+	/// The session whose transcript is in the on-screen window; `None` before the first draw.
+	drawn_session: Option<SessionId>,
 }
 
 impl InlineTui {
@@ -163,7 +186,7 @@ impl InlineTui {
 			tick: 0,
 			cursor_mode: None,
 			workbench: Workbench::new(),
-			pending_commits: Vec::new(),
+			drawn_session: None,
 		})
 	}
 
@@ -214,6 +237,9 @@ impl InlineTui {
 	}
 
 	pub fn remove_output_session(&mut self, id: SessionId) -> bool {
+		// Its last rows were only ever on screen, so write them out before the session is gone.
+		let rest = self.workbench.take_transcript_overflow(id, 0);
+		let _ = self.spill_rows(&rest);
 		self.workbench.remove_session(id)
 	}
 
@@ -234,8 +260,32 @@ impl InlineTui {
 			.max(20)
 	}
 
-	/// Commit pre-styled visual rows permanently above the inline viewport in safe slices.
+	/// Most rows the transcript window can hold while the input box is idle.
+	fn window_capacity(&self) -> usize {
+		usize::from(self.viewport_height.saturating_sub(CHROME_ROWS).max(1))
+	}
+
+	/// Add transcript rows for the output session. Rows that fit in that session's on-screen
+	/// window wait in its buffer until the next draw; anything else is written to the terminal
+	/// now, so no row is ever further than one window away from the real scrollback.
 	fn commit_rows(&mut self, rows: &[Vec<Cell>]) -> Result<()> {
+		if rows.is_empty() {
+			return Ok(());
+		}
+		let session = self.workbench.output_session();
+		if self.drawn_session.is_none_or(|drawn| drawn == session) {
+			self.workbench.record_rows_for_session(session, rows);
+			let overflow = self
+				.workbench
+				.take_transcript_overflow(session, self.window_capacity());
+			self.spill_rows(&overflow)
+		} else {
+			self.spill_rows(rows)
+		}
+	}
+
+	/// Write rows permanently into the terminal's scrollback, above the viewport, in safe slices.
+	fn spill_rows(&mut self, rows: &[Vec<Cell>]) -> Result<()> {
 		if rows.is_empty() {
 			return Ok(());
 		}
@@ -264,26 +314,7 @@ impl InlineTui {
 				}
 			})?;
 		}
-		self.stage_pending_rows(rows);
 		Ok(())
-	}
-
-	fn stage_pending_rows(&mut self, rows: &[Vec<Cell>]) {
-		if rows.is_empty() {
-			return;
-		}
-		let session = self.workbench.output_session();
-		self.pending_commits.push((session, rows.to_vec()));
-	}
-
-	fn drain_pending_commits(&mut self, workbench: &mut Workbench) {
-		if self.pending_commits.is_empty() {
-			return;
-		}
-		let pending = std::mem::take(&mut self.pending_commits);
-		for (session, rows) in pending {
-			workbench.record_rows_for_session(session, &rows);
-		}
 	}
 
 	/// Back-compatible draw entry point using the inline workbench state.
@@ -293,13 +324,24 @@ impl InlineTui {
 		self.workbench = workbench;
 		result
 	}
+
 	pub fn draw_workbench(
 		&mut self,
 		composer: &Composer,
 		status: &StatusSnapshot<'_>,
 		workbench: &mut Workbench,
 	) -> Result<()> {
-		self.drain_pending_commits(workbench);
+		let active = workbench.active_id();
+
+		// Rows that were only on screen for a tab that is no longer active go to the scrollback
+		// now, in order, before the window shows anything else.
+		if let Some(previous) = self.drawn_session.filter(|drawn| *drawn != active) {
+			let rest = workbench.take_transcript_overflow(previous, 0);
+			self.spill_rows(&rest)?;
+		}
+		let stray = workbench.take_transcripts_except(active);
+		self.spill_rows(&stray)?;
+		self.drawn_session = Some(active);
 
 		let mode = composer.mode();
 		if self.cursor_mode != Some(mode) {
@@ -320,22 +362,6 @@ impl InlineTui {
 				return;
 			}
 
-			let mut y = area.y;
-
-			// 1. Structured header and session tabline are always rendered first.
-			let hdr = build_header_bar(status, area.width, tick);
-			frame.render_widget(Paragraph::new(hdr), Rect::new(area.x, y, area.width, 1));
-			y += 1;
-			if y >= area.bottom() {
-				return;
-			}
-			let tabs = workbench.tabline(area.width);
-			frame.render_widget(Paragraph::new(tabs), Rect::new(area.x, y, area.width, 1));
-			y += 1;
-			if y >= area.bottom() {
-				return;
-			}
-
 			let framed = area.height >= 6 && area.width >= 24;
 			let comp_inner_w = if framed {
 				area.width.saturating_sub(4)
@@ -344,143 +370,108 @@ impl InlineTui {
 			};
 			let (raw_comp_lines, cur_x, cur_y) = composer.visual_lines(comp_inner_w, busy);
 
-			// Palette and ops drawers are shown whenever their state is enabled, within budget.
-			let mut overlay_lines = Vec::new();
+			// Rows between the transcript and the input box: overlays first, then the live turn
+			// and any queued prompts. Only the latest of these fit once the frame is laid out.
+			let mut live_rows: Vec<Vec<Cell>> = Vec::new();
 			if workbench.palette().open {
-				overlay_lines.extend(workbench.palette_lines(area.width));
+				live_rows.extend(render_plain_lines_to_rows(
+					&workbench.palette_lines(area.width),
+					area.width,
+				));
 			}
 			if workbench.ops_open() {
-				overlay_lines.extend(workbench.ops_lines(status, area.width));
+				live_rows.extend(render_plain_lines_to_rows(
+					&workbench.ops_lines(status, area.width),
+					area.width,
+				));
 			}
-			let geo =
-				workbench_geometry(area, 2, raw_comp_lines.len(), cur_y, overlay_lines.len());
-			for line in overlay_lines.iter().take(geo.overlay_budget as usize) {
-				if y >= area.bottom() {
-					break;
-				}
-				frame.render_widget(
-					Paragraph::new(line.clone()),
-					Rect::new(area.x, y, area.width, 1),
-				);
-				y += 1;
-			}
-
-			let body_bottom = area.bottom().saturating_sub(geo.dock_h);
-
-			// 2. Live streaming preview + activity strip (when a turn is active).
-			if let Some(turn) = status.turn {
-				let avail = body_bottom.saturating_sub(y);
-				if avail >= 2 {
-					let max_live_h = (avail - 1) as usize;
-					let live_rows =
-						build_live_preview_rows(turn, area.width, max_live_h, tick);
-					let live_h = (live_rows.len() as u16).min(avail - 1);
-					if live_h > 0 {
-						y += render_cell_rows(
-							frame,
-							Rect::new(area.x, y, area.width, live_h),
-							&live_rows[..live_h as usize],
-						);
-					}
-				}
-				if y < body_bottom {
-					let act = build_activity_bar(
+			if live_rows.is_empty() {
+				if let Some(turn) = status.turn {
+					live_rows.extend(build_live_preview_rows(
 						turn,
-						status.queued_prompts,
-						status.active_subagents,
-						status.queued_subagents,
-						status.completed_subagents,
-						status.live_turn_cost(),
+						area.width,
+						usize::from(area.height),
 						tick,
-					);
-					frame.render_widget(
-						Paragraph::new(act),
-						Rect::new(area.x, y, area.width, 1),
-					);
-					y += 1;
-				}
-			}
-
-			// 3. Queued prompts drawer.
-			if !status.queued_items.is_empty() && y < body_bottom {
-				let drawer_lines =
-					build_queued_prompts_drawer(status.queued_items, area.width);
-				let drawer_h = (drawer_lines.len() as u16).min(body_bottom.saturating_sub(y));
-				if drawer_h > 0 {
-					frame.render_widget(
-						Paragraph::new(drawer_lines),
-						Rect::new(area.x, y, area.width, drawer_h),
-					);
-					y += drawer_h;
-				}
-			}
-
-			// 4. Most recent committed rows for the active session tab.
-			if y < body_bottom {
-				let max_rows = (body_bottom - y).min(4) as usize;
-				let recent =
-					workbench.transcript_rows(workbench.active_id(), area.width, max_rows);
-				if !recent.is_empty() {
-					y += render_cell_rows(
-						frame,
-						Rect::new(area.x, y, area.width, recent.len() as u16),
-						&recent,
-					);
-				}
-			}
-
-			// 5. Framed modal composer box.
-			if geo.framed && y < area.bottom() {
-				let top_b = build_composer_top_border(composer, area.width, busy);
-				frame
-					.render_widget(Paragraph::new(top_b), Rect::new(area.x, y, area.width, 1));
-				y += 1;
-			}
-			if y < area.bottom() {
-				let reserve_bottom = if geo.framed { 2u16 } else { 1u16 };
-				let remaining = area.bottom().saturating_sub(y);
-				let actual_comp_h = geo
-					.comp_h
-					.min(remaining.saturating_sub(reserve_bottom))
-					.max(1)
-					.min(remaining);
-				let comp_rect = Rect::new(area.x, y, area.width, actual_comp_h);
-				let display_lines: Vec<Line<'static>> = if geo.framed {
-					let b_col = composer_border_color(mode, busy);
-					raw_comp_lines
-						.into_iter()
-						.map(|line| frame_composer_line(line.spans, area.width, b_col))
-						.collect()
-				} else {
-					raw_comp_lines
-				};
-				frame.render_widget(
-					Paragraph::new(display_lines).scroll((geo.comp_scroll_y, 0)),
-					comp_rect,
-				);
-				let visible_cur_y = cur_y.saturating_sub(geo.comp_scroll_y);
-				if visible_cur_y < comp_rect.height {
-					let x_offset = if geo.framed { cur_x + 2 } else { cur_x };
-					frame.set_cursor_position((
-						(comp_rect.x + x_offset).min(comp_rect.right().saturating_sub(1)),
-						comp_rect.y + visible_cur_y,
 					));
 				}
-				y += actual_comp_h;
-			}
-			if geo.framed && y < area.bottom().saturating_sub(1) {
-				let bot_b = build_composer_bottom_border(composer, area.width, busy);
-				frame
-					.render_widget(Paragraph::new(bot_b), Rect::new(area.x, y, area.width, 1));
-				y += 1;
+				if !status.queued_items.is_empty() {
+					live_rows.extend(render_plain_lines_to_rows(
+						&build_queued_prompt_lines(status.queued_items, area.width),
+						area.width,
+					));
+				}
 			}
 
-			// 6. Full-width Vim statusline footer with compact workbench hints.
-			if y < area.bottom() {
-				let hints = workbench::footer_hint_spans(area.width, status.turn.is_some());
-				let ftr = build_footer_bar(composer, status, area.width, &hints);
-				frame.render_widget(Paragraph::new(ftr), Rect::new(area.x, y, area.width, 1));
+			let geo = workbench_geometry(area, raw_comp_lines.len(), cur_y, live_rows.len());
+
+			// 1. Transcript tail, bottom-aligned so its last row touches the live region. Every
+			// row below is placed relative to `area.y`: the viewport starts wherever the cursor
+			// was, which is usually near the bottom of the terminal, not at row 0.
+			let tail = workbench.transcript_rows(active, area.width, usize::from(geo.tail_h));
+			let tail_y = geo
+				.tail_h
+				.saturating_sub(u16::try_from(tail.len()).unwrap_or(u16::MAX));
+			render_cell_rows(
+				frame,
+				Rect::new(area.x, area.y + tail_y, area.width, geo.tail_h - tail_y),
+				&tail,
+			);
+
+			// 2. Live region.
+			let mut y = area.y + geo.tail_h;
+			let live_skip = live_rows.len().saturating_sub(usize::from(geo.live_h));
+			y += render_cell_rows(
+				frame,
+				Rect::new(area.x, y, area.width, geo.live_h),
+				&live_rows[live_skip..],
+			);
+
+			// 3. Input box.
+			let b_col = composer_border_color(mode);
+			if geo.framed {
+				let top = build_composer_top_border(area.width, b_col);
+				frame.render_widget(Paragraph::new(top), Rect::new(area.x, y, area.width, 1));
+				y += 1;
 			}
+			let comp_rect = Rect::new(area.x, y, area.width, geo.comp_h);
+			let display_lines: Vec<Line<'static>> = raw_comp_lines
+				.into_iter()
+				.map(|line| {
+					if geo.framed {
+						frame_composer_line(line.spans, area.width, b_col)
+					} else {
+						line
+					}
+				})
+				.collect();
+			frame.render_widget(
+				Paragraph::new(display_lines).scroll((geo.comp_scroll_y, 0)),
+				comp_rect,
+			);
+			let visible_cur_y = cur_y.saturating_sub(geo.comp_scroll_y);
+			if visible_cur_y < comp_rect.height {
+				let x_offset = if geo.framed { cur_x + 2 } else { cur_x };
+				frame.set_cursor_position((
+					(comp_rect.x + x_offset).min(comp_rect.right().saturating_sub(1)),
+					comp_rect.y + visible_cur_y,
+				));
+			}
+			y += geo.comp_h;
+			if geo.framed {
+				let bottom = build_composer_bottom_border(area.width, b_col);
+				frame.render_widget(
+					Paragraph::new(bottom),
+					Rect::new(area.x, y, area.width, 1),
+				);
+			}
+
+			// 4. Status line, always the last row.
+			let status_line =
+				build_status_line(composer, status, workbench.tab_summary(), area.width, tick);
+			frame.render_widget(
+				Paragraph::new(status_line),
+				Rect::new(area.x, area.bottom() - 1, area.width, 1),
+			);
 		})?;
 		Ok(())
 	}
@@ -507,6 +498,10 @@ impl InlineTui {
 
 impl Drop for InlineTui {
 	fn drop(&mut self) {
+		// Rows still waiting in a window have never reached the scrollback. Session ids start at
+		// 1, so excluding 0 takes every session's rows — the exit summary is one of them.
+		let rest = self.workbench.take_transcripts_except(0);
+		let _ = self.spill_rows(&rest);
 		let _ = self.terminal.clear();
 		let _ = execute!(
 			io::stdout(),
