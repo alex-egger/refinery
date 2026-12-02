@@ -1,0 +1,63 @@
+# Architecture & module map
+
+Where the code lives. A few entries predate the standalone extraction and may have moved; the top-level shape is current.
+
+```text
+src/
+├── main.rs                    # Binary entry point (`ExitCode` error reporting)
+├── lib.rs                     # Crate root (`Result<T>`, `AnyError`, `loop_v1`)
+├── system.md                  # Embedded system prompt guiding self-improvement & tool workflow
+└── loop_v1/
+    ├── agent.rs               # Interactive Tokio `select!` loop, prompt queue, TUI frame driver & bounded shutdown
+    ├── build_info.rs             # Build/current Git and source provenance, drift truth table
+    ├── build_info/               # Std-only deterministic FNV-1a collector shared with build.rs
+    ├── agent/
+    │   ├── commands.rs        # Slash/:ex dispatcher (help, status, model, budget, tasks, swarm, …)
+    │   ├── commands/          # Command handlers: budget, compaction, help, parsing, status, summary, tasks
+    │   ├── turn.rs            # Streaming multi-turn state machine with `429` backoff & step recovery
+    │   ├── turn/              # Stream, rate-limit and tool-step recovery helpers
+    │   ├── prune.rs           # Tombstoning/compaction of stale tool output and context budgets
+    │   ├── swarm_commands.rs  # TUI adapters for `/swarm`, `/convoy`, `/refinery`, `/escalations`, `/worktrees`
+    │   ├── swarm_jobs.rs      # Async background TUI jobs (dispatch/refinery), handles & bounded drain shutdown
+    │   ├── events.rs          # Subagent/swarm completion notifications in scrollback
+    │   └── session.rs         # Session token/cost summary
+    ├── budget.rs              # Turn/session token & USD caps and subagent turn budgeting
+    ├── dotenv.rs              # Real `.env.toml` discovery (never `*.example`) + typed config
+    ├── llm_retry.rs           # `serde` provider error classification & `429`/`5xx` exponential backoff (`llm_retry/` helpers)
+    ├── mcp.rs                 # Concurrent MCP child-process bootstrap with bounded startup timeouts
+    ├── model.rs               # `ModelSpec` presets, `rig::Agent` builder, and token/USD accounting
+    ├── headless.rs            # Thin short-lived CLI facade (`loop-engineering swarm`) for offline/status ops
+    ├── headless/              # Headless execution handlers and split test suite (offline status, config, creation)
+    ├── swarm.rs               # Gas Town-style orchestration: Mayor → Rig Lead → Convoy Lead → Polecat/Scout
+    ├── swarm/
+    │   ├── types.rs           # Roles, aliases, depth limits, `SwarmConfig`, `OrchestratorMode`
+    │   ├── role_launch.rs     # Validated launch aliases (`rig_lead`, `epic_lead`, `architect`, …)
+    │   ├── convoy/            # DAG validation, wave claiming, generation-fenced task state, escalations
+    │   ├── orchestrate/       # `swarm_orchestrate` schema, dispatch, health gate, rendering
+    │   ├── persistence/       # `.git/loop/convoys.json` atomic snapshots, repo lock, crash recovery
+    │   ├── refinery/          # Verified merge queue, journaling, bisection, host fast-forward
+    │   ├── refinery_guards/   # Clean-host, acceptance-filter, and backup-ref preservation guards
+    │   ├── runtime/           # Per-Convoy supervisor (`scheduler.rs`, `control.rs`), wave dispatch, completion, refinery retries
+    │   ├── worktree/          # `.loop-worktrees` provisioning, commit, listing, guarded prune
+    │   ├── escalate.rs        # Worker `escalate_blocker` tool & structured escalation records
+    │   ├── formulas.rs        # Built-in Convoy templates (`recon-plan-execute`, …)
+    │   └── witness.rs         # Deterministic stall/loop detection for subagents
+    ├── tools.rs               # `ToolRegistry` mounting 29 native workspace tools + dynamic MCP tools
+    ├── tools/
+    │   ├── workspace.rs       # Canonical sandboxing, `LineAnchor`/`LineHash`, & `VerificationTracker`
+    │   ├── fs_read.rs         # `read_directory` and `read_file` (`ranges`, `tail`, `symbol`)
+    │   ├── outline.rs         # `file_outline` (imports, `[#[attr]]` anchors, code & Markdown spans)
+    │   ├── grep.rs            # `grep` (regex search with merged context windows)
+    │   ├── diff.rs            # `workspace_diff` (pure-Rust LCS unified diff & git diff inspector)
+    │   ├── fs_write.rs        # `patch_lines` (`sub`/`append`/`compact`), `append_file`, `write_file`, `move_file`, `delete_file`
+    │   ├── cargo.rs           # `cargo_verify`, `serde`-parsed `cargo_check`/`clippy`, `cargo_test`, `cargo_fmt`
+    │   └── tests_workflow.rs  # End-to-end RAII sandbox integration tests across the tool suite
+    ├── tui.rs                 # `InlineTui` (`Viewport::Inline` + `insert_before` scrollback commits)
+    └── tui/
+        ├── boot.rs            # Animated figure-8 (`∞`) startup screen & welcome banner card
+        ├── chrome.rs          # Full-width top HUD header bar, framed composer box, & Vim statusline footer
+        ├── composer.rs        # Modal Vim (`Insert`/`Normal`/`Command`) + Readline multiline editor
+        ├── render.rs          # Markdown/JSON/`LINE#HASH` block formatters and cell row wrapping
+        ├── state.rs           # `Verbosity`, `TurnUiState`, and `StatusSnapshot` models
+        └── theme.rs           # TrueColor cyber-slate palette, wave gradients, and 1/8th-block bars
+```

@@ -1,0 +1,34 @@
+# Native tool suite and the LINE#HASH protocol
+
+All filesystem tools resolve paths through `tools::workspace::resolve_workspace_path`, enforcing that every operation (including symlinks and not-yet-created targets) stays strictly inside the canonical workspace root.
+
+To prevent stale-line edits without requiring brittle exact-block string matching, read/search tools emit **1-based line numbers paired with a 2-hex-digit FNV-1a content checksum** (`LINE#HASH`, e.g. `42#a7`):
+
+1. **Orient**:
+   - `read_directory`: Lists directories and UTF-8 line counts while skipping `.git`, `target`, `node_modules`, etc.
+   - `file_outline`: Extracts top-level `use` import blocks, declarations (`mod`, `struct`, `enum`, `trait`, `impl`, `fn`, `const`, `type`) with `START#HASH..END#HASH` spans and `[#[attr] LINE#HASH]` annotations, or Markdown `#` headings.
+   - `grep`: Regex search returning unescaped `file:LINE#HASH|text` match lines and `file:LINE#HASH:text` context lines.
+2. **Inspect**:
+   - `read_file`: Reads unescaped `LINE#HASH|text` spans via `start_line`/`end_line`, multi-slice `ranges` (`"1-25, 110-140, -20"`), `tail`, or one-turn `symbol` lookup (`"Composer::handle_key"` or Markdown section titles).
+   - `workspace_diff`: Unified diff viewer (`workspace_diff`) supporting working tree changes, git diff, or named checkpoints with line stat summaries (`+ins, -del`).
+3. **Edit**:
+   - `patch_lines`: Atomically applies batches of non-overlapping `replace`, `sub` (anchored `find` + `replace` substring micro-edits with optional `all: true`), `insert_before`, `insert_after`, `append`, or `delete` operations verified against `LINE#HASH` and returns post-edit previews (or 1-line confirmation when `compact: true`).
+   - `append_file`: Appends text at EOF without reading the file first (creating parent directories/file if missing) and returns fresh tail `LINE#HASH` anchors (supports `compact: true`).
+   - `write_file`, `create_directory`, `move_file`, `delete_file`: Full-file and directory lifecycle operations.
+4. **Verify**:
+   - `cargo_verify`: One-shot verification pipeline (`cargo fmt` + `cargo check --all-targets` + `cargo test`) that clears the harness's dirty-edit verification gate.
+   - `cargo_check` (supports `clippy: true`): Parses Cargo's JSON stream via `serde`, deduplicates diagnostics across targets, and injects live `LINE#HASH|code` anchors for zero-read error fixes.
+   - `cargo_test` & `cargo_fmt`: Structured pass/fail counts with `LINE#HASH` panic anchors on failure, plus workspace formatting.
+   - **Automatic Verification Gate**: Mutations to `.rs` / `Cargo.toml` files mark the workspace unverified (surfaced in tool outputs and the TUI header bar) and automatically trigger a verification pass if a turn concludes with unverified build edits.
+5. **Context Window & Token Optimization**:
+   - **Intelligent Tombstoning (`agent/prune.rs`)**: Automatically prunes stale/superseded `read_file` outputs when files are read or modified again, tombstones failed edit traces once resolved by a subsequent successful edit, and compacts stale `grep` searches to prevent dead-weight context.
+   - **Minimized Tool Schemas**: Stripped redundant prompt boilerplate from all 29 native tools to save thousands of tokens on every LLM turn.
+   - **Opt-in lazy MCP**: Set `[mcp] lazy = true` to start with no MCP processes or schemas, then run `/mcp discover [server|*]` at a safe turn boundary. Discovery reuses real server schemas, merges them deterministically, and rebuilds the active agent; eager startup remains the compatibility default.
+   - **Bounded model I/O**: `read_file` and `file_outline` cap batches at 12 targets, `grep(compact=true)` returns reusable `LINE#HASH` anchors, narrow `code_context` defaults to definitions, and patch previews return only fresh changed-line anchors.
+   - **Revision-aware edits**: `read_file` exposes a full-content `rev`; `patch_lines(expected_rev=...)` rejects stale source before writing and reports old→new revisions, including rollback identity. Successful full verification records `source_rev`; integration status compares it with current source and reports `current`, `stale`, `pending`, or `unrecorded`.
+   - **Checkpoint provenance**: complete checkpoints record the source fingerprint from captured bytes; list/diff reports current matches when known, while partial or legacy checkpoints remain explicitly unknown.
+   - **Compact delivery state**: `swarm_orchestrate(action=status)` distinguishes dirty host work from landed commits. Convoy/worktree and delegation `status`/`list` reads are compact by default; completed delegation `result` reads are full by default, with explicit `summary_only=true` available.
+   - **Build/source provenance**: `swarm_orchestrate(action=status)` includes a `build` object and `/status` shows the same comparison interactively. A shared std-only FNV-1a collector hashes sorted relative source files/embedded assets (including non-Rust assets) and Cargo build manifests, never docs, operator `prompt.txt`, credentials, Git metadata, timestamps, or absolute paths. `source_drift` requires restart; source-identical `head_drift` does not; unavailable comparisons remain `unverified` rather than false certainty.
+   - **Safe host landing**: after an explicit user request, root-only `commit_host_patch` runs full verification, saves a full checkpoint, rechecks the verified source fingerprint immediately before commit, and commits only the active workspace without stashing or resetting unrelated state.
+   - **Subagent usage visibility**: JSON and text reports expose resolved role/model, prompt/completion/cached tokens, provider-cost availability, turns, and budget stop reasons. New delegations default to concise summaries; `delegate_task(action=result)` retrieves full output by default, while `summary_only=true` requests a compact result.
+
