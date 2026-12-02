@@ -1,0 +1,37 @@
+schema_version = 1
+name = "proofpatch-contract-v1"
+
+[[cases]]
+id = "compile-manual-default"
+operation = "compile"
+spec = "minimal.toml"
+expected_manual_landing = true
+
+[[cases]]
+id = "compile-explicit-automatic"
+operation = "compile"
+spec = "automatic.toml"
+expected_manual_landing = false
+
+[[cases]]
+id = "reject-unenforced-budget"
+operation = "compile"
+spec = "invalid.toml"
+expect_success = false
+error_contains = "unknown field"
+
+[[cases]]
+id = "evidence-awaiting-approval"
+operation = "evidence"
+spec = "minimal.toml"
+convoy = "awaiting.json"
+expected_status = "awaiting_landing_approval"
+expected_verified = false
+
+[[cases]]
+id = "evidence-landed-and-bound"
+operation = "evidence"
+spec = "minimal.toml"
+convoy = "landed.json"
+expected_status = "landed"
+expected_verified = true

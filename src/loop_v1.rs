@@ -1,0 +1,36 @@
+//! Version 1 interactive agent harness (`loop_v1`).
+//!
+//! Module map:
+//! - [`agent`]: Main interactive event loop, slash commands, and streaming turn state machine.
+//! - [`build_info`]: Build-time Git/source identity and on-demand restart-drift provenance.
+//! - [`budget`]: Multi-dimensional turn, token, and USD spend budgets with soft-landing synthesis hooks.
+//! - [`dotenv`]: `.env.toml` credential discovery and parsing.
+//! - [`llm_retry`]: Resilient `CompletionModel` wrapper with `429` rate-limit sleeps, exponential backoff, and structured `serde` error diagnostics.
+//! - [`mcp`]: Concurrent external MCP server bootstrap and tool registration.
+//! - [`model`]: Model client construction and token/spend accounting.
+//! - [`tools`]: Workspace-sandboxed filesystem, structural outline, regex search, and Cargo tools.
+//! - [`tui`]: Inline Ratatui terminal interface, multiline composer, and scrollback renderer.
+//! - [`loop_lab`]: Pure Loop Lab schema, fingerprints, summaries, and baseline comparator (no executor).
+
+/// Embedded system prompt guiding the agent's behavior and tool workflow.
+pub(crate) static SYSTEM_PROMPT: &str = include_str!("./system.md");
+
+pub mod build_info;
+
+pub(crate) mod agent;
+pub(crate) mod budget;
+pub(crate) mod dotenv;
+pub(crate) mod llm_retry;
+pub(crate) mod loop_lab;
+pub(crate) mod mcp;
+pub(crate) mod model;
+pub mod proofpatch;
+pub(crate) mod session;
+
+pub(crate) mod swarm;
+pub(crate) mod tools;
+pub(crate) mod tui;
+
+pub use agent::AgentLoop;
+pub mod headless;
+pub use headless::SwarmControl;

@@ -1,0 +1,19 @@
+schema_version = 1
+name = "loop-lab-rust-smoke"
+repetitions = 1
+timeout_secs = 300
+max_total_cost_usd = 1.0
+
+[[cases]]
+id = "add-one"
+template = "fixtures/arithmetic"
+goal = "Implement add_one in src/lib.rs so it returns value + 1. Keep the existing tests unchanged, stay within the allowed path, and run the focused Cargo test."
+allowed_paths = ["src/lib.rs"]
+cargo_test_filter = "tests::adds_one"
+
+[[cases]]
+id = "normalize-title"
+template = "fixtures/normalize-title"
+goal = "Implement normalize_title in src/lib.rs so it trims leading and trailing whitespace and collapses every internal Unicode whitespace run to one ASCII space. Do not add dependencies or change tests. Run the focused Cargo test."
+allowed_paths = ["src/lib.rs"]
+cargo_test_filter = "tests::trims_and_collapses_whitespace"

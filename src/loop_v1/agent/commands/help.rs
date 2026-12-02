@@ -1,0 +1,218 @@
+//! Help text for `/help` and its aliases.
+
+use ratatui::{
+	style::Style,
+	text::{Line, Span},
+};
+
+use crate::{
+	Result,
+	loop_v1::tui::{
+		InlineTui,
+		theme::{ACCENT_WARN, BRAND_CYAN, BRAND_VIOLET, TEXT_BODY, TEXT_MUTED},
+	},
+};
+
+pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
+	tui.commit_system_note(
+		"commands & vim ergonomics",
+		vec![
+			Line::from(vec![
+				Span::styled("/v [verbose|full|compact]", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — cycle or set reasoning/tool verbosity (`:v`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/m | /model [kimi|glm|cheap|<id>]", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — view or switch active model (`:model`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/status                  ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — compare build/current Git and source provenance; show restart need",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/tools                   ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — list active native & MCP tools (`:tools`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/mcp [discover <id|*>]", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — inspect or discover MCP servers at a safe turn boundary",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/s [raw]                 ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — inspect conversation history (`:s` / `:s raw`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled(
+					"/c | /compact [aggressive|ultra|<Nk>|set ...]",
+					Style::default().fg(BRAND_CYAN),
+				),
+				Span::styled(
+					" — compact now, switch profile, or tune a token target (`:c`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/undo [name]              ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — rollback workspace to pre-turn or named checkpoint (`:undo`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/checkpoint [save|list]   ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — snapshot workspace or list saved checkpoints",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled(
+					"/prune [0..N|aggressive|ultra|all]",
+					Style::default().fg(BRAND_CYAN),
+				),
+				Span::styled(
+					" — prune stale/superseded tool outputs from context (`:prune`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/clear                   ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — clear conversation history (`:clear`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/context | /tokens       ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — inspect context tokens, message distribution, and cache budget",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/budget [turns|cost|...] ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — view or configure turn, token, and USD spend budgets (`:budget`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/diff [stat|<name>]      ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — view workspace diff or checkpoint changes (`:diff`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/verify [clippy|test]    ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — run workspace format, check, and test suite (`:verify`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/steer <directive>       ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — live steer running orchestrator or subagents (`:steer`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/swarm · /convoy · /refinery", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — Git-native DAG swarms, verified merges, /escalations, /worktrees",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+		Line::from(vec![
+			Span::styled("/proofpatch run <spec> ", Style::default().fg(BRAND_CYAN)),
+			Span::styled(" — execute a bounded contract; approve with /refinery", Style::default().fg(TEXT_BODY)),
+		]),
+			Line::from(vec![
+				Span::styled(
+					"/swarm scheduler [ID] · pause ID · resume ID · start ID",
+					Style::default().fg(BRAND_CYAN),
+				),
+				Span::styled(
+					" — inspect or control process-local Convoy supervisors",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/tasks [cancel <id>]     ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — list or cancel delegated subagent tasks (`:tasks`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/queue [drop|clear|edit] ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — manage queued prompts (`:queue`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/tab new [title] · /tabnext · /tabprev", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — create or switch independent interactive sessions (Ctrl+T · Ctrl+Tab · gt/gT)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/tabclose [id] · /tabs · /tab list", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — safely close or list tabs; /tab switch <id> · /tab rename <title>",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/palette · /ops           ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — command palette and shared-checkout operations drawer (F2 · F3)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/q | /quit               ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — exit agent harness (`:q` / `ZQ`)",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("vim normal (Esc): ", Style::default().fg(ACCENT_WARN)),
+				Span::styled(
+					"hjkl · w/b/e · 0/^/$ · gg/G · % · f/F/t/T · i/I/a/A/o/O · dd/cw/D/C/x/r/~/J · yy/p/P · u/Ctrl+R",
+					Style::default().fg(TEXT_MUTED),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("insert & ex (:):  ", Style::default().fg(BRAND_VIOLET)),
+				Span::styled(
+					"Enter send · Alt+Enter/Ctrl+J nl · Ctrl+P/N or ↑/↓ hist · :w send · :d clear draft · Ctrl+C cancel",
+					Style::default().fg(TEXT_MUTED),
+				),
+			]),
+		],
+	)?;
+	Ok(())
+}
