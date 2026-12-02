@@ -311,7 +311,7 @@ pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
 		.is_some_and(|arg| arg == "--help" || arg == "-h")
 	{
 		let help = json!({
-			"usage": "loop-engineering swarm '<json-object>' | loop-engineering swarm -",
+			"usage": "refinery swarm '<json-object>' | refinery swarm -",
 			"description": "Headless JSON control facade for swarm orchestration",
 			"supported_actions": [
 				"list",
@@ -335,7 +335,7 @@ pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
 			],
 			"lifecycle_limits": "Background workers and process-local supervisor controls require the long-lived host; headless scheduler status reads durable tasks but does not observe live pause state"
 		});
-		eprintln!("Usage: loop-engineering swarm '<json-object>' | loop-engineering swarm -");
+		eprintln!("Usage: refinery swarm '<json-object>' | refinery swarm -");
 		println!("{}", serde_json::to_string_pretty(&help).unwrap());
 		return ExitCode::SUCCESS;
 	}

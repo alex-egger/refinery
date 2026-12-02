@@ -36,7 +36,7 @@ pub(super) fn acquire_repo_lock(path: &Path) -> Result<RepoLock, String> {
 	match file.try_lock() {
 		Ok(()) => Ok(RepoLock { file }),
 		Err(std::fs::TryLockError::WouldBlock) => Err(format!(
-			"another loop-engineering harness process holds the repo lock `{}`. Close that process before starting another one; remove the lock only after confirming no harness is running.",
+			"another refinery harness process holds the repo lock `{}`. Close that process before starting another one; remove the lock only after confirming no harness is running.",
 			path.display()
 		)),
 		Err(e) => Err(format!("cannot lock `{}`: {e}", path.display())),

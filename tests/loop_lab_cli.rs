@@ -7,7 +7,7 @@ use std::{
 };
 
 fn run(args: &[&str]) -> std::process::Output {
-	Command::new(env!("CARGO_BIN_EXE_loop-engineering"))
+	Command::new(env!("CARGO_BIN_EXE_refinery"))
 		.args(args)
 		.output()
 		.expect("run Loop Lab CLI")
@@ -27,14 +27,12 @@ fn lab_help_is_available_without_credentials() {
 			.as_str()
 			.is_some_and(|usage| usage.contains("lab run"))
 	}));
-	let help_alias = Command::new(env!("CARGO_BIN_EXE_loop-engineering"))
+	let help_alias = Command::new(env!("CARGO_BIN_EXE_refinery"))
 		.arg("help")
 		.output()
 		.unwrap();
 	assert!(help_alias.status.success());
-	assert!(
-		String::from_utf8_lossy(&help_alias.stdout).contains("loop-engineering lab --help")
-	);
+	assert!(String::from_utf8_lossy(&help_alias.stdout).contains("refinery lab --help"));
 	assert!(output.stdout.starts_with(b"{"));
 }
 #[test]
@@ -47,7 +45,7 @@ fn excessive_cost_cap_fails_before_agent_spawn() {
 	fs::write(&candidate, "schema_version = 1\nname = \"too-expensive\"\nmodel = \"cheap\"\nmax_turns = 4\nmax_cost_usd = 1000.0\n").unwrap();
 	let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks/loop-lab/suite.toml");
 
-	let output = Command::new(env!("CARGO_BIN_EXE_loop-engineering"))
+	let output = Command::new(env!("CARGO_BIN_EXE_refinery"))
 		.arg("lab")
 		.arg("run")
 		.arg(&suite)
@@ -70,7 +68,7 @@ fn excessive_cost_cap_fails_before_agent_spawn() {
 
 #[test]
 fn malformed_agent_request_is_a_json_error() {
-	let mut child = Command::new(env!("CARGO_BIN_EXE_loop-engineering"))
+	let mut child = Command::new(env!("CARGO_BIN_EXE_refinery"))
 		.arg("lab-agent")
 		.stdin(Stdio::piped())
 		.stdout(Stdio::piped())

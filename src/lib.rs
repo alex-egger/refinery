@@ -1,5 +1,7 @@
 #![recursion_limit = "256"]
-//! `loop-engineering` — a recursive, self-improving code generation agent harness.
+//! `refinery` — a coding-agent harness in Rust: a Ratatui terminal UI over a streaming
+//! multi-turn agent, workspace-sandboxed native tools, and git-worktree-native swarms whose
+//! work lands on the host branch only through a verified merge queue.
 //!
 //! # Library architecture
 //!

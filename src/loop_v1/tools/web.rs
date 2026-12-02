@@ -14,7 +14,7 @@ use wreq::{Client, redirect::Policy};
 const DEFAULT_MAX_CHARS: usize = 24_000;
 const MAX_CHARS: usize = 60_000;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
-const USER_AGENT: &str = "loop-engineering/1 (+https://github.com/)";
+const USER_AGENT: &str = "refinery/1 (+https://github.com/)";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct WebFetchArgs {
