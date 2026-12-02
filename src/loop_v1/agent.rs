@@ -275,18 +275,35 @@ impl AgentLoop {
 			)?;
 		}
 		if let Some(report) = self.recovery_report.take() {
-			let mut lines: Vec<Line> = report
-				.tui_lines()
-				.into_iter()
-				.map(|text| Line::from(Span::styled(text, Style::default().fg(TEXT_MUTED))))
-				.collect();
-			if let Some(error) = persistence::health_error() {
-				lines.push(Line::from(Span::styled(
-					format!("[convoy persistence failure: {error}]"),
-					Style::default().fg(ACCENT_ERR),
-				)));
+			let health_error = persistence::health_error();
+			if report.is_quiet() && health_error.is_none() {
+				tui.commit_note_line(
+					"convoy state",
+					vec![
+						Span::styled(
+							if report.fresh { "fresh" } else { "durable" },
+							Style::default().fg(TEXT_MUTED),
+						),
+						Span::styled(" · 0 convoys · ", Style::default().fg(TEXT_MUTED)),
+						Span::styled("/convoy list", Style::default().fg(TEXT_BODY)),
+					],
+				)?;
+			} else {
+				let mut lines: Vec<Line> = report
+					.tui_lines()
+					.into_iter()
+					.map(|text| {
+						Line::from(Span::styled(text, Style::default().fg(TEXT_MUTED)))
+					})
+					.collect();
+				if let Some(error) = health_error {
+					lines.push(Line::from(Span::styled(
+						format!("[convoy persistence failure: {error}]"),
+						Style::default().fg(ACCENT_ERR),
+					)));
+				}
+				tui.commit_system_note("convoy state recovery", lines)?;
 			}
-			tui.commit_system_note("convoy state recovery", lines)?;
 		}
 
 		let (swarm_job_tx, mut swarm_job_rx) =

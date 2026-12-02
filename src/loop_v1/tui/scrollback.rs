@@ -63,17 +63,22 @@ impl InlineTui {
 		body_lines: Vec<Line<'static>>,
 	) -> Result<()> {
 		let width = self.term_width();
-		let header = Line::from(vec![
-			Span::styled("· ", Style::default().fg(TEXT_DIM)),
-			Span::styled(
-				sanitize_text(title),
-				Style::default().fg(TEXT_MUTED).add_modifier(Modifier::BOLD),
-			),
-		]);
 
 		let mut rows = self.separator();
-		rows.extend(render_plain_lines_to_rows(&[header], width));
+		rows.extend(render_plain_lines_to_rows(&[note_title(title)], width));
 		rows.extend(indented(&body_lines, 2, width));
+		self.commit_rows(&rows)
+	}
+
+	/// A note short enough to be its own body: the title, then `rest` on the same row.
+	pub fn commit_note_line(&mut self, title: &str, rest: Vec<Span<'static>>) -> Result<()> {
+		let width = self.term_width();
+		let mut line = note_title(title).spans;
+		line.push(Span::raw("  "));
+		line.extend(rest);
+
+		let mut rows = self.separator();
+		rows.extend(render_plain_lines_to_rows(&[Line::from(line)], width));
 		self.commit_rows(&rows)
 	}
 
@@ -348,6 +353,17 @@ impl InlineTui {
 			vec![Vec::new()]
 		}
 	}
+}
+
+/// The `· title` that opens a note.
+fn note_title(title: &str) -> Line<'static> {
+	Line::from(vec![
+		Span::styled("· ", Style::default().fg(TEXT_DIM)),
+		Span::styled(
+			sanitize_text(title),
+			Style::default().fg(TEXT_MUTED).add_modifier(Modifier::BOLD),
+		),
+	])
 }
 
 /// Wrap `lines` into rows and indent every row by `cols` blank columns.
