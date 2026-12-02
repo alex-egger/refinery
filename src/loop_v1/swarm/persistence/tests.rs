@@ -318,7 +318,7 @@ fn repo_lock_excludes_a_second_harness() {
 		.join()
 		.expect("lock thread");
 	let error = result.expect_err("second lock rejected");
-	assert!(error.contains("another loop-engineering"), "{error}");
+	assert!(error.contains("another refinery"), "{error}");
 	reset_for_tests();
 }
 

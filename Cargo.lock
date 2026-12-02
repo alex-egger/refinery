@@ -4503,7 +4503,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "loop-engineering"
+name = "refinery"
 version = "0.1.0"
 dependencies = [
  "crossterm",

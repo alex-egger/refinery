@@ -708,7 +708,7 @@ mod tests {
 		let composer = Composer::default();
 		let queued_examples = vec!["run cargo test".to_string()];
 		let snapshot = StatusSnapshot {
-			workspace: "loop-engineering",
+			workspace: "refinery",
 			model: "z-ai/glm-5.3",
 			tool_count: 16,
 			message_count: 4,
@@ -749,7 +749,7 @@ mod tests {
 		}
 
 		let orchestrator_snapshot = StatusSnapshot {
-			workspace: "loop-engineering",
+			workspace: "refinery",
 			model: "moonshotai/kimi-k3.1-pro",
 			tool_count: 20,
 			message_count: 5,

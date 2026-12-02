@@ -12,7 +12,7 @@ use std::{
 
 const FNV1A64_OFFSET_BASIS: u64 = 0xcbf29ce484222325;
 const FNV1A64_PRIME: u64 = 0x100000001b3;
-const FINGERPRINT_DOMAIN: &[u8] = b"loop-engineering/package-build-inputs/v1\0";
+const FINGERPRINT_DOMAIN: &[u8] = b"refinery/package-build-inputs/v1\0";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FingerprintError {
@@ -428,10 +428,8 @@ mod tests {
 	impl Fixture {
 		fn new() -> Self {
 			let id = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
-			let root = std::env::temp_dir().join(format!(
-				"loop-engineering-fingerprint-{}-{id}",
-				std::process::id()
-			));
+			let root = std::env::temp_dir()
+				.join(format!("refinery-fingerprint-{}-{id}", std::process::id()));
 			let package = root.join("package");
 			fs::create_dir_all(package.join("src/nested")).expect("fixture src");
 			fs::write(

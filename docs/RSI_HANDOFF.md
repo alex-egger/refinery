@@ -1,4 +1,4 @@
-# RSI Handoff: extending `loop-engineering` safely
+# RSI Handoff: extending `refinery` safely
 
 This document is the handoff for the next recursive-self-improvement (RSI) agent. It maps the
 code, defines the extension/verification loop, and states the invariants that must survive
@@ -32,7 +32,7 @@ src/
     ├── llm_retry.rs / pacer    # Error classification, backoff, post-429 pacing
     ├── mcp.rs                  # stdio MCP process bootstrap and shutdown
     ├── model.rs                # Model presets and rig agent builder
-    ├── headless.rs / headless/ # Short-lived CLI facade (`loop-engineering swarm`) and split test suite (offline status, config, creation)
+    ├── headless.rs / headless/ # Short-lived CLI facade (`refinery swarm`) and split test suite (offline status, config, creation)
     ├── tools.rs                # ToolRegistry: 24 native tools + dynamic MCP tools
     ├── tools/
     │   ├── workspace.rs        # Canonical path sandbox, LINE#HASH, secret guard, verify flag
@@ -221,8 +221,8 @@ source of truth for CI.
 
 ## 6. Remaining limitations and backlog
 
-- The harness includes a thin, short-lived headless CLI facade (`loop-engineering swarm '<json>'` /
-  `loop-engineering swarm -`) for offline-safe inspection (`list`, `show`, `health`, `escalations`,
+- The harness includes a thin, short-lived headless CLI facade (`refinery swarm '<json>'` /
+  `refinery swarm -`) for offline-safe inspection (`list`, `show`, `health`, `escalations`,
   `worktrees`, `config`/`scheduler` status, `formulas`, `create`/`formula` with `dispatch: false`).
   Live execution (`dispatch`, `refinery`, supervisor `pause`/`resume`) requires the interactive TUI
   or a long-lived harness host; there is no background daemon or HTTP remote control plane yet.

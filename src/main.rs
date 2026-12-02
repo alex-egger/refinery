@@ -1,4 +1,4 @@
-use loop_engineering::loop_v1::AgentLoop;
+use refinery::loop_v1::AgentLoop;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -14,22 +14,20 @@ fn main() -> ExitCode {
 	if args.len() > 1 {
 		match args[1].as_str() {
 			"headless" | "swarm" => {
-				return loop_engineering::loop_v1::headless::run_swarm_cli(&args[2..]);
+				return refinery::loop_v1::headless::run_swarm_cli(&args[2..]);
 			}
 			"proofpatch" => {
-				return loop_engineering::loop_v1::proofpatch::run_proofpatch_cli(&args[2..]);
+				return refinery::loop_v1::proofpatch::run_proofpatch_cli(&args[2..]);
 			}
 			"--help" | "-h" | "help" => {
 				println!(
-					"loop-engineering\n  loop-engineering headless --help\n  loop-engineering swarm --help\n  loop-engineering proofpatch --help\n  loop-engineering lab --help"
+					"refinery\n  refinery headless --help\n  refinery swarm --help\n  refinery proofpatch --help\n  refinery lab --help"
 				);
 				return ExitCode::SUCCESS;
 			}
 			other => {
 				eprintln!("Unrecognized command: {other}");
-				eprintln!(
-					"Use loop-engineering lab --help or run without arguments for the TUI."
-				);
+				eprintln!("Use refinery lab --help or run without arguments for the TUI.");
 				return ExitCode::FAILURE;
 			}
 		}

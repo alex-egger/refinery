@@ -37,7 +37,7 @@ pub(crate) fn build_welcome_banner_lines(
 	let mut lines = Vec::new();
 	lines.push(build_top_border(
 		box_w,
-		&format!("∞ loop-engineering v{VERSION}"),
+		&format!("∞ refinery v{VERSION}"),
 		&format!("ready in {}", format_duration(boot_elapsed)),
 		BORDER_DIM,
 		0,

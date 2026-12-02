@@ -6,7 +6,7 @@ use std::{
 use serde_json::Value;
 
 fn run(args: &[&str]) -> Output {
-	Command::new(env!("CARGO_BIN_EXE_loop-engineering"))
+	Command::new(env!("CARGO_BIN_EXE_refinery"))
 		.args(args)
 		.current_dir(env!("CARGO_MANIFEST_DIR"))
 		.output()

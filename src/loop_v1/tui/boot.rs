@@ -365,7 +365,7 @@ impl BootState {
 				.fg(if finished { ACCENT_OK } else { BRAND_CYAN })
 				.add_modifier(Modifier::BOLD),
 		)];
-		hdr.extend(shimmer_spans("loop-engineering", tick, 0.05, 0.06, true));
+		hdr.extend(shimmer_spans("refinery", tick, 0.05, 0.06, true));
 		hdr.push(Span::styled(
 			format!(" · {pct}% · {}", format_duration(elapsed)),
 			Style::default().fg(TEXT_MUTED),
@@ -465,7 +465,7 @@ mod tests {
 	fn boot_card_rows_maintain_exact_box_alignment_and_reach_completion() {
 		let mut boot = BootState::new(
 			"moonshotai/kimi-k3.1-pro".to_string(),
-			"loop-engineering".to_string(),
+			"refinery".to_string(),
 			12,
 			SAMPLE_SPECS,
 		);
@@ -493,7 +493,7 @@ mod tests {
 		for width in [60u16, 80, 120] {
 			let lines = build_welcome_banner_lines(
 				width,
-				"loop-engineering",
+				"refinery",
 				"moonshotai/kimi-k3.1-pro",
 				12,
 				17,

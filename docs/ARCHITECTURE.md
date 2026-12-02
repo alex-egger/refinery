@@ -26,7 +26,7 @@ src/
     ├── llm_retry.rs           # `serde` provider error classification & `429`/`5xx` exponential backoff (`llm_retry/` helpers)
     ├── mcp.rs                 # Concurrent MCP child-process bootstrap with bounded startup timeouts
     ├── model.rs               # `ModelSpec` presets, `rig::Agent` builder, and token/USD accounting
-    ├── headless.rs            # Thin short-lived CLI facade (`loop-engineering swarm`) for offline/status ops
+    ├── headless.rs            # Thin short-lived CLI facade (`refinery swarm`) for offline/status ops
     ├── headless/              # Headless execution handlers and split test suite (offline status, config, creation)
     ├── swarm.rs               # Gas Town-style orchestration: Mayor → Rig Lead → Convoy Lead → Polecat/Scout
     ├── swarm/

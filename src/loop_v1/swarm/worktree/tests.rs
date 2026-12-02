@@ -210,11 +210,11 @@ fn create_task_worktree_refuses_existing_path_without_deleting_it() {
 // interesting branch never runs.
 #[tokio::test]
 async fn task_scope_normalization_matches_path_in_scope_in_nested_monorepo() {
-	let (repo_root, host) = init_temp_git_repo(Some("agent/loop-engineering"));
+	let (repo_root, host) = init_temp_git_repo(Some("agent/refinery"));
 	let host = host.canonicalize().unwrap();
 	let layout = resolve_repo_layout(&host).expect("fixture host must be in a git repo");
 	let crate_rel = layout.crate_rel_path.to_string_lossy().replace('\\', "/");
-	assert_eq!(crate_rel, "agent/loop-engineering");
+	assert_eq!(crate_rel, "agent/refinery");
 
 	let ctx = SwarmTaskContext::new_root(1, 4).with_worktree(host.clone());
 	with_task_workspace(ctx, async {

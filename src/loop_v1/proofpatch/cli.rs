@@ -15,7 +15,7 @@ use super::{
 
 fn usage() -> Value {
 	json!({
-		"command": "loop-engineering proofpatch",
+		"command": "refinery proofpatch",
 		"schema_version": 1,
 		"usage": [
 			"proofpatch compile SPEC.toml",

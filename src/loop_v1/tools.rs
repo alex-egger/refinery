@@ -876,7 +876,7 @@ mod tests {
 	async fn lazy_mcp_defers_spawn_and_discovers_failures_on_demand() {
 		let specs = vec![McpServerSpec::new_static(
 			"lazy_missing",
-			"loop-engineering-definitely-missing-mcp-command --serve",
+			"refinery-definitely-missing-mcp-command --serve",
 		)];
 		let mut registry = ToolRegistry::new_lazy(&specs);
 		assert!(registry.warnings.is_empty());

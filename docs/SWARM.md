@@ -43,34 +43,34 @@ Loop Lab runs candidate prompts, models, or harness builds against immutable fai
 ```bash
 just lab-test   # deterministic, no provider or credentials
 just lab-smoke  # two provider-backed trials; uses the cheap candidate ceiling
-loop-engineering lab run benchmarks/loop-lab/suite.toml --candidate benchmarks/loop-lab/cheap.toml
-loop-engineering lab compare baseline.json candidate.json --max-cost-increase-percent 10
+refinery lab run benchmarks/loop-lab/suite.toml --candidate benchmarks/loop-lab/cheap.toml
+refinery lab compare baseline.json candidate.json --max-cost-increase-percent 10
 ```
 
 Comparisons bind suite, fixture, and executor identity, fail on verified-rate regressions or scope violations, and fail closed when an enforced cost comparison lacks provider-reported cost. See [docs/LOOP_LAB.md](LOOP_LAB.md) for artifacts, evidence semantics, safety boundaries, and current limitations.
 
 
-## Headless JSON Control Facade (`loop-engineering swarm`)
+## Headless JSON Control Facade (`refinery swarm`)
 
-For automation, CI, and external scripting, `loop-engineering` provides a thin, short-lived headless JSON control facade:
+For automation, CI, and external scripting, `refinery` provides a thin, short-lived headless JSON control facade:
 
 ```bash
 # Direct JSON argument
-loop-engineering swarm '{"action": "list"}'
-loop-engineering swarm '{"action": "health"}'
-loop-engineering swarm '{"action": "show", "convoy_id": "convoy-1"}'
-loop-engineering swarm '{"action": "status"}'   # includes build/source provenance
+refinery swarm '{"action": "list"}'
+refinery swarm '{"action": "health"}'
+refinery swarm '{"action": "show", "convoy_id": "convoy-1"}'
+refinery swarm '{"action": "status"}'   # includes build/source provenance
 
 # Read JSON payload from stdin
-cat request.json | loop-engineering swarm -
-echo '{"action": "formulas"}' | loop-engineering swarm -
+cat request.json | refinery swarm -
+echo '{"action": "formulas"}' | refinery swarm -
 ```
 
 ### Output Contract
 - **stdout**: Contains exactly one machine-readable JSON value (success payload or structured error) and zero chatter.
 - **stderr**: Receives operational diagnostics, warnings, and human-readable error summaries.
 - **Exit code**: `0` on success; non-zero (`1`) on invalid arguments, JSON syntax errors, unsupported actions, or execution failure.
-- **No-arg invocation**: Running `loop-engineering` without arguments preserves normal, fast interactive TUI startup.
+- **No-arg invocation**: Running `refinery` without arguments preserves normal, fast interactive TUI startup.
 
 ### Safe Short-Lived Operations
 The headless CLI permits operations that are meaningful in a short-lived process:

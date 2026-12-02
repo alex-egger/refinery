@@ -103,7 +103,7 @@ Receipt writes remain inside existing generation-fenced mutations. Stale, cancel
 
 ## Current boundaries
 
-Implemented here: persisted contracts/envelopes/receipts, inheritance enforcement, deterministic role tool packs, bounded Convoy packets, structured results, blocked/evidence semantics, per-Convoy supervisor controls (`/swarm scheduler [ID]`, `pause`, `resume`/`start`, and `action: "scheduler"`) with event-driven serialized advancement locks and pause-gated wave/Refinery triggers in the live harness, and a thin offline-safe headless CLI facade (`loop-engineering swarm`).
+Implemented here: persisted contracts/envelopes/receipts, inheritance enforcement, deterministic role tool packs, bounded Convoy packets, structured results, blocked/evidence semantics, per-Convoy supervisor controls (`/swarm scheduler [ID]`, `pause`, `resume`/`start`, and `action: "scheduler"`) with event-driven serialized advancement locks and pause-gated wave/Refinery triggers in the live harness, and a thin offline-safe headless CLI facade (`refinery swarm`).
 
 Host-side concurrent tabs own independent turns, histories and budgets; `/context` / `/tokens` reports honest local token estimation across assembled system prompt, tool schemas (native and active MCP breakdown), message distribution, compaction/tombstone counts, and largest contributors. Root MCP schemas can be narrowed via `[swarm] root_mcp_exposure` (MCP child process startup remains eager).
 
