@@ -31,3 +31,4 @@ scraper = "0.25"
 url = "2"
 pdf-extract = "0.12.1"
 printpdf = { version = "0.7.0", default-features = false }
+quote = "1.0.47"
