@@ -322,10 +322,10 @@ impl CandidateConfig {
 		if !(1..=MAX_TURNS).contains(&self.max_turns) {
 			return Err(format!("max_turns must be within 1..={MAX_TURNS}"));
 		}
-		if let Some(tokens) = self.max_tokens {
-			if tokens == 0 || tokens > MAX_TOKENS {
-				return Err(format!("max_tokens must be within 1..={MAX_TOKENS}"));
-			}
+		if let Some(tokens) = self.max_tokens
+			&& (tokens == 0 || tokens > MAX_TOKENS)
+		{
+			return Err(format!("max_tokens must be within 1..={MAX_TOKENS}"));
 		}
 		validate_cost("max_cost_usd", self.max_cost_usd, false)?;
 		if let Some(suffix) = self.prompt_suffix.as_mut() {
@@ -804,7 +804,6 @@ fn same_optional_cost(
 /// supplied). The candidate fingerprint must match the embedded configuration, complete reports
 /// must cover the full planned case/repetition grid, and stored summary metrics must match an
 /// independent recomputation from trials.
-
 pub(crate) fn validate_report(report: &LabRunReport) -> Result<(), String> {
 	if report.schema_version != LAB_SCHEMA_VERSION {
 		return Err(format!(
@@ -868,7 +867,10 @@ pub(crate) fn validate_report(report: &LabRunReport) -> Result<(), String> {
 	}
 
 	let summary = &report.summary;
-	if summary.planned_trials == 0 || summary.planned_trials % report.repetitions as usize != 0
+	if summary.planned_trials == 0
+		|| !summary
+			.planned_trials
+			.is_multiple_of(report.repetitions as usize)
 	{
 		return Err(
 			"summary.planned_trials must be a positive multiple of repetitions".to_string(),
@@ -1100,7 +1102,6 @@ pub(crate) fn parse_lab_suite_toml(raw: &str) -> Result<LabSuite, String> {
 }
 
 #[allow(dead_code)]
-
 pub(crate) fn parse_lab_suite_json(raw: &str) -> Result<LabSuite, String> {
 	ensure_bounded_raw(raw)?;
 	let mut suite: LabSuite = serde_json::from_str(raw)
@@ -1118,7 +1119,6 @@ pub(crate) fn parse_candidate_config_toml(raw: &str) -> Result<CandidateConfig, 
 }
 
 #[allow(dead_code)]
-
 pub(crate) fn parse_candidate_config_json(raw: &str) -> Result<CandidateConfig, String> {
 	ensure_bounded_raw(raw)?;
 	let mut candidate: CandidateConfig = serde_json::from_str(raw)
@@ -1136,7 +1136,6 @@ pub(crate) fn parse_lab_run_report_json(raw: &str) -> Result<LabRunReport, Strin
 }
 
 #[allow(dead_code)]
-
 pub(crate) fn parse_lab_run_report_toml(raw: &str) -> Result<LabRunReport, String> {
 	ensure_bounded_raw(raw)?;
 	let report: LabRunReport =
@@ -1157,7 +1156,6 @@ pub(crate) fn candidate_fingerprint(candidate: &CandidateConfig) -> Result<Strin
 
 /// Strict, bounded parse for a single externally supplied trial record.
 #[allow(dead_code)]
-
 pub(crate) fn parse_trial_record_json(raw: &str) -> Result<TrialRecord, String> {
 	ensure_bounded_raw(raw)?;
 	let trial: TrialRecord = serde_json::from_str(raw)

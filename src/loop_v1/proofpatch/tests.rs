@@ -75,7 +75,7 @@ fn rejects_unsafe_or_unenforced_spec_controls() {
 		"config.json",
 		"src/*",
 	] {
-		let raw = MINIMAL.replace("src/parser\", \"tests/parser", &format!("{path}"));
+		let raw = MINIMAL.replace("src/parser\", \"tests/parser", path);
 		assert!(
 			parse_change_spec(&raw).is_err(),
 			"accepted unsafe path {path:?}"

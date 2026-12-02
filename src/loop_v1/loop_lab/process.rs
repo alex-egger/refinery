@@ -197,7 +197,7 @@ pub(crate) fn run_process(request: ProcessRequest<'_>) -> Result<ProcessOutput, 
 	if timed_out || error.is_some() {
 		terminate(&mut child);
 	}
-	if let Some(waited) = child.wait().ok() {
+	if let Ok(waited) = child.wait() {
 		status = Some(waited);
 	}
 	drop(group);
