@@ -1,0 +1,295 @@
+//! Deterministic Tool-Pack Compiler: role + depth requests become static native tool names.
+//!
+//! Compilation is pure: it reads only the supplied request and the existing
+//! [`SwarmRole`] predicates. No config, ambient task context, or tool-server
+//! state is consulted here, so equal requests always compile to equal packs.
+
+use rig::tool::server::{ToolServer, ToolServerHandle};
+
+use super::{
+	ast_query, cargo, checkpoint, code_context, delegate, diff, find_symbol, fs_read,
+	fs_write, grep, inspect_crate, outline, pdf, refactor, shell, web,
+};
+use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
+
+/// Inputs that fully determine a compiled pack (no ambient state).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ToolPackRequest {
+	pub role: String,
+	pub depth: usize,
+	pub max_depth: usize,
+	/// Whether this caller may expose delegation tools; defaults to `true` for legacy callers.
+	pub may_delegate: bool,
+}
+
+impl ToolPackRequest {
+	pub(crate) fn new(role: &str, depth: usize, max_depth: usize) -> Self {
+		Self {
+			role: role.to_string(),
+			depth,
+			max_depth,
+			may_delegate: true,
+		}
+	}
+
+	/// Compile with an explicit delegation capability (e.g. a frozen launch envelope).
+	pub(crate) fn with_may_delegate(mut self, may_delegate: bool) -> Self {
+		self.may_delegate = may_delegate;
+		self
+	}
+}
+
+/// The three mutually exclusive sandboxes used by child subagents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ToolPackKind {
+	Lead,
+	Polecat,
+	Research,
+}
+
+/// A compiled, ordered list of native tool names with no server state attached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CompiledToolPack {
+	pub kind: ToolPackKind,
+	pub names: &'static [&'static str],
+}
+
+// Orders mirror the pre-compiler registries exactly (lead.rs and tools.rs).
+const LEAD_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"file_outline",
+	"code_context",
+	"grep",
+	"find_symbol",
+	"delegate_task",
+	"swarm_orchestrate",
+	"escalate_blocker",
+	"web_fetch",
+	"docs_search",
+	"pdf_read",
+];
+const POLECAT_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"file_outline",
+	"code_context",
+	"grep",
+	"inspect_crate",
+	"find_symbol",
+	"ast_query",
+	"write_file",
+	"patch_lines",
+	"move_file",
+	"delete_file",
+	"refactor_rename",
+	"cargo_verify",
+	"workspace_diff",
+	"web_fetch",
+	"docs_search",
+	"pdf_read",
+	"pdf_write",
+	"escalate_blocker",
+];
+const RESEARCH_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"file_outline",
+	"code_context",
+	"grep",
+	"find_symbol",
+	"inspect_crate",
+	"web_fetch",
+	"docs_search",
+	"pdf_read",
+	"escalate_blocker",
+];
+
+/// Compile a request into a deterministic pack.
+///
+/// `SwarmRole::parse` keeps every canonical name and alias on the same path;
+/// the depth ceiling demotes orchestration roles to the research sandbox while
+/// mutation-capable workers keep their write tools.
+pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
+	let role = SwarmRole::parse(&request.role);
+	let (kind, names) =
+		if request.may_delegate && role.can_orchestrate(request.depth, request.max_depth) {
+			(ToolPackKind::Lead, LEAD_TOOLS)
+		} else if role.mutates_workspace() {
+			(ToolPackKind::Polecat, POLECAT_TOOLS)
+		} else {
+			(ToolPackKind::Research, RESEARCH_TOOLS)
+		};
+	CompiledToolPack { kind, names }
+}
+
+impl CompiledToolPack {
+	/// Mount the compiled names, in order, onto a fresh recursion-free server.
+	#[allow(dead_code)]
+	pub(crate) fn build_server(&self) -> ToolServerHandle {
+		let mut server = ToolServer::new();
+		for &name in self.names {
+			server = mount_tool(server, name);
+		}
+		server.run()
+	}
+}
+
+/// ToolServer accepts typed tools, not names: map each compiled static name
+/// back to its native tool type without unsafe casts or borrowed registrations.
+pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
+	match name {
+		"read_directory" => server.tool(fs_read::ReadDirectory),
+		"read_file" => server.tool(fs_read::ReadFile),
+		"file_outline" => server.tool(outline::FileOutline),
+		"code_context" => server.tool(code_context::CodeContext),
+		"grep" => server.tool(grep::Grep),
+		"inspect_crate" => server.tool(inspect_crate::InspectCrate),
+		"find_symbol" => server.tool(find_symbol::FindSymbol),
+		"ast_query" => server.tool(ast_query::AstQuery),
+		"create_directory" => server.tool(fs_write::CreateDirectory),
+		"write_file" => server.tool(fs_write::WriteFile),
+		"append_file" => server.tool(fs_write::AppendFile),
+		"patch_lines" => server.tool(fs_write::PatchLines),
+		"move_file" => server.tool(fs_write::MoveFile),
+		"delete_file" => server.tool(fs_write::DeleteFile),
+		"refactor_rename" => server.tool(refactor::RefactorRename),
+		"checkpoint_workspace" => server.tool(checkpoint::CheckpointWorkspace),
+		"cargo_check" => server.tool(cargo::CargoCheck),
+		"cargo_fmt" => server.tool(cargo::CargoFmt),
+		"cargo_test" => server.tool(cargo::CargoTest),
+		"cargo_verify" => server.tool(cargo::CargoVerify),
+		"workspace_diff" => server.tool(diff::WorkspaceDiff),
+		"delegate_task" => server.tool(delegate::DelegateTask),
+		"swarm_orchestrate" => server.tool(SwarmOrchestrate),
+		"escalate_blocker" => server.tool(EscalateBlocker),
+		"web_fetch" => server.tool(web::WebFetch),
+		"docs_search" => server.tool(web::DocsSearch),
+		"pdf_read" => server.tool(pdf::PdfRead),
+		"pdf_write" => server.tool(pdf::PdfWrite),
+		"shell" => server.tool(shell::Shell),
+		other => unreachable!("unmapped native tool name: {other}"),
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn pack(role: &str, depth: usize, max_depth: usize) -> CompiledToolPack {
+		compile(&ToolPackRequest::new(role, depth, max_depth))
+	}
+
+	fn snapshot_names(pack: &CompiledToolPack) -> Vec<String> {
+		pack.build_server()
+			.snapshot()
+			.names()
+			.map(str::to_string)
+			.collect()
+	}
+
+	fn compiled_names(pack: &CompiledToolPack) -> Vec<String> {
+		pack.names.iter().map(|name| (*name).to_string()).collect()
+	}
+
+	#[test]
+	fn equal_requests_compile_deterministically() {
+		let first = ToolPackRequest::new(" ENGINEER ", 3, 4);
+		let second = ToolPackRequest::new(" ENGINEER ", 3, 4);
+		assert_eq!(first, second);
+		assert_eq!(compile(&first), compile(&second));
+		assert_eq!(
+			snapshot_names(&compile(&first)),
+			snapshot_names(&compile(&second))
+		);
+	}
+
+	#[test]
+	fn aliases_route_to_expected_packs() {
+		for role in ["polecat", "engineer", " ENGINEER ", "worker", "impl"] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Polecat, "{role}");
+		}
+		for role in [
+			"convoy_lead",
+			"convoy-lead",
+			"lead",
+			"planner",
+			"rig_lead",
+			"rig-lead",
+			"epic_lead",
+			"architect",
+		] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Lead, "{role}");
+		}
+		for role in ["research", "scout", "unknown", ""] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Research, "{role}");
+		}
+	}
+
+	#[test]
+	fn depth_ceiling_demotes_orchestration_roles_only() {
+		for role in ["rig_lead", "convoy_lead", "architect", "planner"] {
+			assert_eq!(pack(role, 4, 4).kind, ToolPackKind::Research, "{role}");
+			assert_eq!(pack(role, 5, 4).kind, ToolPackKind::Research, "{role}");
+			assert_eq!(pack(role, 3, 4).kind, ToolPackKind::Lead, "{role}");
+		}
+		assert_eq!(pack("polecat", 4, 4).kind, ToolPackKind::Polecat);
+		assert_eq!(pack("research", 4, 4).kind, ToolPackKind::Research);
+	}
+
+	#[test]
+	fn compiled_names_match_server_snapshot_for_each_kind() {
+		let cases = [
+			(pack("rig_lead", 3, 4), ToolPackKind::Lead),
+			(pack("polecat", 4, 4), ToolPackKind::Polecat),
+			(pack("research", 4, 4), ToolPackKind::Research),
+		];
+		for (compiled, kind) in cases {
+			assert_eq!(compiled.kind, kind);
+			assert_eq!(compiled_names(&compiled), snapshot_names(&compiled));
+		}
+		// The legacy lead builder is the behavior gate for the lead ordering.
+		let legacy = super::super::lead::build();
+		let legacy_snapshot = legacy.snapshot();
+		let legacy_names: Vec<String> = legacy_snapshot.names().map(str::to_string).collect();
+		assert_eq!(compiled_names(&pack("lead", 1, 4)), legacy_names);
+	}
+
+	#[test]
+	fn may_delegate_false_compiles_leads_to_the_research_pack() {
+		for role in ["convoy_lead", "lead", "rig_lead", "architect", "planner"] {
+			let compiled = compile(&ToolPackRequest::new(role, 1, 4).with_may_delegate(false));
+			assert_eq!(compiled.kind, ToolPackKind::Research, "{role}");
+			assert_eq!(compiled.names, pack("lead", 4, 4).names);
+
+			let names = snapshot_names(&compiled);
+			for forbidden in ["delegate_task", "swarm_orchestrate", "write_file"] {
+				assert!(
+					!names.iter().any(|name| name == forbidden),
+					"{role} with no delegation got {forbidden}"
+				);
+			}
+			for required in ["read_file", "read_directory", "grep", "escalate_blocker"] {
+				assert!(
+					names.iter().any(|name| name == required),
+					"{role} missing {required}"
+				);
+			}
+		}
+
+		// Other roles keep their legacy routing regardless of the policy flag.
+		assert_eq!(
+			compile(&ToolPackRequest::new("polecat", 1, 4).with_may_delegate(false)).kind,
+			ToolPackKind::Polecat
+		);
+		assert_eq!(
+			compile(&ToolPackRequest::new("research", 1, 4).with_may_delegate(true)).kind,
+			ToolPackKind::Research
+		);
+		assert_eq!(
+			pack("lead", 1, 4).kind,
+			ToolPackKind::Lead,
+			"legacy default"
+		);
+	}
+}

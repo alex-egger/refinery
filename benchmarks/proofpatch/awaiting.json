@@ -1,0 +1,52 @@
+{
+  "id": "convoy-proofpatch",
+  "title": "Repair parser",
+  "goal": "Upgrade the parser and repair all breaking call sites",
+  "created_at_secs": 100,
+  "history": [],
+  "tasks": [
+    {
+      "id": "change",
+      "status": "ready_for_refinery",
+      "role": "polecat",
+      "branch": "loop/task-convoy-proofpatch-change",
+      "commit_sha": "abc123",
+      "worktree_git_root": "/workspace/.loop-worktrees/change",
+      "attempt": 1,
+      "generation": 0,
+      "evidence": [
+        {
+          "task_id": "change",
+          "kind": "worker_report",
+          "detail": "Implementation committed; verification passed in the isolated worktree.",
+          "commit_sha": "abc123",
+          "attempt": 1,
+          "recorded_at_secs": 110
+        }
+      ],
+      "artifact_summary": "Branch ready for manual approval",
+      "depends_on": [],
+      "touch_paths": ["src/parser", "tests/parser"],
+      "acceptance_filter": "parser::tests",
+      "escalation": null,
+      "contract": {
+        "objective": "Upgrade the parser and repair all breaking call sites",
+        "acceptance": [
+          "Pass `cargo fmt`.", "Pass `cargo check --all-targets`.", "Pass the full `cargo test` suite.", "After the full suite, pass `cargo_test(filter: \"parser::tests\")`."
+        ],
+        "manual_landing": true
+      },
+      "title": "Repair parser",
+      "prompt": "ProofPatch goal: Upgrade the parser and repair all breaking call sites",
+      "max_turns": 120,
+      "model": null,
+      "autonomy": {
+        "max_depth": 1,
+        "may_delegate": false,
+        "max_turns": 120
+      },
+      "tool_policy": null,
+      "refinery_retries": 0
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+//! Budget-exhaustion warnings, tail notices, steering directives, and escalation signals.
+
+use crate::loop_v1::swarm::ESCALATION_SIGNAL_PREFIX;
+
+/// Warning used when a session-spend cap is already exhausted before the first turn.
+pub(super) fn session_start_reason(live_cost: f64, cap: f64) -> String {
+	format!(
+		"session cost budget reached (${live_cost:.4} / ${cap:.2}) — raise or clear with `/budget cost <usd|off>`"
+	)
+}
+
+/// Warning used when the configured turn ceiling has been passed.
+pub(super) fn turn_reason(max_turns: usize) -> String {
+	format!("turn budget reached ({max_turns}/{max_turns} tool-calling steps)")
+}
+
+/// Warning used when accumulated turn tokens have reached their ceiling.
+pub(super) fn token_reason(used: u64, cap: u64) -> String {
+	format!("token budget reached ({used} / {cap} tokens)")
+}
+
+/// Warning used when accumulated turn spend has reached its ceiling.
+pub(super) fn turn_spend_reason(used: f64, cap: f64) -> String {
+	format!("turn spend budget reached (${used:.4} / ${cap:.4})")
+}
+
+/// Warning used when live session spend has reached its ceiling.
+pub(super) fn session_spend_reason(live_cost: f64, cap: f64) -> String {
+	format!("session spend budget reached (${live_cost:.4} / ${cap:.2})")
+}
+
+/// Tail notice injected into the final synthesis completion when soft landing is enabled.
+pub(super) fn synthesis_notice(reason: &str, steered: &[String]) -> String {
+	let mut notice = format!(
+		"[EXECUTION BUDGET REACHED — FINAL SYNTHESIS STEP]: {reason}.\n\
+		 Tools are disabled for this final step. Do NOT attempt further tool calls. \
+		 Synthesize a clear, thorough summary of everything discovered, modified, \
+		 verified, and any remaining follow-up items based on the completed steps above."
+	);
+	if !steered.is_empty() {
+		notice.push_str("\n\n[LIVE STEERING DIRECTIVES]:\n- ");
+		notice.push_str(&steered.join("\n- "));
+	}
+	notice
+}
+
+/// Standalone steering block appended to a pending notice when no budget cap fired.
+pub(super) fn steering_directive_block(steered: &[String]) -> String {
+	format!(
+		"[LIVE STEERING DIRECTIVE — adapt your remaining steps accordingly]:\n- {}",
+		steered.join("\n- ")
+	)
+}
+
+/// Append a notice to any pending tail notice, or install it as the pending notice.
+pub(super) fn append_notice(existing: &mut Option<String>, addition: &str) {
+	match existing {
+		Some(text) => {
+			text.push_str("\n\n");
+			text.push_str(addition);
+		}
+		None => *existing = Some(addition.to_string()),
+	}
+}
+
+/// Whether a tool result carries the swarm escalation sentinel that stops a turn.
+pub(super) fn is_escalation_signal(text: &str) -> bool {
+	text.starts_with(ESCALATION_SIGNAL_PREFIX)
+}

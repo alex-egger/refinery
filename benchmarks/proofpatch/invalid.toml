@@ -1,0 +1,5 @@
+schema_version = 1
+title = "Unenforced budget"
+goal = "Reject controls the runtime does not enforce"
+allowed_paths = ["src"]
+max_cost_usd = 3.0

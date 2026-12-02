@@ -1,0 +1,148 @@
+//! Workbench actions and palette command catalogue.
+
+use super::{CMD_PALETTE, CMD_TAB_NEW, CMD_TAB_NEXT, CMD_TAB_PREV, SessionId};
+
+/// Typed intent from workbench-specific keys / palette entries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkbenchAction {
+	None,
+	OpenPalette,
+	ToggleOps,
+	NewTab(Option<String>),
+	NextTab,
+	PrevTab,
+	SelectTab(SessionId),
+	CloseTab(Option<SessionId>),
+	RenameTab(String),
+	Tabs,
+	/// Ordinary slash command the host should dispatch.
+	Command(String),
+}
+
+impl WorkbenchAction {
+	/// Wire encoding for hosts that only understand `ComposerAction::Command(String)`.
+	pub fn as_command(&self) -> Option<String> {
+		match self {
+			Self::None => None,
+			Self::OpenPalette => Some(CMD_PALETTE.to_string()),
+			Self::ToggleOps => Some("/ops".to_string()),
+			Self::NewTab(title) => Some(match title {
+				Some(title) => format!("{CMD_TAB_NEW} {title}"),
+				None => CMD_TAB_NEW.to_string(),
+			}),
+			Self::NextTab => Some(CMD_TAB_NEXT.to_string()),
+			Self::PrevTab => Some(CMD_TAB_PREV.to_string()),
+			Self::SelectTab(id) => Some(format!("/tabselect {id}")),
+			Self::CloseTab(Some(id)) => Some(format!("/tabclose {id}")),
+			Self::CloseTab(None) => Some("/tabclose".to_string()),
+			Self::RenameTab(title) => Some(format!("/tabrename {title}")),
+			Self::Tabs => Some("/tabs".to_string()),
+			Self::Command(cmd) => Some(cmd.clone()),
+		}
+	}
+}
+
+/// One entry in the command palette.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaletteCommand {
+	pub label: &'static str,
+	pub command: &'static str,
+	pub hint: &'static str,
+	pub action: WorkbenchAction,
+}
+
+pub fn palette_commands() -> [PaletteCommand; 8] {
+	[
+		PaletteCommand {
+			label: "/help",
+			command: "/help",
+			hint: "keys & commands",
+			action: WorkbenchAction::Command("/help".to_string()),
+		},
+		PaletteCommand {
+			label: "/tab new",
+			command: "/tabnew",
+			hint: "new session tab",
+			action: WorkbenchAction::NewTab(None),
+		},
+		PaletteCommand {
+			label: "/tasks",
+			command: "/tasks",
+			hint: "task list",
+			action: WorkbenchAction::Command("/tasks".to_string()),
+		},
+		PaletteCommand {
+			label: "/convoy list",
+			command: "/convoy list",
+			hint: "shared convoy DAG",
+			action: WorkbenchAction::Command("/convoy list".to_string()),
+		},
+		PaletteCommand {
+			label: "/queue",
+			command: "/queue",
+			hint: "queued prompts",
+			action: WorkbenchAction::Command("/queue".to_string()),
+		},
+		PaletteCommand {
+			label: "/budget",
+			command: "/budget",
+			hint: "spend & limits",
+			action: WorkbenchAction::Command("/budget".to_string()),
+		},
+		PaletteCommand {
+			label: "/verify",
+			command: "/verify",
+			hint: "verify workspace",
+			action: WorkbenchAction::Command("/verify".to_string()),
+		},
+		PaletteCommand {
+			label: "/v",
+			command: "/v",
+			hint: "cycle verbosity",
+			action: WorkbenchAction::Command("/v".to_string()),
+		},
+	]
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn palette_catalogue_has_all_vertical_slice_commands() {
+		let cmds = palette_commands();
+		let labels: Vec<_> = cmds.iter().map(|c| c.label).collect();
+		for expected in [
+			"/help",
+			"/tab new",
+			"/tasks",
+			"/convoy list",
+			"/queue",
+			"/budget",
+			"/verify",
+			"/v",
+		] {
+			assert!(labels.contains(&expected), "missing {expected}");
+		}
+	}
+
+	#[test]
+	fn action_wire_encoding_round_trips_through_command_protocol() {
+		assert_eq!(
+			WorkbenchAction::OpenPalette.as_command().as_deref(),
+			Some("/palette")
+		);
+		assert_eq!(
+			WorkbenchAction::NewTab(Some("alpha".into()))
+				.as_command()
+				.as_deref(),
+			Some("/tabnew alpha")
+		);
+		assert_eq!(
+			WorkbenchAction::Command("/help".into())
+				.as_command()
+				.as_deref(),
+			Some("/help")
+		);
+	}
+}

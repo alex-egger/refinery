@@ -1,0 +1,237 @@
+//! Exclusive host-checkout write lease for `worktree = false` mutating workers.
+//!
+//! Combines deterministic in-process ownership tracking with a best-effort advisory lock file
+//! (`<git-common-dir>/loop-host-write.lock`) so concurrent mutating host tasks fail fast with an
+//! actionable conflict error without touching tracked files or requiring a clean host checkout.
+
+use std::{
+	collections::HashMap,
+	fs::{File, OpenOptions},
+	io::{Read, Seek, SeekFrom, Write},
+	path::{Path, PathBuf},
+	sync::{LazyLock, Mutex},
+};
+
+use super::repo::resolve_repo_layout;
+
+pub(crate) const HOST_WRITE_LOCK_FILE: &str = "loop-host-write.lock";
+
+#[derive(Debug, Clone)]
+struct HostLeaseOwner {
+	task_id: usize,
+	role: String,
+}
+
+static ACTIVE_HOST_LEASES: LazyLock<Mutex<HashMap<PathBuf, HostLeaseOwner>>> =
+	LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// RAII guard holding exclusive write ownership over a host checkout for a `worktree = false` worker.
+#[derive(Debug)]
+pub struct HostWriteLease {
+	lease_key: PathBuf,
+	task_id: usize,
+	lock_file: Option<File>,
+}
+
+#[allow(dead_code)]
+impl HostWriteLease {
+	pub fn task_id(&self) -> usize {
+		self.task_id
+	}
+
+	pub fn lease_key(&self) -> &Path {
+		&self.lease_key
+	}
+}
+
+impl Drop for HostWriteLease {
+	fn drop(&mut self) {
+		if let Ok(mut leases) = ACTIVE_HOST_LEASES.lock()
+			&& leases
+				.get(&self.lease_key)
+				.is_some_and(|owner| owner.task_id == self.task_id)
+		{
+			leases.remove(&self.lease_key);
+		}
+		if let Some(file) = &self.lock_file {
+			let _ = file.unlock();
+		}
+	}
+}
+
+fn resolve_lease_target(host_workspace: &Path) -> (PathBuf, Option<PathBuf>) {
+	match resolve_repo_layout(host_workspace) {
+		Ok(layout) => {
+			let lock_path = layout.git_common_dir.join(HOST_WRITE_LOCK_FILE);
+			(layout.git_common_dir, Some(lock_path))
+		}
+		Err(_) => {
+			let key = host_workspace
+				.canonicalize()
+				.unwrap_or_else(|_| host_workspace.to_path_buf());
+			(key, None)
+		}
+	}
+}
+
+/// Returns `true` when an in-process worker currently holds the host write lease for `host_workspace`.
+pub fn is_host_write_lease_held(host_workspace: &Path) -> bool {
+	let (lease_key, _) = resolve_lease_target(host_workspace);
+	ACTIVE_HOST_LEASES
+		.lock()
+		.unwrap_or_else(|e| e.into_inner())
+		.contains_key(&lease_key)
+}
+
+/// Acquire an exclusive host write lease for a mutating `worktree = false` worker.
+///
+/// Does not require a clean host tree. Fails with an actionable conflict message if another
+/// in-process mutating host worker or another process already holds the host write lock.
+pub fn acquire_host_write_lease(
+	host_workspace: &Path,
+	task_id: usize,
+	role: &str,
+) -> Result<HostWriteLease, String> {
+	let (lease_key, lock_path) = resolve_lease_target(host_workspace);
+	let mut leases = ACTIVE_HOST_LEASES.lock().unwrap_or_else(|e| e.into_inner());
+
+	if let Some(existing) = leases.get(&lease_key) {
+		return Err(format!(
+			"host write lease conflict: subagent #{} ({}) already holds exclusive host checkout write access (`worktree: false`); wait for it to finish, cancel it, or launch with `worktree: true`",
+			existing.task_id, existing.role
+		));
+	}
+
+	let mut lock_file = None;
+	if let Some(path) = lock_path
+		&& let Ok(mut file) = OpenOptions::new()
+			.read(true)
+			.write(true)
+			.create(true)
+			.truncate(false)
+			.open(&path)
+	{
+		match file.try_lock() {
+			Ok(()) => {
+				let _ = file.set_len(0);
+				let _ = file.seek(SeekFrom::Start(0));
+				let _ = writeln!(
+					file,
+					"pid={} task_id={task_id} role={role}",
+					std::process::id()
+				);
+				let _ = file.flush();
+				lock_file = Some(file);
+			}
+			Err(std::fs::TryLockError::WouldBlock) => {
+				let mut holder = String::new();
+				let _ = file.seek(SeekFrom::Start(0));
+				let _ = file.read_to_string(&mut holder);
+				let holder_trimmed = holder.trim();
+				#[cfg(test)]
+				{
+					if is_host_workspace(host_workspace)
+						&& let Some(pid) = parse_holder_pid(holder_trimmed)
+						&& is_ancestor_process(pid)
+					{
+						// Running under harness that already holds the host lease.
+						// In-process ACTIVE_HOST_LEASES enforces lease exclusivity for tests.
+						lock_file = None;
+					} else {
+						let holder_note = if holder_trimmed.is_empty() {
+							String::new()
+						} else {
+							format!(" ({holder_trimmed})")
+						};
+						return Err(format!(
+							"host write lease conflict: another process holds exclusive host checkout write lock `{}`{holder_note}; wait for that host task to finish or launch with `worktree: true`",
+							path.display()
+						));
+					}
+				}
+				#[cfg(not(test))]
+				{
+					let holder_note = if holder_trimmed.is_empty() {
+						String::new()
+					} else {
+						format!(" ({holder_trimmed})")
+					};
+					return Err(format!(
+						"host write lease conflict: another process holds exclusive host checkout write lock `{}`{holder_note}; wait for that host task to finish or launch with `worktree: true`",
+						path.display()
+					));
+				}
+			}
+			Err(_) => {
+				// Best-effort advisory lock fallback on filesystems without flock support.
+			}
+		}
+	}
+
+	leases.insert(
+		lease_key.clone(),
+		HostLeaseOwner {
+			task_id,
+			role: role.to_string(),
+		},
+	);
+
+	Ok(HostWriteLease {
+		lease_key,
+		task_id,
+		lock_file,
+	})
+}
+
+#[cfg(test)]
+fn parse_holder_pid(holder: &str) -> Option<u32> {
+	for part in holder.split_whitespace() {
+		if let Some(pid_str) = part.strip_prefix("pid=")
+			&& let Ok(pid) = pid_str.parse::<u32>()
+		{
+			return Some(pid);
+		}
+	}
+	None
+}
+
+#[cfg(test)]
+fn is_ancestor_process(target_pid: u32) -> bool {
+	let mut current = std::process::id();
+	if current == target_pid {
+		return false;
+	}
+	for _ in 0..64 {
+		let stat_path = format!("/proc/{current}/stat");
+		let Ok(content) = std::fs::read_to_string(&stat_path) else {
+			break;
+		};
+		let Some(paren_idx) = content.rfind(')') else {
+			break;
+		};
+		let rest = &content[paren_idx + 1..];
+		let mut fields = rest.split_whitespace();
+		let _state = fields.next();
+		let Some(ppid_str) = fields.next() else {
+			break;
+		};
+		let Ok(ppid) = ppid_str.parse::<u32>() else {
+			break;
+		};
+		if ppid == target_pid {
+			return true;
+		}
+		if ppid <= 1 || ppid == current {
+			break;
+		}
+		current = ppid;
+	}
+	false
+}
+
+#[cfg(test)]
+fn is_host_workspace(host_workspace: &Path) -> bool {
+	let host_root = &*crate::loop_v1::tools::workspace::WORKSPACE_ROOT;
+	host_workspace == host_root
+		|| host_workspace.canonicalize().ok().as_deref() == Some(host_root)
+}

@@ -1,0 +1,405 @@
+//! Structured JSON and plain-text tool result syntax highlighting (`LINE#HASH` anchors, diagnostics).
+
+use ratatui::{
+	style::{Modifier, Style},
+	text::{Line, Span},
+};
+use serde_json::Value;
+
+use crate::loop_v1::tui::theme::{
+	ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, BRAND_VIOLET, TEXT_BODY,
+	TEXT_DIM, TEXT_MUTED,
+};
+
+use super::sanitize_text;
+
+/// Format tool result items into syntax-highlighted multi-line `Line<'static>`s.
+pub fn format_tool_result_lines(
+	contents: &[rig::message::ToolResultContent],
+) -> Vec<Line<'static>> {
+	let mut lines = Vec::new();
+	for item in contents {
+		match item {
+			rig::message::ToolResultContent::Text(t) => {
+				let clean = sanitize_text(&t.text);
+				if let Ok(val) = serde_json::from_str::<Value>(clean.trim()) {
+					format_json_value(&val, 0, &mut lines);
+				} else {
+					for l in clean.split('\n') {
+						lines.push(style_multiline_line("", l));
+					}
+				}
+			}
+			rig::message::ToolResultContent::Json { value } => {
+				format_json_value(value, 0, &mut lines);
+			}
+			rig::message::ToolResultContent::Image(_) => {
+				lines.push(Line::from(Span::styled(
+					"[image attachment]",
+					Style::default().fg(TEXT_DIM),
+				)));
+			}
+		}
+	}
+	if lines.is_empty() {
+		lines.push(Line::from(Span::styled(
+			"(empty output)",
+			Style::default().fg(TEXT_DIM),
+		)));
+	}
+	lines
+}
+
+/// Human-friendly verbose JSON formatter that expands multi-line string values
+/// into real indented lines instead of escaped `\n` blobs.
+pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'static>>) {
+	let pad = "  ".repeat(indent);
+	match val {
+		Value::Object(map) => {
+			if map.is_empty() {
+				out.push(Line::from(Span::styled(
+					format!("{pad}{{}}"),
+					Style::default().fg(TEXT_DIM),
+				)));
+				return;
+			}
+			for (k, v) in map {
+				match v {
+					Value::String(s) if s.contains('\n') => {
+						out.push(Line::from(vec![
+							Span::raw(pad.clone()),
+							Span::styled(format!("{k}: "), Style::default().fg(BRAND_CYAN)),
+							Span::styled("│", Style::default().fg(BORDER_DIM)),
+						]));
+						let block_pad = "  ".repeat(indent + 1);
+						for line in sanitize_text(s).split('\n') {
+							out.push(style_multiline_line(&block_pad, line));
+						}
+					}
+					Value::String(s) if s.is_empty() => {
+						out.push(Line::from(vec![
+							Span::raw(pad.clone()),
+							Span::styled(format!("{k}: "), Style::default().fg(BRAND_CYAN)),
+							Span::styled("\"\"", Style::default().fg(TEXT_DIM)),
+						]));
+					}
+					Value::Object(inner) if !inner.is_empty() => {
+						out.push(Line::from(vec![
+							Span::raw(pad.clone()),
+							Span::styled(format!("{k}:"), Style::default().fg(BRAND_CYAN)),
+						]));
+						format_json_value(v, indent + 1, out);
+					}
+					Value::Array(arr)
+						if !arr.is_empty()
+							&& arr.iter().any(|el| el.is_object() || el.is_array()) =>
+					{
+						out.push(Line::from(vec![
+							Span::raw(pad.clone()),
+							Span::styled(
+								format!("{k}: [{} items]", arr.len()),
+								Style::default().fg(BRAND_CYAN),
+							),
+						]));
+						for (idx, el) in arr.iter().enumerate() {
+							out.push(Line::from(vec![
+								Span::raw("  ".repeat(indent + 1)),
+								Span::styled(
+									format!("- #{idx}"),
+									Style::default().fg(TEXT_DIM),
+								),
+							]));
+							format_json_value(el, indent + 2, out);
+						}
+					}
+					_ => {
+						let mut spans = vec![
+							Span::raw(pad.clone()),
+							Span::styled(format!("{k}: "), Style::default().fg(BRAND_CYAN)),
+						];
+						spans.extend(inline_value_spans(v));
+						out.push(Line::from(spans));
+					}
+				}
+			}
+		}
+		Value::Array(arr) => {
+			if arr.is_empty() {
+				out.push(Line::from(Span::styled(
+					format!("{pad}[]"),
+					Style::default().fg(TEXT_DIM),
+				)));
+				return;
+			}
+			for el in arr {
+				if el.is_object() || el.is_array() {
+					format_json_value(el, indent + 1, out);
+				} else {
+					let mut spans = vec![
+						Span::raw(pad.clone()),
+						Span::styled("- ", Style::default().fg(BORDER_DIM)),
+					];
+					spans.extend(inline_value_spans(el));
+					out.push(Line::from(spans));
+				}
+			}
+		}
+		Value::String(s) if s.contains('\n') => {
+			for line in sanitize_text(s).split('\n') {
+				out.push(style_multiline_line(&pad, line));
+			}
+		}
+		other => {
+			let mut spans = vec![Span::raw(pad)];
+			spans.extend(inline_value_spans(other));
+			out.push(Line::from(spans));
+		}
+	}
+}
+
+/// Highlight plain-text tool envelopes, `LINE#HASH|code` anchors, and `[#[attr] ...]` tags.
+fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
+	let trimmed = line.trim();
+
+	if trimmed == "..."
+		|| trimmed == "--"
+		|| trimmed == "--- stdout ---"
+		|| trimmed == "--- stderr ---"
+		|| trimmed == "--- panic anchors ---"
+	{
+		let mut spans = Vec::with_capacity(2);
+		if !pad.is_empty() {
+			spans.push(Span::raw(pad.to_string()));
+		}
+		spans.push(Span::styled(
+			line.to_string(),
+			Style::default().fg(TEXT_DIM).add_modifier(Modifier::ITALIC),
+		));
+		return Line::from(spans);
+	}
+
+	if pad.is_empty()
+		&& let Some((head, rest)) = line.split_once(": ")
+		&& matches!(
+			head,
+			"file"
+				| "dir"
+				| "grep"
+				| "patched"
+				| "appended"
+				| "wrote"
+				| "moved"
+				| "created directory"
+				| "deleted file"
+				| "deleted directory"
+				| "refactor_rename"
+				| "cargo check"
+				| "cargo test"
+				| "cargo fmt"
+				| "cargo clippy"
+				| "cargo verify"
+		) {
+		let status_color = if rest.starts_with("failed") {
+			ACCENT_ERR
+		} else if rest.starts_with("ok") || rest.starts_with("passed") {
+			ACCENT_OK
+		} else {
+			TEXT_MUTED
+		};
+		return Line::from(vec![
+			Span::styled(
+				format!("{head}: "),
+				Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
+			),
+			Span::styled(rest.to_string(), Style::default().fg(status_color)),
+		]);
+	}
+
+	if trimmed.starts_with("✗ error") {
+		return Line::from(vec![
+			Span::raw(pad.to_string()),
+			Span::styled(
+				line.to_string(),
+				Style::default().fg(ACCENT_ERR).add_modifier(Modifier::BOLD),
+			),
+		]);
+	}
+	if trimmed.starts_with("⚠ warning") || trimmed.starts_with("[verify:") {
+		return Line::from(vec![
+			Span::raw(pad.to_string()),
+			Span::styled(line.to_string(), Style::default().fg(ACCENT_WARN)),
+		]);
+	}
+	if trimmed.starts_with("--> ") {
+		return Line::from(vec![
+			Span::raw(pad.to_string()),
+			Span::styled(line.to_string(), Style::default().fg(BRAND_CYAN)),
+		]);
+	}
+
+	if let Some((prefix, rest)) = line.split_once('|')
+		&& prefix.contains('#')
+		&& prefix.len() <= 80
+		&& prefix.bytes().any(|b| b.is_ascii_digit())
+	{
+		let mut spans = Vec::with_capacity(5);
+		if !pad.is_empty() {
+			spans.push(Span::raw(pad.to_string()));
+		}
+		spans.push(Span::styled(
+			prefix.to_string(),
+			Style::default().fg(TEXT_DIM),
+		));
+		spans.push(Span::styled("│", Style::default().fg(BORDER_DIM)));
+
+		if let Some((sig_part, attr_part)) = rest.rsplit_once("  [#[attr] ") {
+			spans.push(Span::styled(
+				sig_part.to_string(),
+				Style::default().fg(TEXT_BODY),
+			));
+			spans.push(Span::styled(
+				format!("  [#[attr] {attr_part}"),
+				Style::default().fg(BRAND_VIOLET),
+			));
+		} else {
+			spans.push(Span::styled(
+				rest.to_string(),
+				Style::default().fg(TEXT_BODY),
+			));
+		}
+		return Line::from(spans);
+	}
+
+	if let Some((hash_pos, _)) = line.match_indices('#').next()
+		&& hash_pos > 0
+		&& hash_pos < 80
+		&& let Some(colon_rel) = line[hash_pos..].find(':')
+		&& colon_rel <= 4
+	{
+		let split_at = hash_pos + colon_rel;
+		let prefix = &line[..split_at];
+		let rest = &line[split_at + 1..];
+		if prefix.bytes().any(|b| b.is_ascii_digit()) {
+			let mut spans = Vec::with_capacity(4);
+			if !pad.is_empty() {
+				spans.push(Span::raw(pad.to_string()));
+			}
+			spans.push(Span::styled(
+				prefix.to_string(),
+				Style::default().fg(TEXT_DIM),
+			));
+			spans.push(Span::styled("┊", Style::default().fg(BORDER_DIM)));
+			spans.push(Span::styled(
+				rest.to_string(),
+				Style::default().fg(TEXT_MUTED),
+			));
+			return Line::from(spans);
+		}
+	}
+
+	let mut spans = Vec::with_capacity(2);
+	if !pad.is_empty() {
+		spans.push(Span::raw(pad.to_string()));
+	}
+	spans.push(Span::styled(
+		line.to_string(),
+		Style::default().fg(TEXT_BODY),
+	));
+	Line::from(spans)
+}
+
+fn inline_value_spans(val: &Value) -> Vec<Span<'static>> {
+	match val {
+		Value::Null => vec![Span::styled("null", Style::default().fg(TEXT_DIM))],
+		Value::Bool(true) => vec![Span::styled(
+			"true",
+			Style::default().fg(ACCENT_OK).add_modifier(Modifier::BOLD),
+		)],
+		Value::Bool(false) => vec![Span::styled(
+			"false",
+			Style::default().fg(ACCENT_ERR).add_modifier(Modifier::BOLD),
+		)],
+		Value::Number(n) => vec![Span::styled(
+			n.to_string(),
+			Style::default().fg(ACCENT_WARN),
+		)],
+		Value::String(s) => vec![Span::styled(
+			format!("\"{}\"", sanitize_text(s)),
+			Style::default().fg(ACCENT_OK),
+		)],
+		Value::Array(arr) => {
+			let joined = arr
+				.iter()
+				.map(Value::to_string)
+				.collect::<Vec<_>>()
+				.join(", ");
+			vec![Span::styled(
+				format!("[{}]", sanitize_text(&joined)),
+				Style::default().fg(TEXT_BODY),
+			)]
+		}
+		Value::Object(_) => vec![Span::styled(
+			sanitize_text(&val.to_string()),
+			Style::default().fg(TEXT_BODY),
+		)],
+	}
+}
+
+pub(crate) fn compact_json_summary(val: &Value, max_chars: usize) -> String {
+	let raw = match val {
+		Value::Object(map) => map
+			.iter()
+			.map(|(k, v)| {
+				let v_str = match v {
+					Value::String(s) => {
+						let first = s.lines().next().unwrap_or_default();
+						if s.contains('\n') {
+							format!("\"{first}…\"")
+						} else {
+							format!("\"{first}\"")
+						}
+					}
+					other => other.to_string(),
+				};
+				format!("{k}: {v_str}")
+			})
+			.collect::<Vec<_>>()
+			.join(", "),
+		other => other.to_string(),
+	};
+	let clean = sanitize_text(&raw);
+	match clean.char_indices().nth(max_chars) {
+		Some((idx, _)) => format!("{}…", &clean[..idx]),
+		None => clean,
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::loop_v1::tui::render::truncate_styled_lines;
+	use serde_json::json;
+
+	#[test]
+	fn format_json_expands_multiline_strings_and_truncates_cleanly() {
+		let val = json!({
+			"ok": true,
+			"preview": "1#aa|fn a() {}\n2#bb|fn b() {}"
+		});
+		let mut out = Vec::new();
+		format_json_value(&val, 0, &mut out);
+		assert!(out.len() >= 4);
+
+		let capped = truncate_styled_lines(out, 2);
+		assert_eq!(capped.len(), 3);
+	}
+
+	#[test]
+	fn plain_text_tool_envelopes_highlight_headers_and_anchors() {
+		let content = vec![rig::message::ToolResultContent::text(
+			"file: src/lib.rs (lines 1..2 of 15)\n1#aa|pub mod loop_v1;  [#[attr] 1#aa]\n...",
+		)];
+		let rendered = format_tool_result_lines(&content);
+		assert_eq!(rendered.len(), 3);
+	}
+}

@@ -1,0 +1,140 @@
+//! Intersection-only native tool ceilings for model presets.
+//!
+//! Role packs remain the capability boundary. These profiles only remove schemas that a
+//! preset does not need; they never grant a tool missing from the role or root ceiling.
+
+use crate::loop_v1::model::ModelSpec;
+
+const FULL: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"file_outline",
+	"code_context",
+	"grep",
+	"inspect_crate",
+	"find_symbol",
+	"ast_query",
+	"create_directory",
+	"write_file",
+	"append_file",
+	"patch_lines",
+	"move_file",
+	"delete_file",
+	"refactor_rename",
+	"checkpoint_workspace",
+	"cargo_check",
+	"cargo_fmt",
+	"cargo_test",
+	"cargo_verify",
+	"workspace_diff",
+	"delegate_task",
+	"swarm_orchestrate",
+	"escalate_blocker",
+	"commit_host_patch",
+	"web_fetch",
+	"docs_search",
+	"pdf_read",
+	"pdf_write",
+	"shell",
+];
+
+const COMPACT: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"file_outline",
+	"code_context",
+	"grep",
+	"inspect_crate",
+	"find_symbol",
+	"write_file",
+	"patch_lines",
+	"refactor_rename",
+	"cargo_verify",
+	"workspace_diff",
+	"delegate_task",
+	"swarm_orchestrate",
+	"escalate_blocker",
+	"web_fetch",
+	"docs_search",
+	"pdf_read",
+];
+
+const MINIMAL: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"file_outline",
+	"code_context",
+	"grep",
+	"find_symbol",
+	"write_file",
+	"patch_lines",
+	"cargo_verify",
+	"workspace_diff",
+	"delegate_task",
+	"swarm_orchestrate",
+	"escalate_blocker",
+	"web_fetch",
+	"pdf_read",
+];
+
+pub(crate) fn model_tool_ceiling(model: &ModelSpec) -> &'static [&'static str] {
+	match model {
+		ModelSpec::Cheap | ModelSpec::Hy4 => MINIMAL,
+		ModelSpec::Custom(_) => COMPACT,
+		ModelSpec::Glm | ModelSpec::Kimi => FULL,
+	}
+}
+
+pub(crate) fn native_tool_allowed(model: &ModelSpec, name: &str) -> bool {
+	model_tool_ceiling(model).contains(&name)
+}
+
+pub(crate) fn filter_model_tools<I, S>(model: &ModelSpec, tools: I) -> Vec<String>
+where
+	I: IntoIterator<Item = S>,
+	S: AsRef<str>,
+{
+	tools
+		.into_iter()
+		.filter(|name| native_tool_allowed(model, name.as_ref()))
+		.map(|name| name.as_ref().to_string())
+		.collect()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn ceilings_are_nested_and_commit_and_shell_are_strong_root_only() {
+		for name in MINIMAL {
+			assert!(COMPACT.contains(name), "{name}");
+		}
+		for name in COMPACT {
+			assert!(FULL.contains(name), "{name}");
+		}
+		for model in [ModelSpec::Cheap, ModelSpec::Hy4] {
+			assert!(!native_tool_allowed(&model, "shell"));
+			assert!(!native_tool_allowed(&model, "commit_host_patch"));
+		}
+		assert!(native_tool_allowed(&ModelSpec::Kimi, "shell"));
+		assert!(native_tool_allowed(&ModelSpec::Kimi, "commit_host_patch"));
+	}
+
+	#[test]
+	fn filtering_preserves_role_order_without_widening() {
+		assert_eq!(
+			filter_model_tools(
+				&ModelSpec::Cheap,
+				[
+					"read_file",
+					"shell",
+					"pdf_read",
+					"not_a_tool",
+					"patch_lines"
+				],
+			),
+			["read_file", "pdf_read", "patch_lines"]
+		);
+	}
+}

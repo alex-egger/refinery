@@ -1,0 +1,7 @@
+schema_version = 1
+name = "cheap-default"
+model = "cheap"
+max_turns = 20
+max_tokens = 40000
+max_cost_usd = 0.20
+prompt_suffix = "This is an isolated benchmark fixture. Make the smallest correct change, do not edit tests or files outside the allowed paths, and verify the focused test before finishing."

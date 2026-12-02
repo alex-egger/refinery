@@ -1,0 +1,7 @@
+schema_version = 1
+title = "Repair parser"
+goal = "Upgrade the parser and repair all breaking call sites"
+allowed_paths = ["src/parser", "tests/parser"]
+allow_host_commit = false
+[acceptance]
+test_filter = "parser::tests"

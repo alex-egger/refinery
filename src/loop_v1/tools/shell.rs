@@ -1,0 +1,372 @@
+//! Arbitrary shell execution with mandatory one-shot interactive approval.
+
+use std::{path::Path, process::Stdio, time::Duration};
+
+use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::{io::AsyncReadExt, process::Command};
+
+use super::{
+	approval::{ShellApprovalDecision, request_shell_approval},
+	workspace::{
+		active_verify_tracker, current_interactive_session, display_relative,
+		resolve_workspace_path,
+	},
+};
+
+const DEFAULT_TIMEOUT_SECS: u64 = 60;
+const MAX_TIMEOUT_SECS: u64 = 300;
+const STREAM_CAP: usize = 32 * 1024;
+
+#[derive(Debug, Deserialize)]
+pub struct ShellArgs {
+	pub command: String,
+	#[serde(default)]
+	pub cwd: Option<String>,
+	#[serde(default)]
+	pub timeout_secs: Option<u64>,
+}
+
+pub struct Shell;
+
+impl Tool for Shell {
+	const NAME: &'static str = "shell";
+	type Error = ToolExecutionError;
+	type Args = ShellArgs;
+	type Output = String;
+
+	fn description(&self) -> String {
+		"Run a shell command after exact one-shot human approval; bounded output and timeout."
+			.into()
+	}
+
+	fn parameters(&self) -> Value {
+		json!({
+			"type": "object",
+			"required": ["command"],
+			"properties": {
+				"command": { "type": "string", "description": "Exact command for /bin/sh -c (cmd /C on Windows)" },
+				"cwd": { "type": "string", "description": "Workspace-relative working directory (default '.')" },
+				"timeout_secs": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Approval and execution timeout in seconds (default 60)" }
+			}
+		})
+	}
+
+	async fn call(
+		&self,
+		_ctx: &mut ToolContext,
+		args: Self::Args,
+	) -> Result<Self::Output, Self::Error> {
+		shell_exec(args).await
+	}
+}
+
+pub(crate) async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionError> {
+	if args.command.trim().is_empty() {
+		return Err(ToolExecutionError::other("`command` must not be empty"));
+	}
+	if args.command.contains('\0') {
+		return Err(ToolExecutionError::other(
+			"`command` must not contain NUL bytes",
+		));
+	}
+	let session_id = current_interactive_session().ok_or_else(|| {
+		ToolExecutionError::permission_denied(
+			"shell requires interactive HITL approval; headless/delegated commands are refused",
+		)
+	})?;
+	let raw_cwd = args.cwd.as_deref().unwrap_or(".");
+	if Path::new(raw_cwd).is_absolute() {
+		return Err(ToolExecutionError::permission_denied(
+			"`cwd` must be workspace-relative",
+		));
+	}
+	let cwd = resolve_workspace_path(raw_cwd)?;
+	if !cwd.is_dir() {
+		return Err(ToolExecutionError::other(format!(
+			"'{}' is not a directory",
+			cwd.display()
+		)));
+	}
+	let timeout_secs = args
+		.timeout_secs
+		.unwrap_or(DEFAULT_TIMEOUT_SECS)
+		.clamp(1, MAX_TIMEOUT_SECS);
+	let timeout = Duration::from_secs(timeout_secs);
+	let wait = request_shell_approval(
+		session_id,
+		args.command.clone(),
+		cwd.display().to_string(),
+		timeout_secs,
+	)
+	.map_err(ToolExecutionError::permission_denied)?;
+	let resolution = match tokio::time::timeout(timeout, wait.wait()).await {
+		Ok(Ok(resolution)) => resolution,
+		Ok(Err(error)) => return Err(ToolExecutionError::other(error)),
+		Err(_) => {
+			return Err(ToolExecutionError::other(format!(
+				"shell approval timed out after {timeout_secs}s; command was not executed"
+			)));
+		}
+	};
+	if resolution.decision == ShellApprovalDecision::Denied {
+		return Err(ToolExecutionError::permission_denied(format!(
+			"shell command denied{}",
+			resolution
+				.reason
+				.map(|reason| format!(": {reason}"))
+				.unwrap_or_default()
+		)));
+	}
+
+	// A shell is an arbitrary mutation capability, so every approved invocation marks this
+	// task's independent build-verification baseline stale.
+	active_verify_tracker().record_mutation("<shell>");
+	let output = run_process(&args.command, &cwd, timeout).await?;
+	let cwd_display = display_relative(&cwd);
+	let mut rendered = format!(
+		"shell: {} (cwd: {cwd_display}, timeout: {timeout_secs}s) -> {}",
+		sanitize(args.command.as_bytes(), 512).0.replace('\n', " "),
+		output.status
+	);
+	if !output.stdout.is_empty() {
+		rendered.push_str(&format!("\nstdout:\n{}", output.stdout));
+	}
+	if !output.stderr.is_empty() {
+		rendered.push_str(&format!("\nstderr:\n{}", output.stderr));
+	}
+	if output.truncated {
+		rendered.push_str("\n[output capped at 32 KiB per stream]");
+	}
+	Ok(rendered)
+}
+
+struct ProcessOutput {
+	status: std::process::ExitStatus,
+	stdout: String,
+	stderr: String,
+	truncated: bool,
+}
+
+struct ProcessGroupGuard(#[cfg(unix)] Option<u32>);
+
+impl ProcessGroupGuard {
+	fn disarm(&mut self) {
+		#[cfg(unix)]
+		{
+			self.0 = None;
+		}
+	}
+}
+
+impl Drop for ProcessGroupGuard {
+	fn drop(&mut self) {
+		#[cfg(unix)]
+		if let Some(pgid) = self.0.filter(|pgid| *pgid > 1) {
+			let _ = std::process::Command::new("kill")
+				.args(["-KILL", "--", &format!("-{pgid}")])
+				.stdin(Stdio::null())
+				.stdout(Stdio::null())
+				.stderr(Stdio::null())
+				.status();
+		}
+	}
+}
+
+async fn read_bounded<R>(mut reader: R) -> Result<(Vec<u8>, bool), std::io::Error>
+where
+	R: tokio::io::AsyncRead + Unpin,
+{
+	let mut kept = Vec::new();
+	let mut truncated = false;
+	let mut chunk = [0_u8; 8192];
+	loop {
+		let read = reader.read(&mut chunk).await?;
+		if read == 0 {
+			return Ok((kept, truncated));
+		}
+		let remaining = STREAM_CAP.saturating_sub(kept.len());
+		kept.extend_from_slice(&chunk[..read.min(remaining)]);
+		truncated |= read > remaining;
+		// Keep draining after the cap so a verbose child never blocks on a full pipe.
+	}
+}
+
+async fn run_process(
+	command: &str,
+	cwd: &Path,
+	timeout: Duration,
+) -> Result<ProcessOutput, ToolExecutionError> {
+	#[cfg(unix)]
+	let mut process = {
+		let mut command_builder = Command::new("/bin/sh");
+		command_builder.arg("-c");
+		command_builder
+	};
+	#[cfg(windows)]
+	let mut process = {
+		let mut command_builder = Command::new("cmd");
+		command_builder.arg("/C");
+		command_builder
+	};
+	process
+		.arg(command)
+		.current_dir(cwd)
+		.stdin(Stdio::null())
+		.stdout(Stdio::piped())
+		.stderr(Stdio::piped())
+		.kill_on_drop(true);
+	#[cfg(unix)]
+	process.process_group(0);
+	let mut child = process.spawn().map_err(|error| {
+		ToolExecutionError::other(format!("failed to spawn shell: {error}"))
+	})?;
+	let stdout = child
+		.stdout
+		.take()
+		.ok_or_else(|| ToolExecutionError::other("stdout pipe missing"))?;
+	let stderr = child
+		.stderr
+		.take()
+		.ok_or_else(|| ToolExecutionError::other("stderr pipe missing"))?;
+	#[cfg(unix)]
+	let mut guard = ProcessGroupGuard(child.id());
+	#[cfg(windows)]
+	let mut guard = ProcessGroupGuard();
+
+	let execution = async {
+		let (status, stdout, stderr) =
+			tokio::join!(child.wait(), read_bounded(stdout), read_bounded(stderr));
+		let status = status.map_err(|error| {
+			ToolExecutionError::other(format!("shell wait failed: {error}"))
+		})?;
+		let (stdout, stdout_capped) = stdout.map_err(|error| {
+			ToolExecutionError::other(format!("stdout read failed: {error}"))
+		})?;
+		let (stderr, stderr_capped) = stderr.map_err(|error| {
+			ToolExecutionError::other(format!("stderr read failed: {error}"))
+		})?;
+		Ok::<_, ToolExecutionError>((status, stdout, stderr, stdout_capped || stderr_capped))
+	};
+	let (status, stdout, stderr, truncated) =
+		match tokio::time::timeout(timeout, execution).await {
+			Ok(result) => {
+				guard.disarm();
+				result?
+			}
+			Err(_) => {
+				return Err(ToolExecutionError::other(format!(
+					"shell timed out after {}s and was terminated",
+					timeout.as_secs()
+				)));
+			}
+		};
+	let (stdout, stdout_capped) = sanitize(&stdout, STREAM_CAP);
+	let (stderr, stderr_capped) = sanitize(&stderr, STREAM_CAP);
+	Ok(ProcessOutput {
+		status,
+		stdout,
+		stderr,
+		truncated: truncated || stdout_capped || stderr_capped,
+	})
+}
+
+fn sanitize(bytes: &[u8], cap: usize) -> (String, bool) {
+	let text = String::from_utf8_lossy(bytes);
+	let mut chars = text.chars();
+	let mut output = String::new();
+	let mut truncated = false;
+	while let Some(ch) = chars.next() {
+		if ch == '\u{1b}' {
+			match chars.next() {
+				Some('[') => {
+					for next in chars.by_ref() {
+						if ('@'..='~').contains(&next) {
+							break;
+						}
+					}
+				}
+				Some(']') => {
+					for next in chars.by_ref() {
+						if next == '\u{7}' {
+							break;
+						}
+					}
+				}
+				_ => {}
+			}
+			continue;
+		}
+		if ch.is_control() && !matches!(ch, '\n' | '\t') {
+			continue;
+		}
+		if output.len() + ch.len_utf8() > cap {
+			truncated = true;
+			break;
+		}
+		output.push(ch);
+	}
+	(output, truncated)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::loop_v1::tools::{
+		approval::{
+			ShellApprovalEvent, resolve_shell_approval, set_shell_approval_listener,
+			subscribe_shell_approvals,
+		},
+		workspace::with_optional_interactive_session,
+	};
+
+	#[tokio::test]
+	async fn headless_shell_fails_before_spawning() {
+		let error = shell_exec(ShellArgs {
+			command: "printf never".into(),
+			cwd: None,
+			timeout_secs: None,
+		})
+		.await
+		.unwrap_err();
+		assert!(error.to_string().contains("interactive HITL"));
+	}
+
+	#[tokio::test]
+	async fn approved_command_executes_once() {
+		let session_id = 48_101;
+		let mut events = subscribe_shell_approvals();
+		set_shell_approval_listener(true);
+		let task = tokio::spawn(with_optional_interactive_session(
+			Some(session_id),
+			shell_exec(ShellArgs {
+				command: "printf hitl-ok".into(),
+				cwd: None,
+				timeout_secs: Some(5),
+			}),
+		));
+		let request = loop {
+			match events.recv().await.unwrap() {
+				ShellApprovalEvent::Requested(request) if request.session_id == session_id => {
+					break request;
+				}
+				_ => continue,
+			}
+		};
+		resolve_shell_approval(session_id, request.id, ShellApprovalDecision::Approved)
+			.unwrap();
+		let output = task.await.unwrap().unwrap();
+		assert!(output.contains("hitl-ok"), "{output}");
+		assert!(output.contains("exit status: 0"), "{output}");
+	}
+
+	#[test]
+	fn output_is_sanitised_without_cutting_utf8() {
+		let (text, _) = sanitize("\u{1b}[31mred\u{1b}[0m\u{7}\n".as_bytes(), 100);
+		assert_eq!(text, "red\n");
+		let (text, truncated) = sanitize("ééé".as_bytes(), 3);
+		assert_eq!(text, "é");
+		assert!(truncated);
+	}
+}
