@@ -11,13 +11,14 @@ after passing a verified merge queue.
 
 ## At a glance
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 630 unit tests plus integration tests.
+- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 631 unit tests plus integration tests.
 - **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
   provider rate limits that resumes from the last completed tool result instead of redoing work.
 - **Context treated as a budget** — reads return `line#hash` anchors, patches are checked against
   them, stale tool output is tombstoned, and history is compacted.
-- **Shell is gated** — every `shell` call needs a one-shot approval, is denied when nobody is
-  listening, runs in its own process group, and is killed on timeout.
+- **Shell is fail-closed** — a `shell` call runs only with a one-shot approval, in its own process
+  group, and is killed on timeout. No approval prompt is built yet, so for now it refuses every
+  command.
 - **Swarms** — a Convoy is a DAG of tasks; dependency-ready, path-disjoint waves run in separate
   git worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery** — finished task branches are merged into a staging worktree, verified with
@@ -46,26 +47,26 @@ control facade for scripting), `proofpatch`, and `lab`. Configuration lives in
 ```bash
 cargo fmt --check
 cargo check --all-targets --locked
+cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
 
-CI runs these three on every push. The intended gate also includes
-`cargo clippy --all-targets --locked -- -D warnings` (that is `just verify`); it is not in CI yet
-because of an open lint backlog, listed below.
+CI runs these on every push. Together they are `just verify`.
 
 ## Known gaps
 
 This is an early project and these are real. Roughly in the order they are being fixed:
 
-- **The trust boundary is incomplete.** `shell` is approval-gated, but `cargo_check`, `cargo_test`,
-  and `cargo_verify` run code the agent just wrote without going through that gate.
+- **The trust boundary is incomplete.** `shell` goes through the approval broker, but `cargo_check`,
+  `cargo_test`, and `cargo_verify` run code the agent just wrote without it. And the broker has no
+  prompt: nothing in the TUI can grant an approval, so `shell` refuses everything until that exists.
 - `web_fetch` validates only the URL scheme, and the default MCP servers start eagerly at launch,
   including an unpinned `npx …@latest`.
 - The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.
 - Subagent prompts and the HTTP client have no timeout, and the stream watchdog pauses while a tool runs.
 - The Refinery verifies by running the workspace's own `cargo test`. It cannot verify a non-Cargo
   repository, and scope checks are off by default.
-- Errors are mostly stringly typed, and Clippy with `-D warnings` has an open backlog.
+- Errors are mostly stringly typed.
 
 ## Documentation
 
