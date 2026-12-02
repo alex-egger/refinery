@@ -1,14 +1,15 @@
-//! Startup card (`BootState`) and the welcome card that outlives it.
+//! Startup splash (`BootState`) and the welcome card that outlives it.
 //!
-//! Submodules:
-//! - [`banner`]: Permanent scrollback welcome card and shared box-drawing frame helpers.
+//! The splash is the wordmark. For its first second the cells hold flickering static that a
+//! band of the accent sweeps into the letters, left to right. It stays up until the agent is
+//! ready and for at least [`MIN_SPLASH`], so the wordmark always finishes forming.
 
 mod banner;
 
 pub(crate) use banner::build_welcome_banner_lines;
-use banner::{build_bottom_border, build_top_border, frame_row, status_item_spans};
+use banner::{label, status_item_spans};
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ratatui::{
 	style::{Modifier, Style},
@@ -18,16 +19,41 @@ use ratatui::{
 use super::{
 	state::{SPINNER_FRAMES, format_duration},
 	theme::{
-		ACCENT_OK, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM,
-		TEXT_MUTED, smooth_progress_bar,
+		ACCENT_OK, ACCENT_WARN, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
+		smooth_progress_bar,
 	},
 };
 use crate::loop_v1::mcp::{McpBootEvent, McpServerSpec};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Widest the startup card gets, in columns.
-const MAX_CARD_WIDTH: usize = 82;
+/// The wordmark, one line per row of glyphs. Standard box-drawing characters only.
+const WORDMARK: [&str; 6] = [
+	"██████╗  ███████╗ ███████╗ ██╗ ███╗   ██╗ ███████╗ ██████╗  ██╗   ██╗",
+	"██╔══██╗ ██╔════╝ ██╔════╝ ██║ ████╗  ██║ ██╔════╝ ██╔══██╗ ╚██╗ ██╔╝",
+	"██████╔╝ █████╗   █████╗   ██║ ██╔██╗ ██║ █████╗   ██████╔╝  ╚████╔╝ ",
+	"██╔══██╗ ██╔══╝   ██╔══╝   ██║ ██║╚██╗██║ ██╔══╝   ██╔══██╗   ╚██╔╝  ",
+	"██║  ██║ ███████╗ ██║      ██║ ██║ ╚████║ ███████╗ ██║  ██║    ██║   ",
+	"╚═╝  ╚═╝ ╚══════╝ ╚═╝      ╚═╝ ╚═╝  ╚═══╝ ╚══════╝ ╚═╝  ╚═╝    ╚═╝   ",
+];
+
+/// Columns in one line of the wordmark; the tests keep this honest.
+const WORDMARK_WIDTH: u16 = 69;
+
+/// The splash stays up at least this long, however quick the boot is.
+const MIN_SPLASH: Duration = Duration::from_millis(2200);
+
+/// How long the band takes to cross the wordmark.
+const SWEEP: f32 = 1.2;
+
+/// How long the band that marks "ready" takes to cross it.
+const READY_SWEEP: f32 = 0.45;
+
+/// Half the width of a band, in columns.
+const BAND_HALF: f32 = 3.0;
+
+/// Static is drawn from these, in every font's box-drawing and shade range.
+const STATIC: [&str; 8] = ["█", "▓", "▒", "░", "║", "═", "╗", "╚"];
 
 #[derive(Debug, Clone)]
 enum McpSlotState {
@@ -47,7 +73,7 @@ struct McpSlot {
 	state: McpSlotState,
 }
 
-/// Live UI state for the startup card shown while the agent initializes.
+/// Live UI state for the splash shown while the agent initializes.
 pub(crate) struct BootState {
 	model: String,
 	workspace: String,
@@ -55,6 +81,9 @@ pub(crate) struct BootState {
 	display_progress: f32,
 	agent_ready: bool,
 	ready_hold_ticks: usize,
+	started: Instant,
+	/// When the progress bar first read full; the "ready" band starts from here.
+	ready_after: Option<Instant>,
 }
 
 impl BootState {
@@ -74,6 +103,8 @@ impl BootState {
 			display_progress: 0.14,
 			agent_ready: false,
 			ready_hold_ticks: 0,
+			started: Instant::now(),
+			ready_after: None,
 		}
 	}
 
@@ -130,14 +161,18 @@ impl BootState {
 			self.display_progress = 1.0;
 			self.ready_hold_ticks += 1;
 		}
+		if self.display_progress >= 0.999 && self.ready_after.is_none() {
+			self.ready_after = Some(Instant::now());
+		}
 	}
 
-	/// Returns `true` once `AgentLoop` is initialized and the completion sweep has landed.
+	/// Returns `true` once the agent is initialized, the completion sweep has landed, and the
+	/// splash has had [`MIN_SPLASH`] on screen.
 	pub fn is_complete(&self) -> bool {
-		self.agent_ready && self.ready_hold_ticks >= 4
+		self.agent_ready && self.ready_hold_ticks >= 4 && self.started.elapsed() >= MIN_SPLASH
 	}
 
-	/// Lines for the card at this `tick`, centred vertically in a viewport `area_height` rows tall.
+	/// Lines for the splash at this `tick`, centred vertically in a viewport `area_height` rows tall.
 	pub fn render_lines(
 		&self,
 		area_width: u16,
@@ -147,10 +182,10 @@ impl BootState {
 	) -> Vec<Line<'static>> {
 		let finished = self.display_progress >= 0.999;
 
-		let lines = if area_height < 10 || area_width < 52 {
+		let lines = if area_height < 12 || area_width < WORDMARK_WIDTH + 4 {
 			self.render_compact_lines(area_width, tick, elapsed, finished)
 		} else {
-			self.render_card_lines(area_width, tick, elapsed, finished)
+			self.render_splash_lines(area_width, tick, elapsed, finished)
 		};
 
 		let pad = (usize::from(area_height).saturating_sub(lines.len())) / 2;
@@ -159,98 +194,91 @@ impl BootState {
 			.collect()
 	}
 
-	/// The same frame as the welcome card: what is loading, then a progress bar.
-	fn render_card_lines(
+	/// The wordmark, then what is loading, then the progress bar. Rows without a frame.
+	fn render_splash_lines(
 		&self,
 		area_width: u16,
 		tick: usize,
 		elapsed: Duration,
 		finished: bool,
 	) -> Vec<Line<'static>> {
-		let box_w = usize::from(area_width).min(MAX_CARD_WIDTH);
-		let inner_w = box_w.saturating_sub(4);
-		let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
-		let label = |name: &str| {
-			Span::styled(format!("   {name:<10} "), Style::default().fg(TEXT_DIM))
-		};
-		let blank = || frame_row(vec![Span::raw(" ")], inner_w, BORDER_DIM);
+		let t = elapsed.as_secs_f32();
+		let ready_at = self
+			.ready_after
+			.map(|at| at.duration_since(self.started).as_secs_f32());
 
-		let mut out = vec![
-			build_top_border(box_w, BORDER_DIM),
-			frame_row(
-				vec![
-					Span::styled("❯ ", accent),
-					Span::styled(
-						"refinery",
-						Style::default()
-							.fg(TEXT_BRIGHT)
-							.add_modifier(Modifier::BOLD),
+		// The whole block is centred on the wordmark.
+		let margin = " ".repeat(usize::from(area_width.saturating_sub(WORDMARK_WIDTH)) / 2);
+
+		let mut lines: Vec<Line<'static>> = WORDMARK
+			.iter()
+			.enumerate()
+			.map(|(row, glyphs)| wordmark_line(row, glyphs, t, ready_at, tick))
+			.collect();
+
+		lines.push(Line::default());
+
+		// The facts only come forward once the wordmark is nearly formed.
+		if t >= SWEEP * 0.8 {
+			let model = label("model");
+			let body = Style::default().fg(TEXT_BODY);
+			lines.push(Line::from(vec![
+				model,
+				Span::styled(self.model.clone(), body),
+			]));
+			let workspace = label("workspace");
+			lines.push(Line::from(vec![
+				workspace,
+				Span::styled(self.workspace.clone(), body),
+			]));
+
+			let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
+			for slot in &self.mcp_slots {
+				let name = format!("mcp :: {}", slot.name);
+				let (icon, color, detail, timing) = match &slot.state {
+					McpSlotState::Connecting => (
+						spinner,
+						BRAND_CYAN,
+						"spawning stdio server & discovering tools…".to_string(),
+						Some(format_duration(elapsed)),
 					),
-					Span::styled(format!(" v{VERSION}"), Style::default().fg(TEXT_MUTED)),
-				],
-				inner_w,
-				BORDER_DIM,
-			),
-			blank(),
-			frame_row(
-				vec![
-					label("model"),
-					Span::styled(self.model.clone(), Style::default().fg(TEXT_BODY)),
-				],
-				inner_w,
-				BORDER_DIM,
-			),
-			frame_row(
-				vec![
-					label("workspace"),
-					Span::styled(self.workspace.clone(), Style::default().fg(TEXT_BODY)),
-				],
-				inner_w,
-				BORDER_DIM,
-			),
-		];
-
-		let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
-		for slot in &self.mcp_slots {
-			let name = format!("mcp :: {}", slot.name);
-			let (icon, color, detail, timing) = match &slot.state {
-				McpSlotState::Connecting => (
-					spinner,
-					BRAND_CYAN,
-					"spawning stdio server & discovering tools…".to_string(),
-					Some(format_duration(elapsed)),
-				),
-				McpSlotState::Ready {
-					tool_count,
-					elapsed: d,
-				} => (
-					"✓",
-					ACCENT_OK,
-					format!("{tool_count} tools registered"),
-					Some(format_duration(*d)),
-				),
-				McpSlotState::Failed { elapsed: d } => (
-					"▲",
-					ACCENT_WARN,
-					"unavailable (continuing without server)".to_string(),
-					Some(format_duration(*d)),
-				),
-			};
-			out.push(frame_row(
-				status_item_spans(icon, color, &name, &detail, timing),
-				inner_w,
-				BORDER_DIM,
-			));
+					McpSlotState::Ready {
+						tool_count,
+						elapsed: d,
+					} => (
+						"✓",
+						ACCENT_OK,
+						format!("{tool_count} tools registered"),
+						Some(format_duration(*d)),
+					),
+					McpSlotState::Failed { elapsed: d } => (
+						"▲",
+						ACCENT_WARN,
+						"unavailable (continuing without server)".to_string(),
+						Some(format_duration(*d)),
+					),
+				};
+				lines.push(Line::from(status_item_spans(
+					icon, color, &name, &detail, timing,
+				)));
+			}
 		}
 
-		out.push(blank());
+		lines.push(Line::default());
 
 		let pct = (self.display_progress * 100.0).round() as u8;
-		let state_label = if finished { "ready" } else { "initializing" };
+		// The agent can be ready before the wordmark exists; it does not get to say so first.
+		let state_label = if t < SWEEP * 0.8 {
+			"starting"
+		} else if finished {
+			"ready"
+		} else {
+			"initializing"
+		};
 		let right_meta = format!(" {pct:>3}% · {state_label} · {}", format_duration(elapsed));
-		let bar_w = inner_w
-			.saturating_sub(4 + right_meta.chars().count())
-			.max(8);
+		let bar_w = usize::from(area_width)
+			.saturating_sub(2 * margin.len() + 4 + right_meta.chars().count())
+			.clamp(8, 34);
 
 		let mut progress = vec![Span::raw("   ")];
 		progress.extend(smooth_progress_bar(bar_w, self.display_progress));
@@ -264,21 +292,26 @@ impl BootState {
 		progress.push(Span::styled(
 			state_label,
 			Style::default()
-				.fg(if finished { ACCENT_OK } else { BRAND_CYAN })
+				.fg(if state_label == "ready" {
+					ACCENT_OK
+				} else {
+					BRAND_CYAN
+				})
 				.add_modifier(Modifier::BOLD),
 		));
 		progress.push(Span::styled(
 			format!(" · {}", format_duration(elapsed)),
 			Style::default().fg(TEXT_DIM),
 		));
-		out.push(frame_row(progress, inner_w, BORDER_DIM));
+		lines.push(Line::from(progress));
 
-		out.push(blank());
-		out.push(build_bottom_border(box_w, BORDER_DIM));
-		out
+		for line in &mut lines {
+			line.spans.insert(0, Span::raw(margin.clone()));
+		}
+		lines
 	}
 
-	/// Two plain rows for a viewport too small to hold the card.
+	/// A few plain rows for a viewport too small to hold the wordmark.
 	fn render_compact_lines(
 		&self,
 		area_width: u16,
@@ -328,6 +361,103 @@ impl BootState {
 	}
 }
 
+/// One row of the wordmark at time `t`, as runs of equally styled glyphs.
+fn wordmark_line(
+	row: usize,
+	glyphs: &str,
+	t: f32,
+	ready_at: Option<f32>,
+	tick: usize,
+) -> Line<'static> {
+	let mut spans: Vec<Span<'static>> = Vec::new();
+	let mut run = String::new();
+	let mut run_style = Style::default();
+
+	for (col, glyph) in glyphs.chars().enumerate() {
+		let (glyph, style) = splash_cell(glyph, row, col, t, ready_at, tick);
+		if !run.is_empty() && style != run_style {
+			spans.push(Span::styled(std::mem::take(&mut run), run_style));
+		}
+		run_style = style;
+		run.push_str(&glyph);
+	}
+	spans.push(Span::styled(run, run_style));
+	Line::from(spans)
+}
+
+/// What one wordmark cell shows at time `t`: static until the band reaches its column, the
+/// letter glyph in the accent while the band is on it, and the letter in bright text behind it.
+/// Every column yields exactly one cell, blank ones included, so the grid never shifts.
+fn splash_cell(
+	glyph: char,
+	row: usize,
+	col: usize,
+	t: f32,
+	ready_at: Option<f32>,
+	tick: usize,
+) -> (String, Style) {
+	let bright = Style::default().fg(TEXT_BRIGHT);
+	let accent = Style::default().fg(BRAND_CYAN);
+	let x = col as f32;
+	let cols = WORDMARK_WIDTH as f32;
+	if glyph == ' ' && t >= SWEEP {
+		return (" ".to_string(), Style::default());
+	}
+
+	if t < SWEEP {
+		let front = (t / SWEEP) * (cols + 2.0 * BAND_HALF) - BAND_HALF;
+		let behind = front - x;
+		if behind < -BAND_HALF {
+			return (
+				static_at(row, col, tick).to_string(),
+				Style::default().fg(TEXT_DIM),
+			);
+		}
+		if glyph == ' ' {
+			return (" ".to_string(), Style::default());
+		}
+		if behind < BAND_HALF {
+			return (glyph.to_string(), accent);
+		}
+		return (glyph.to_string(), bright);
+	}
+
+	// Settled. A band of the accent crosses once when the agent is ready, and a duller one
+	// keeps crossing after that so the screen never freezes on a slow boot.
+	let settled_from = ready_at.map_or(SWEEP, |at| at.max(SWEEP));
+	let since = t - settled_from;
+	if (0.0..READY_SWEEP).contains(&since) {
+		let centre = (since / READY_SWEEP) * (cols + 2.0 * BAND_HALF) - BAND_HALF;
+		if (centre - x).abs() < BAND_HALF {
+			return (glyph.to_string(), accent);
+		}
+	} else {
+		const PERIOD: f32 = 2.6;
+		let phase = (since.max(0.0) - READY_SWEEP).rem_euclid(PERIOD) / PERIOD;
+		let centre = phase * (cols + 8.0) - 4.0;
+		if (centre - x).abs() < 1.5 {
+			return (glyph.to_string(), Style::default().fg(TEXT_MUTED));
+		}
+	}
+	(glyph.to_string(), bright)
+}
+
+/// Flickering static, re-rolled every other frame. One cell in five stays blank so it breathes.
+fn static_at(row: usize, col: usize, tick: usize) -> &'static str {
+	let seed = ((row * 131 + col) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+		^ ((tick / 2) as u64).wrapping_mul(0xD1B5_4A32_D192_ED03);
+	let mut z = seed ^ (seed >> 30);
+	z = z.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+	z ^= z >> 27;
+	z = z.wrapping_mul(0x94D0_49BB_1331_11EB);
+	let h = z ^ (z >> 31);
+	if h.is_multiple_of(5) {
+		" "
+	} else {
+		STATIC[(h >> 32) as usize % STATIC.len()]
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -338,7 +468,17 @@ mod tests {
 	];
 
 	#[test]
-	fn startup_card_keeps_its_frame_and_reaches_completion() {
+	fn wordmark_cells_go_from_static_through_the_accent_to_bright() {
+		let fg = |t: f32, col: usize| splash_cell('█', 0, col, t, None, 3).1.fg;
+		assert_eq!(fg(0.1, 60), Some(TEXT_DIM));
+		assert_eq!(fg(0.1, 2), Some(BRAND_CYAN));
+		assert_eq!(fg(0.1, 0), Some(TEXT_BRIGHT));
+		assert_eq!(fg(1.6, 60), Some(TEXT_BRIGHT));
+		assert_eq!(splash_cell(' ', 0, 60, 1.6, None, 3).1.fg, None);
+	}
+
+	#[test]
+	fn splash_shows_the_wordmark_and_holds_until_the_minimum_is_up() {
 		let mut boot = BootState::new(
 			"moonshotai/kimi-k3.1-pro".to_string(),
 			"refinery".to_string(),
@@ -350,24 +490,36 @@ mod tests {
 			elapsed: Duration::from_millis(120),
 		});
 
-		let lines = boot.render_lines(90, 16, 5, Duration::from_millis(200));
-		let drawn: Vec<&Line> = lines.iter().filter(|l| l.width() > 0).collect();
-		assert_eq!(drawn.len(), 11);
-		assert!(drawn.iter().all(|l| l.width() == 82));
-		assert!(drawn[0].to_string().starts_with('╭'));
-		assert!(drawn.last().unwrap().to_string().ends_with('╯'));
-		assert!(drawn[1].to_string().contains("refinery"));
+		let lines = boot.render_lines(100, 18, 3, Duration::from_millis(1600));
+		let drawn: Vec<String> = lines
+			.iter()
+			.filter(|l| l.width() > 0)
+			.map(Line::to_string)
+			.collect();
+		assert!(drawn[0].contains("██████╗  ███████╗ ███████╗ ██╗ ███╗   ██╗"));
+		assert!(drawn.iter().any(|l| l.contains("5 tools registered")));
 		assert!(
 			drawn
 				.iter()
-				.any(|l| l.to_string().contains("5 tools registered"))
+				.any(|l| l.contains("ready") || l.contains("initializing")),
+			"{drawn:?}"
+		);
+		assert_eq!(
+			WORDMARK
+				.iter()
+				.map(|l| l.chars().count())
+				.collect::<Vec<_>>(),
+			vec![usize::from(WORDMARK_WIDTH); 6]
 		);
 
 		boot.mark_agent_ready();
 		for _ in 0..30 {
 			boot.step();
 		}
-		assert!(boot.is_complete());
+		assert!(
+			!boot.is_complete(),
+			"the splash has a minimum time on screen"
+		);
 	}
 
 	#[test]
