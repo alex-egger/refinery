@@ -985,12 +985,9 @@ fn cancel_active_turn(
 	with_session_scope_sync(scope, || {
 		tui.set_output_session(session_id);
 		if let Some(state) = sessions.iter_mut().find(|state| state.id == session_id) {
-			session_turn.turn.cancel(
-				tui,
-				&mut state.messages,
-				state.verbosity,
-				state.session_cost,
-			)?;
+			session_turn
+				.turn
+				.cancel(tui, &mut state.messages, state.verbosity)?;
 			state.queued_prompts.clear();
 		}
 		mark_unread_if_background(tui, session_id);
@@ -1176,12 +1173,9 @@ fn handle_turn_poll_scoped(
 				*stream_dirty = false;
 				let mut session_turn = turns.remove(index);
 				let state = &mut sessions[session_index];
-				session_turn.turn.finish(
-					tui,
-					&mut state.messages,
-					state.verbosity,
-					state.session_cost,
-				)?;
+				session_turn
+					.turn
+					.finish(tui, &mut state.messages, state.verbosity)?;
 				verification::maybe_enqueue_verification_gate(
 					tui,
 					&mut state.queued_prompts,

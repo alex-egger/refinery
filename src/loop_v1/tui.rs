@@ -152,6 +152,9 @@ pub struct InlineTui {
 	workbench: Workbench,
 	/// The session whose transcript is in the on-screen window; `None` before the first draw.
 	drawn_session: Option<SessionId>,
+	/// Name of the tool whose call was printed last, so a result only repeats it when it
+	/// would otherwise be ambiguous.
+	last_tool_name: Option<String>,
 }
 
 impl InlineTui {
@@ -187,6 +190,7 @@ impl InlineTui {
 			cursor_mode: None,
 			workbench: Workbench::new(),
 			drawn_session: None,
+			last_tool_name: None,
 		})
 	}
 

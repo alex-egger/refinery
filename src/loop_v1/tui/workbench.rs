@@ -558,6 +558,11 @@ impl Workbench {
 		buf.split_front(buf.len().saturating_sub(keep))
 	}
 
+	/// Whether the next block committed for session `id` needs no blank row before it.
+	pub fn transcript_ends_blank(&self, id: SessionId) -> bool {
+		self.transcripts.get(&id).is_none_or(|buf| buf.ends_blank())
+	}
+
 	/// Remove and return every buffered row that belongs to a session other than `except`.
 	/// Sessions without a window on screen must not hold rows back.
 	pub fn take_transcripts_except(&mut self, except: SessionId) -> Vec<Vec<Cell>> {

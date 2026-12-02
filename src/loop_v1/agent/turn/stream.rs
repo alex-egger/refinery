@@ -187,7 +187,7 @@ impl<'a> ActiveTurn<'a> {
 
 				let args_val = serde_json::Value::Object(tool_call.function.arguments.clone());
 				self.pending_tool_calls.push(tool_call);
-				tui.commit_tool_call(&id_str, &name_str, &args_val, verbosity)?;
+				tui.commit_tool_call(&name_str, &args_val, verbosity)?;
 				committed = true;
 			}
 			MultiTurnStreamItem::ToolResult { tool_result, .. } => {
@@ -247,7 +247,6 @@ impl<'a> ActiveTurn<'a> {
 					summary.total_tokens,
 					summary.cached_tokens,
 					summary.turn_cost,
-					*session_cost,
 					budget_note.as_deref(),
 				)?;
 				GLOBAL_RATE_PACER.note_success();
