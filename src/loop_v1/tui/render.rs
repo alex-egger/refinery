@@ -18,7 +18,10 @@ use ratatui::{
 
 use super::{
 	state::{LivePart, SPINNER_FRAMES, TurnUiState},
-	theme::{BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, smooth_progress_bar},
+	theme::{
+		BRAND_CYAN, MarkdownStyles, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
+		smooth_progress_bar,
+	},
 };
 
 /// Rows for the live region while a turn runs. They are drawn without any frame so they look
@@ -134,7 +137,7 @@ pub(crate) fn build_live_preview_rows(
 				return Vec::new();
 			}
 			let clean = sanitize_text(markdown.trim_matches('\n'));
-			(Vec::new(), markdown_to_owned_lines(&clean))
+			(Vec::new(), markdown_to_owned_lines(&clean, width))
 		}
 		LivePart::Backoff {
 			label,
@@ -219,8 +222,11 @@ pub(crate) fn sanitize_text(s: &str) -> String {
 		.replace('\t', "    ")
 }
 
-pub(crate) fn markdown_to_owned_lines(md: &str) -> Vec<Line<'static>> {
-	let borrowed: Text<'_> = tui_markdown::from_str(md);
+/// Render Markdown with the transcript's own style sheet. `width` is the budget table cells
+/// wrap into; other blocks are wrapped later, as rows.
+pub(crate) fn markdown_to_owned_lines(md: &str, width: u16) -> Vec<Line<'static>> {
+	let options = tui_markdown::Options::new(MarkdownStyles).table_width(width);
+	let borrowed: Text<'_> = tui_markdown::from_str_with_options(md, &options);
 	borrowed
 		.lines
 		.into_iter()

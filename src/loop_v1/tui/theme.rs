@@ -10,9 +10,10 @@
 //! Nothing here sets a background, so the user's terminal theme shows through.
 
 use ratatui::{
-	style::{Color, Style},
+	style::{Color, Modifier, Style},
 	text::Span,
 };
+use tui_markdown::{AlertKind, StyleSheet};
 
 // ── Accent and semantic colours ──────────────────────────────────────────────
 
@@ -32,6 +33,77 @@ pub(crate) const BORDER_DIM: Color = Color::Rgb(51, 65, 85); // #334155
 pub(crate) const DRAWER_BORDER: Color = Color::Rgb(71, 85, 105); // #475569
 
 const EIGHTH_BLOCKS: [char; 8] = [' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉'];
+
+/// Markdown typography for assistant text: bold headings with no background and no `#` markers,
+/// accent inline code, muted list markers and blockquotes, and alerts labelled by word.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct MarkdownStyles;
+
+impl StyleSheet for MarkdownStyles {
+	fn heading(&self, level: u8) -> Style {
+		if level <= 2 {
+			Style::new().add_modifier(Modifier::BOLD)
+		} else {
+			Style::new().fg(TEXT_MUTED).add_modifier(Modifier::BOLD)
+		}
+	}
+
+	fn code(&self) -> Style {
+		Style::new().fg(BRAND_CYAN)
+	}
+
+	fn link(&self) -> Style {
+		Style::new()
+			.fg(BRAND_CYAN)
+			.add_modifier(Modifier::UNDERLINED)
+	}
+
+	fn blockquote(&self) -> Style {
+		Style::new().fg(TEXT_MUTED)
+	}
+
+	fn metadata_block(&self) -> Style {
+		Style::new().fg(TEXT_MUTED)
+	}
+
+	fn math_inline(&self) -> Style {
+		Style::new().fg(TEXT_MUTED).add_modifier(Modifier::ITALIC)
+	}
+
+	fn math_display(&self) -> Style {
+		Style::new().fg(TEXT_MUTED)
+	}
+
+	fn heading_marker(&self, _level: u8) -> &str {
+		""
+	}
+
+	fn alert(&self, kind: AlertKind) -> Style {
+		match kind {
+			AlertKind::Note | AlertKind::Tip | AlertKind::Important => {
+				Style::new().fg(TEXT_MUTED)
+			}
+			AlertKind::Warning => Style::new().fg(ACCENT_WARN),
+			AlertKind::Caution => Style::new().fg(ACCENT_ERR),
+		}
+	}
+
+	fn alert_icon(&self, _kind: AlertKind) -> &str {
+		""
+	}
+
+	fn table_header(&self) -> Style {
+		Style::new().add_modifier(Modifier::BOLD)
+	}
+
+	fn table_border(&self) -> Style {
+		Style::new().fg(TEXT_DIM)
+	}
+
+	fn list_marker(&self) -> Style {
+		Style::new().fg(TEXT_MUTED)
+	}
+}
 
 /// Render a solid 1/8th-cell progress bar of exact terminal column `width`.
 pub(crate) fn smooth_progress_bar(width: usize, progress: f32) -> Vec<Span<'static>> {
