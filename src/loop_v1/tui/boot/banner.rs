@@ -132,7 +132,7 @@ pub(crate) fn build_welcome_banner_lines(
 }
 
 /// Dim, fixed-width label for a `key  value` row of a card.
-fn label(name: &str) -> Span<'static> {
+pub(super) fn label(name: &str) -> Span<'static> {
 	Span::styled(format!("   {name:<10} "), Style::default().fg(TEXT_DIM))
 }
 
