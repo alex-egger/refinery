@@ -1,8 +1,13 @@
-//! Permanent scrollback block formatters (`commit_*` methods on [`InlineTui`]).
+//! Permanent transcript rows (`commit_*` methods on [`InlineTui`]).
+//!
+//! Every block is plain text on the terminal's own background, separated by one blank row:
+//! a `❯` prompt, `● name  args` tool calls with `↳` results under them, dim italic reasoning,
+//! `· title` notes, `×` errors, and one footer line per turn.
 
 use std::time::Duration;
 
 use ratatui::{
+	buffer::Cell,
 	style::{Modifier, Style},
 	text::{Line, Span},
 };
@@ -15,13 +20,12 @@ use super::{
 	boot::build_welcome_banner_lines,
 	render::{
 		compact_json_summary, format_json_value, markdown_to_owned_lines, prepend_gutter,
-		render_gutter_block, render_plain_lines_to_rows, sanitize_text, truncate_styled_lines,
-		wrap_lines_to_rows,
+		render_plain_lines_to_rows, sanitize_text, truncate_styled_lines, wrap_lines_to_rows,
 	},
 	state::{COMPACT_TOOL_MAX_LINES, VERBOSE_TOOL_MAX_LINES, format_duration},
 	theme::{
-		ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, BRAND_VIOLET, TEXT_BODY,
-		TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, format_tokens,
+		ACCENT_ERR, ACCENT_WARN, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
+		format_tokens,
 	},
 };
 
@@ -60,63 +64,56 @@ impl InlineTui {
 	) -> Result<()> {
 		let width = self.term_width();
 		let header = Line::from(vec![
-			Span::styled("╭─ ", Style::default().fg(BRAND_CYAN)),
+			Span::styled("· ", Style::default().fg(TEXT_DIM)),
 			Span::styled(
-				format!("◆ {title}"),
-				Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
+				sanitize_text(title),
+				Style::default().fg(TEXT_MUTED).add_modifier(Modifier::BOLD),
 			),
 		]);
-		let rows = render_gutter_block(
-			width,
-			Some(header),
-			&body_lines,
-			"│ ",
-			Style::default().fg(BRAND_CYAN),
-			true,
-		);
+
+		let mut rows = self.separator();
+		rows.extend(render_plain_lines_to_rows(&[header], width));
+		rows.extend(indented(&body_lines, 2, width));
 		self.commit_rows(&rows)
 	}
 
 	pub fn commit_error(&mut self, message: &str) -> Result<()> {
 		let width = self.term_width();
+		let err = Style::default().fg(ACCENT_ERR);
+		let clean = sanitize_text(message);
+		let mut raw = clean.lines().map(str::to_string);
+		let first = raw.next().unwrap_or_default();
 		let header = Line::from(vec![
-			Span::styled("╭─ ", Style::default().fg(ACCENT_ERR)),
-			Span::styled(
-				"✗ error",
-				Style::default().fg(ACCENT_ERR).add_modifier(Modifier::BOLD),
-			),
+			Span::styled("× ", err.add_modifier(Modifier::BOLD)),
+			Span::styled(first, err),
 		]);
-		let body: Vec<Line<'static>> = sanitize_text(message)
-			.split('\n')
+
+		let body: Vec<Line<'static>> = raw
 			.map(|l| {
 				if let Some(tip_body) = l.trim_start().strip_prefix("tip:") {
 					Line::from(vec![
 						Span::styled(
-							"💡 tip:",
+							"tip ",
 							Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
 						),
 						Span::styled(tip_body.to_string(), Style::default().fg(TEXT_BODY)),
 					])
 				} else {
-					Line::from(Span::styled(l.to_string(), Style::default().fg(ACCENT_ERR)))
+					Line::from(Span::styled(l, Style::default().fg(TEXT_MUTED)))
 				}
 			})
 			.collect();
-		let rows = render_gutter_block(
-			width,
-			Some(header),
-			&body,
-			"│ ",
-			Style::default().fg(ACCENT_ERR),
-			true,
-		);
+
+		let mut rows = self.separator();
+		rows.extend(render_plain_lines_to_rows(&[header], width));
+		rows.extend(indented(&body, 2, width));
 		self.commit_rows(&rows)
 	}
 
 	pub fn commit_user_prompt(&mut self, prompt: &str) -> Result<()> {
 		let width = self.term_width();
 		let body: Vec<Line<'static>> = sanitize_text(prompt)
-			.split('\n')
+			.lines()
 			.map(|l| {
 				Line::from(Span::styled(
 					l.to_string(),
@@ -127,17 +124,18 @@ impl InlineTui {
 			})
 			.collect();
 
-		let mut rows = Vec::new();
-		rows.push(Vec::new());
+		let mut rows = self.separator();
 		let inner_w = width.saturating_sub(2).max(8);
-		let content_rows = wrap_lines_to_rows(&body, inner_w);
-		for (idx, content) in content_rows.into_iter().enumerate() {
-			let gutter = if idx == 0 { "❯ " } else { "┃ " };
-			rows.push(prepend_gutter(
-				gutter,
-				Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
-				content,
-			));
+		for (idx, content) in wrap_lines_to_rows(&body, inner_w).into_iter().enumerate() {
+			let (gutter, style) = if idx == 0 {
+				(
+					"❯ ",
+					Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
+				)
+			} else {
+				("  ", Style::default())
+			};
+			rows.push(prepend_gutter(gutter, style, content));
 		}
 		self.commit_rows(&rows)
 	}
@@ -149,26 +147,10 @@ impl InlineTui {
 		}
 		let width = self.term_width();
 		let clean = sanitize_text(trimmed);
-		let raw_lines: Vec<&str> = clean.split('\n').collect();
-		let line_count = raw_lines.len();
-		let char_count = clean.chars().count();
-
-		let header = Line::from(vec![
-			Span::styled("╭─ ", Style::default().fg(BRAND_VIOLET)),
-			Span::styled(
-				"💭 reasoning",
-				Style::default()
-					.fg(BRAND_VIOLET)
-					.add_modifier(Modifier::BOLD),
-			),
-			Span::styled(
-				format!(
-					" ({line_count} lines · {} chars)",
-					format_tokens(char_count as u64)
-				),
-				Style::default().fg(TEXT_DIM),
-			),
-		]);
+		let raw_lines: Vec<&str> = clean.lines().collect();
+		let thinking = Style::default()
+			.fg(TEXT_MUTED)
+			.add_modifier(Modifier::ITALIC);
 
 		let body: Vec<Line<'static>> = match verbosity {
 			Verbosity::Compact => {
@@ -180,80 +162,56 @@ impl InlineTui {
 			}
 			Verbosity::Verbose | Verbosity::Full => raw_lines
 				.into_iter()
-				.map(|l| {
-					Line::from(Span::styled(
-						l.to_string(),
-						Style::default()
-							.fg(TEXT_MUTED)
-							.add_modifier(Modifier::ITALIC),
-					))
-				})
+				.map(|l| Line::from(Span::styled(l.to_string(), thinking)))
 				.collect(),
 		};
 
-		let rows = render_gutter_block(
-			width,
-			Some(header),
-			&body,
-			"│ ",
-			Style::default().fg(BRAND_VIOLET),
-			true,
-		);
+		let mut rows = self.separator();
+		rows.extend(indented(&body, 2, width));
 		self.commit_rows(&rows)
 	}
 
 	pub fn commit_tool_call(
 		&mut self,
-		call_id: &str,
 		name: &str,
 		arguments: &Value,
 		verbosity: Verbosity,
 	) -> Result<()> {
 		let width = self.term_width();
-		let short_id: String = call_id.chars().take(12).collect();
-		let header = Line::from(vec![
-			Span::styled("╭─ ", Style::default().fg(ACCENT_WARN)),
+		let mut header = vec![
 			Span::styled(
-				format!("⚙ {name}"),
+				"● ",
+				Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
+			),
+			Span::styled(
+				name.to_string(),
 				Style::default()
-					.fg(ACCENT_WARN)
+					.fg(TEXT_BRIGHT)
 					.add_modifier(Modifier::BOLD),
 			),
-			Span::styled(
-				if short_id.is_empty() {
-					String::new()
-				} else {
-					format!(" [{short_id}]")
+		];
+		if verbosity != Verbosity::Full {
+			let summary = compact_json_summary(
+				arguments,
+				match verbosity {
+					Verbosity::Compact => 60,
+					_ => 160,
 				},
-				Style::default().fg(TEXT_DIM),
-			),
-		]);
-
-		let body = match verbosity {
-			Verbosity::Compact => vec![Line::from(Span::styled(
-				compact_json_summary(arguments, 120),
-				Style::default().fg(TEXT_MUTED),
-			))],
-			Verbosity::Verbose => {
-				let mut lines = Vec::new();
-				format_json_value(arguments, 0, &mut lines);
-				truncate_styled_lines(lines, VERBOSE_TOOL_MAX_LINES)
+			);
+			if !summary.is_empty() {
+				header.push(Span::raw("  "));
+				header.push(Span::styled(summary, Style::default().fg(TEXT_MUTED)));
 			}
-			Verbosity::Full => {
-				let mut lines = Vec::new();
-				format_json_value(arguments, 0, &mut lines);
-				lines
-			}
-		};
+		}
 
-		let rows = render_gutter_block(
-			width,
-			Some(header),
-			&body,
-			"│ ",
-			Style::default().fg(ACCENT_WARN),
-			true,
-		);
+		let mut rows = self.separator();
+		rows.extend(render_plain_lines_to_rows(&[Line::from(header)], width));
+		if verbosity == Verbosity::Full {
+			let mut lines = Vec::new();
+			format_json_value(arguments, 0, &mut lines);
+			rows.extend(indented(&lines, 2, width));
+		}
+		self.last_tool_name = Some(name.to_string());
 		self.commit_rows(&rows)
 	}
 
@@ -266,25 +224,30 @@ impl InlineTui {
 		verbosity: Verbosity,
 	) -> Result<()> {
 		let width = self.term_width();
-		let accent = if is_error { ACCENT_ERR } else { ACCENT_OK };
-		let icon = if is_error { "✗" } else { "✓" };
 		let total_lines = body_lines.len();
-		let timing = elapsed
-			.map(format_duration)
-			.map(|d| format!(" · {d}"))
-			.unwrap_or_default();
+		let dim = Style::default().fg(TEXT_DIM);
 
-		let header = Line::from(vec![
-			Span::styled("├─ ", Style::default().fg(accent)),
-			Span::styled(
-				format!("{icon} {name}"),
-				Style::default().fg(accent).add_modifier(Modifier::BOLD),
-			),
-			Span::styled(
-				format!(" ({total_lines} lines{timing})"),
-				Style::default().fg(TEXT_DIM),
-			),
-		]);
+		// The tool is named again only when another call has been printed since, which
+		// happens when a step runs several tools and the results arrive after every call.
+		let mut head = vec![Span::styled(
+			"  ↳ ",
+			Style::default().fg(if is_error { ACCENT_ERR } else { TEXT_DIM }),
+		)];
+		if self.last_tool_name.as_deref() != Some(name) {
+			head.push(Span::styled(
+				format!("{name} "),
+				Style::default().fg(TEXT_MUTED),
+			));
+		}
+		head.push(Span::styled(
+			match (elapsed.map(format_duration), total_lines) {
+				(Some(d), 1) => format!("{d} · 1 line"),
+				(Some(d), n) => format!("{d} · {n} lines"),
+				(None, 1) => "1 line".to_string(),
+				(None, n) => format!("{n} lines"),
+			},
+			dim,
+		));
 
 		let capped = match verbosity {
 			Verbosity::Full => body_lines,
@@ -292,14 +255,8 @@ impl InlineTui {
 			Verbosity::Compact => truncate_styled_lines(body_lines, COMPACT_TOOL_MAX_LINES),
 		};
 
-		let rows = render_gutter_block(
-			width,
-			Some(header),
-			&capped,
-			"│ ",
-			Style::default().fg(accent),
-			false,
-		);
+		let mut rows = render_plain_lines_to_rows(&[Line::from(head)], width);
+		rows.extend(indented(&capped, 4, width));
 		self.commit_rows(&rows)
 	}
 
@@ -312,25 +269,12 @@ impl InlineTui {
 		let clean = sanitize_text(trimmed);
 		let md_lines = markdown_to_owned_lines(&clean);
 
-		let header = Line::from(vec![
-			Span::styled("╭─ ", Style::default().fg(BRAND_CYAN)),
-			Span::styled(
-				"✦ assistant",
-				Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
-			),
-		]);
-
-		let rows = render_gutter_block(
-			width,
-			Some(header),
-			&md_lines,
-			"│ ",
-			Style::default().fg(BRAND_CYAN),
-			true,
-		);
+		let mut rows = self.separator();
+		rows.extend(render_plain_lines_to_rows(&md_lines, width));
 		self.commit_rows(&rows)
 	}
 
+	/// One dim line closing a turn. The session total lives on the status line.
 	#[allow(clippy::too_many_arguments)]
 	pub fn commit_turn_footer(
 		&mut self,
@@ -341,20 +285,17 @@ impl InlineTui {
 		total_tokens: Option<u64>,
 		cached_tokens: Option<u64>,
 		turn_cost: Option<f64>,
-		session_cost: f64,
 		note: Option<&str>,
 	) -> Result<()> {
 		let width = self.term_width();
+		let dim = Style::default().fg(TEXT_DIM);
 		let mut spans = vec![
-			Span::styled("╰─ ", Style::default().fg(BORDER_DIM)),
-			Span::styled(format_duration(elapsed), Style::default().fg(TEXT_BODY)),
+			Span::raw("  "),
+			Span::styled(format_duration(elapsed), Style::default().fg(TEXT_MUTED)),
 		];
 
 		if let Some(inp) = input_tokens {
-			spans.push(Span::styled(
-				format!(" · in {}", format_tokens(inp)),
-				Style::default().fg(TEXT_DIM),
-			));
+			spans.push(Span::styled(format!(" · in {}", format_tokens(inp)), dim));
 		}
 		if let Some(cached) = cached_tokens.filter(|&c| c > 0) {
 			let total_in = cached + input_tokens.unwrap_or(0);
@@ -363,36 +304,27 @@ impl InlineTui {
 			} else {
 				100
 			};
-			spans.push(Span::styled(
-				format!(" · cache {hit_pct}% ({})", format_tokens(cached)),
-				Style::default().fg(ACCENT_OK).add_modifier(Modifier::BOLD),
-			));
+			spans.push(Span::styled(format!(" · cache {hit_pct}%"), dim));
 		}
 		if let Some(out) = output_tokens {
-			spans.push(Span::styled(
-				format!(" · out {}", format_tokens(out)),
-				Style::default().fg(TEXT_DIM),
-			));
+			spans.push(Span::styled(format!(" · out {}", format_tokens(out)), dim));
 		}
 		if let Some(reas) = reasoning_tokens.filter(|&r| r > 0) {
 			spans.push(Span::styled(
 				format!(" · think {}", format_tokens(reas)),
-				Style::default().fg(TEXT_DIM),
+				dim,
 			));
 		}
 		if input_tokens.is_none()
 			&& output_tokens.is_none()
 			&& let Some(tot) = total_tokens
 		{
-			spans.push(Span::styled(
-				format!(" · {} tok", format_tokens(tot)),
-				Style::default().fg(TEXT_DIM),
-			));
+			spans.push(Span::styled(format!(" · {tot} tok"), dim));
 		}
 		if let Some(cost) = turn_cost {
 			spans.push(Span::styled(
-				format!(" · ${cost:.5} (session ${session_cost:.5})"),
-				Style::default().fg(ACCENT_OK),
+				format!(" · ${cost:.4}"),
+				Style::default().fg(TEXT_MUTED),
 			));
 		}
 		if let Some(extra) = note {
@@ -402,7 +334,28 @@ impl InlineTui {
 			));
 		}
 
-		let rows = render_plain_lines_to_rows(&[Line::from(spans)], width);
+		let mut rows = self.separator();
+		rows.extend(render_plain_lines_to_rows(&[Line::from(spans)], width));
 		self.commit_rows(&rows)
 	}
+
+	/// A blank row when the transcript does not already end on one.
+	fn separator(&self) -> Vec<Vec<Cell>> {
+		let session = self.workbench.output_session();
+		if self.workbench.transcript_ends_blank(session) {
+			Vec::new()
+		} else {
+			vec![Vec::new()]
+		}
+	}
+}
+
+/// Wrap `lines` into rows and indent every row by `cols` blank columns.
+fn indented(lines: &[Line<'static>], cols: u16, width: u16) -> Vec<Vec<Cell>> {
+	let inner = width.saturating_sub(cols).max(8);
+	let pad = " ".repeat(usize::from(cols));
+	wrap_lines_to_rows(lines, inner)
+		.into_iter()
+		.map(|row| prepend_gutter(&pad, Style::default(), row))
+		.collect()
 }

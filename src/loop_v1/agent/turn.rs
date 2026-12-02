@@ -336,7 +336,6 @@ impl<'a> ActiveTurn<'a> {
 		tui: &mut InlineTui,
 		messages: &mut Vec<Message>,
 		verbosity: Verbosity,
-		session_cost: f64,
 	) -> Result<()> {
 		self.flush_live_to_scrollback(tui, verbosity)?;
 
@@ -364,7 +363,6 @@ impl<'a> ActiveTurn<'a> {
 				None,
 				None,
 				None,
-				session_cost,
 				Some("stream ended without usage metadata"),
 			)?;
 			messages.push(user_msg);
@@ -384,7 +382,6 @@ impl<'a> ActiveTurn<'a> {
 		tui: &mut InlineTui,
 		messages: &mut Vec<Message>,
 		verbosity: Verbosity,
-		session_cost: f64,
 	) -> Result<()> {
 		self.retry_sleep = None;
 		self.stream = None;
@@ -397,7 +394,6 @@ impl<'a> ActiveTurn<'a> {
 			None,
 			None,
 			None,
-			session_cost,
 			Some("cancelled"),
 		)?;
 		self.flush_completed_tool_batch();

@@ -1,4 +1,7 @@
 //! Structured JSON and plain-text tool result syntax highlighting (`LINE#HASH` anchors, diagnostics).
+//!
+//! Tool output sits one shade behind the conversation: keys and anchors are dim, values a
+//! little under body text, and colour only marks errors, warnings, and pass/fail status.
 
 use ratatui::{
 	style::{Modifier, Style},
@@ -6,10 +9,7 @@ use ratatui::{
 };
 use serde_json::Value;
 
-use crate::loop_v1::tui::theme::{
-	ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, BRAND_VIOLET, TEXT_BODY,
-	TEXT_DIM, TEXT_MUTED,
-};
+use crate::loop_v1::tui::theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN, TEXT_BODY, TEXT_DIM};
 
 use super::sanitize_text;
 
@@ -54,6 +54,7 @@ pub fn format_tool_result_lines(
 /// into real indented lines instead of escaped `\n` blobs.
 pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'static>>) {
 	let pad = "  ".repeat(indent);
+	let key = Style::default().fg(TEXT_DIM);
 	match val {
 		Value::Object(map) => {
 			if map.is_empty() {
@@ -68,8 +69,8 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 					Value::String(s) if s.contains('\n') => {
 						out.push(Line::from(vec![
 							Span::raw(pad.clone()),
-							Span::styled(format!("{k}: "), Style::default().fg(BRAND_CYAN)),
-							Span::styled("│", Style::default().fg(BORDER_DIM)),
+							Span::styled(format!("{k}: "), key),
+							Span::styled("│", Style::default().fg(TEXT_DIM)),
 						]));
 						let block_pad = "  ".repeat(indent + 1);
 						for line in sanitize_text(s).split('\n') {
@@ -79,14 +80,14 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 					Value::String(s) if s.is_empty() => {
 						out.push(Line::from(vec![
 							Span::raw(pad.clone()),
-							Span::styled(format!("{k}: "), Style::default().fg(BRAND_CYAN)),
+							Span::styled(format!("{k}: "), key),
 							Span::styled("\"\"", Style::default().fg(TEXT_DIM)),
 						]));
 					}
 					Value::Object(inner) if !inner.is_empty() => {
 						out.push(Line::from(vec![
 							Span::raw(pad.clone()),
-							Span::styled(format!("{k}:"), Style::default().fg(BRAND_CYAN)),
+							Span::styled(format!("{k}:"), key),
 						]));
 						format_json_value(v, indent + 1, out);
 					}
@@ -98,7 +99,7 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 							Span::raw(pad.clone()),
 							Span::styled(
 								format!("{k}: [{} items]", arr.len()),
-								Style::default().fg(BRAND_CYAN),
+								Style::default().fg(TEXT_DIM),
 							),
 						]));
 						for (idx, el) in arr.iter().enumerate() {
@@ -113,10 +114,8 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 						}
 					}
 					_ => {
-						let mut spans = vec![
-							Span::raw(pad.clone()),
-							Span::styled(format!("{k}: "), Style::default().fg(BRAND_CYAN)),
-						];
+						let mut spans =
+							vec![Span::raw(pad.clone()), Span::styled(format!("{k}: "), key)];
 						spans.extend(inline_value_spans(v));
 						out.push(Line::from(spans));
 					}
@@ -137,7 +136,7 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 				} else {
 					let mut spans = vec![
 						Span::raw(pad.clone()),
-						Span::styled("- ", Style::default().fg(BORDER_DIM)),
+						Span::styled("- ", Style::default().fg(TEXT_DIM)),
 					];
 					spans.extend(inline_value_spans(el));
 					out.push(Line::from(spans));
@@ -204,27 +203,34 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 		} else if rest.starts_with("ok") || rest.starts_with("passed") {
 			ACCENT_OK
 		} else {
-			TEXT_MUTED
+			TEXT_DIM
 		};
 		return Line::from(vec![
 			Span::styled(
 				format!("{head}: "),
-				Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
+				Style::default().fg(TEXT_DIM).add_modifier(Modifier::BOLD),
 			),
 			Span::styled(rest.to_string(), Style::default().fg(status_color)),
 		]);
 	}
 
+	// Tools print `✗ error` and `⚠ warning`; the transcript uses glyphs every font has.
 	if trimmed.starts_with("✗ error") {
 		return Line::from(vec![
 			Span::raw(pad.to_string()),
 			Span::styled(
-				line.to_string(),
+				line.replacen("✗", "×", 1),
 				Style::default().fg(ACCENT_ERR).add_modifier(Modifier::BOLD),
 			),
 		]);
 	}
-	if trimmed.starts_with("⚠ warning") || trimmed.starts_with("[verify:") {
+	if trimmed.starts_with("⚠ warning") {
+		return Line::from(vec![
+			Span::raw(pad.to_string()),
+			Span::styled(line.replacen("⚠", "▲", 1), Style::default().fg(ACCENT_WARN)),
+		]);
+	}
+	if trimmed.starts_with("[verify:") {
 		return Line::from(vec![
 			Span::raw(pad.to_string()),
 			Span::styled(line.to_string(), Style::default().fg(ACCENT_WARN)),
@@ -233,7 +239,7 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 	if trimmed.starts_with("--> ") {
 		return Line::from(vec![
 			Span::raw(pad.to_string()),
-			Span::styled(line.to_string(), Style::default().fg(BRAND_CYAN)),
+			Span::styled(line.to_string(), Style::default().fg(TEXT_BODY)),
 		]);
 	}
 
@@ -250,7 +256,7 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 			prefix.to_string(),
 			Style::default().fg(TEXT_DIM),
 		));
-		spans.push(Span::styled("│", Style::default().fg(BORDER_DIM)));
+		spans.push(Span::styled("│", Style::default().fg(TEXT_DIM)));
 
 		if let Some((sig_part, attr_part)) = rest.rsplit_once("  [#[attr] ") {
 			spans.push(Span::styled(
@@ -259,7 +265,7 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 			));
 			spans.push(Span::styled(
 				format!("  [#[attr] {attr_part}"),
-				Style::default().fg(BRAND_VIOLET),
+				Style::default().fg(TEXT_DIM),
 			));
 		} else {
 			spans.push(Span::styled(
@@ -288,10 +294,10 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 				prefix.to_string(),
 				Style::default().fg(TEXT_DIM),
 			));
-			spans.push(Span::styled("┊", Style::default().fg(BORDER_DIM)));
+			spans.push(Span::styled("┊", Style::default().fg(TEXT_DIM)));
 			spans.push(Span::styled(
 				rest.to_string(),
-				Style::default().fg(TEXT_MUTED),
+				Style::default().fg(TEXT_BODY),
 			));
 			return Line::from(spans);
 		}
@@ -311,35 +317,22 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 fn inline_value_spans(val: &Value) -> Vec<Span<'static>> {
 	match val {
 		Value::Null => vec![Span::styled("null", Style::default().fg(TEXT_DIM))],
-		Value::Bool(true) => vec![Span::styled(
-			"true",
-			Style::default().fg(ACCENT_OK).add_modifier(Modifier::BOLD),
-		)],
-		Value::Bool(false) => vec![Span::styled(
-			"false",
-			Style::default().fg(ACCENT_ERR).add_modifier(Modifier::BOLD),
-		)],
-		Value::Number(n) => vec![Span::styled(
-			n.to_string(),
-			Style::default().fg(ACCENT_WARN),
-		)],
 		Value::String(s) => vec![Span::styled(
 			format!("\"{}\"", sanitize_text(s)),
-			Style::default().fg(ACCENT_OK),
+			Style::default().fg(TEXT_BODY),
 		)],
-		Value::Array(arr) => {
-			let joined = arr
-				.iter()
-				.map(Value::to_string)
-				.collect::<Vec<_>>()
-				.join(", ");
-			vec![Span::styled(
-				format!("[{}]", sanitize_text(&joined)),
-				Style::default().fg(TEXT_BODY),
-			)]
-		}
-		Value::Object(_) => vec![Span::styled(
-			sanitize_text(&val.to_string()),
+		Value::Array(arr) => vec![Span::styled(
+			format!(
+				"[{}]",
+				arr.iter()
+					.map(Value::to_string)
+					.collect::<Vec<_>>()
+					.join(", ")
+			),
+			Style::default().fg(TEXT_BODY),
+		)],
+		other => vec![Span::styled(
+			other.to_string(),
 			Style::default().fg(TEXT_BODY),
 		)],
 	}
@@ -401,5 +394,15 @@ mod tests {
 		)];
 		let rendered = format_tool_result_lines(&content);
 		assert_eq!(rendered.len(), 3);
+	}
+
+	#[test]
+	fn diagnostics_swap_the_glyphs_tools_print_for_ones_every_font_has() {
+		let content = vec![rig::message::ToolResultContent::text(
+			"✗ error: could not compile\n⚠ warning: unused variable",
+		)];
+		let rendered = format_tool_result_lines(&content);
+		assert_eq!(rendered[0].to_string(), "× error: could not compile");
+		assert_eq!(rendered[1].to_string(), "▲ warning: unused variable");
 	}
 }

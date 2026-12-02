@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub(crate) const VERBOSE_TOOL_MAX_LINES: usize = 80;
-pub(crate) const COMPACT_TOOL_MAX_LINES: usize = 6;
+/// Rows of a tool result kept in the transcript before "… +N lines" takes over.
+pub(crate) const VERBOSE_TOOL_MAX_LINES: usize = 8;
+pub(crate) const COMPACT_TOOL_MAX_LINES: usize = 2;
 pub(crate) const SPINNER_FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 /// Controls how much reasoning and tool payload detail is committed to scrollback.

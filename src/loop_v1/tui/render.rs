@@ -103,25 +103,31 @@ pub(crate) fn build_live_preview_rows(
 				.collect();
 			(Vec::new(), rows)
 		}
-		LivePart::ToolArgs { name, .. } => {
+		LivePart::ToolArgs { name, json } => {
 			let label = if name.is_empty() {
 				"tool call"
 			} else {
 				name.as_str()
 			};
-			(
-				vec![Line::from(vec![
-					Span::styled(spinner, accent),
-					Span::raw(" "),
-					Span::styled(
-						label.to_string(),
-						Style::default()
-							.fg(TEXT_BRIGHT)
-							.add_modifier(Modifier::BOLD),
-					),
-				])],
-				Vec::new(),
-			)
+			let preview = match serde_json::from_str::<serde_json::Value>(json) {
+				Ok(args) => compact_json_summary(&args, 160),
+				Err(_) => streaming_json_preview(json, 160),
+			};
+			let mut head = vec![
+				Span::styled(spinner, accent),
+				Span::raw(" "),
+				Span::styled(
+					label.to_string(),
+					Style::default()
+						.fg(TEXT_BRIGHT)
+						.add_modifier(Modifier::BOLD),
+				),
+			];
+			if !preview.is_empty() {
+				head.push(Span::raw("  "));
+				head.push(Span::styled(preview, muted));
+			}
+			(vec![Line::from(head)], Vec::new())
 		}
 		LivePart::Text { markdown } => {
 			if markdown.trim().is_empty() {
@@ -184,6 +190,13 @@ pub(crate) fn build_live_preview_rows(
 	out
 }
 
+/// Arguments that are still arriving, shown roughly as they will read once parsed.
+fn streaming_json_preview(json: &str, max_chars: usize) -> String {
+	let flat = json.replace(['{', '}'], "");
+	let spaced = flat.replace("\":", "\": ").replace(",\"", ", \"");
+	spaced.chars().take(max_chars).collect()
+}
+
 /// Keep the first `max_lines` and mark how many were left out.
 pub(crate) fn truncate_styled_lines(
 	mut lines: Vec<Line<'static>>,
@@ -231,35 +244,6 @@ pub(crate) fn render_plain_lines_to_rows(
 	width: u16,
 ) -> Vec<Vec<Cell>> {
 	wrap_lines_to_rows(lines, width.max(8))
-}
-
-pub(crate) fn render_gutter_block(
-	width: u16,
-	header: Option<Line<'static>>,
-	body: &[Line<'static>],
-	gutter: &str,
-	gutter_style: Style,
-	leading_blank: bool,
-) -> Vec<Vec<Cell>> {
-	let gutter_cols = gutter.chars().count() as u16;
-	let inner_w = width.saturating_sub(gutter_cols).max(8);
-
-	let mut out = Vec::new();
-	if leading_blank {
-		out.push(Vec::new());
-	}
-
-	if let Some(hdr) = header {
-		for row in wrap_lines_to_rows(&[hdr], width.max(8)) {
-			out.push(row);
-		}
-	}
-
-	for row in wrap_lines_to_rows(body, inner_w) {
-		out.push(prepend_gutter(gutter, gutter_style, row));
-	}
-
-	out
 }
 
 pub(crate) fn prepend_gutter(gutter: &str, style: Style, mut content: Vec<Cell>) -> Vec<Cell> {

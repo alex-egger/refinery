@@ -26,6 +26,11 @@ impl TranscriptBuffer {
 		self.rows.len()
 	}
 
+	/// The newest row is blank, or nothing has been committed yet.
+	pub fn ends_blank(&self) -> bool {
+		self.rows.back().is_none_or(|row| row.is_empty())
+	}
+
 	/// Append a row, dropping the oldest when the fixed cap is exceeded.
 	pub fn push(&mut self, row: Vec<Cell>) {
 		if self.rows.len() == transcript::CAP {
