@@ -13,7 +13,7 @@ use crate::{
 		tui::{
 			InlineTui,
 			theme::{
-				ACCENT_OK, ACCENT_WARN, BRAND_CYAN, BRAND_INDIGO, BRAND_VIOLET, TEXT_BODY,
+				ACCENT_OK, ACCENT_WARN, BRAND_CYAN, BRAND_VIOLET, TEXT_BODY, TEXT_BRIGHT,
 				TEXT_DIM, TEXT_MUTED,
 			},
 		},
@@ -300,7 +300,7 @@ fn summarize_messages(messages: &[Message]) -> Vec<Line<'static>> {
 				}
 				Message::Assistant(asst) => {
 					let text = summarize_assistant_content(&asst.content);
-					("assistant", BRAND_INDIGO, preview_single_line(&text, 80))
+					("assistant", TEXT_BRIGHT, preview_single_line(&text, 80))
 				}
 			};
 			Line::from(vec![

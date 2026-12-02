@@ -16,12 +16,12 @@ use super::{
 	workbench::TabSummary,
 };
 
-/// Mode-sensitive colour for the input box border.
+/// Border colour for the input box: violet while a `:command` is being typed, dim otherwise.
+/// The prompt marker alone carries the vim mode.
 pub(crate) fn composer_border_color(mode: VimMode) -> Color {
 	match mode {
-		VimMode::Normal => ACCENT_WARN,
 		VimMode::Command => BRAND_VIOLET,
-		VimMode::Insert => BORDER_DIM,
+		_ => BORDER_DIM,
 	}
 }
 
@@ -107,6 +107,9 @@ pub(crate) fn build_status_line(
 	let muted = Style::default().fg(TEXT_MUTED);
 
 	let mut left = vec![Span::raw(" ")];
+	// Hints are kept as whole groups so a narrow line can drop them without leaving a
+	// dangling separator behind.
+	let mut hints: Vec<[Span<'static>; 3]> = Vec::new();
 	match status.turn {
 		Some(turn) => {
 			let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
@@ -135,7 +138,11 @@ pub(crate) fn build_status_line(
 					dim,
 				));
 			}
-			left.push(Span::styled("   esc interrupt", dim));
+			hints.push([
+				Span::raw("   "),
+				Span::styled("esc", muted),
+				Span::styled(" interrupt", dim),
+			]);
 		}
 		None => {
 			if let Some(pending) = composer.pending_keys() {
@@ -147,11 +154,16 @@ pub(crate) fn build_status_line(
 				));
 			}
 			for (idx, (key, desc)) in mode_hints(composer.mode()).iter().enumerate() {
-				if idx > 0 {
-					left.push(Span::styled(" · ", dim));
-				}
-				left.push(Span::styled((*key).to_string(), muted));
-				left.push(Span::styled(format!(" {desc}"), dim));
+				let separator = if idx == 0 {
+					Span::raw(" ")
+				} else {
+					Span::styled(" · ", dim)
+				};
+				hints.push([
+					separator,
+					Span::styled((*key).to_string(), muted),
+					Span::styled(format!(" {desc}"), dim),
+				]);
 			}
 			if let Some((idx, total)) = composer.history_position() {
 				left.push(Span::styled(format!("   hist {idx}/{total}"), dim));
@@ -225,8 +237,26 @@ pub(crate) fn build_status_line(
 	}
 	right.push(Span::raw(" "));
 
+	// Fill the left side with hints while keeping a real gap before the facts.
+	let right_w: usize = right.iter().map(Span::width).sum();
+	let budget = (usize::from(width))
+		.saturating_sub(right_w)
+		.saturating_sub(MIN_GAP);
+	let mut used: usize = left.iter().map(Span::width).sum();
+	for group in hints {
+		let group_w = group.iter().map(Span::width).sum::<usize>();
+		if used + group_w > budget {
+			break;
+		}
+		used += group_w;
+		left.extend(group);
+	}
+
 	compose_bar(left, Vec::new(), right, width as usize)
 }
+
+/// Columns always left empty between the hints and the facts.
+const MIN_GAP: usize = 4;
 
 /// Display width of spans separated by two columns.
 fn spanned_width(spans: &[Span<'static>]) -> usize {

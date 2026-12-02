@@ -17,10 +17,11 @@ impl Composer {
 		busy: bool,
 	) -> (Vec<Line<'static>>, u16, u16) {
 		let usable_w = width.saturating_sub(2).max(4) as usize;
+		// The marker's colour is the only sign of the mode: cyan insert, amber normal,
+		// violet command.
 		let prompt_color = match self.mode {
 			VimMode::Normal => ACCENT_WARN,
 			VimMode::Command => BRAND_VIOLET,
-			VimMode::Insert if busy => BRAND_VIOLET,
 			VimMode::Insert => BRAND_CYAN,
 		};
 		let lead_style = Style::default()
@@ -56,9 +57,9 @@ impl Composer {
 
 		if self.text.is_empty() {
 			let placeholder = match (self.mode, busy) {
-				(VimMode::Normal, _) => "NORMAL — press i to insert, : for commands, /help…",
-				(_, true) => "type a prompt to queue next (Esc for Normal mode)…",
-				(_, false) => "ask anything, press Esc for Vim Normal mode, or /help…",
+				(VimMode::Normal, _) => "normal mode · i to insert · : for commands",
+				(_, true) => "queue a prompt for after this turn…",
+				(_, false) => "ask anything…",
 			};
 			return (
 				vec![Line::from(vec![

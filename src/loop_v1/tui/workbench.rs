@@ -9,15 +9,12 @@ use std::collections::HashMap;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{
 	buffer::Cell,
-	style::{Color, Modifier, Style},
+	style::{Modifier, Style},
 	text::{Line, Span},
 };
 
 use super::state::StatusSnapshot;
-use super::theme::{
-	ACCENT_OK, ACCENT_WARN, BADGE_FG_DARK, BRAND_CYAN, BRAND_INDIGO, DRAWER_BORDER,
-	SURFACE_BAR_BG, SURFACE_PILL_BG, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
-};
+use super::theme::{BRAND_CYAN, DRAWER_BORDER, TEXT_DIM, TEXT_MUTED};
 
 mod command;
 mod transcript;
@@ -621,23 +618,21 @@ fn bounded_title(title: &str) -> String {
 	out
 }
 
-fn exact_width(spans: Vec<Span<'static>>, width: usize, bg: Color) -> Line<'static> {
+/// Pad or clip `spans` to exactly `width` columns. Never sets a background.
+fn exact_width(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
 	let mut used: usize = spans.iter().map(Span::width).sum();
 	let mut out = spans;
 	if used > width {
-		out = clip_spans(out, width, bg);
+		out = clip_spans(out, width);
 		used = out.iter().map(Span::width).sum();
 	}
 	if used < width {
-		out.push(Span::styled(
-			" ".repeat(width - used),
-			Style::default().bg(bg),
-		));
+		out.push(Span::raw(" ".repeat(width - used)));
 	}
 	Line::from(out)
 }
 
-fn clip_spans(spans: Vec<Span<'static>>, width: usize, bg: Color) -> Vec<Span<'static>> {
+fn clip_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
 	let mut out = Vec::new();
 	let mut used = 0usize;
 	for span in spans {
@@ -667,10 +662,7 @@ fn clip_spans(spans: Vec<Span<'static>>, width: usize, bg: Color) -> Vec<Span<'s
 		break;
 	}
 	if used < width {
-		out.push(Span::styled(
-			" ".repeat(width - used),
-			Style::default().bg(bg),
-		));
+		out.push(Span::raw(" ".repeat(width - used)));
 	}
 	out
 }
@@ -692,7 +684,8 @@ fn truncate(text: &str, max: usize) -> String {
 	out
 }
 
-/// Exact-width ops drawer using real counts from [`StatusSnapshot`].
+/// Exact-width ops drawer using real counts from [`StatusSnapshot`]: a dim title, one
+/// `label: value` row per fact, a dim rule.
 pub fn build_ops_drawer(
 	wb: &Workbench,
 	status: &StatusSnapshot<'_>,
@@ -702,7 +695,8 @@ pub fn build_ops_drawer(
 	if w == 0 {
 		return Vec::new();
 	}
-	let bg = SURFACE_BAR_BG;
+	let dim = Style::default().fg(TEXT_DIM);
+	let muted = Style::default().fg(TEXT_MUTED);
 	let rows = [
 		(
 			"ops",
@@ -742,100 +736,73 @@ pub fn build_ops_drawer(
 	];
 	let mut lines = Vec::with_capacity(rows.len() + 2);
 	lines.push(exact_width(
-		vec![Span::styled(
-			" ── ops (F3) ",
-			Style::default()
-				.fg(BADGE_FG_DARK)
-				.bg(BRAND_INDIGO)
-				.add_modifier(Modifier::BOLD),
-		)],
+		vec![
+			Span::styled(" ops ", dim),
+			Span::styled("F3 to close", Style::default().fg(DRAWER_BORDER)),
+		],
 		w,
-		bg,
 	));
 	for (label, value) in rows {
-		let text = truncate(&format!(" {label}: {value} "), w);
 		lines.push(exact_width(
-			vec![Span::styled(text, Style::default().fg(TEXT_BRIGHT).bg(bg))],
+			vec![
+				Span::styled(format!(" {label}:"), dim),
+				Span::styled(format!(" {value}"), muted),
+			],
 			w,
-			bg,
 		));
 	}
 	lines.push(exact_width(
-		vec![Span::styled(
-			" ── ",
-			Style::default().fg(DRAWER_BORDER).bg(bg),
-		)],
+		vec![Span::styled(" ──", Style::default().fg(DRAWER_BORDER))],
 		w,
-		bg,
 	));
 	lines
 }
 
-/// Exact-width palette overlay: query, selection, and navigation hints.
+/// Exact-width palette overlay: query, selection, and navigation hints. Plain rows on the
+/// terminal's own background; the selection is marked with the accent.
 pub fn build_palette_lines(palette: &PaletteState, width: u16) -> Vec<Line<'static>> {
 	let w = width as usize;
 	if w == 0 {
 		return Vec::new();
 	}
-	let bg = SURFACE_BAR_BG;
+	let dim = Style::default().fg(TEXT_DIM);
+	let muted = Style::default().fg(TEXT_MUTED);
+	let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
 	let matches = palette.matches();
 	let mut lines = Vec::with_capacity(matches.len().min(8) + 2);
-	let query = format!(" > {}▏", palette.query);
 	lines.push(exact_width(
-		vec![Span::styled(
-			truncate(&query, w),
-			Style::default()
-				.fg(BRAND_CYAN)
-				.bg(bg)
-				.add_modifier(Modifier::BOLD),
-		)],
+		vec![
+			Span::styled(" › ", accent),
+			Span::styled(truncate(&palette.query, w.saturating_sub(4)), muted),
+			Span::styled("▏", accent),
+		],
 		w,
-		bg,
 	));
 	for (idx, cmd) in matches.iter().take(8).enumerate() {
 		let selected = idx == palette.selection.min(matches.len().saturating_sub(1));
-		let text = truncate(
-			&format!(
-				" {} {:<18} {}",
-				if selected { "›" } else { " " },
-				cmd.label,
-				cmd.hint
-			),
-			w,
-		);
+		let (mark, label_style, hint_style) = if selected {
+			("●", accent, muted)
+		} else {
+			(" ", muted, dim)
+		};
 		lines.push(exact_width(
-			vec![Span::styled(
-				text,
-				Style::default()
-					.fg(if selected { ACCENT_OK } else { TEXT_DIM })
-					.bg(if selected { SURFACE_PILL_BG } else { bg })
-					.add_modifier(if selected {
-						Modifier::BOLD
-					} else {
-						Modifier::empty()
-					}),
-			)],
+			vec![
+				Span::styled(format!("  {mark} "), label_style),
+				Span::styled(format!("{:<12}", cmd.label), label_style),
+				Span::styled(cmd.hint.to_string(), hint_style),
+			],
 			w,
-			bg,
 		));
 	}
 	if matches.is_empty() {
 		lines.push(exact_width(
-			vec![Span::styled(
-				" no matching command ",
-				Style::default().fg(ACCENT_WARN).bg(bg),
-			)],
+			vec![Span::styled("   no matching command", dim)],
 			w,
-			bg,
 		));
 	}
 	lines.push(exact_width(
-		vec![Span::styled(
-			" ↑/↓ select · Enter run · Esc close ",
-			Style::default().fg(TEXT_MUTED).bg(bg),
-		)],
+		vec![Span::styled(" ↑/↓ select · enter run · esc close", dim)],
 		w,
-		bg,
 	));
 	lines
 }

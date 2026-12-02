@@ -407,7 +407,7 @@ pub(super) async fn handle_slash_command(
 				return Ok(SlashOutcome::Continue);
 			} else {
 				tui.commit_system_note(
-					"🧭 steering directive injected",
+					"steering directive injected",
 					vec![
 						Line::from(vec![
 							Span::styled(
