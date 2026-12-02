@@ -214,32 +214,32 @@ fn execute_case(
 		(Ok(value), true) => {
 			observed = Some(value);
 			let mut passed = true;
-			if let Some(expected) = &case.expected_status {
-				if value.status.as_deref() != Some(expected) {
-					passed = false;
-					diagnostics.push(format!(
-						"expected status `{expected}`, got {:?}",
-						value.status
-					));
-				}
+			if let Some(expected) = &case.expected_status
+				&& value.status.as_deref() != Some(expected)
+			{
+				passed = false;
+				diagnostics.push(format!(
+					"expected status `{expected}`, got {:?}",
+					value.status
+				));
 			}
-			if let Some(expected) = case.expected_verified {
-				if value.verified != Some(expected) {
-					passed = false;
-					diagnostics.push(format!(
-						"expected verified={expected}, got {:?}",
-						value.verified
-					));
-				}
+			if let Some(expected) = case.expected_verified
+				&& value.verified != Some(expected)
+			{
+				passed = false;
+				diagnostics.push(format!(
+					"expected verified={expected}, got {:?}",
+					value.verified
+				));
 			}
-			if let Some(expected) = case.expected_manual_landing {
-				if value.manual_landing != Some(expected) {
-					passed = false;
-					diagnostics.push(format!(
-						"expected manual_landing={expected}, got {:?}",
-						value.manual_landing
-					));
-				}
+			if let Some(expected) = case.expected_manual_landing
+				&& value.manual_landing != Some(expected)
+			{
+				passed = false;
+				diagnostics.push(format!(
+					"expected manual_landing={expected}, got {:?}",
+					value.manual_landing
+				));
 			}
 			passed
 		}
@@ -249,10 +249,10 @@ fn execute_case(
 		}
 		(Err(_), true) => false,
 		(Err(error), false) => {
-			if let Some(expected) = &case.error_contains {
-				if !error.contains(expected) {
-					diagnostics.push(format!("error did not contain `{expected}`"));
-				}
+			if let Some(expected) = &case.error_contains
+				&& !error.contains(expected)
+			{
+				diagnostics.push(format!("error did not contain `{expected}`"));
 			}
 			diagnostics.is_empty()
 		}

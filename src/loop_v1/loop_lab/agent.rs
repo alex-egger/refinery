@@ -179,6 +179,19 @@ fn integer(value: &Value, key: &str) -> Option<u64> {
 	value.get(key).and_then(Value::as_u64)
 }
 
+pub(crate) fn run_lab_agent(request: AgentRequest) -> Result<AgentTelemetry, String> {
+	let runtime = tokio::runtime::Builder::new_multi_thread()
+		.enable_all()
+		.worker_threads(2)
+		.build()
+		.map_err(|error| format!("lab agent runtime: {error}"))?;
+	let telemetry = runtime.block_on(execute_agent_request(request));
+	let _ = runtime.block_on(crate::loop_v1::tools::delegate::shutdown_subagents(
+		Duration::from_secs(5),
+	));
+	Ok(telemetry)
+}
+
 #[cfg(test)]
 mod tests {
 	use serde_json::json;
@@ -240,17 +253,4 @@ mod tests {
 		assert_eq!(telemetry.status, "failed");
 		assert!(telemetry.error.unwrap().contains("max_turns"));
 	}
-}
-
-pub(crate) fn run_lab_agent(request: AgentRequest) -> Result<AgentTelemetry, String> {
-	let runtime = tokio::runtime::Builder::new_multi_thread()
-		.enable_all()
-		.worker_threads(2)
-		.build()
-		.map_err(|error| format!("lab agent runtime: {error}"))?;
-	let telemetry = runtime.block_on(execute_agent_request(request));
-	let _ = runtime.block_on(crate::loop_v1::tools::delegate::shutdown_subagents(
-		Duration::from_secs(5),
-	));
-	Ok(telemetry)
 }

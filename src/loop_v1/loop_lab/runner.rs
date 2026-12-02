@@ -765,8 +765,7 @@ mod tests {
 		fs::write(&template, source.replace("value\n}", "value + 1\n}")).unwrap();
 		let error =
 			run_lab_with_executor(&suite, &candidate, &runs, "green", &NeverCalledAgent)
-				.err()
-				.expect("an already-green fixture must be rejected");
+				.expect_err("an already-green fixture must be rejected");
 		assert!(error.contains("initial pass"), "{error}");
 		assert!(!runs.join("green/run.json").exists());
 		let _ = fs::remove_dir_all(root);
