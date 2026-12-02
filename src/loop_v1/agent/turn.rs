@@ -153,7 +153,7 @@ impl<'a> ActiveTurn<'a> {
 		if let Some(b) = &self.retry_sleep {
 			let rem = b.wake_at.saturating_duration_since(Instant::now());
 			self.ui.phase = format!(
-				"⏳ {} · retry {}/{} in {:.1}s",
+				"{} · retry {}/{} in {:.1}s",
 				b.label,
 				b.attempt,
 				b.max_attempts,
@@ -255,7 +255,7 @@ impl<'a> ActiveTurn<'a> {
 				"context-overflow recovery",
 				vec![Line::from(Span::styled(
 					format!(
-						"⚡ provider context window exceeded — compacted history ({before_base} -> {after_base} msgs) and retrying automatically"
+						"provider context window exceeded — compacted history ({before_base} -> {after_base} msgs) and retrying automatically"
 					),
 					Style::default().fg(ACCENT_WARN).add_modifier(Modifier::BOLD),
 				))],
@@ -294,7 +294,7 @@ impl<'a> ActiveTurn<'a> {
 				vec![
 					Line::from(vec![
 						Span::styled(
-							format!("⏳ {}{prov_note}", info.kind.short_label()),
+							format!("{}{prov_note}", info.kind.short_label()),
 							Style::default()
 								.fg(ACCENT_WARN)
 								.add_modifier(Modifier::BOLD),

@@ -1,4 +1,4 @@
-//! Live viewport preview rendering, Markdown conversion, gutter layout, and safe line wrapping.
+//! Live region rendering, Markdown conversion, and safe line wrapping.
 //!
 //! Submodules:
 //! - [`tool_output`]: Structured JSON & plain-text tool result syntax highlighting (`LINE#HASH` anchors).
@@ -17,13 +17,13 @@ use ratatui::{
 };
 
 use super::{
-	state::{LivePart, SPINNER_FRAMES, TurnUiState, format_duration},
-	theme::{
-		ACCENT_WARN, BRAND_CYAN, BRAND_INDIGO, BRAND_VIOLET, SUBAGENT_BADGE, TEXT_BODY,
-		TEXT_DIM, TEXT_MUTED, smooth_progress_bar,
-	},
+	state::{LivePart, SPINNER_FRAMES, TurnUiState},
+	theme::{BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, smooth_progress_bar},
 };
 
+/// Rows for the live region while a turn runs. They are drawn without any frame so they look
+/// the same as the transcript rows they become once the part completes. `lead` rows are kept
+/// when space is short; only the tail of the indented `detail` follows them.
 pub(crate) fn build_live_preview_rows(
 	turn: &TurnUiState,
 	width: u16,
@@ -34,174 +34,101 @@ pub(crate) fn build_live_preview_rows(
 		return Vec::new();
 	}
 
-	let (header, body, gutter_color) = match &turn.live {
+	let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
+	let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
+	let dim = Style::default().fg(TEXT_DIM);
+	let muted = Style::default().fg(TEXT_MUTED);
+	let body = Style::default().fg(TEXT_BODY);
+	let thinking = Style::default()
+		.fg(TEXT_MUTED)
+		.add_modifier(Modifier::ITALIC);
+
+	let (lead, detail): (Vec<Line<'static>>, Vec<Line<'static>>) = match &turn.live {
 		LivePart::None => {
 			let records = crate::loop_v1::tools::delegate::list_subagent_records();
 			let running: Vec<_> = records.iter().filter(|r| r.status == "running").collect();
 			let queued: Vec<_> = records.iter().filter(|r| r.status == "queued").collect();
-			if !running.is_empty() || !queued.is_empty() {
-				let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
-				let queued_suffix = if !queued.is_empty() {
-					format!(" · {} queued", queued.len())
-				} else {
-					String::new()
-				};
-				let hdr = Line::from(vec![
-					Span::styled(
-						format!("⚡ {spinner} orchestrator fan-out "),
-						Style::default()
-							.fg(SUBAGENT_BADGE)
-							.add_modifier(Modifier::BOLD),
-					),
-					Span::styled(
-						format!("({} active{})", running.len(), queued_suffix),
-						Style::default().fg(TEXT_DIM),
-					),
-				]);
-				let mut lines = Vec::new();
-				for r in running.iter().chain(queued.iter()).take(6) {
-					let short_model = r.model.rsplit('/').next().unwrap_or(&r.model);
-					let stat_style = if r.status == "running" {
-						Style::default()
-							.fg(ACCENT_WARN)
-							.add_modifier(Modifier::BOLD)
-					} else {
-						Style::default().fg(TEXT_DIM)
-					};
-					lines.push(Line::from(vec![
-						Span::styled(
-							format!("  [#{}] ", r.id),
-							Style::default()
-								.fg(SUBAGENT_BADGE)
-								.add_modifier(Modifier::BOLD),
-						),
-						Span::styled(
-							format!("{:<8} ", r.role),
-							Style::default().fg(BRAND_INDIGO),
-						),
-						Span::styled(
-							format!("{:<14} ", short_model),
-							Style::default().fg(TEXT_BODY),
-						),
-						Span::styled(r.status.clone(), stat_style),
-					]));
-					let prompt_preview = r.prompt.lines().next().unwrap_or("").trim();
-					let preview_clipped: String = prompt_preview.chars().take(60).collect();
-					lines.push(Line::from(vec![
-						Span::styled("       ↳ ", Style::default().fg(TEXT_DIM)),
-						Span::styled(
-							format!("\"{preview_clipped}\""),
-							Style::default().fg(TEXT_MUTED),
-						),
-					]));
-				}
-				lines.push(Line::from(Span::styled(
-					"  (💡 /tasks steer <id> <msg> · /tasks cancel <id> · /tasks result <id>)",
-					Style::default().fg(TEXT_DIM).add_modifier(Modifier::ITALIC),
-				)));
-				(hdr, lines, SUBAGENT_BADGE)
-			} else if !turn.active_tools.is_empty() {
-				let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
-				let hdr = Line::from(vec![
-					Span::styled(
-						format!("⚙ {spinner} executing tool(s) "),
-						Style::default()
-							.fg(ACCENT_WARN)
-							.add_modifier(Modifier::BOLD),
-					),
-					Span::styled(
-						format!("({} active)", turn.active_tools.len()),
-						Style::default().fg(TEXT_DIM),
-					),
-				]);
-				let mut lines = Vec::new();
-				for t in &turn.active_tools {
-					let elapsed = format_duration(t.started_at.elapsed());
-					lines.push(Line::from(vec![
-						Span::styled(
-							format!("  • {} ", t.name),
-							Style::default().fg(TEXT_BODY).add_modifier(Modifier::BOLD),
-						),
-						Span::styled(format!("({elapsed})"), Style::default().fg(TEXT_MUTED)),
-					]));
-				}
-				(hdr, lines, ACCENT_WARN)
-			} else {
+			if running.is_empty() && queued.is_empty() {
+				// Tool activity and the phase are already on the status line.
 				return Vec::new();
 			}
+			let mut head = vec![
+				Span::styled(spinner, accent),
+				Span::raw(" "),
+				Span::styled(
+					format!(
+						"{} subagent{} running",
+						running.len(),
+						if running.len() == 1 { "" } else { "s" }
+					),
+					body,
+				),
+			];
+			if !queued.is_empty() {
+				head.push(Span::styled(format!(" · {} queued", queued.len()), dim));
+			}
+			let mut rows = Vec::new();
+			for r in running.iter().chain(queued.iter()).take(6) {
+				let short_model = r.model.rsplit('/').next().unwrap_or(&r.model);
+				rows.push(Line::from(vec![
+					Span::styled(format!("  #{:<4} ", r.id), dim),
+					Span::styled(format!("{:<10} ", r.role), muted),
+					Span::styled(format!("{:<18} ", short_model), muted),
+					Span::styled(r.status.clone(), dim),
+				]));
+				let preview: String = r
+					.prompt
+					.lines()
+					.next()
+					.unwrap_or("")
+					.trim()
+					.chars()
+					.take(72)
+					.collect();
+				rows.push(Line::from(vec![
+					Span::styled("      ↳ ", dim),
+					Span::styled(preview, muted),
+				]));
+			}
+			(vec![Line::from(head)], rows)
 		}
 		LivePart::Reasoning { text } => {
 			if text.trim().is_empty() {
 				return Vec::new();
 			}
 			let clean = sanitize_text(text.trim_matches('\n'));
-			let lines: Vec<Line<'static>> = clean
+			let rows = clean
 				.split('\n')
-				.map(|l| {
-					Line::from(Span::styled(
-						l.to_string(),
-						Style::default()
-							.fg(TEXT_MUTED)
-							.add_modifier(Modifier::ITALIC),
-					))
-				})
+				.map(|l| Line::from(Span::styled(l.to_string(), thinking)))
 				.collect();
-			let hdr = Line::from(vec![
-				Span::styled(
-					"💭 reasoning ",
-					Style::default()
-						.fg(BRAND_VIOLET)
-						.add_modifier(Modifier::BOLD),
-				),
-				Span::styled("(streaming…)", Style::default().fg(TEXT_DIM)),
-			]);
-			(hdr, lines, BRAND_VIOLET)
+			(Vec::new(), rows)
 		}
-		LivePart::ToolArgs { name, json } => {
-			let clean = sanitize_text(json.trim());
-			let lines: Vec<Line<'static>> = if clean.is_empty() {
-				vec![Line::from(Span::styled(
-					"preparing arguments…",
-					Style::default().fg(TEXT_DIM),
-				))]
-			} else {
-				clean
-					.split('\n')
-					.map(|l| {
-						Line::from(Span::styled(l.to_string(), Style::default().fg(TEXT_BODY)))
-					})
-					.collect()
-			};
+		LivePart::ToolArgs { name, .. } => {
 			let label = if name.is_empty() {
-				"tool_call"
+				"tool call"
 			} else {
 				name.as_str()
 			};
-			let hdr = Line::from(vec![
-				Span::styled(
-					format!("⚙ {label} "),
-					Style::default()
-						.fg(ACCENT_WARN)
-						.add_modifier(Modifier::BOLD),
-				),
-				Span::styled("(streaming args…)", Style::default().fg(TEXT_DIM)),
-			]);
-			(hdr, lines, ACCENT_WARN)
+			(
+				vec![Line::from(vec![
+					Span::styled(spinner, accent),
+					Span::raw(" "),
+					Span::styled(
+						label.to_string(),
+						Style::default()
+							.fg(TEXT_BRIGHT)
+							.add_modifier(Modifier::BOLD),
+					),
+				])],
+				Vec::new(),
+			)
 		}
 		LivePart::Text { markdown } => {
 			if markdown.trim().is_empty() {
 				return Vec::new();
 			}
 			let clean = sanitize_text(markdown.trim_matches('\n'));
-			let lines = markdown_to_owned_lines(&clean);
-			let hdr = Line::from(vec![
-				Span::styled(
-					"✦ assistant ",
-					Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
-				),
-				Span::styled("(streaming…)", Style::default().fg(TEXT_DIM)),
-			]);
-			(hdr, lines, BRAND_CYAN)
+			(Vec::new(), markdown_to_owned_lines(&clean))
 		}
 		LivePart::Backoff {
 			label,
@@ -212,74 +139,52 @@ pub(crate) fn build_live_preview_rows(
 			remaining,
 			total,
 		} => {
-			let prov_suffix = provider
+			let via = provider
 				.as_deref()
-				.map(|p| format!(" · via {p}"))
+				.map(|p| format!(" · {p}"))
 				.unwrap_or_default();
-			let hdr = Line::from(vec![
-				Span::styled(
-					format!("⏳ {label} "),
-					Style::default()
-						.fg(ACCENT_WARN)
-						.add_modifier(Modifier::BOLD),
-				),
-				Span::styled(
-					format!("(retry {attempt}/{max_attempts}{prov_suffix})"),
-					Style::default().fg(TEXT_MUTED),
-				),
+			let head = Line::from(vec![
+				Span::styled(spinner, accent),
+				Span::raw(" "),
+				Span::styled(format!("retry {attempt}/{max_attempts}"), body),
+				Span::styled(format!(" · {label}{via}"), muted),
 			]);
-
 			let total_s = total.as_secs_f32().max(0.001);
-			let rem_s = remaining.as_secs_f32();
-			let ratio = (1.0 - (rem_s / total_s)).clamp(0.0, 1.0);
-			let bar_w = (width.saturating_sub(36) as usize).clamp(10, 34);
+			let ratio = (1.0 - (remaining.as_secs_f32() / total_s)).clamp(0.0, 1.0);
+			let bar_w = usize::from(width.saturating_sub(44)).clamp(10, 34);
 
-			let mut bar_spans = smooth_progress_bar(bar_w, ratio, tick);
-			bar_spans.push(Span::styled(
-				format!("  {rem_s:.1}s left"),
-				Style::default().fg(TEXT_BODY).add_modifier(Modifier::BOLD),
+			let mut bar = smooth_progress_bar(bar_w, ratio);
+			bar.push(Span::styled(
+				format!("  {:.1}s left", remaining.as_secs_f32()),
+				muted,
 			));
-			bar_spans.push(Span::styled(
-				"  (Alt+R retry now · Esc cancel)",
-				Style::default().fg(TEXT_DIM),
-			));
+			bar.push(Span::styled("   alt+r retry now · esc cancel", dim));
 
-			let lines = vec![
-				Line::from(bar_spans),
-				Line::from(Span::styled(
-					sanitize_text(summary),
-					Style::default().fg(TEXT_MUTED),
-				)),
-			];
-			(hdr, lines, ACCENT_WARN)
+			(
+				vec![head],
+				vec![
+					Line::from(bar),
+					Line::from(Span::styled(sanitize_text(summary), dim)),
+				],
+			)
 		}
 	};
 
-	let inner_w = width.saturating_sub(2).max(8);
-	let hdr_rows = wrap_lines_to_rows(&[header], inner_w);
-	let body_rows = wrap_lines_to_rows(&body, inner_w);
-
-	let mut out = Vec::new();
-	for row in hdr_rows {
-		out.push(prepend_gutter(
-			"╭ ",
-			Style::default()
-				.fg(gutter_color)
-				.add_modifier(Modifier::BOLD),
-			row,
-		));
-	}
-
-	let body_budget = max_rows.saturating_sub(out.len()).max(1);
-	let skip = body_rows.len().saturating_sub(body_budget);
-	for row in body_rows.into_iter().skip(skip) {
-		out.push(prepend_gutter("│ ", Style::default().fg(gutter_color), row));
-	}
-
+	let mut out = render_plain_lines_to_rows(&lead, width);
+	let lead_rows = out.len();
+	let detail_rows = wrap_lines_to_rows(&detail, width.saturating_sub(2).max(8))
+		.into_iter()
+		.map(|row| prepend_gutter("  ", Style::default(), row))
+		.collect::<Vec<_>>();
+	let skip = detail_rows
+		.len()
+		.saturating_sub(max_rows.saturating_sub(lead_rows));
+	out.extend(detail_rows.into_iter().skip(skip));
 	out.truncate(max_rows);
 	out
 }
 
+/// Keep the first `max_lines` and mark how many were left out.
 pub(crate) fn truncate_styled_lines(
 	mut lines: Vec<Line<'static>>,
 	max_lines: usize,
@@ -288,7 +193,7 @@ pub(crate) fn truncate_styled_lines(
 		let omitted = lines.len() - max_lines;
 		lines.truncate(max_lines);
 		lines.push(Line::from(Span::styled(
-			format!("… (+{omitted} more lines — use `/v full` to show unlimited output)"),
+			format!("… +{omitted} lines (/v full shows all)"),
 			Style::default().fg(TEXT_DIM).add_modifier(Modifier::ITALIC),
 		)));
 	}
@@ -435,22 +340,25 @@ mod tests {
 	use std::time::Instant;
 
 	#[test]
-	fn live_preview_empty_when_no_active_parts() {
-		let turn = TurnUiState::new();
-		let rows = build_live_preview_rows(&turn, 80, 10, 0);
-		assert!(rows.is_empty());
-	}
-
-	#[test]
-	fn live_preview_renders_active_tools_when_live_none() {
+	fn live_preview_leaves_tools_and_phases_to_the_status_line() {
 		let mut turn = TurnUiState::new();
+		assert!(build_live_preview_rows(&turn, 80, 10, 0).is_empty());
 		turn.active_tools.push(ActiveTool {
 			id: "call_123".to_string(),
 			name: "patch_lines".to_string(),
 			started_at: Instant::now(),
 		});
+		assert!(build_live_preview_rows(&turn, 80, 10, 0).is_empty());
+	}
 
+	#[test]
+	fn live_preview_streams_text_and_keeps_its_tail_when_short_of_room() {
+		let mut turn = TurnUiState::new();
+		turn.live = LivePart::Text {
+			markdown: "one\n\ntwo\n\nthree".to_string(),
+		};
 		let rows = build_live_preview_rows(&turn, 80, 10, 0);
-		assert!(!rows.is_empty());
+		assert!(rows.len() >= 3);
+		assert_eq!(build_live_preview_rows(&turn, 80, 2, 0).len(), 2);
 	}
 }

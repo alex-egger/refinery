@@ -12,8 +12,8 @@ use crate::{
 	loop_v1::tui::{
 		InlineTui, format_duration,
 		theme::{
-			ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BRAND_CYAN, BRAND_INDIGO, TEXT_BODY,
-			TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
+			ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM,
+			TEXT_MUTED,
 		},
 	},
 };
@@ -211,10 +211,7 @@ pub(super) fn handle_tasks_command(arg: &str, tui: &mut InlineTui) -> Result<Sla
 			};
 			lines.push(Line::from(vec![
 				Span::styled(format!("{:<4} ", r.id), Style::default().fg(TEXT_MUTED)),
-				Span::styled(
-					format!("{:<10} ", r.role),
-					Style::default().fg(BRAND_INDIGO),
-				),
+				Span::styled(format!("{:<10} ", r.role), Style::default().fg(TEXT_MUTED)),
 				Span::styled(format!("{:<17} ", r.model), Style::default().fg(TEXT_BODY)),
 				Span::styled(format!("{:<11} ", r.status), stat_style),
 				Span::styled(

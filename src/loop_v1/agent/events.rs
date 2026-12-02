@@ -247,7 +247,7 @@ pub(super) fn handle_subagent_notification(
 				"subagent failed",
 				vec![Line::from(vec![
 					Span::styled(
-						format!("✗ subagent #{id} failed ({duration_str}): "),
+						format!("× subagent #{id} failed ({duration_str}): "),
 						Style::default().fg(ACCENT_ERR).add_modifier(Modifier::BOLD),
 					),
 					Span::styled(error, Style::default().fg(TEXT_BODY)),
@@ -259,7 +259,7 @@ pub(super) fn handle_subagent_notification(
 				"subagent steered",
 				vec![Line::from(vec![
 					Span::styled(
-						format!("⚡ subagent #{id} received steering: "),
+						format!("subagent #{id} received steering: "),
 						Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
 					),
 					Span::styled(directive, Style::default().fg(TEXT_BODY)),
@@ -291,7 +291,7 @@ pub(super) fn handle_subagent_notification(
 				"subagent cancelled",
 				vec![Line::from(vec![
 					Span::styled(
-						format!("⊘ subagent #{id} cancelled ({duration_str})"),
+						format!("subagent #{id} cancelled ({duration_str})"),
 						Style::default()
 							.fg(ACCENT_WARN)
 							.add_modifier(Modifier::BOLD),

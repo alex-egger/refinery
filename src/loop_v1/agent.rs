@@ -184,7 +184,6 @@ impl AgentLoop {
 			let mut boot_state = BootState::new(
 				env.model.to_string(),
 				workspace_name.clone(),
-				NATIVE_TOOL_COUNT,
 				if env.mcp.lazy {
 					&[]
 				} else {
