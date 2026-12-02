@@ -67,6 +67,15 @@ impl RecoveryReport {
 		);
 		lines
 	}
+
+	/// No convoys, nothing requeued, nothing repaired: the report has nothing to say beyond
+	/// that, so the TUI does not spend a block on it.
+	pub(crate) fn is_quiet(&self) -> bool {
+		self.convoys == 0
+			&& self.escalations == 0
+			&& self.requeued_running == 0
+			&& !self.counters_repaired
+	}
 }
 
 /// Explicit durability status; never hides memory-only operation or a failed write.
