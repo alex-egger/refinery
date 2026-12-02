@@ -1,6 +1,7 @@
 //! Unit tests for the Git worktree helpers.
 
 use crate::loop_v1::build_info::SourceRevision;
+use crate::loop_v1::tools::workspace::{SwarmTaskContext, with_task_workspace};
 use std::{fs, path::Path};
 
 use super::commit::{land_verified_host_patch_with_source_reader, plan_host_patch};
@@ -203,49 +204,75 @@ fn create_task_worktree_refuses_existing_path_without_deleting_it() {
 	let _ = fs::remove_dir_all(&repo_root);
 }
 
-#[test]
-fn task_scope_normalization_matches_path_in_scope_in_real_monorepo() {
-	let host = crate::loop_v1::tools::workspace::workspace_root();
-	let layout = resolve_repo_layout(&host).expect("host workspace must be in a git repo");
+// Regression for scope normalization in the layout this crate used to live in: a git
+// root with the crate nested below it. Built on a fixture instead of the real repo --
+// the real repo may be standalone, where the crate-relative prefix is empty and the
+// interesting branch never runs.
+#[tokio::test]
+async fn task_scope_normalization_matches_path_in_scope_in_nested_monorepo() {
+	let (repo_root, host) = init_temp_git_repo(Some("agent/loop-engineering"));
+	let host = host.canonicalize().unwrap();
+	let layout = resolve_repo_layout(&host).expect("fixture host must be in a git repo");
 	let crate_rel = layout.crate_rel_path.to_string_lossy().replace('\\', "/");
-	assert!(
-		!crate_rel.is_empty(),
-		"this regression expects the crate below the git root"
-	);
+	assert_eq!(crate_rel, "agent/loop-engineering");
 
-	let rel = "src/loop_v1/swarm/worktree.rs";
-	let changed = format!("{crate_rel}/{rel}");
-	let normalized = normalize_task_scope_path(rel);
-	assert_eq!(normalized, rel, "user-facing scopes stay crate-relative");
-	assert_eq!(normalize_task_scope_path(&changed), normalized);
-	assert_eq!(normalize_task_scope_path(&format!("./{rel}")), normalized);
-	assert_eq!(
-		normalize_task_scope_path(&format!(".\\{}", rel.replace('/', "\\"))),
-		normalized
-	);
+	let ctx = SwarmTaskContext::new_root(1, 4).with_worktree(host.clone());
+	with_task_workspace(ctx, async {
+		let rel = "src/loop_v1/swarm/worktree.rs";
+		let changed = format!("{crate_rel}/{rel}");
+		let normalized = normalize_task_scope_path(rel);
+		assert_eq!(normalized, rel, "user-facing scopes stay crate-relative");
+		assert_eq!(normalize_task_scope_path(&changed), normalized);
+		assert_eq!(normalize_task_scope_path(&format!("./{rel}")), normalized);
+		assert_eq!(
+			normalize_task_scope_path(&format!(".\\{}", rel.replace('/', "\\"))),
+			normalized
+		);
 
-	assert!(
-		path_in_scope(&host, &changed, std::slice::from_ref(&normalized)),
-		"normalized scope must cover the repo-relative changed path"
-	);
-	assert!(path_in_scope(&host, rel, std::slice::from_ref(&normalized)));
-	assert!(path_in_scope(
-		&host,
-		&changed,
-		std::slice::from_ref(&changed)
-	));
-	assert!(
-		path_in_scope(
+		assert!(
+			path_in_scope(&host, &changed, std::slice::from_ref(&normalized)),
+			"normalized scope must cover the repo-relative changed path"
+		);
+		assert!(path_in_scope(&host, rel, std::slice::from_ref(&normalized)));
+		assert!(path_in_scope(
 			&host,
 			&changed,
-			&[normalize_task_scope_path("src/loop_v1/swarm")]
-		),
-		"directory scope covers nested files"
-	);
-	assert!(
-		!path_in_scope(&host, &format!("{crate_rel}/src/other.rs"), &[normalized]),
-		"unrelated paths stay out of scope"
-	);
+			std::slice::from_ref(&changed)
+		));
+		assert!(
+			path_in_scope(
+				&host,
+				&changed,
+				&[normalize_task_scope_path("src/loop_v1/swarm")]
+			),
+			"directory scope covers nested files"
+		);
+		assert!(
+			!path_in_scope(&host, &format!("{crate_rel}/src/other.rs"), &[normalized]),
+			"unrelated paths stay out of scope"
+		);
+	})
+	.await;
+	let _ = fs::remove_dir_all(&repo_root);
+}
+
+#[tokio::test]
+async fn task_scope_normalization_is_identity_in_standalone_repo() {
+	let (repo_root, host) = init_temp_git_repo(None);
+	let host = host.canonicalize().unwrap();
+	let layout = resolve_repo_layout(&host).expect("fixture host must be in a git repo");
+	assert!(layout.crate_rel_path.as_os_str().is_empty());
+
+	let ctx = SwarmTaskContext::new_root(1, 4).with_worktree(host.clone());
+	with_task_workspace(ctx, async {
+		let rel = "src/loop_v1/swarm/worktree.rs";
+		assert_eq!(normalize_task_scope_path(rel), rel);
+		assert_eq!(normalize_task_scope_path(&format!("./{rel}")), rel);
+		let scope = rel.to_string();
+		assert!(path_in_scope(&host, rel, std::slice::from_ref(&scope)));
+	})
+	.await;
+	let _ = fs::remove_dir_all(&repo_root);
 }
 
 #[test]
