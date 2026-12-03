@@ -597,6 +597,7 @@ fn outline_crate_entry(entry: &CrateEntry) -> Result<String, ToolExecutionError>
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::loop_v1::paths::CanonicalizeExt;
 	use std::sync::atomic::{AtomicUsize, Ordering};
 
 	static RANK_FIXTURE_SEQ: AtomicUsize = AtomicUsize::new(1);
@@ -627,7 +628,7 @@ mod tests {
 		.unwrap();
 		fs::write(root.join("src/lib.rs"), "").unwrap();
 
-		let canon = root.canonicalize().unwrap();
+		let canon = root.canonicalize_plain().unwrap();
 		let entry = CrateEntry {
 			name: "rank-fixture".to_string(),
 			lib_name: None,

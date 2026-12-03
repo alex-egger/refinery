@@ -22,6 +22,7 @@ use regex::{Regex, RegexBuilder};
 use rig::tool::ToolExecutionError;
 
 use crate::loop_v1::build_info::{SourceRevision, source_revision_at};
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::session::current_session_workspace;
 use crate::loop_v1::swarm::contract::AutonomyEnvelope;
 pub(crate) use crate::loop_v1::swarm::worktree::TaskScope;
@@ -82,7 +83,7 @@ static ATOMIC_TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
 /// Canonical root directory of the active workspace, captured on first tool access.
 pub(crate) static WORKSPACE_ROOT: LazyLock<PathBuf> = LazyLock::new(|| {
 	env::current_dir()
-		.and_then(|p| p.canonicalize())
+		.and_then(|p| p.canonicalize_plain())
 		.expect("failed to resolve canonical workspace root")
 });
 
@@ -132,7 +133,7 @@ impl SwarmTaskContext {
 
 	pub fn with_worktree(mut self, worktree_crate_root: PathBuf) -> Self {
 		let canonical = worktree_crate_root
-			.canonicalize()
+			.canonicalize_plain()
 			.unwrap_or(worktree_crate_root);
 		self.root = canonical;
 		self.with_fresh_verification()
@@ -321,7 +322,7 @@ pub(crate) fn canonicalize_target_dir_key(path: &Path) -> PathBuf {
 	}
 
 	let mut resolved = cursor
-		.canonicalize()
+		.canonicalize_plain()
 		.unwrap_or_else(|_| cursor.to_path_buf());
 	for seg in tail.into_iter().rev() {
 		resolved.push(seg);
@@ -770,7 +771,7 @@ pub(crate) fn resolve_workspace_path(raw: &str) -> Result<PathBuf, ToolExecution
 	}
 
 	let mut resolved = ancestor
-		.canonicalize()
+		.canonicalize_plain()
 		.map_err(|e| ToolExecutionError::other(format!("invalid path '{trimmed}': {e}")))?;
 
 	for seg in tail_segments.into_iter().rev() {
@@ -1077,7 +1078,7 @@ pub(crate) fn read_workspace_anchored_line(
 	let canon = candidates
 		.into_iter()
 		.flatten()
-		.find_map(|cand| cand.canonicalize().ok())?;
+		.find_map(|cand| cand.canonicalize_plain().ok())?;
 
 	if !canon.starts_with(&active_root)
 		|| !canon.is_file()
@@ -1451,7 +1452,7 @@ mod tests {
 		with_task_workspace(ctx, async {
 			assert!(is_isolated_worktree());
 			let resolved = resolve_workspace_path("src/lib.rs").unwrap();
-			assert!(resolved.starts_with(tmp.canonicalize().unwrap()));
+			assert!(resolved.starts_with(tmp.canonicalize_plain().unwrap()));
 			// Escaping back to the host workspace root from an isolated worktree is denied!
 			let host_file = WORKSPACE_ROOT.join("Cargo.toml");
 			assert!(resolve_workspace_path(host_file.to_str().unwrap()).is_err());
@@ -1514,7 +1515,7 @@ mod tests {
 		)
 		.expect("seed forbidden");
 
-		let canonical_root = temp_root.canonicalize().expect("canonical temp root");
+		let canonical_root = temp_root.canonicalize_plain().expect("canonical temp root");
 		let scope = TaskScope::try_for_workspace(
 			&canonical_root,
 			["owned/**"],

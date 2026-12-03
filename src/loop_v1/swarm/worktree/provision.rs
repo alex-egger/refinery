@@ -1,5 +1,6 @@
 //! Provisioning of isolated task worktrees and the dedicated Refinery worktree.
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use std::{
 	fs,
 	path::{Path, PathBuf},
@@ -65,7 +66,7 @@ pub fn create_task_worktree(
 		],
 	)?;
 
-	let wt_git_root = wt_git_root.canonicalize().unwrap_or(wt_git_root);
+	let wt_git_root = wt_git_root.canonicalize_plain().unwrap_or(wt_git_root);
 	let wt_crate_root = if layout.crate_rel_path.as_os_str().is_empty() {
 		wt_git_root.clone()
 	} else {
@@ -160,7 +161,7 @@ pub fn prepare_refinery_worktree(
 	}
 
 	let refinery_git_root = refinery_git_root
-		.canonicalize()
+		.canonicalize_plain()
 		.unwrap_or(refinery_git_root);
 	let refinery_crate_root = if layout.crate_rel_path.as_os_str().is_empty() {
 		refinery_git_root.clone()
@@ -180,8 +181,10 @@ fn verify_refinery_worktree(path: &Path, layout: &RepoLayout) -> Result<(), Stri
 		)
 	})?;
 	let top_path = PathBuf::from(&top);
-	let top_canon = top_path.canonicalize().unwrap_or(top_path);
-	let path_canon = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+	let top_canon = top_path.canonicalize_plain().unwrap_or(top_path);
+	let path_canon = path
+		.canonicalize_plain()
+		.unwrap_or_else(|_| path.to_path_buf());
 	if top_canon != path_canon {
 		return Err(format!(
 			"refusing to reuse worktree at {}: unexpected root `{}`",
@@ -194,10 +197,10 @@ fn verify_refinery_worktree(path: &Path, layout: &RepoLayout) -> Result<(), Stri
 		.map_err(|e| format!("cannot verify refinery worktree {}: {e}", path.display()))?;
 	let common_path = PathBuf::from(&common);
 	let common_canon = if common_path.is_absolute() {
-		common_path.canonicalize().unwrap_or(common_path)
+		common_path.canonicalize_plain().unwrap_or(common_path)
 	} else {
 		let joined = path.join(&common_path);
-		joined.canonicalize().unwrap_or(joined)
+		joined.canonicalize_plain().unwrap_or(joined)
 	};
 	if common_canon != layout.git_common_dir {
 		return Err(format!(

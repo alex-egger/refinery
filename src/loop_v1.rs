@@ -24,6 +24,7 @@ pub(crate) mod llm_retry;
 pub(crate) mod loop_lab;
 pub(crate) mod mcp;
 pub(crate) mod model;
+pub(crate) mod paths;
 pub mod proofpatch;
 pub(crate) mod session;
 

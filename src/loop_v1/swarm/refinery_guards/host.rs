@@ -1,6 +1,7 @@
 //! Host checkout preservation: fail-closed dirty-tree preflight before Refinery runs.
 
 use crate::Result;
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::swarm::worktree::{RepoLayout, host_tree_status, is_host_tree_clean};
 
 /// Compact, actionable description of a dirty host status for error messages.
@@ -47,12 +48,12 @@ pub(in crate::loop_v1::swarm) fn ensure_refinery_crate_root(
 	crate_root: &std::path::Path,
 ) -> std::result::Result<(), String> {
 	let canonical = crate_root
-		.canonicalize()
+		.canonicalize_plain()
 		.unwrap_or_else(|_| crate_root.to_path_buf());
 	let refinery_root = layout
 		.worktrees_base
 		.join("_refinery")
-		.canonicalize()
+		.canonicalize_plain()
 		.unwrap_or_else(|_| layout.worktrees_base.join("_refinery"));
 	if !canonical.starts_with(&refinery_root) {
 		return Err(format!(
@@ -63,7 +64,7 @@ pub(in crate::loop_v1::swarm) fn ensure_refinery_crate_root(
 	let host_crate_root = layout
 		.git_root
 		.join(&layout.crate_rel_path)
-		.canonicalize()
+		.canonicalize_plain()
 		.unwrap_or_else(|_| layout.git_root.join(&layout.crate_rel_path));
 	if canonical == host_crate_root {
 		return Err(

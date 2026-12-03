@@ -4,6 +4,7 @@
 //! matching and Rust `code_only` lexical filtering (skipping `//` comments, `/* ... */`
 //! block comments, and string/raw-string/char literals), with optional inline `cargo check`.
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use core::result::Result;
 use std::{
 	collections::HashSet,
@@ -188,7 +189,7 @@ pub(super) async fn refactor_rename_exec(
 				files.push(root.clone());
 			}
 		} else if root.is_dir() {
-			if let Ok(canon) = root.canonicalize()
+			if let Ok(canon) = root.canonicalize_plain()
 				&& !visited.insert(canon)
 			{
 				continue;
@@ -325,7 +326,7 @@ fn walk_workspace_files(
 			continue;
 		};
 		let target = if ft.is_symlink() {
-			let Ok(canon) = ep.canonicalize() else {
+			let Ok(canon) = ep.canonicalize_plain() else {
 				continue;
 			};
 			if !canon.starts_with(workspace_root()) {
@@ -340,7 +341,7 @@ fn walk_workspace_files(
 			if IGNORED_DIRS.contains(&name_str.as_str()) {
 				continue;
 			}
-			let Ok(canon_dir) = target.canonicalize() else {
+			let Ok(canon_dir) = target.canonicalize_plain() else {
 				continue;
 			};
 			if !visited.insert(canon_dir) {

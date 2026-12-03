@@ -17,6 +17,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::tools::workspace::{IGNORED_DIRS, VerificationTracker};
 
 pub(crate) const VERIFY_CACHE_SCHEMA_VERSION: u32 = 1;
@@ -551,7 +552,7 @@ pub(crate) fn capture_workspace_snapshot(
 	toolchain: &str,
 ) -> WorkspaceVerifySnapshot {
 	let canonical_root = active_root
-		.canonicalize()
+		.canonicalize_plain()
 		.unwrap_or_else(|_| active_root.to_path_buf());
 	let generation = tracker.current_generation();
 
@@ -563,7 +564,7 @@ pub(crate) fn capture_workspace_snapshot(
 		run_git_trimmed(&canonical_root, &["rev-parse", "--show-toplevel"])
 	{
 		let top = PathBuf::from(&toplevel_raw);
-		let top = top.canonicalize().unwrap_or(top);
+		let top = top.canonicalize_plain().unwrap_or(top);
 
 		let common_dir = run_git_trimmed(&canonical_root, &["rev-parse", "--git-common-dir"])
 			.map(|raw| {
@@ -573,7 +574,7 @@ pub(crate) fn capture_workspace_snapshot(
 				} else {
 					canonical_root.join(p)
 				};
-				joined.canonicalize().unwrap_or(joined)
+				joined.canonicalize_plain().unwrap_or(joined)
 			});
 
 		let rev = match run_git_trimmed(&top, &["rev-parse", "--verify", "HEAD"]) {

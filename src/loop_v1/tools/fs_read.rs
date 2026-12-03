@@ -5,6 +5,7 @@
 
 mod ranges;
 
+use crate::loop_v1::paths::CanonicalizeExt;
 pub use ranges::ReadFileArgs;
 use ranges::format_read_file_response;
 
@@ -66,7 +67,7 @@ pub fn read_directory(
 	let mut entries = Vec::new();
 	let mut truncated = false;
 	let mut visited_dirs = HashSet::new();
-	if let Ok(canon) = resolved.canonicalize() {
+	if let Ok(canon) = resolved.canonicalize_plain() {
 		visited_dirs.insert(canon);
 	}
 
@@ -133,7 +134,7 @@ fn walk_directory(
 		};
 
 		let target_path = if ft.is_symlink() {
-			let Ok(canon) = entry_path.canonicalize() else {
+			let Ok(canon) = entry_path.canonicalize_plain() else {
 				continue;
 			};
 			if !canon.starts_with(workspace_root()) {
@@ -161,7 +162,7 @@ fn walk_directory(
 			entries.push(format!("{indent}{name_str}/"));
 
 			if current_depth < max_depth {
-				let Ok(canon_dir) = target_path.canonicalize() else {
+				let Ok(canon_dir) = target_path.canonicalize_plain() else {
 					continue;
 				};
 				if !visited_dirs.insert(canon_dir) {

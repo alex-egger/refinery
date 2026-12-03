@@ -1,5 +1,6 @@
 //! Regex content search tool (`grep`) returning `file:LINE#HASH|text` anchors.
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use core::result::Result;
 use std::{
 	collections::HashSet,
@@ -142,7 +143,7 @@ fn grep_with_options(
 	if root.is_file() {
 		state.search_file(&root, true);
 	} else if root.is_dir() {
-		if let Ok(canon) = root.canonicalize() {
+		if let Ok(canon) = root.canonicalize_plain() {
 			state.visited_dirs.insert(canon);
 		}
 		state.walk_dir(&root)?;
@@ -219,7 +220,7 @@ impl GrepCollector<'_> {
 			};
 
 			let target_path = if ft.is_symlink() {
-				let Ok(canon) = entry_path.canonicalize() else {
+				let Ok(canon) = entry_path.canonicalize_plain() else {
 					continue;
 				};
 				if !canon.starts_with(workspace_root()) {
@@ -234,7 +235,7 @@ impl GrepCollector<'_> {
 				if IGNORED_DIRS.contains(&name_str.as_ref()) {
 					continue;
 				}
-				let Ok(canon_dir) = target_path.canonicalize() else {
+				let Ok(canon_dir) = target_path.canonicalize_plain() else {
 					continue;
 				};
 				if !self.visited_dirs.insert(canon_dir) {

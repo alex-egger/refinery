@@ -42,6 +42,7 @@
 //! // and add 1 to NATIVE_TOOL_COUNT.
 //! ```
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use rig::tool::ToolExecutionError;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -1519,7 +1520,7 @@ mod tests {
 
 	fn ctx_for(ws: &TempWs) -> SwarmTaskContext {
 		SwarmTaskContext::new_root(1, 4)
-			.with_worktree(ws.path().canonicalize().expect("canon"))
+			.with_worktree(ws.path().canonicalize_plain().expect("canon"))
 	}
 
 	const FX_MAIN: &str = "\
@@ -2008,7 +2009,7 @@ pub fn widget_label(w: &Widget) -> String {
 		ws.write("src/allowed/a.rs", FX_MAIN);
 		ws.write("src/denied/b.rs", FX_MAIN);
 		ws.write(".env.rs", "SECRET = 1\n");
-		let canonical = ws.path().canonicalize().expect("canon");
+		let canonical = ws.path().canonicalize_plain().expect("canon");
 		let scope = TaskScope::try_for_workspace(&canonical, ["src/allowed"], ["src/allowed"])
 			.expect("valid scope");
 		let ctx = SwarmTaskContext::new_root(1, 4)

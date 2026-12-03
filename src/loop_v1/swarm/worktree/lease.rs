@@ -4,6 +4,7 @@
 //! (`<git-common-dir>/loop-host-write.lock`) so concurrent mutating host tasks fail fast with an
 //! actionable conflict error without touching tracked files or requiring a clean host checkout.
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use std::{
 	collections::HashMap,
 	fs::{File, OpenOptions},
@@ -67,7 +68,7 @@ fn resolve_lease_target(host_workspace: &Path) -> (PathBuf, Option<PathBuf>) {
 		}
 		Err(_) => {
 			let key = host_workspace
-				.canonicalize()
+				.canonicalize_plain()
 				.unwrap_or_else(|_| host_workspace.to_path_buf());
 			(key, None)
 		}
@@ -233,5 +234,5 @@ fn parent_pid(pid: u32) -> Option<u32> {
 fn is_host_workspace(host_workspace: &Path) -> bool {
 	let host_root = &*crate::loop_v1::tools::workspace::WORKSPACE_ROOT;
 	host_workspace == host_root
-		|| host_workspace.canonicalize().ok().as_deref() == Some(host_root)
+		|| host_workspace.canonicalize_plain().ok().as_deref() == Some(host_root)
 }

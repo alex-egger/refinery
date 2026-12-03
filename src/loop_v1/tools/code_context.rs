@@ -39,6 +39,7 @@ use super::{
 		resolve_workspace_path, split_file_lines, workspace_root,
 	},
 };
+use crate::loop_v1::paths::CanonicalizeExt;
 
 /// Opaque continuation cursor prefix (format: `ccx1.<query_fp>.<plan_fp>.<offset>`).
 const CURSOR_PREFIX: &str = "ccx1";
@@ -536,7 +537,7 @@ fn load_scope(q: &NormalizedQuery) -> Result<Scope, ToolExecutionError> {
 in-scope `paths` instead",
 			)
 		})?;
-		if let Ok(canon) = root.canonicalize() {
+		if let Ok(canon) = root.canonicalize_plain() {
 			visited.insert(canon);
 		}
 		walk_rs_files(
@@ -555,7 +556,7 @@ in-scope `paths` instead",
 					candidates.push(resolved);
 				}
 			} else if resolved.is_dir() {
-				if let Ok(canon) = resolved.canonicalize()
+				if let Ok(canon) = resolved.canonicalize_plain()
 					&& !visited.insert(canon)
 				{
 					continue;
@@ -673,7 +674,7 @@ fn walk_rs_files(
 			if IGNORED_DIRS.contains(&name.to_string_lossy().as_ref()) {
 				continue;
 			}
-			let Ok(canon) = path.canonicalize() else {
+			let Ok(canon) = path.canonicalize_plain() else {
 				continue;
 			};
 			if !visited.insert(canon) {
@@ -1437,6 +1438,7 @@ mod tests {
 		CodeContextArgs, Detail, IncludeSet, clip_line, code_context_exec, encode_cursor,
 		normalize_query, parse_cursor, parse_detail, parse_include,
 	};
+	use crate::loop_v1::paths::CanonicalizeExt;
 	use crate::loop_v1::tools::workspace::{
 		SwarmTaskContext, TaskScope, content_revision, fnv1a64, with_task_workspace,
 	};
@@ -1667,8 +1669,8 @@ pub fn call_alpha() -> u32 {
 	#[tokio::test]
 	async fn defaults_are_definitions_only_but_keep_module_context() {
 		let ws = seeded_ws("defaults");
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			let out =
 				code_context_exec(args_with(&[], &["src/lib.rs"], &[], None, None, None))
@@ -1717,8 +1719,8 @@ pub fn call_alpha() -> u32 {
 	#[tokio::test]
 	async fn signatures_vs_full_detail_bodies() {
 		let ws = seeded_ws("detail");
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			let sig = code_context_exec(args_with(
 				&["Widget::new"],
@@ -1752,8 +1754,8 @@ pub fn call_alpha() -> u32 {
 	#[tokio::test]
 	async fn references_calls_and_related_tests_sections() {
 		let ws = seeded_ws("sections");
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			let out = code_context_exec(args_with(
 				&["alpha_value"],
@@ -1798,8 +1800,8 @@ y * pad;\n\tz + {i}\n}}\n"
 			));
 		}
 		ws.write("src/big.rs", &big);
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			// Budget clamps to the 256-token minimum.
 			let out = code_context_exec(args_with(
@@ -1866,8 +1868,8 @@ y * pad;\n\tz + {i}\n}}\n"
 	#[tokio::test]
 	async fn invalid_query_args_return_actionable_errors() {
 		let ws = seeded_ws("invalid");
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			let err = code_context_exec(CodeContextArgs::default()).unwrap_err();
 			assert!(err.to_string().contains("`symbols` or `paths`"));
@@ -1928,8 +1930,8 @@ y * pad;\n\tz + {i}\n}}\n"
 			));
 		}
 		ws.write("src/big.rs", &big);
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			let args = args_with(
 				&[],
@@ -2006,7 +2008,7 @@ y * pad;\n\tz + {i}\n}}\n"
 		ws.write("allowed/a.rs", "pub fn in_scope() {}\n");
 		ws.write("denied/b.rs", "pub fn out_of_scope() {}\n");
 		ws.write(".env", "SECRET_TOKEN=1\n");
-		let canonical = ws.path().canonicalize().unwrap();
+		let canonical = ws.path().canonicalize_plain().unwrap();
 		let scope = TaskScope::try_for_workspace(&canonical, ["allowed/**"], ["allowed"])
 			.expect("valid scope");
 		let ctx = SwarmTaskContext::new_root(1, 4)
@@ -2042,8 +2044,8 @@ y * pad;\n\tz + {i}\n}}\n"
 	#[tokio::test]
 	async fn dedupes_repeated_symbols_paths_and_groups_by_file() {
 		let ws = seeded_ws("dedup");
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			let out = code_context_exec(args_with(
 				&["Widget", "Widget"],
@@ -2071,8 +2073,8 @@ y * pad;\n\tz + {i}\n}}\n"
 	async fn missing_symbol_and_non_rust_scope_notes() {
 		let ws = seeded_ws("missing");
 		ws.write("README.md", "docs only\n");
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			let out =
 				code_context_exec(args_with(&["does_not_exist"], &[], &[], None, None, None))
@@ -2090,8 +2092,8 @@ y * pad;\n\tz + {i}\n}}\n"
 	#[tokio::test]
 	async fn reordered_args_share_fingerprint_and_continuation() {
 		let ws = seeded_ws("reorder");
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			let a = args_with(
 				&["Widget", "alpha_value"],
@@ -2144,8 +2146,8 @@ y * pad;\n\tz + {i}\n}}\n"
 \"{long_a}\";\n\tlet c = \"{cjk}\";\n\tformat!(\"{{s}}{{t}}{{c}}\")\n}}\n"
 			),
 		);
-		let ctx =
-			SwarmTaskContext::new_root(1, 4).with_worktree(ws.path().canonicalize().unwrap());
+		let ctx = SwarmTaskContext::new_root(1, 4)
+			.with_worktree(ws.path().canonicalize_plain().unwrap());
 		with_task_workspace(ctx, async {
 			// Walk all continuation slices under the 256-token minimum: every slice stays within
 			// byte/char caps and clips lines UTF-8-safely; the union retains multi-byte content.

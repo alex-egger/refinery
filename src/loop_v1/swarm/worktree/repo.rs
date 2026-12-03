@@ -1,5 +1,6 @@
 //! Repository layout resolution and local (non-tracked) Git exclude maintenance.
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use std::{
 	fs,
 	path::{Path, PathBuf},
@@ -23,7 +24,7 @@ pub fn resolve_repo_layout(host_workspace: &Path) -> Result<RepoLayout, String> 
 }
 
 fn resolve_repo_layout_uncached(host_workspace: &Path) -> Result<RepoLayout, String> {
-	let canonical_ws = host_workspace.canonicalize().map_err(|e| {
+	let canonical_ws = host_workspace.canonicalize_plain().map_err(|e| {
 		format!(
 			"failed to canonicalize workspace {}: {e}",
 			host_workspace.display()
@@ -32,7 +33,7 @@ fn resolve_repo_layout_uncached(host_workspace: &Path) -> Result<RepoLayout, Str
 
 	let top = run_git(&canonical_ws, &["rev-parse", "--show-toplevel"])?;
 	let git_root = PathBuf::from(&top)
-		.canonicalize()
+		.canonicalize_plain()
 		.unwrap_or_else(|_| PathBuf::from(&top));
 
 	let common_raw = run_git(&canonical_ws, &["rev-parse", "--git-common-dir"])?;
@@ -42,7 +43,9 @@ fn resolve_repo_layout_uncached(host_workspace: &Path) -> Result<RepoLayout, Str
 	} else {
 		canonical_ws.join(common_candidate)
 	};
-	let git_common_dir = git_common_dir.canonicalize().unwrap_or(git_common_dir);
+	let git_common_dir = git_common_dir
+		.canonicalize_plain()
+		.unwrap_or(git_common_dir);
 
 	let crate_rel_path = canonical_ws
 		.strip_prefix(&git_root)

@@ -10,6 +10,7 @@ use std::{
 
 use serde::Serialize;
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::swarm::convoy::ConvoyTaskStatus;
 
 use super::{
@@ -147,7 +148,7 @@ pub(crate) fn initialize_from_workspace() -> Result<RecoveryReport, String> {
 /// durable store. A corrupt/unsupported snapshot or a held lock fails startup without writing.
 pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, String> {
 	let root = git_common_dir
-		.canonicalize()
+		.canonicalize_plain()
 		.unwrap_or_else(|_| git_common_dir.to_path_buf());
 	let mut guard = manager_lock();
 	if let Some(manager) = guard.as_ref() {

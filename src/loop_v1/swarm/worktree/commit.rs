@@ -7,6 +7,7 @@ use std::{
 	sync::{LazyLock, Mutex},
 };
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::tools::{
 	checkpoint::MAX_CHECKPOINT_FILE_BYTES,
 	workspace::{IGNORED_DIRS, is_secret_path},
@@ -317,7 +318,7 @@ pub fn host_patch_checkpoint_eligible(workspace_root: &Path, rel: &str) -> bool 
 /// Capture a read-only landing plan for the given (injectable) workspace root.
 pub fn plan_host_patch(workspace_root: &Path) -> Result<HostPatchPlan, String> {
 	let workspace = workspace_root
-		.canonicalize()
+		.canonicalize_plain()
 		.map_err(|e| format!("failed to canonicalize host workspace: {e}"))?;
 	let layout = resolve_repo_layout(&workspace)?;
 	if workspace != layout.git_root && !workspace.starts_with(&layout.git_root) {

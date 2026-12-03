@@ -10,6 +10,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::tools::workspace::{
 	active_verify_tracker, display_relative, effective_cargo_target_dir,
 	read_workspace_anchored_line,
@@ -627,7 +628,7 @@ pub(super) fn persist_overflow_output_in(
 		bytes
 	};
 	fs::write(&path, slice).ok()?;
-	let canon = path.canonicalize().unwrap_or(path);
+	let canon = path.canonicalize_plain().unwrap_or(path);
 	Some(display_relative(&canon))
 }
 

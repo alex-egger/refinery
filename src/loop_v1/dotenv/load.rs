@@ -25,6 +25,7 @@ use std::{
 };
 
 use super::{ENV_FILE_NAME, Env, MAX_ANCESTOR_DEPTH, Provider, file_in, normalize_table};
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::{Result, loop_v1::model::ModelSpec};
 
 const DOTENV_FILE_NAME: &str = ".env";
@@ -93,7 +94,7 @@ struct Credential {
 
 /// Find the configuration around the current directory and put it together.
 pub(super) fn load() -> Result<Env> {
-	let cwd = env::current_dir()?.canonicalize()?;
+	let cwd = env::current_dir()?.canonicalize_plain()?;
 	let dirs: Vec<PathBuf> = search_dirs(&cwd).collect();
 	let project = dirs.iter().find_map(|dir| file_in(dir, ENV_FILE_NAME));
 	let dotenv = dirs.iter().find_map(|dir| file_in(dir, DOTENV_FILE_NAME));
