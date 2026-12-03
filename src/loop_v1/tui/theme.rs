@@ -1,8 +1,10 @@
 //! Palette and typography for the terminal UI.
 //!
-//! One accent, a slate neutral scale, and colour only where it means something:
+//! A handful of hues, each with one job, over a slate neutral scale:
 //!
-//! - [`BRAND_CYAN`] is the accent: the prompt marker, the spinner, selection.
+//! - [`BRAND_CYAN`] is the accent: the prompt marker, live activity, selection.
+//! - [`TOOL_GOLD`] marks the agent's actions, the tool calls it makes.
+//! - [`THINK_VIOLET`] is reasoning.
 //! - [`ACCENT_OK`] is success, [`ACCENT_WARN`] is caution (and vim Normal mode), and
 //!   [`ACCENT_ERR`] is failure.
 //! - [`BRAND_VIOLET`] marks `:command` mode and nothing else.
@@ -19,18 +21,20 @@ use tui_markdown::{AlertKind, StyleSheet};
 
 pub(crate) const BRAND_CYAN: Color = Color::Rgb(56, 189, 248); // #38bdf8
 pub(crate) const ACCENT_OK: Color = Color::Rgb(52, 211, 153); // #34d399
-pub(crate) const ACCENT_WARN: Color = Color::Rgb(251, 191, 36); // #fbbf24
+pub(crate) const TOOL_GOLD: Color = Color::Rgb(251, 191, 36); // #fbbf24
+pub(crate) const ACCENT_WARN: Color = Color::Rgb(251, 146, 60); // #fb923c
 pub(crate) const ACCENT_ERR: Color = Color::Rgb(248, 113, 113); // #f87171
 pub(crate) const BRAND_VIOLET: Color = Color::Rgb(192, 132, 252); // #c084fc
+pub(crate) const THINK_VIOLET: Color = Color::Rgb(167, 139, 250); // #a78bfa
 
 // ── Neutral hierarchy ────────────────────────────────────────────────────────
 
-pub(crate) const TEXT_BRIGHT: Color = Color::Rgb(241, 245, 249); // #f1f5f9
-pub(crate) const TEXT_BODY: Color = Color::Rgb(203, 213, 225); // #cbd5e1
-pub(crate) const TEXT_MUTED: Color = Color::Rgb(148, 163, 184); // #94a3b8
-pub(crate) const TEXT_DIM: Color = Color::Rgb(100, 116, 139); // #64748b
-pub(crate) const BORDER_DIM: Color = Color::Rgb(51, 65, 85); // #334155
-pub(crate) const DRAWER_BORDER: Color = Color::Rgb(71, 85, 105); // #475569
+pub(crate) const TEXT_BRIGHT: Color = Color::Rgb(248, 250, 252); // #f8fafc
+pub(crate) const TEXT_BODY: Color = Color::Rgb(226, 232, 240); // #e2e8f0
+pub(crate) const TEXT_MUTED: Color = Color::Rgb(165, 180, 200); // #a5b4c8
+pub(crate) const TEXT_DIM: Color = Color::Rgb(122, 140, 162); // #7a8ca2
+pub(crate) const BORDER_DIM: Color = Color::Rgb(58, 74, 98); // #3a4a62
+pub(crate) const DRAWER_BORDER: Color = Color::Rgb(84, 100, 122); // #54647a
 
 const EIGHTH_BLOCKS: [char; 8] = [' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉'];
 
