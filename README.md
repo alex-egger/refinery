@@ -6,15 +6,16 @@ A coding-agent harness written in Rust: a Ratatui terminal UI over a streaming m
 workspace-sandboxed native tools, and git-worktree-native swarms whose work lands on the host branch only
 after passing a verified merge queue.
 
-![refinery starting up, answering a question about its own source tree with tool calls, then fanning a second prompt out to three research subagents](assets/refinery-demo.gif)
+![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
 
-Thirty-four seconds of a real session on this repository, cut down from three minutes: the startup, a
-question answered with tool calls, then a prompt fanned out to three research subagents and merged into
-one table. [The same cut in full quality (MP4).](assets/refinery-demo.mp4)
+Thirty seconds recorded against a scripted stand-in model, so the take is reproducible: the startup,
+a question answered with tool calls, a prompt fanned out to three research subagents and merged into
+one table, and a `shell` call that waits for a `y` before it runs. [The same cut in full quality
+(MP4).](assets/refinery-demo.mp4)
 
 ## At a glance
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 650 unit tests plus integration tests.
+- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 655 unit tests plus integration tests.
 - **A TUI that stays out of the way** — a plain scrolling transcript, one accent colour, and a live
   table while subagents run.
 - **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
