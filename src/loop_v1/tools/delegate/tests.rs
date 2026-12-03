@@ -1751,6 +1751,9 @@ async fn convoy_touch_paths_become_child_write_scope() {
 		vec!["src/loop_v1/swarm/contract.rs".to_string()]
 	);
 	let child_id = child.task_id;
+	// An isolated worker gets a worktree under the crate, and a discard keeps it on purpose, so
+	// this test takes its own down afterwards.
+	let child_worktree = child.task_worktree.clone();
 
 	let err = with_task_workspace(
 		SwarmTaskContext::new_root(1, 4).with_scope(parent_scope),
@@ -1781,6 +1784,15 @@ async fn convoy_touch_paths_become_child_write_scope() {
 		"test cleanup",
 	);
 	drop_record(child_id);
+	if let Some(worktree) = child_worktree {
+		crate::loop_v1::swarm::worktree::remove_task_worktree(
+			&WORKSPACE_ROOT,
+			&worktree.worktree_git_root,
+			Some(&worktree.branch),
+			true,
+		)
+		.expect("take the test's worktree down");
+	}
 }
 #[tokio::test]
 async fn unicode_revisions_and_json_summary_are_char_safe_and_bounded() {
