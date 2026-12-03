@@ -1,0 +1,59 @@
+//! Taking a whole process tree down when a command times out.
+//!
+//! Unix puts the child in a process group of its own, so one signal reaches the whole tree.
+//! Windows has nothing like that for a plain child: `taskkill /T` walks the tree from the
+//! parent instead, and only finds it while the parent is still alive. So the guard has to be
+//! dropped while its child lives: keep the child in the calling scope and borrow it, never
+//! hand it away.
+
+use std::process::{Command as StdCommand, Stdio};
+
+use tokio::process::{Child, Command};
+
+/// Put `command` in a process group of its own, so a timeout touches nothing else in the session.
+pub(crate) fn isolate(command: &mut Command) {
+	#[cfg(unix)]
+	command.process_group(0);
+}
+
+/// Kills the tree of the process it was made for when dropped, unless disarmed first.
+pub(crate) struct ProcessTree {
+	pid: Option<u32>,
+}
+
+impl ProcessTree {
+	pub(crate) fn new(child: &Child) -> Self {
+		Self { pid: child.id() }
+	}
+
+	/// The process ended on its own: leave the tree alone.
+	pub(crate) fn disarm(&mut self) {
+		self.pid = None;
+	}
+}
+
+impl Drop for ProcessTree {
+	fn drop(&mut self) {
+		let Some(pid) = self.pid else {
+			return;
+		};
+		#[cfg(unix)]
+		if pid > 1 {
+			let _ = StdCommand::new("kill")
+				.args(["-KILL", "--", &format!("-{pid}")])
+				.stdin(Stdio::null())
+				.stdout(Stdio::null())
+				.stderr(Stdio::null())
+				.status();
+		}
+		#[cfg(windows)]
+		{
+			let _ = StdCommand::new("taskkill")
+				.args(["/PID", &pid.to_string(), "/T", "/F"])
+				.stdin(Stdio::null())
+				.stdout(Stdio::null())
+				.stderr(Stdio::null())
+				.status();
+		}
+	}
+}

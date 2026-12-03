@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{io::AsyncReadExt, process::Command};
 
+use super::process_tree::{ProcessTree, isolate};
 use super::{
 	approval::{ShellApprovalDecision, request_shell_approval},
 	workspace::{
@@ -149,31 +150,6 @@ struct ProcessOutput {
 	truncated: bool,
 }
 
-struct ProcessGroupGuard(#[cfg(unix)] Option<u32>);
-
-impl ProcessGroupGuard {
-	fn disarm(&mut self) {
-		#[cfg(unix)]
-		{
-			self.0 = None;
-		}
-	}
-}
-
-impl Drop for ProcessGroupGuard {
-	fn drop(&mut self) {
-		#[cfg(unix)]
-		if let Some(pgid) = self.0.filter(|pgid| *pgid > 1) {
-			let _ = std::process::Command::new("kill")
-				.args(["-KILL", "--", &format!("-{pgid}")])
-				.stdin(Stdio::null())
-				.stdout(Stdio::null())
-				.stderr(Stdio::null())
-				.status();
-		}
-	}
-}
-
 async fn read_bounded<R>(mut reader: R) -> Result<(Vec<u8>, bool), std::io::Error>
 where
 	R: tokio::io::AsyncRead + Unpin,
@@ -217,8 +193,7 @@ async fn run_process(
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped())
 		.kill_on_drop(true);
-	#[cfg(unix)]
-	process.process_group(0);
+	isolate(&mut process);
 	let mut child = process.spawn().map_err(|error| {
 		ToolExecutionError::other(format!("failed to spawn shell: {error}"))
 	})?;
@@ -230,10 +205,7 @@ async fn run_process(
 		.stderr
 		.take()
 		.ok_or_else(|| ToolExecutionError::other("stderr pipe missing"))?;
-	#[cfg(unix)]
-	let mut guard = ProcessGroupGuard(child.id());
-	#[cfg(windows)]
-	let mut guard = ProcessGroupGuard();
+	let mut guard = ProcessTree::new(&child);
 
 	let execution = async {
 		let (status, stdout, stderr) =

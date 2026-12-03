@@ -30,8 +30,9 @@ use core::result::Result;
 use std::{future::Future, path::Path, process::Stdio, time::Duration};
 
 use rig::tool::ToolExecutionError;
-use tokio::process::Command;
+use tokio::{io::AsyncReadExt, process::Command};
 
+use super::process_tree::{ProcessTree, isolate};
 use super::workspace::{
 	IGNORED_DIRS, VerificationTracker, active_cargo_lock, active_task_scope,
 	active_verify_tracker, is_isolated_worktree, is_secret_path, shared_host_target_dir,
@@ -51,46 +52,9 @@ fn env_timeout(var: &str, default_secs: u64) -> Duration {
 	Duration::from_secs(secs)
 }
 
-/// RAII guard that kills the entire spawned Cargo process group (`-pgid` on Unix) if the
-/// parent async task is cancelled (`Ctrl+C`) or exceeds its wall-clock timeout, preventing
-/// orphaned `rustc` or infinite-loop test binaries from wedging `target/.cargo-lock`.
-struct ProcessGroupKillGuard {
-	#[cfg(unix)]
-	pgid: Option<u32>,
-}
-
-impl ProcessGroupKillGuard {
-	fn arm(_pid: Option<u32>) -> Self {
-		Self {
-			#[cfg(unix)]
-			pgid: _pid,
-		}
-	}
-
-	fn disarm(&mut self) {
-		#[cfg(unix)]
-		{
-			self.pgid = None;
-		}
-	}
-}
-
-impl Drop for ProcessGroupKillGuard {
-	fn drop(&mut self) {
-		#[cfg(unix)]
-		if let Some(pgid) = self.pgid
-			&& pgid > 1
-		{
-			let _ = std::process::Command::new("kill")
-				.args(["-KILL", "--", &format!("-{pgid}")])
-				.stdin(Stdio::null())
-				.stdout(Stdio::null())
-				.stderr(Stdio::null())
-				.status();
-		}
-	}
-}
-
+/// Run one cargo command in the workspace, and take its whole process tree down if it is
+/// cancelled (`Ctrl+C`) or times out, so no orphaned `rustc` or looping test binary holds
+/// `target/.cargo-lock`.
 async fn run_cargo_command(
 	args: &[&str],
 	timeout: Duration,
@@ -107,31 +71,49 @@ async fn run_cargo_command(
 	if is_isolated_worktree() && std::env::var_os("CARGO_TARGET_DIR").is_none() {
 		cmd.env("CARGO_TARGET_DIR", shared_host_target_dir());
 	}
+	isolate(&mut cmd);
 
-	#[cfg(unix)]
-	cmd.process_group(0);
-
-	let child = cmd
+	let mut child = cmd
 		.spawn()
 		.map_err(|e| ToolExecutionError::other(format!("failed to spawn `{label}`: {e}")))?;
-	let mut pg_guard = ProcessGroupKillGuard::arm(child.id());
+	let (stdout, stderr) = match (child.stdout.take(), child.stderr.take()) {
+		(Some(stdout), Some(stderr)) => (stdout, stderr),
+		_ => {
+			return Err(ToolExecutionError::other(format!(
+				"`{label}` pipes missing"
+			)));
+		}
+	};
+	// The child stays here, alive, so a timeout can take its whole tree down.
+	let mut tree = ProcessTree::new(&child);
+	let output = async {
+		let (status, stdout, stderr) =
+			tokio::join!(child.wait(), read_all(stdout), read_all(stderr));
+		Ok::<_, std::io::Error>((status?, stdout?, stderr?))
+	};
 
-	match tokio::time::timeout(timeout, child.wait_with_output()).await {
-		Ok(Ok(output)) => {
-			pg_guard.disarm();
-			Ok(output)
+	match tokio::time::timeout(timeout, output).await {
+		Ok(output) => {
+			let (status, stdout, stderr) = output
+				.map_err(|e| ToolExecutionError::other(format!("`{label}` I/O error: {e}")))?;
+			tree.disarm();
+			Ok(std::process::Output {
+				status,
+				stdout,
+				stderr,
+			})
 		}
-		Ok(Err(e)) => Err(ToolExecutionError::other(format!(
-			"`{label}` I/O error: {e}"
+		Err(_) => Err(ToolExecutionError::other(format!(
+			"`{label}` timed out after {}s and was terminated (check for infinite loops or deadlocks)",
+			timeout.as_secs()
 		))),
-		Err(_) => {
-			// `pg_guard` drops here and sends SIGKILL to the entire `-pgid` process tree!
-			Err(ToolExecutionError::other(format!(
-				"`{label}` timed out after {}s and was terminated (check for infinite loops or deadlocks)",
-				timeout.as_secs()
-			)))
-		}
 	}
+}
+
+async fn read_all<R: tokio::io::AsyncRead + Unpin>(mut pipe: R) -> std::io::Result<Vec<u8>> {
+	let mut bytes = Vec::new();
+	pipe.read_to_end(&mut bytes).await?;
+	Ok(bytes)
 }
 
 fn combine_raw_streams(stdout: &str, stderr: &str) -> String {
@@ -1061,13 +1043,29 @@ mod tests {
 			.process_group(0);
 
 		let child = cmd.spawn().unwrap();
-		let pid = child.id().unwrap();
-		let pg_guard = ProcessGroupKillGuard::arm(Some(pid));
+		let tree = ProcessTree::new(&child);
 
 		let timed =
 			tokio::time::timeout(Duration::from_millis(80), child.wait_with_output()).await;
 		assert!(timed.is_err(), "sleep 30 must time out after 80ms");
-		drop(pg_guard);
+		drop(tree);
+	}
+
+	#[cfg(windows)]
+	#[tokio::test]
+	async fn process_tree_guard_runs_on_a_hung_command() {
+		let mut cmd = Command::new("cmd");
+		cmd.args(["/C", "ping -n 30 127.0.0.1"])
+			.stdin(Stdio::null())
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped())
+			.kill_on_drop(true);
+
+		let mut child = cmd.spawn().unwrap();
+		let tree = ProcessTree::new(&child);
+		let timed = tokio::time::timeout(Duration::from_millis(1500), child.wait()).await;
+		assert!(timed.is_err(), "30 pings must take longer than 1.5s");
+		drop(tree);
 	}
 
 	#[test]
