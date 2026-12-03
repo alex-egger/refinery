@@ -42,12 +42,12 @@ fn first_line(text: &str, max_chars: usize) -> String {
 /// Rows for the live region while a turn runs. They are drawn without any frame so they look
 /// the same as the transcript rows they become once the part completes: every row stands behind
 /// the gutter rule. `lead` rows are kept when space is short; only the tail of the indented
-/// `detail` follows them.
+/// `detail` follows them. Text that is still arriving ends in a blinking caret.
 pub(crate) fn build_live_preview_rows(
 	turn: &TurnUiState,
 	width: u16,
 	max_rows: usize,
-	_tick: usize,
+	tick: usize,
 ) -> Vec<Vec<Cell>> {
 	if max_rows == 0 {
 		return Vec::new();
@@ -238,11 +238,32 @@ pub(crate) fn build_live_preview_rows(
 	let skip = detail_rows.len().saturating_sub(keep);
 	out.extend(detail_rows.into_iter().skip(skip));
 	out.truncate(max_rows);
+
+	// A caret at the end of arriving text. It blinks, so a pause in the stream still reads as live.
+	let caret = match &turn.live {
+		LivePart::Text { .. } => Some(BRAND_CYAN),
+		LivePart::Reasoning { .. } => Some(THINK_VIOLET),
+		LivePart::ToolArgs { .. } => Some(TOOL_GOLD),
+		_ => None,
+	};
+	if let Some(color) = caret
+		&& tick % CARET_PERIOD < CARET_ON
+		&& let Some(last) = out.iter_mut().rev().find(|row| !row.is_empty())
+	{
+		let mut caret = Cell::new("▍");
+		caret.set_fg(color);
+		last.push(caret);
+	}
 	let rule = Style::default().fg(BORDER_DIM);
 	out.into_iter()
 		.map(|row| prepend_gutter(RULE, rule, row))
 		.collect()
 }
+
+/// How many frames a caret's blink lasts, and how many of them it is lit. At one frame per 33 ms
+/// that is a blink a little faster than half a second.
+const CARET_PERIOD: usize = 15;
+const CARET_ON: usize = 9;
 
 /// Arguments that are still arriving, shown roughly as they will read once parsed.
 fn streaming_json_preview(json: &str, max_chars: usize) -> String {
