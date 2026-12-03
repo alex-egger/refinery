@@ -93,15 +93,16 @@ pub(crate) fn build_queued_prompt_lines(queued: &[String], width: u16) -> Vec<Li
 }
 
 /// Build the one status line under the input box: what is happening (or which keys apply) on
-/// the left, session facts on the right. When the line is too narrow, the facts on the right
-/// are kept and whole hints are dropped from the left; if the facts alone do not fit, the
-/// least important fact goes first.
+/// the left when `hints` is set (the deck beside Ember carries them otherwise), session facts
+/// on the right. When the line is too narrow, the facts on the right are kept and whole hints
+/// are dropped from the left; if the facts alone do not fit, the least important fact goes first.
 pub(crate) fn build_status_line(
 	composer: &Composer,
 	status: &StatusSnapshot<'_>,
 	tabs: Option<TabSummary>,
 	width: u16,
 	tick: usize,
+	hints: bool,
 ) -> Line<'static> {
 	let dim = Style::default().fg(TEXT_DIM);
 	let muted = Style::default().fg(TEXT_MUTED);
@@ -109,9 +110,9 @@ pub(crate) fn build_status_line(
 	let mut left = vec![Span::raw(" ")];
 	// Hints are kept as whole groups so a narrow line can drop them without leaving a
 	// dangling separator behind.
-	let mut hints: Vec<[Span<'static>; 3]> = Vec::new();
+	let mut groups: Vec<[Span<'static>; 3]> = Vec::new();
 	match status.turn {
-		Some(turn) => {
+		Some(turn) if hints => {
 			let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
 			left.push(Span::styled(
 				spinner,
@@ -138,13 +139,13 @@ pub(crate) fn build_status_line(
 					dim,
 				));
 			}
-			hints.push([
+			groups.push([
 				Span::raw("   "),
 				Span::styled("esc", muted),
 				Span::styled(" interrupt", dim),
 			]);
 		}
-		None => {
+		None if hints => {
 			if let Some(pending) = composer.pending_keys() {
 				left.push(Span::styled(
 					format!("{pending}… "),
@@ -159,7 +160,7 @@ pub(crate) fn build_status_line(
 				} else {
 					Span::styled(" · ", dim)
 				};
-				hints.push([
+				groups.push([
 					separator,
 					Span::styled((*key).to_string(), muted),
 					Span::styled(format!(" {desc}"), dim),
@@ -169,6 +170,7 @@ pub(crate) fn build_status_line(
 				left.push(Span::styled(format!("   hist {idx}/{total}"), dim));
 			}
 		}
+		_ => {}
 	}
 
 	let effective_cost = status.session_cost + status.live_turn_cost();
@@ -243,7 +245,7 @@ pub(crate) fn build_status_line(
 		.saturating_sub(right_w)
 		.saturating_sub(MIN_GAP);
 	let mut used: usize = left.iter().map(Span::width).sum();
-	for group in hints {
+	for group in groups {
 		let group_w = group.iter().map(Span::width).sum::<usize>();
 		if used + group_w > budget {
 			break;
@@ -264,7 +266,7 @@ fn spanned_width(spans: &[Span<'static>]) -> usize {
 }
 
 /// Keys that apply right now, by mode.
-fn mode_hints(mode: VimMode) -> &'static [(&'static str, &'static str)] {
+pub(crate) fn mode_hints(mode: VimMode) -> &'static [(&'static str, &'static str)] {
 	match mode {
 		VimMode::Insert => &[
 			("esc", "normal"),
@@ -457,7 +459,7 @@ mod tests {
 		for width in [42u16, 80, 120] {
 			let top = build_composer_top_border(width, b_col);
 			let bot = build_composer_bottom_border(width, b_col);
-			let status = build_status_line(&composer, &snapshot, None, width, 3);
+			let status = build_status_line(&composer, &snapshot, None, width, 3, true);
 
 			assert_eq!(top.width(), width as usize);
 			assert_eq!(bot.width(), width as usize);
@@ -470,8 +472,8 @@ mod tests {
 		let composer = Composer::default();
 		let queued = Vec::new();
 		let snapshot = snapshot(&queued);
-		let wide = build_status_line(&composer, &snapshot, None, 120, 0).to_string();
-		let narrow = build_status_line(&composer, &snapshot, None, 24, 0).to_string();
+		let wide = build_status_line(&composer, &snapshot, None, 120, 0, true).to_string();
+		let narrow = build_status_line(&composer, &snapshot, None, 24, 0, true).to_string();
 
 		assert!(wide.contains("glm-5.3"));
 		assert!(wide.contains("12,405 tok"));
@@ -485,7 +487,7 @@ mod tests {
 		let composer = Composer::default();
 		let queued = Vec::new();
 		let snapshot = snapshot(&queued);
-		let one = build_status_line(&composer, &snapshot, None, 120, 0).to_string();
+		let one = build_status_line(&composer, &snapshot, None, 120, 0, true).to_string();
 		let two = build_status_line(
 			&composer,
 			&snapshot,
@@ -496,6 +498,7 @@ mod tests {
 			}),
 			120,
 			0,
+			true,
 		)
 		.to_string();
 

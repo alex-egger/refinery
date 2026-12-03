@@ -4,7 +4,7 @@
 //! a `❯` prompt, `● name  args` tool calls with `↳` results under them, dim italic reasoning,
 //! `· title` notes, `×` errors, and one footer line per turn.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ratatui::{
 	buffer::Cell,
@@ -84,6 +84,7 @@ impl InlineTui {
 
 	pub fn commit_error(&mut self, message: &str) -> Result<()> {
 		let width = self.term_width();
+		self.mascot.startle();
 		let err = Style::default().fg(ACCENT_ERR);
 		let clean = sanitize_text(message);
 		let mut raw = clean.lines().map(str::to_string);
@@ -282,6 +283,12 @@ impl InlineTui {
 		note: Option<&str>,
 	) -> Result<()> {
 		let width = self.term_width();
+		// A turn that landed on its own terms gets a nod and a border sweep; a warning
+		// (cancelled, no usage metadata) only closes the line.
+		if note.is_none() {
+			self.mascot.please();
+			self.sweep_at = Some(Instant::now());
+		}
 		let dim = Style::default().fg(TEXT_DIM);
 		let mut spans = vec![
 			Span::raw("  "),

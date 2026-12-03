@@ -5,6 +5,7 @@
 //! ```text
 //! ┌ transcript tail (the newest buffered rows; older rows live in the terminal's scrollback)
 //! │ live region (streaming text, tool activity, palette — only while something is happening)
+//! │ perch (Ember on the input box, and the status deck beside it)
 //! │ input box
 //! └ status line
 //! ```
@@ -13,6 +14,8 @@
 //! - [`boot`]: Startup splash (`BootState`) and the welcome card that outlives it.
 //! - [`chrome`]: Input box borders, queued-prompt rows, and the status line.
 //! - [`composer`]: Modal Vim + Readline multiline prompt editor.
+//! - [`deck`]: The status deck beside Ember: activity, backoff, context.
+//! - [`mascot`]: Ember, the salamander sprite that reacts to the agent.
 //! - [`render`]: Live region previews, Markdown conversion, and JSON/tool syntax highlighting.
 //! - [`scrollback`]: Transcript formatters (`commit_*`).
 //! - [`state`]: Shared UI snapshots, verbosity modes, and spinner/duration helpers.
@@ -22,6 +25,8 @@
 mod boot;
 mod chrome;
 mod composer;
+mod deck;
+mod mascot;
 mod render;
 mod scrollback;
 mod state;
@@ -40,7 +45,7 @@ use std::{
 	io::{self, Stdout, Write},
 	sync::Once,
 	thread,
-	time::Duration,
+	time::{Duration, Instant},
 };
 
 use crossterm::{
@@ -64,16 +69,22 @@ use chrome::{
 	build_composer_bottom_border, build_composer_top_border, build_queued_prompt_lines,
 	build_status_line, composer_border_color, frame_composer_line,
 };
+use deck::build_deck_lines;
 use render::{build_live_preview_rows, render_plain_lines_to_rows};
+use theme::BRAND_CYAN;
 
-const DEFAULT_VIEWPORT_HEIGHT: u16 = 18;
+const DEFAULT_VIEWPORT_HEIGHT: u16 = 23;
 const INSERT_CHUNK_MAX_ROWS: u16 = 8;
 /// Input box rows the composer may grow to before it scrolls its own text.
 const MAX_COMPOSER_ROWS: u16 = 6;
 /// Transcript rows the live region may never take away.
 const MIN_TAIL_ROWS: u16 = 3;
-/// Rows the input box and status line always occupy: two borders, one text row, one status row.
-const CHROME_ROWS: u16 = 4;
+/// Rows the input box, the perch, and the status line always occupy: two borders, one text row,
+/// one status row, and Ember's five.
+const CHROME_ROWS: u16 = 9;
+/// How long the accent takes to cross the input box border once a turn lands.
+const SWEEP: Duration = Duration::from_millis(450);
+const SWEEP_CELLS: u16 = 6;
 
 static PANIC_HOOK_ONCE: Once = Once::new();
 
@@ -84,6 +95,8 @@ struct WorkbenchGeometry {
 	comp_scroll_y: u16,
 	live_h: u16,
 	tail_h: u16,
+	/// Rows under the live region for Ember and the deck; zero on a terminal too small.
+	perch_h: u16,
 }
 
 /// Pure geometry for one frame, bottom-anchored: the status line takes the last row, the input
@@ -98,16 +111,22 @@ fn workbench_geometry(
 	let framed = area.height >= 6 && area.width >= 24;
 	let borders = if framed { 2u16 } else { 0 };
 
+	let perch_h = if area.height >= 14 && area.width >= mascot::COLS + 24 {
+		mascot::ROWS
+	} else {
+		0
+	};
+
 	let max_comp_h = area
 		.height
-		.saturating_sub(1 + borders + MIN_TAIL_ROWS)
+		.saturating_sub(1 + borders + MIN_TAIL_ROWS + perch_h)
 		.clamp(1, MAX_COMPOSER_ROWS);
 	let comp_h = u16::try_from(raw_comp_lines)
 		.unwrap_or(u16::MAX)
 		.clamp(1, max_comp_h);
 	let comp_scroll_y = cursor_y.saturating_sub(comp_h.saturating_sub(1));
 
-	let above = area.height.saturating_sub(1 + borders + comp_h);
+	let above = area.height.saturating_sub(1 + borders + comp_h + perch_h);
 	let live_h = u16::try_from(live_lines)
 		.unwrap_or(u16::MAX)
 		.min(above.saturating_sub(MIN_TAIL_ROWS));
@@ -118,6 +137,7 @@ fn workbench_geometry(
 		comp_scroll_y,
 		live_h,
 		tail_h: above - live_h,
+		perch_h,
 	}
 }
 
@@ -156,6 +176,14 @@ pub struct InlineTui {
 	/// Name of the tool whose call was printed last, so a result only repeats it when it
 	/// would otherwise be ambiguous.
 	last_tool_name: Option<String>,
+	mascot: mascot::Mascot,
+	/// Context size for the deck, recomputed only when the history changes length.
+	context_tokens: usize,
+	context_seen: Option<usize>,
+	context_limit: Option<usize>,
+	/// When the last turn landed; the border sweep runs from here.
+	sweep_at: Option<Instant>,
+	idle_ticks: u64,
 }
 
 impl InlineTui {
@@ -192,6 +220,12 @@ impl InlineTui {
 			workbench: Workbench::new(),
 			drawn_session: None,
 			last_tool_name: None,
+			mascot: mascot::Mascot::new(),
+			context_tokens: 0,
+			context_seen: None,
+			context_limit: None,
+			sweep_at: None,
+			idle_ticks: 0,
 		})
 	}
 
@@ -222,6 +256,26 @@ impl InlineTui {
 
 	pub fn step_tick(&mut self) {
 		self.tick = self.tick.wrapping_add(1);
+		self.mascot.step();
+	}
+
+	/// Whether an idle frame is due. Ember moves slowly, so one frame in three is enough; a
+	/// border sweep is faster and takes them all.
+	pub fn idle_frame_due(&mut self) -> bool {
+		self.idle_ticks = self.idle_ticks.wrapping_add(1);
+		self.sweep_at.is_some_and(|at| at.elapsed() < SWEEP)
+			|| self.idle_ticks.is_multiple_of(3)
+	}
+
+	/// Context size for the deck. The estimate walks the whole history, so it runs only when
+	/// the history has grown.
+	pub fn set_context(&mut self, messages: &[rig::message::Message], limit: Option<usize>) {
+		if self.context_seen != Some(messages.len()) {
+			self.context_tokens =
+				crate::loop_v1::agent::prune::estimate_messages_tokens(messages);
+			self.context_seen = Some(messages.len());
+		}
+		self.context_limit = limit;
 	}
 
 	pub fn handle_resize(&mut self) {
@@ -360,6 +414,15 @@ impl InlineTui {
 
 		let tick = self.tick;
 		let busy = status.turn.is_some();
+		let mood = self.mascot.mood(status.turn);
+		let sprite = self.mascot.frame(mood, tick);
+		let feet = mascot::Mascot::feet();
+		// The border sweep, as a position along the top border from 0 to 1.
+		let sweep = self
+			.sweep_at
+			.map(|at| at.elapsed().as_secs_f32() / SWEEP.as_secs_f32())
+			.filter(|progress| *progress < 1.0);
+		let mut caret = None;
 		self.terminal.draw(|frame| {
 			let area = frame.area();
 			frame.render_widget(Clear, area);
@@ -374,6 +437,7 @@ impl InlineTui {
 				area.width
 			};
 			let (raw_comp_lines, cur_x, cur_y) = composer.visual_lines(comp_inner_w, busy);
+			caret = Some((cur_x, comp_inner_w));
 
 			// Rows between the transcript and the input box: overlays first, then the live turn
 			// and any queued prompts. Only the latest of these fit once the frame is laid out.
@@ -431,11 +495,55 @@ impl InlineTui {
 				&live_rows[live_skip..],
 			);
 
-			// 3. Input box.
+			// 3. Perch: Ember on the left, the status deck beside it.
+			if geo.perch_h > 0 {
+				y += render_cell_rows(
+					frame,
+					Rect::new(area.x, y, mascot::COLS, geo.perch_h),
+					&sprite,
+				);
+				let deck_w = area.width.saturating_sub(mascot::COLS + 1);
+				let deck_x = area.x + mascot::COLS + 1;
+				let lines = build_deck_lines(
+					composer,
+					status,
+					self.context_tokens,
+					self.context_limit,
+				);
+				// The deck reads bottom-up like a status bar: its last line sits level with
+				// Ember's feet.
+				let deck_rows = render_plain_lines_to_rows(&lines, deck_w);
+				let shown = deck_rows.len().min(usize::from(geo.perch_h));
+				let skip = deck_rows.len() - shown;
+				let deck_y = y - u16::try_from(shown).unwrap_or(0);
+				render_cell_rows(
+					frame,
+					Rect::new(deck_x, deck_y, deck_w, geo.perch_h),
+					&deck_rows[skip..],
+				);
+			}
+
+			// 4. Input box. Ember stands on its top border; a turn that just landed sweeps across it.
 			let b_col = composer_border_color(mode);
 			if geo.framed {
 				let top = build_composer_top_border(area.width, b_col);
 				frame.render_widget(Paragraph::new(top), Rect::new(area.x, y, area.width, 1));
+				if geo.perch_h > 0 {
+					for (start, cells) in &feet {
+						for (i, cell) in cells.iter().enumerate() {
+							frame.buffer_mut()
+								[(area.x + start + u16::try_from(i).unwrap_or(0), y)] =
+								cell.clone();
+						}
+					}
+				}
+				if let Some(progress) = sweep {
+					let travel = area.width.saturating_sub(2 + SWEEP_CELLS);
+					let start = 1 + (progress * f32::from(travel)) as u16;
+					for i in 0..SWEEP_CELLS {
+						frame.buffer_mut()[(area.x + start + i, y)].set_fg(BRAND_CYAN);
+					}
+				}
 				y += 1;
 			}
 			let comp_rect = Rect::new(area.x, y, area.width, geo.comp_h);
@@ -470,14 +578,25 @@ impl InlineTui {
 				);
 			}
 
-			// 4. Status line, always the last row.
-			let status_line =
-				build_status_line(composer, status, workbench.tab_summary(), area.width, tick);
+			// 5. Status line, always the last row. It carries the key hints only when the terminal
+			// is too small for the deck.
+			let status_line = build_status_line(
+				composer,
+				status,
+				workbench.tab_summary(),
+				area.width,
+				tick,
+				geo.perch_h == 0,
+			);
 			frame.render_widget(
 				Paragraph::new(status_line),
 				Rect::new(area.x, area.bottom() - 1, area.width, 1),
 			);
 		})?;
+		// Ember's eyes follow the caret from the next frame on.
+		if let Some((x, width)) = caret {
+			self.mascot.watch_caret(usize::from(x), usize::from(width));
+		}
 		Ok(())
 	}
 
