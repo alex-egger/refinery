@@ -198,35 +198,35 @@ fn parse_holder_pid(holder: &str) -> Option<u32> {
 #[cfg(test)]
 fn is_ancestor_process(target_pid: u32) -> bool {
 	let mut current = std::process::id();
-	if current == target_pid {
-		return false;
-	}
 	for _ in 0..64 {
-		let stat_path = format!("/proc/{current}/stat");
-		let Ok(content) = std::fs::read_to_string(&stat_path) else {
-			break;
+		let Some(parent) = parent_pid(current) else {
+			return false;
 		};
-		let Some(paren_idx) = content.rfind(')') else {
-			break;
-		};
-		let rest = &content[paren_idx + 1..];
-		let mut fields = rest.split_whitespace();
-		let _state = fields.next();
-		let Some(ppid_str) = fields.next() else {
-			break;
-		};
-		let Ok(ppid) = ppid_str.parse::<u32>() else {
-			break;
-		};
-		if ppid == target_pid {
+		if parent == target_pid {
 			return true;
 		}
-		if ppid <= 1 || ppid == current {
-			break;
+		if parent <= 1 || parent == current {
+			return false;
 		}
-		current = ppid;
+		current = parent;
 	}
 	false
+}
+
+/// The parent of a running process. Linux keeps it in `/proc`; macOS has no `/proc`, so `ps`
+/// answers there.
+#[cfg(test)]
+fn parent_pid(pid: u32) -> Option<u32> {
+	if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+		let rest = &stat[stat.rfind(')')? + 1..];
+		// After the command, in parentheses: state, then the parent's id.
+		return rest.split_whitespace().nth(1)?.parse().ok();
+	}
+	let output = std::process::Command::new("ps")
+		.args(["-o", "ppid=", "-p", &pid.to_string()])
+		.output()
+		.ok()?;
+	String::from_utf8_lossy(&output.stdout).trim().parse().ok()
 }
 
 #[cfg(test)]
