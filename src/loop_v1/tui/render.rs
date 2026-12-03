@@ -19,10 +19,11 @@ use ratatui::{
 };
 
 use super::{
+	scrollback::{RULE, RULE_COLS},
 	state::{LivePart, TurnUiState, format_duration},
 	theme::{
-		ACCENT_WARN, BRAND_CYAN, MarkdownStyles, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
-		THINK_VIOLET, TOOL_GOLD, format_tokens, smooth_progress_bar,
+		ACCENT_WARN, BORDER_DIM, BRAND_CYAN, MarkdownStyles, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM,
+		TEXT_MUTED, THINK_VIOLET, TOOL_GOLD, format_tokens, smooth_progress_bar,
 	},
 };
 
@@ -39,8 +40,9 @@ fn first_line(text: &str, max_chars: usize) -> String {
 }
 
 /// Rows for the live region while a turn runs. They are drawn without any frame so they look
-/// the same as the transcript rows they become once the part completes. `lead` rows are kept
-/// when space is short; only the tail of the indented `detail` follows them.
+/// the same as the transcript rows they become once the part completes: every row stands behind
+/// the gutter rule. `lead` rows are kept when space is short; only the tail of the indented
+/// `detail` follows them.
 pub(crate) fn build_live_preview_rows(
 	turn: &TurnUiState,
 	width: u16,
@@ -50,6 +52,8 @@ pub(crate) fn build_live_preview_rows(
 	if max_rows == 0 {
 		return Vec::new();
 	}
+	// The gutter rule takes the first two columns.
+	let width = width.saturating_sub(RULE_COLS);
 
 	let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
 	let dim = Style::default().fg(TEXT_DIM);
@@ -234,7 +238,10 @@ pub(crate) fn build_live_preview_rows(
 	let skip = detail_rows.len().saturating_sub(keep);
 	out.extend(detail_rows.into_iter().skip(skip));
 	out.truncate(max_rows);
-	out
+	let rule = Style::default().fg(BORDER_DIM);
+	out.into_iter()
+		.map(|row| prepend_gutter(RULE, rule, row))
+		.collect()
 }
 
 /// Arguments that are still arriving, shown roughly as they will read once parsed.
