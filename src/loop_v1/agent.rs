@@ -155,6 +155,27 @@ impl AgentLoop {
 		})
 	}
 
+	/// The other way: stop servers and rebuild the agent without their tools.
+	async fn off_mcp(&mut self, target: &str) -> Result<String> {
+		let summary = self.registry.forget_mcp(target).await?;
+		let root_mcp = &self.env.swarm.root_mcp_exposure;
+		if !root_mcp.is_empty() {
+			crate::loop_v1::mcp::validate_root_mcp_selectors(root_mcp).map_err(|error| {
+				format!("{error}; run /mcp on * after configuring the missing server")
+			})?;
+		}
+		self.registry.rebuild_root_server();
+		self.agent = build_with_live_prompt(&self.env, &self.active_model, &self.registry);
+		let mut line = format!("stopped {}", summary.stopped.join(", "));
+		if !summary.stalled.is_empty() {
+			line.push_str(&format!(
+				"; did not close in time: {}",
+				summary.stalled.join(", ")
+			));
+		}
+		Ok(line)
+	}
+
 	async fn discover_mcp(&mut self, target: &str) -> Result<String> {
 		let summary = self.registry.discover_mcp(target).await?;
 		let root_mcp = &self.env.swarm.root_mcp_exposure;
@@ -327,7 +348,7 @@ impl AgentLoop {
 		let mut subagent_stream_open = true;
 		let mut closed_stream_resync: Option<events::ClosedStreamResync> = None;
 		let mut pending_model_switch: Option<ModelSpec> = None;
-		let mut pending_mcp_discovery: Option<String> = None;
+		let mut pending_mcp: Option<session::McpToggle> = None;
 		let mut dirty = true;
 		let mut stream_dirty = false;
 
@@ -336,20 +357,25 @@ impl AgentLoop {
 		let mut subagent_events = crate::loop_v1::tools::delegate::subscribe_subagent_events();
 
 		'session: loop {
-			if let Some(target) = pending_mcp_discovery.take() {
-				tui.commit_system_note(
-					"mcp discovery",
-					vec![Line::from(format!(
-						"discovering {target}; waiting for real tool schemas"
-					))],
-				)?;
-				match self.discover_mcp(&target).await {
-					Ok(summary) => {
-						tui.commit_system_note("mcp discovery", vec![Line::from(summary)])?
+			if let Some(toggle) = pending_mcp.take() {
+				let (title, working, result) = match toggle {
+					session::McpToggle::On(target) => (
+						"mcp on",
+						Some(format!(
+							"connecting {target}; waiting for real tool schemas"
+						)),
+						self.discover_mcp(&target).await,
+					),
+					session::McpToggle::Off(target) => {
+						("mcp off", None, self.off_mcp(&target).await)
 					}
-					Err(error) => {
-						tui.commit_error(&format!("MCP discovery failed: {error}"))?
-					}
+				};
+				if let Some(working) = working {
+					tui.commit_system_note(title, vec![Line::from(working)])?;
+				}
+				match result {
+					Ok(summary) => tui.commit_system_note(title, vec![Line::from(summary)])?,
+					Err(error) => tui.commit_error(&format!("{title} failed: {error}"))?,
 				}
 				tool_names = self.registry.active_tool_names(&self.active_model);
 				tool_names.sort();
@@ -386,7 +412,7 @@ impl AgentLoop {
 			loop {
 				// A model is global. Stop starting work under the old model and wait for every
 				// tab, not merely the visible one, before rebuilding the agent.
-				if (pending_model_switch.is_some() || pending_mcp_discovery.is_some())
+				if (pending_model_switch.is_some() || pending_mcp.is_some())
 					&& active_turns.is_empty()
 				{
 					break;
@@ -397,7 +423,7 @@ impl AgentLoop {
 					&mut tui,
 					&mut sessions,
 					&mut active_turns,
-					pending_model_switch.is_some() || pending_mcp_discovery.is_some(),
+					pending_model_switch.is_some() || pending_mcp.is_some(),
 				)?;
 				sync_tab_metadata(&mut tui, &sessions, &active_turns);
 
@@ -501,8 +527,9 @@ impl AgentLoop {
 												self.env.provider,
 												&tool_names,
 												&self.registry.mcp_connected,
+												&self.registry.mcp_stopped(),
 												&mut pending_model_switch,
-												&mut pending_mcp_discovery,
+												&mut pending_mcp,
 											).await? == session::SessionAction::Quit
 										{
 											break 'session;
@@ -527,8 +554,9 @@ impl AgentLoop {
 													self.env.provider,
 													&tool_names,
 													&self.registry.mcp_connected,
+													&self.registry.mcp_stopped(),
 													&mut pending_model_switch,
-													&mut pending_mcp_discovery,
+													&mut pending_mcp,
 												).await? == session::SessionAction::Quit
 												{
 													break 'session;
@@ -546,8 +574,9 @@ impl AgentLoop {
 														self.env.provider,
 														&tool_names,
 														&self.registry.mcp_connected,
+														&self.registry.mcp_stopped(),
 														&mut pending_model_switch,
-														&mut pending_mcp_discovery,
+														&mut pending_mcp,
 													).await? == session::SessionAction::Quit
 													{
 														break 'session;
@@ -559,7 +588,7 @@ impl AgentLoop {
 														&mut tui,
 														&mut sessions,
 														&mut active_turns,
-														pending_model_switch.is_some() || pending_mcp_discovery.is_some(),
+														pending_model_switch.is_some() || pending_mcp.is_some(),
 													)?;
 												}
 											}
@@ -910,8 +939,9 @@ async fn dispatch_command<'a>(
 	provider: Provider,
 	tool_names: &[String],
 	mcp_connected: &[(String, usize)],
+	mcp_stopped: &[String],
 	pending_model_switch: &mut Option<ModelSpec>,
-	pending_mcp_discovery: &mut Option<String>,
+	pending_mcp: &mut Option<session::McpToggle>,
 ) -> Result<session::SessionAction> {
 	let active_id = tui.workbench().active_id();
 	tui.set_output_session(active_id);
@@ -941,6 +971,7 @@ async fn dispatch_command<'a>(
 				provider,
 				tool_names,
 				mcp_connected,
+				mcp_stopped,
 				&mut state.composer,
 				&mut state.queued_prompts,
 				pending_model_switch,
@@ -955,7 +986,11 @@ async fn dispatch_command<'a>(
 	restore_session_turn(turns, active_id, active_scope, &mut active_turn);
 	match result {
 		Ok(session::SessionAction::DiscoverMcp(target)) => {
-			*pending_mcp_discovery = Some(target);
+			*pending_mcp = Some(session::McpToggle::On(target));
+			Ok(session::SessionAction::Continue)
+		}
+		Ok(session::SessionAction::OffMcp(target)) => {
+			*pending_mcp = Some(session::McpToggle::Off(target));
 			Ok(session::SessionAction::Continue)
 		}
 		other => other,

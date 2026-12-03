@@ -468,6 +468,13 @@ pub(crate) struct McpDiscoverySummary {
 	pub tools: usize,
 }
 
+/// What [`ToolRegistry::forget_mcp`] did.
+#[derive(Debug)]
+pub(crate) struct McpOffSummary {
+	pub stopped: Vec<String>,
+	pub stalled: Vec<String>,
+}
+
 impl ToolRegistry {
 	/// Connect `mcp_specs` concurrently (streaming optional boot events) and mount all tools.
 	pub async fn new_with_progress(
@@ -555,6 +562,58 @@ impl ToolRegistry {
 		})
 	}
 
+	/// Configured servers that are not connected right now, by name, sorted.
+	pub fn mcp_stopped(&self) -> Vec<String> {
+		let mut names = self
+			.mcp_specs
+			.iter()
+			.filter(|spec| !spec.disabled)
+			.filter(|spec| {
+				!self
+					.mcp_connected
+					.iter()
+					.any(|(name, _)| sanitize_id(name) == sanitize_id(&spec.name))
+			})
+			.map(|spec| spec.name.to_string())
+			.collect::<Vec<_>>();
+		names.sort();
+		names.dedup();
+		names
+	}
+
+	/// Disconnect `target` servers and drop their tools. A later [`Self::discover_mcp`] brings
+	/// them back. Nothing waits on an unresponsive child: it is reported instead.
+	pub async fn forget_mcp(&mut self, target: &str) -> Result<McpOffSummary> {
+		let target = target.trim();
+		let all = target.is_empty() || matches!(target, "*" | "all");
+		let target_id = sanitize_id(target);
+		let stops = |name: &str| all || sanitize_id(name) == target_id;
+		if !self.mcp_connected.iter().any(|(name, _)| stops(name)) {
+			return Err(format!("MCP server '{target}' is not connected").into());
+		}
+
+		let stopped = self
+			.mcp_connected
+			.iter()
+			.filter(|(name, _)| stops(name))
+			.map(|(name, _)| name.clone())
+			.collect::<Vec<_>>();
+		let ids: BTreeSet<String> = stopped.iter().map(|name| sanitize_id(name)).collect();
+		let (gone, kept) = std::mem::take(&mut self.clients)
+			.into_iter()
+			.partition(|(id, _)| ids.contains(id));
+		self.clients = kept;
+		self.mcp_tools_by_server.retain(|id, _| !ids.contains(id));
+		self.mcp_connected
+			.retain(|(name, _)| !ids.contains(&sanitize_id(name)));
+		publish_shared_mcp_catalog(&self.mcp_tools_by_server);
+
+		Ok(McpOffSummary {
+			stopped,
+			stalled: McpHub::shutdown_clients(gone).await,
+		})
+	}
+
 	/// Rebuild root schemas from the latest discovered catalog at a turn boundary.
 	pub fn rebuild_root_server(&mut self) {
 		let tools = self
@@ -621,6 +680,7 @@ pub(crate) fn build_subagent_tool_server_at(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::loop_v1::mcp::DEFAULT_MCP_SERVERS;
 
 	fn tool_names(role: &str) -> Vec<String> {
 		build_subagent_tool_server(role)
@@ -896,11 +956,87 @@ mod tests {
 		assert_eq!(registry.warnings.len(), 1);
 		assert!(registry.warnings[0].contains("lazy_missing"));
 		assert!(registry.discover_mcp("unknown").await.is_err());
+		// A server that never came up is listed as off, and cannot be switched off again.
+		assert_eq!(registry.mcp_stopped(), vec!["lazy_missing".to_string()]);
+		assert!(registry.forget_mcp("lazy_missing").await.is_err());
 		registry.rebuild_root_server();
 		assert_eq!(
 			registry.server.snapshot().names().count(),
 			ROOT_NATIVE_TOOL_NAMES.len()
 		);
 		assert!(registry.shutdown().await.is_empty());
+	}
+
+	/// The smallest stdio MCP server: one tool, newline-delimited JSON-RPC, no notifications.
+	const ECHO_MCP: &str = r#"import json, sys
+for line in sys.stdin:
+    msg = json.loads(line)
+    method = msg.get("method")
+    if method == "initialize":
+        result = {"protocolVersion": msg["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "echo", "version": "0"}}
+    elif method == "tools/list":
+        result = {"tools": [{"name": "echo", "description": "Echoes its text", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}]}
+    elif method is None or "id" not in msg:
+        continue
+    else:
+        result = {}
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}) + "\n")
+    sys.stdout.flush()
+"#;
+
+	#[tokio::test]
+	#[cfg(unix)]
+	async fn a_server_can_be_switched_off_once_it_is_on() {
+		let dir =
+			std::env::temp_dir().join(format!("refinery-mcp-off-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		std::fs::write(dir.join("echo_mcp.py"), ECHO_MCP).unwrap();
+		let command: &'static str = Box::leak(
+			format!("python3 {}", dir.join("echo_mcp.py").display()).into_boxed_str(),
+		);
+		let specs = vec![McpServerSpec::new_static("echo", command)];
+		let mut registry = ToolRegistry::new_lazy(&specs);
+		assert_eq!(registry.mcp_stopped(), vec!["echo".to_string()]);
+
+		let summary = registry.discover_mcp("echo").await.unwrap();
+		assert_eq!(
+			(summary.connected, summary.tools),
+			(1, 1),
+			"{:?}",
+			registry.warnings
+		);
+		assert!(registry.mcp_stopped().is_empty());
+		registry.rebuild_root_server();
+		assert!(
+			registry
+				.server
+				.snapshot()
+				.names()
+				.any(|name| name.contains("echo"))
+		);
+
+		let off = registry.forget_mcp("echo").await.unwrap();
+		assert_eq!(off.stopped, vec!["echo".to_string()]);
+		assert!(off.stalled.is_empty(), "{:?}", off.stalled);
+		assert!(registry.mcp_tools_by_server.is_empty() && registry.clients.is_empty());
+		assert_eq!(registry.mcp_stopped(), vec!["echo".to_string()]);
+		assert!(registry.forget_mcp("echo").await.is_err());
+		registry.shutdown().await;
+
+		let _ = std::fs::remove_dir_all(&dir);
+	}
+
+	#[test]
+	fn servers_on_and_off_are_listed_apart() {
+		let mut registry = ToolRegistry::new_lazy(DEFAULT_MCP_SERVERS);
+		let off = registry.mcp_stopped();
+		assert_eq!(off.len(), DEFAULT_MCP_SERVERS.len());
+		assert!(off.contains(&"ddgs".to_string()) && off.contains(&"cdp".to_string()));
+		// Connected servers leave the off list, whichever way their names are spelled.
+		registry.mcp_connected.push(("CDP".into(), 0));
+		assert!(!registry.mcp_stopped().contains(&"cdp".to_string()));
+		registry.mcp_connected.clear();
+		registry.mcp_specs[0].disabled = true;
+		assert!(!registry.mcp_stopped().contains(&"ddgs".to_string()));
 	}
 }

@@ -81,11 +81,22 @@ impl fmt::Display for Provider {
 	}
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct McpConfig {
-	/// Defer MCP process startup and schema discovery until `/mcp discover`.
-	#[serde(default)]
+	/// Defer MCP process startup and schema discovery until `/mcp on`. This is the default:
+	/// nothing is spawned at launch. `lazy = false` connects the configured servers during boot.
+	#[serde(default = "lazy_by_default")]
 	pub lazy: bool,
+}
+
+fn lazy_by_default() -> bool {
+	true
+}
+
+impl Default for McpConfig {
+	fn default() -> Self {
+		Self { lazy: true }
+	}
 }
 
 /// Typed configuration & model provider credentials.
@@ -122,7 +133,8 @@ pub struct Env {
 	/// Optional context compaction & compression configuration (`compaction = "ultra"` or `[compaction]`).
 	#[serde(default)]
 	pub compaction: CompactionConfig,
-	/// Optional override list of external MCP servers (`mcp_servers = []` disables all defaults).
+	/// Optional list of external MCP servers. Omitted, the built-in set is available to
+	/// `/mcp on`; `mcp_servers = []` means none at all, not even on demand.
 	#[serde(default)]
 	pub mcp_servers: Option<Vec<McpServerSpec>>,
 	/// MCP lifecycle settings (`[mcp]` in a config file).
@@ -560,16 +572,19 @@ mod tests {
 	}
 
 	#[test]
-	fn mcp_lazy_mode_is_opt_in() {
+	fn mcp_is_off_at_launch_unless_asked_for() {
 		let base = [
 			r#"personal = "sk-test""#,
 			r#"or_url = "https://openrouter.ai/api/v1""#,
 		]
 		.join("\n");
-		let eager = Env::from_toml_str(&base).unwrap();
-		assert!(!eager.mcp.lazy);
-		let lazy =
-			Env::from_toml_str(&[base.as_str(), "[mcp]", "lazy = true"].join("\n")).unwrap();
+		// Nothing is spawned at launch by default; the servers wait for `/mcp on`.
+		let lazy = Env::from_toml_str(&base).unwrap();
 		assert!(lazy.mcp.lazy);
+		assert_eq!(lazy.effective_mcp_servers(), DEFAULT_MCP_SERVERS);
+		// `[mcp] lazy = false` is how a launch gets them back.
+		let eager =
+			Env::from_toml_str(&[base.as_str(), "[mcp]", "lazy = false"].join("\n")).unwrap();
+		assert!(!eager.mcp.lazy);
 	}
 }

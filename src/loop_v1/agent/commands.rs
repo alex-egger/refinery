@@ -67,6 +67,7 @@ pub(super) async fn handle_slash_command(
 	provider: Provider,
 	tool_names: &[String],
 	mcp_connected: &[(String, usize)],
+	mcp_stopped: &[String],
 	queued_prompts: &mut std::collections::VecDeque<String>,
 ) -> Result<SlashOutcome> {
 	match parse_slash_command(raw) {
@@ -164,7 +165,7 @@ pub(super) async fn handle_slash_command(
 			match action {
 				"" | "status" => {
 					let connected = if mcp_connected.is_empty() {
-						"none discovered".to_string()
+						"none".to_string()
 					} else {
 						mcp_connected
 							.iter()
@@ -172,19 +173,25 @@ pub(super) async fn handle_slash_command(
 							.collect::<Vec<_>>()
 							.join(" · ")
 					};
-					tui.commit_system_note(
-						"mcp status",
-						vec![
-							Line::from(format!("servers: {connected}")),
-							Line::from("discover or retry: /mcp discover [server|*]"),
-						],
-					)?;
+					let mut lines = vec![Line::from(format!("on: {connected}"))];
+					if !mcp_stopped.is_empty() {
+						lines.push(Line::from(format!("off: {}", mcp_stopped.join(", "))));
+					}
+					lines.push(Line::from(
+						"turn on: /mcp on [server|*] · turn off: /mcp off [server|*]",
+					));
+					tui.commit_system_note("mcp status", lines)?;
 				}
-				"discover" => {
+				"on" | "discover" => {
 					return Ok(SlashOutcome::DiscoverMcp(target.unwrap_or("*").to_string()));
 				}
+				"off" | "stop" => {
+					return Ok(SlashOutcome::OffMcp(target.unwrap_or("*").to_string()));
+				}
 				_ => {
-					tui.commit_error("usage: /mcp [status] or /mcp discover [server|*]")?;
+					tui.commit_error(
+						"usage: /mcp [status] | /mcp on [server|*] | /mcp off [server|*]",
+					)?;
 				}
 			}
 		}
