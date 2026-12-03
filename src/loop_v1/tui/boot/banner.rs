@@ -22,6 +22,7 @@ pub(crate) fn build_welcome_banner_lines(
 	width: u16,
 	workspace: &str,
 	model: &str,
+	provider: &str,
 	native_tool_count: usize,
 	total_tool_count: usize,
 	mcp_connected: &[(String, usize)],
@@ -58,6 +59,14 @@ pub(crate) fn build_welcome_banner_lines(
 			vec![
 				label("model"),
 				Span::styled(model.to_string(), Style::default().fg(TEXT_BODY)),
+			],
+			inner_w,
+			BORDER_DIM,
+		),
+		frame_row(
+			vec![
+				label("provider"),
+				Span::styled(provider.to_string(), Style::default().fg(TEXT_MUTED)),
 			],
 			inner_w,
 			BORDER_DIM,

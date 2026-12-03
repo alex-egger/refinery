@@ -14,7 +14,7 @@ one table. [The same cut in full quality (MP4).](assets/refinery-demo.mp4)
 
 ## At a glance
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 637 unit tests plus integration tests.
+- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 646 unit tests plus integration tests.
 - **A TUI that stays out of the way** — a plain scrolling transcript, one accent colour, and a live
   table while subagents run.
 - **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
@@ -39,7 +39,7 @@ the compiler a standard Rust install already brings, so there is nothing else to
 macOS, or Windows.
 
 ```bash
-cp .env.toml.example .env.toml   # add an OpenAI-compatible key; the file is gitignored
+export OPENAI_API_KEY=...        # or ANTHROPIC_API_KEY; see docs/CONFIGURATION.md
 cargo run --release --locked     # opens the TUI
 cargo test --locked              # offline; no credentials needed
 ```

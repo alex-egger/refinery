@@ -3,15 +3,23 @@
 use std::{fmt, str::FromStr};
 
 use rig::{
-	Agent, AgentBuilder, completion::Usage, providers::openai::OpenAIConfig,
+	Agent, AgentBuilder, DynModel,
+	completion::Usage,
+	operation::Completion,
+	providers::{anthropic::AnthropicConfig, openai::OpenAIConfig},
 	tool::server::ToolServerHandle,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::loop_v1::{
 	budget::{BudgetEnforcementHook, ENGINE_HARD_MAX_TURNS},
-	dotenv::Env,
+	dotenv::{Env, Provider},
 };
+
+/// The model used with an OpenAI key when nothing names one.
+pub const OPENAI_DEFAULT_MODEL: &str = "gpt-5.4-mini";
+/// The model used with an Anthropic key when nothing names one.
+pub const ANTHROPIC_DEFAULT_MODEL: &str = "claude-haiku-4-5";
 
 /// Default orchestrator model preset (`kimi`).
 pub const DEFAULT_MODEL: &str = KIMI_K31;
@@ -97,6 +105,32 @@ impl<'de> Deserialize<'de> for ModelSpec {
 	}
 }
 
+/// The model the agent talks to, on the API its key unlocks.
+fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
+	crate::install_tls_provider();
+	// An empty base URL leaves the provider's own address in place.
+	match env.provider {
+		Provider::Anthropic => {
+			let config = AnthropicConfig::new(&env.api_key);
+			let config = if env.base_url.is_empty() {
+				config
+			} else {
+				config.with_base_url(&env.base_url)
+			};
+			config.client().completion(model_spec.as_str()).erase()
+		}
+		Provider::OpenAi | Provider::Compatible => {
+			let config = OpenAIConfig::new(&env.api_key);
+			let config = if env.base_url.is_empty() {
+				config
+			} else {
+				config.with_base_url(&env.base_url)
+			};
+			config.client().completion(model_spec.as_str()).erase()
+		}
+	}
+}
+
 /// Construct a configured orchestrator [`rig::Agent`] wired to active-session budget enforcement.
 pub fn build_agent(
 	env: &Env,
@@ -104,13 +138,8 @@ pub fn build_agent(
 	system_prompt: &str,
 	tool_server: ToolServerHandle,
 ) -> Agent {
-	let model = OpenAIConfig::new(&env.api_key)
-		.with_base_url(&env.base_url)
-		.client()
-		.completion(model_spec.as_str())
-		.erase();
+	let model = client(env, model_spec);
 
-	crate::install_tls_provider();
 	AgentBuilder::new(model)
 		.preamble(system_prompt.to_string())
 		.tool_server_handle(tool_server)
@@ -133,13 +162,8 @@ pub fn build_agent_with_hook<H>(
 where
 	H: rig::agent::AgentHook + 'static,
 {
-	let model = OpenAIConfig::new(&env.api_key)
-		.with_base_url(&env.base_url)
-		.client()
-		.completion(model_spec.as_str())
-		.erase();
+	let model = client(env, model_spec);
 
-	crate::install_tls_provider();
 	AgentBuilder::new(model)
 		.preamble(system_prompt.to_string())
 		.tool_server_handle(tool_server)

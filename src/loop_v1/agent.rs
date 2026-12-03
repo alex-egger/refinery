@@ -175,7 +175,7 @@ impl AgentLoop {
 	pub fn run() -> Result<()> {
 		let rt = Runtime::new()?;
 		rt.block_on(async {
-			// Validate `.env.toml` before entering raw mode so config errors exit cleanly.
+			// Validate the configuration before entering raw mode so config errors exit cleanly.
 			let env = Env::new()?;
 			let mut tui = InlineTui::new()?;
 			let mut term_rx = tui.spawn_event_reader();
@@ -183,6 +183,7 @@ impl AgentLoop {
 			let workspace_name = workspace_display_name();
 			let mut boot_state = BootState::new(
 				env.model.to_string(),
+				env.provider_line(),
 				workspace_name.clone(),
 				if env.mcp.lazy {
 					&[]
@@ -263,6 +264,7 @@ impl AgentLoop {
 		tui.commit_banner(
 			workspace_name,
 			self.active_model.as_str(),
+			&self.env.provider_line(),
 			NATIVE_TOOL_COUNT,
 			tool_names.len(),
 			&self.registry.mcp_connected,
