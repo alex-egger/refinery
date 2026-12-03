@@ -5,13 +5,15 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::loop_v1::tools::approval::ShellApprovalRequest;
+
 use super::{
 	composer::{Composer, VimMode},
 	render::sanitize_text,
 	state::{SPINNER_FRAMES, StatusSnapshot, TurnUiState, format_duration},
 	theme::{
-		ACCENT_OK, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, BRAND_VIOLET, TEXT_BODY, TEXT_DIM,
-		TEXT_MUTED, format_tokens,
+		ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, BRAND_VIOLET, TEXT_BODY,
+		TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, format_tokens,
 	},
 	workbench::TabSummary,
 };
@@ -89,6 +91,52 @@ pub(crate) fn build_queued_prompt_lines(queued: &[String], width: u16) -> Vec<Li
 			dim,
 		)));
 	}
+	lines
+}
+
+/// A shell command waiting for the user's answer: the command, where it runs, for how long,
+/// and the keys that answer. Long commands show their first lines.
+pub(crate) fn build_approval_lines(
+	request: &ShellApprovalRequest,
+	width: u16,
+) -> Vec<Line<'static>> {
+	let label = Style::default()
+		.fg(ACCENT_WARN)
+		.add_modifier(Modifier::BOLD);
+	let bright = Style::default().fg(TEXT_BRIGHT);
+	let dim = Style::default().fg(TEXT_DIM);
+	let shown = 4;
+	let room = usize::from(width.saturating_sub(4)).max(16);
+	let clean = sanitize_text(&request.command);
+	let total = clean.lines().count();
+	let mut lines = vec![Line::from(Span::styled("shell wants to run:", label))];
+	for row in clean.lines().take(shown) {
+		let mut chars = row.chars();
+		let text: String = chars.by_ref().take(room).collect();
+		let ellipsis = if chars.next().is_some() { "…" } else { "" };
+		lines.push(Line::from(vec![
+			Span::raw("  "),
+			Span::styled(format!("{text}{ellipsis}"), bright),
+		]));
+	}
+	if total > shown {
+		lines.push(Line::from(Span::styled(
+			format!("  … +{} more lines", total - shown),
+			dim,
+		)));
+	}
+	let key = |color| Style::default().fg(color).add_modifier(Modifier::BOLD);
+	lines.push(Line::from(vec![
+		Span::styled("  in ", dim),
+		Span::styled(request.cwd.clone(), Style::default().fg(TEXT_MUTED)),
+		Span::styled(format!(" · up to {}s · ", request.timeout_secs), dim),
+		Span::styled("y", key(ACCENT_OK)),
+		Span::styled(" run it · ", dim),
+		Span::styled("n", key(ACCENT_ERR)),
+		Span::styled(" or ", dim),
+		Span::styled("esc", key(ACCENT_ERR)),
+		Span::styled(" refuse", dim),
+	]));
 	lines
 }
 

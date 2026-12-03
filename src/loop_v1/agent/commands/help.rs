@@ -53,6 +53,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("y · n · esc              ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — while a shell command waits for approval: run it, or refuse it",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("/s [raw]                 ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — inspect conversation history (`:s` / `:s raw`)",

@@ -40,7 +40,7 @@ pub(crate) use render::format_tool_result_lines;
 pub(crate) use state::{
 	ActiveTool, LivePart, StatusSnapshot, TurnUiState, Verbosity, format_duration,
 };
-pub(crate) use workbench::{KeyRoute, SessionId, Workbench};
+pub(crate) use workbench::{KeyRoute, SessionId, Workbench, WorkbenchAction};
 
 use std::{
 	io::{self, Stdout, Write},
@@ -67,8 +67,8 @@ use tokio::sync::mpsc;
 
 use crate::Result;
 use chrome::{
-	build_composer_bottom_border, build_composer_top_border, build_queued_prompt_lines,
-	build_status_line, composer_border_color, frame_composer_line,
+	build_approval_lines, build_composer_bottom_border, build_composer_top_border,
+	build_queued_prompt_lines, build_status_line, composer_border_color, frame_composer_line,
 };
 use deck::build_deck_lines;
 use render::{build_live_preview_rows, render_plain_lines_to_rows};
@@ -469,6 +469,16 @@ impl InlineTui {
 			if workbench.ops_open() {
 				live_rows.extend(render_plain_lines_to_rows(
 					&workbench.ops_lines(status, area.width),
+					area.width,
+				));
+			}
+			// A shell command waiting for the user stands in for the live region: it is what the
+			// turn is doing.
+			if live_rows.is_empty()
+				&& let Some(request) = workbench.active_approval()
+			{
+				live_rows.extend(render_plain_lines_to_rows(
+					&build_approval_lines(request, area.width),
 					area.width,
 				));
 			}

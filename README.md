@@ -21,9 +21,9 @@ one table. [The same cut in full quality (MP4).](assets/refinery-demo.mp4)
   provider rate limits that resumes from the last completed tool result instead of redoing work.
 - **Context treated as a budget** — reads return `line#hash` anchors, patches are checked against
   them, stale tool output is tombstoned, and history is compacted.
-- **Shell is fail-closed** — a `shell` call runs only with a one-shot approval, in its own process
-  group, and is killed on timeout. No approval prompt is built yet, so for now it refuses every
-  command.
+- **Shell is fail-closed** — a `shell` call waits for a one-shot approval in the terminal (`y` to
+  run it, `n` or `Esc` to refuse), runs in its own process group, and is killed on timeout.
+  Subagents and headless runs never get the tool.
 - **Swarms** — a Convoy is a DAG of tasks; dependency-ready, path-disjoint waves run in separate
   git worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery** — finished task branches are merged into a staging worktree, verified with
@@ -63,11 +63,10 @@ CI runs these on every push. Together they are `just verify`.
 
 This is an early project and these are real. Roughly in the order they are being fixed:
 
-- **The trust boundary is incomplete.** `shell` goes through the approval broker, but `cargo_check`,
-  `cargo_test`, and `cargo_verify` run code the agent just wrote without it. And the broker has no
-  prompt: nothing in the TUI can grant an approval, so `shell` refuses everything until that exists.
-- `web_fetch` validates only the URL scheme, and the default MCP servers start eagerly at launch,
-  including an unpinned `npx …@latest`.
+- **The trust boundary is incomplete.** `shell` goes through the approval prompt, but `cargo_check`,
+  `cargo_test`, and `cargo_verify` run code the agent just wrote without it.
+- `web_fetch` validates only the URL scheme. MCP servers are off at launch now, but the built-in set
+  still includes an unpinned `npx …@latest` if you turn it on.
 - The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.
 - Subagent prompts and the HTTP client have no timeout, and the stream watchdog pauses while a tool runs.
 - The Refinery verifies by running the workspace's own `cargo test`. It cannot verify a non-Cargo

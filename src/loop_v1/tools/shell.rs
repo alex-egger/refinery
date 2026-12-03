@@ -18,6 +18,9 @@ use super::{
 
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
 const MAX_TIMEOUT_SECS: u64 = 300;
+/// How long a command waits for the user whatever they picked for its run time: a person has
+/// to read it. Past it the command is refused.
+const APPROVAL_WAIT: Duration = Duration::from_secs(600);
 const STREAM_CAP: usize = 32 * 1024;
 
 #[derive(Debug, Deserialize)]
@@ -38,7 +41,7 @@ impl Tool for Shell {
 	type Output = String;
 
 	fn description(&self) -> String {
-		"Run a shell command after exact one-shot human approval; bounded output and timeout."
+		"Run a shell command once the user approves it in the terminal; bounded output and timeout."
 			.into()
 	}
 
@@ -49,7 +52,7 @@ impl Tool for Shell {
 			"properties": {
 				"command": { "type": "string", "description": "Exact command for /bin/sh -c (cmd /C on Windows)" },
 				"cwd": { "type": "string", "description": "Workspace-relative working directory (default '.')" },
-				"timeout_secs": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Approval and execution timeout in seconds (default 60)" }
+				"timeout_secs": { "type": "integer", "minimum": 1, "maximum": 300, "description": "How long the command may run, in seconds (default 60)" }
 			}
 		})
 	}
@@ -98,11 +101,12 @@ pub(crate) async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionE
 	let wait = request_shell_approval(
 		session_id,
 		args.command.clone(),
-		cwd.display().to_string(),
+		display_relative(&cwd),
 		timeout_secs,
 	)
 	.map_err(ToolExecutionError::permission_denied)?;
-	let resolution = match tokio::time::timeout(timeout, wait.wait()).await {
+	let approval_wait = timeout.max(APPROVAL_WAIT);
+	let resolution = match tokio::time::timeout(approval_wait, wait.wait()).await {
 		Ok(Ok(resolution)) => resolution,
 		Ok(Err(error)) => return Err(ToolExecutionError::other(error)),
 		Err(_) => {

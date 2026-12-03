@@ -57,6 +57,7 @@ const COMPACT: &[&str] = &[
 	"web_fetch",
 	"docs_search",
 	"pdf_read",
+	"shell",
 ];
 
 const MINIMAL: &[&str] = &[
@@ -119,6 +120,10 @@ mod tests {
 		}
 		assert!(native_tool_allowed(&ModelSpec::Kimi, "shell"));
 		assert!(native_tool_allowed(&ModelSpec::Kimi, "commit_host_patch"));
+		// Any model named in the config gets `shell` too: each command waits for the user.
+		let custom = ModelSpec::Custom("provider/model".to_string());
+		assert!(native_tool_allowed(&custom, "shell"));
+		assert!(!native_tool_allowed(&custom, "commit_host_patch"));
 	}
 
 	#[test]

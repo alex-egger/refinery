@@ -1,12 +1,9 @@
 //! Session-keyed, one-shot human approval for arbitrary shell commands.
 //!
-//! Only the request half is wired into the binary. The `shell` tool calls `request_shell_approval`
-//! and refuses the command when that fails, and nothing registers a listener today, so every
-//! `shell` call is refused. The grant half (subscribe, list pending requests, resolve) is complete
-//! and tested but has no caller in the TUI until an approval prompt exists; it is dead code outside
-//! tests until then, and that is the one thing the attribute below allows.
-
-#![cfg_attr(not(test), allow(dead_code))]
+//! The `shell` tool calls `request_shell_approval` and refuses the command when that fails. The
+//! TUI subscribes at startup, shows each request above the input box, and resolves it with the
+//! user's answer. Nothing else may grant one: with no listener, in a headless run or a subagent,
+//! every `shell` call is refused.
 
 use std::{
 	collections::HashMap,
@@ -248,6 +245,12 @@ pub(crate) fn resolve_shell_approval(
 	GLOBAL.inner.resolve(session_id, request_id, decision, None)
 }
 
+/// Refuse every command a session is still waiting on. Dropping a turn does this by itself, so
+/// the TUI has no call for it; it is here for a host that closes a session without its turn.
+#[allow(
+	dead_code,
+	reason = "no caller once a dropped turn refuses its own request"
+)]
 pub(crate) fn deny_shell_approvals_for_session(session_id: u64, reason: &str) -> usize {
 	GLOBAL.inner.deny_session(session_id, reason)
 }
