@@ -22,10 +22,10 @@ src/
     │   ├── events.rs          # Subagent/swarm completion notifications in scrollback
     │   └── session.rs         # Session token/cost summary
     ├── budget.rs              # Turn/session token & USD caps and subagent turn budgeting
-    ├── dotenv.rs              # Real `.env.toml` discovery (never `*.example`) + typed config
+    ├── dotenv.rs              # Typed config, `Provider`, and the key lookup order (`dotenv/load.rs`: env vars, `.env`, config files)
     ├── llm_retry.rs           # `serde` provider error classification & `429`/`5xx` exponential backoff (`llm_retry/` helpers)
     ├── mcp.rs                 # Concurrent MCP child-process bootstrap with bounded startup timeouts
-    ├── model.rs               # `ModelSpec` presets, `rig::Agent` builder, and token/USD accounting
+    ├── model.rs               # `ModelSpec` presets, the per-provider `rig::Agent` builder, and token/USD accounting
     ├── headless.rs            # Thin short-lived CLI facade (`refinery swarm`) for offline/status ops
     ├── headless/              # Headless execution handlers and split test suite (offline status, config, creation)
     ├── swarm.rs               # Gas Town-style orchestration: Mayor → Rig Lead → Convoy Lead → Polecat/Scout
@@ -57,6 +57,8 @@ src/
         ├── boot.rs            # Wordmark splash (static resolves into the logo) & welcome card
         ├── chrome.rs          # Input box borders, queued-prompt rows, & the one status line
         ├── composer.rs        # Modal Vim (`Insert`/`Normal`/`Command`) + Readline multiline editor
+        ├── deck.rs            # The status deck beside Ember: what the agent is doing, and the context gauge
+        ├── mascot.rs          # Ember, the salamander on the input box: a half-block sprite with moods
         ├── render.rs          # Live region rows, Markdown, JSON/`LINE#HASH` formatters, & cell row wrapping
         ├── scrollback.rs      # Transcript blocks (`commit_*`): prompt, tool call, result, note, footer
         ├── state.rs           # `Verbosity`, `TurnUiState`, and `StatusSnapshot` models

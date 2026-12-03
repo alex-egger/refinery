@@ -1,8 +1,12 @@
 # TUI: keybindings, commands, and request resilience
 
-The inline viewport is a **scrolling transcript** with no frame around it: tool calls are one `● name  args` line with their dim results under them, assistant text is plain Markdown, and rows scroll into the terminal's own scrollback as they overflow. The only chrome is a rounded **input box** and one **status line** beneath it. While a turn runs, a live region grows above the input box (streaming text, tool activity, and a per-subagent table during a fan-out) and the status line reads as `⠇ running grep · 3.1s · esc interrupt`; when idle it shows the keys that apply, and on the right it always carries the session facts: `Ln:Col` in Normal mode, cache hit rate, `2/3 tabs ▶`, `▲ N unverified`, verbosity, the short model name, tokens, and spend.
+The inline viewport is a **scrolling transcript** with no frame around it: tool calls are one `● name  args` line with their dim results under them, assistant text is plain Markdown, and rows scroll into the terminal's own scrollback as they overflow. Every row the agent writes stands behind a dim rule in the first column, so a turn reads as one block.
 
-![A turn in progress: the prompt, a tool call with its result, and the status line](../assets/turn.png)
+![A turn in progress: tool calls with their results, Markdown as it streams, and the deck](../assets/turn.png)
+
+The only chrome is a rounded **input box**, one **status line** beneath it, and **Ember**, the salamander who perches on the box. The deck beside her says what is going on: a refinery verb while the model thinks (`distilling · 2.2s · step 2/300`), the running tool and how long it has taken (`grep · 1.1s`), how many subagents are out, the countdown when a rate limit backs off, the keys that apply when idle, and a gauge of how full the context is. Ember follows along: her ember pulses while the agent works, her eyes follow the caret as you type, and she startles at an error. On a terminal too narrow for the perch, the same lines move into the status line.
+
+While a turn runs, a live region grows above the input box: streaming text, tool activity, and a per-subagent table during a fan-out. The status line carries the session facts on the right: verbosity, the model, tokens, and spend.
 
 ![Three research subagents in the live table during a fan-out](../assets/fan-out.png)
 
@@ -10,7 +14,8 @@ The inline viewport is a **scrolling transcript** with no frame around it: tool 
 
 While the model, tools, and MCP servers are being built, the wordmark resolves out of static. It holds
 for at least 2.2 seconds so it can be read, any key skips it once the agent is ready, and the welcome
-card reports how long the agent actually took.
+card reports how long the agent actually took, which model is in use, and where its key came from.
+The key is found on its own; the order is in [CONFIGURATION.md](CONFIGURATION.md).
 
 ![The startup splash](../assets/splash.png)
 
@@ -58,7 +63,7 @@ of the tab that started it, even when other tabs have turns running.
 | Command | Ex Alias | Description |
 | :--- | :--- | :--- |
 | `/help` (`/h`, `/?`) | `:h`, `:help` | Show commands and Vim/Readline keybindings |
-| `/model [kimi\|glm\|cheap\|<id>]` | `:m`, `:model` | View or switch active model preset / custom model ID live |
+| `/model [<id>]` | `:m`, `:model` | List the models this key can reach (`kimi`, `glm`, `cheap` on a compatible endpoint), or switch live |
 | `/v [verbose\|full\|compact]` | `:v` | Cycle or set reasoning & tool output verbosity |
 | `/tools` | `:tools`, `:ls` | List connected MCP servers (with counts) and all registered tools |
 | `/status` | — | Compare build/current Git revisions and source fingerprints; show whether restart is required |

@@ -27,7 +27,7 @@ src/
     │   ├── events.rs           # Worker/swarm completion notifications
     │   ├── session.rs          # Session token/cost summary
     │   └── verification.rs     # Dirty-edit verification gate helpers
-    ├── dotenv.rs               # Real `.env.toml` discovery; typed config; template rejection
+    ├── dotenv.rs               # Typed config and the key lookup (`dotenv/load.rs`); template rejection
     ├── budget.rs               # Turn/token/USD budgets and subagent limits
     ├── llm_retry.rs / pacer    # Error classification, backoff, post-429 pacing
     ├── mcp.rs                  # stdio MCP process bootstrap and shutdown
@@ -142,8 +142,9 @@ notes or test fixtures. Never print the contents of the real config.
 
 Preconditions:
 
-- A real, gitignored `.env.toml` exists with valid `personal` and `or_url` (copy
-  `.env.toml.example` and fill it locally). Confirm presence without disclosing values:
+- A key is configured: `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment, or a
+  real, gitignored `.env.toml` with valid `personal` and `or_url` (copy `.env.toml.example`
+  and fill it locally). Confirm presence without disclosing values:
 
   ```bash
   test -f .env.toml && echo "real config present (contents not shown)"
@@ -184,7 +185,7 @@ source of truth for CI.
 
 ## 5. Invariants (must hold after any change)
 
-1. **Secret safety:** only a real `.env.toml` is discovered; `*.example`, `*.sample`,
+1. **Secret safety:** only real config files are discovered; `*.example`, `*.sample`,
    `*.template`, `*.dist`, `*.schema` and symlinks resolving to them are never loaded. Real
    credential paths remain blocked by the workspace sandbox and gitignored.
 2. **Path sandbox:** every filesystem tool resolves through the canonical workspace root,
