@@ -19,10 +19,10 @@ use ratatui::{
 };
 
 use super::{
-	state::{LivePart, SPINNER_FRAMES, TurnUiState, format_duration},
+	state::{LivePart, TurnUiState, format_duration},
 	theme::{
-		BRAND_CYAN, MarkdownStyles, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
-		format_tokens, smooth_progress_bar,
+		ACCENT_WARN, BRAND_CYAN, MarkdownStyles, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
+		THINK_VIOLET, TOOL_GOLD, format_tokens, smooth_progress_bar,
 	},
 };
 
@@ -45,19 +45,18 @@ pub(crate) fn build_live_preview_rows(
 	turn: &TurnUiState,
 	width: u16,
 	max_rows: usize,
-	tick: usize,
+	_tick: usize,
 ) -> Vec<Vec<Cell>> {
 	if max_rows == 0 {
 		return Vec::new();
 	}
 
-	let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
 	let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
 	let dim = Style::default().fg(TEXT_DIM);
 	let muted = Style::default().fg(TEXT_MUTED);
 	let body = Style::default().fg(TEXT_BODY);
 	let thinking = Style::default()
-		.fg(TEXT_MUTED)
+		.fg(THINK_VIOLET)
 		.add_modifier(Modifier::ITALIC);
 
 	let (lead, detail): (Vec<Line<'static>>, Vec<Line<'static>>) = match &turn.live {
@@ -74,8 +73,7 @@ pub(crate) fn build_live_preview_rows(
 			let running = live.iter().filter(|r| r.status == "running").count();
 			let queued = live.len() - running;
 			let head = Line::from(vec![
-				Span::styled(spinner, accent),
-				Span::raw(" "),
+				Span::styled("● ", Style::default().fg(TOOL_GOLD)),
 				Span::styled(
 					match (running, queued) {
 						(0, 1) => "1 subagent queued".to_string(),
@@ -146,8 +144,7 @@ pub(crate) fn build_live_preview_rows(
 				Err(_) => streaming_json_preview(json, 220),
 			};
 			let mut head = vec![
-				Span::styled(spinner, accent),
-				Span::raw(" "),
+				Span::styled("● ", Style::default().fg(TOOL_GOLD)),
 				Span::styled(
 					label.to_string(),
 					Style::default()
@@ -182,9 +179,12 @@ pub(crate) fn build_live_preview_rows(
 				.map(|p| format!(" · {p}"))
 				.unwrap_or_default();
 			let head = Line::from(vec![
-				Span::styled(spinner, accent),
-				Span::raw(" "),
-				Span::styled(format!("retry {attempt}/{max_attempts}"), body),
+				Span::styled(
+					format!("▲ retry {attempt}/{max_attempts}"),
+					Style::default()
+						.fg(ACCENT_WARN)
+						.add_modifier(Modifier::BOLD),
+				),
 				Span::styled(format!(" · {label}{via}"), muted),
 			]);
 			let total_s = total.as_secs_f32().max(0.001);

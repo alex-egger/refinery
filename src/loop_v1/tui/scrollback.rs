@@ -25,7 +25,7 @@ use super::{
 	state::{COMPACT_TOOL_MAX_LINES, VERBOSE_TOOL_MAX_LINES, format_duration},
 	theme::{
 		ACCENT_ERR, ACCENT_WARN, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
-		format_tokens,
+		THINK_VIOLET, TOOL_GOLD, format_tokens,
 	},
 };
 
@@ -155,7 +155,7 @@ impl InlineTui {
 		let width = self.term_width();
 		let clean = sanitize_text(trimmed);
 		let thinking = Style::default()
-			.fg(TEXT_MUTED)
+			.fg(THINK_VIOLET)
 			.add_modifier(Modifier::ITALIC);
 
 		let body: Vec<Line<'static>> = clean
@@ -176,10 +176,7 @@ impl InlineTui {
 	) -> Result<()> {
 		let width = self.term_width();
 		let mut header = vec![
-			Span::styled(
-				"● ",
-				Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
-			),
+			Span::styled("● ", Style::default().fg(TOOL_GOLD)),
 			Span::styled(
 				name.to_string(),
 				Style::default()
