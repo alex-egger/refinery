@@ -6,7 +6,7 @@ use std::{
 };
 
 use ratatui::{
-	style::{Modifier, Style},
+	style::Style,
 	text::{Line, Span},
 };
 use tokio::sync::broadcast::error::RecvError;
@@ -18,7 +18,7 @@ use crate::{
 		tools::delegate::{SubagentNotification, SubagentRecord},
 		tui::{
 			InlineTui,
-			theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BRAND_CYAN, TEXT_BODY},
+			theme::{ACCENT_OK, ACCENT_WARN, TEXT_DIM, TEXT_MUTED},
 		},
 	},
 };
@@ -222,15 +222,12 @@ pub(super) fn handle_subagent_notification(
 				pending_bg_wakeups.push(id);
 			}
 			let duration_str = format!("{:.1}s", (elapsed_ms as f64) / 1000.0);
-			tui.commit_system_note(
-				"subagent completed",
-				vec![Line::from(vec![
-					Span::styled(
-						format!("✓ subagent #{id} completed ({duration_str}): "),
-						Style::default().fg(ACCENT_OK).add_modifier(Modifier::BOLD),
-					),
-					Span::styled(summary, Style::default().fg(TEXT_BODY)),
-				])],
+			tui.commit_note_line(
+				&format!("subagent #{id} done in {duration_str}"),
+				vec![
+					Span::styled("  ✓ ", Style::default().fg(ACCENT_OK)),
+					Span::styled(summary, Style::default().fg(TEXT_MUTED)),
+				],
 			)?;
 		}
 		SubagentNotification::Failed {
@@ -243,27 +240,17 @@ pub(super) fn handle_subagent_notification(
 				pending_bg_wakeups.push(id);
 			}
 			let duration_str = format!("{:.1}s", (elapsed_ms as f64) / 1000.0);
-			tui.commit_system_note(
-				"subagent failed",
-				vec![Line::from(vec![
-					Span::styled(
-						format!("× subagent #{id} failed ({duration_str}): "),
-						Style::default().fg(ACCENT_ERR).add_modifier(Modifier::BOLD),
-					),
-					Span::styled(error, Style::default().fg(TEXT_BODY)),
-				])],
-			)?;
+			tui.commit_error(&format!(
+				"subagent #{id} failed after {duration_str}: {error}"
+			))?;
 		}
 		SubagentNotification::Steered { id, directive } => {
-			tui.commit_system_note(
-				"subagent steered",
-				vec![Line::from(vec![
-					Span::styled(
-						format!("subagent #{id} received steering: "),
-						Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
-					),
-					Span::styled(directive, Style::default().fg(TEXT_BODY)),
-				])],
+			tui.commit_note_line(
+				&format!("subagent #{id} steered"),
+				vec![Span::styled(
+					format!("   {directive}"),
+					Style::default().fg(TEXT_MUTED),
+				)],
 			)?;
 		}
 		SubagentNotification::Progress {
@@ -287,20 +274,12 @@ pub(super) fn handle_subagent_notification(
 				pending_bg_wakeups.push(id);
 			}
 			let duration_str = format!("{:.1}s", (elapsed_ms as f64) / 1000.0);
-			tui.commit_system_note(
-				"subagent cancelled",
-				vec![Line::from(vec![
-					Span::styled(
-						format!("subagent #{id} cancelled ({duration_str})"),
-						Style::default()
-							.fg(ACCENT_WARN)
-							.add_modifier(Modifier::BOLD),
-					),
-					Span::styled(
-						" — inspect `delegate_task(action: 'result')` if needed",
-						Style::default().fg(TEXT_BODY),
-					),
-				])],
+			tui.commit_note_line(
+				&format!("subagent #{id} cancelled after {duration_str}"),
+				vec![Span::styled(
+					"   its output so far is still readable with `delegate_task(action: 'result')`",
+					Style::default().fg(TEXT_DIM),
+				)],
 			)?;
 		}
 		SubagentNotification::Queued { .. } | SubagentNotification::Started { .. } => {}
