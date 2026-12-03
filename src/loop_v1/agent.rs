@@ -630,6 +630,10 @@ impl AgentLoop {
 						} else if stream_dirty {
 							dirty = true;
 							stream_dirty = false;
+						} else if tui.idle_frame_due() {
+							// Nothing is streaming: Ember still blinks and follows the caret.
+							tui.step_tick();
+							dirty = true;
 						}
 					}
 				}
@@ -1290,6 +1294,13 @@ fn draw_active_session(
 				.map(|session_turn| &session_turn.turn.ui),
 		};
 		tui.set_output_session(active_id);
+		let compaction = prune::GLOBAL_COMPACTION.snapshot();
+		tui.set_context(
+			&state.messages,
+			compaction
+				.auto_enabled
+				.then_some(compaction.auto_compact_tokens),
+		);
 		tui.draw(&state.composer, &snapshot)
 	})
 }

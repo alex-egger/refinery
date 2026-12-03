@@ -111,6 +111,15 @@ impl StyleSheet for MarkdownStyles {
 
 /// Render a solid 1/8th-cell progress bar of exact terminal column `width`.
 pub(crate) fn smooth_progress_bar(width: usize, progress: f32) -> Vec<Span<'static>> {
+	smooth_progress_bar_tinted(width, progress, BRAND_CYAN)
+}
+
+/// [`smooth_progress_bar`] with the fill in `color`.
+pub(crate) fn smooth_progress_bar_tinted(
+	width: usize,
+	progress: f32,
+	color: Color,
+) -> Vec<Span<'static>> {
 	if width == 0 {
 		return Vec::new();
 	}
@@ -122,11 +131,11 @@ pub(crate) fn smooth_progress_bar(width: usize, progress: f32) -> Vec<Span<'stat
 	let mut spans = Vec::with_capacity(width);
 	for i in 0..width {
 		if i < full_cells {
-			spans.push(Span::styled("█", Style::default().fg(BRAND_CYAN)));
+			spans.push(Span::styled("█", Style::default().fg(color)));
 		} else if i == full_cells && rem_eighths > 0 {
 			spans.push(Span::styled(
 				EIGHTH_BLOCKS[rem_eighths].to_string(),
-				Style::default().fg(BRAND_CYAN),
+				Style::default().fg(color),
 			));
 		} else {
 			spans.push(Span::styled("─", Style::default().fg(BORDER_DIM)));
