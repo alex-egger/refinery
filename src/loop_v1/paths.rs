@@ -4,15 +4,56 @@
 //! git refuses them ("could not create leading directories of `//?/C:/...`: Invalid argument").
 //! Every canonical path in the crate goes through [`canonicalize`] instead, so nothing carries the
 //! prefix and a path made in one module still compares equal to one made in another.
+//!
+//! The same function also gets an answer where the OS shrugs at the path as a whole. macOS leaves
+//! `dir/..` unresolved, and Linux's `realpath` calls a path missing as soon as one component of it
+//! is, `missing/..` included, though both name a directory that is there. Those paths are walked a
+//! component at a time.
 
 use std::{
 	io,
-	path::{Path, PathBuf},
+	path::{Component, Path, PathBuf},
 };
 
 /// [`std::fs::canonicalize`], without the verbatim prefix on Windows.
 pub(crate) fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
-	Ok(plain(std::fs::canonicalize(path)?))
+	let path = path.as_ref();
+	let resolved = match std::fs::canonicalize(path) {
+		Ok(resolved) => resolved,
+		Err(error) => {
+			return match step_through(path) {
+				Some(resolved) => Ok(resolved),
+				None => Err(error),
+			};
+		}
+	};
+	Ok(plain(resolved))
+}
+
+/// Resolve a path one component at a time. Each part that exists is canonicalised before the next
+/// one is added, so `..` takes away a real parent and a symlink is followed exactly where the OS
+/// would have gone. A missing component is kept as written, which lets `a/missing/..` come back
+/// out as `a`. The result only counts if it is there in the end; otherwise the path is missing
+/// like the OS said.
+fn step_through(path: &Path) -> Option<PathBuf> {
+	let absolute = std::path::absolute(path).ok()?;
+	let mut resolved = PathBuf::new();
+	for component in absolute.components() {
+		match component {
+			Component::Prefix(_) | Component::RootDir => resolved.push(component.as_os_str()),
+			Component::CurDir => {}
+			Component::ParentDir => {
+				resolved.pop();
+			}
+			Component::Normal(name) => {
+				resolved.push(name);
+				if let Ok(canon) = std::fs::canonicalize(&resolved) {
+					resolved = canon;
+				}
+			}
+		}
+	}
+	std::fs::canonicalize(&resolved).ok()
 }
 
 /// The same, as a method, for chains that already end in a path.
@@ -42,8 +83,88 @@ pub(crate) fn plain(path: PathBuf) -> PathBuf {
 	path
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
+	use super::*;
+
+	fn scratch(name: &str) -> PathBuf {
+		let dir = std::env::temp_dir().join(format!("paths-{name}-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		std::fs::create_dir_all(&dir).unwrap();
+		dir
+	}
+
+	#[test]
+	fn dotdot_through_a_missing_component_is_its_parent() {
+		let root = scratch("missing");
+		std::fs::create_dir_all(root.join("nested")).unwrap();
+		let canon = root.canonicalize_plain().unwrap();
+		assert_eq!(
+			root.join("missing")
+				.join("..")
+				.canonicalize_plain()
+				.unwrap(),
+			canon
+		);
+		// The walk itself, whichever way the OS treats the whole path: macOS refuses `nested/..`
+		// where Linux takes it, and both refuse `missing/..`.
+		assert_eq!(
+			step_through(&root.join("nested").join("..")),
+			Some(canon.clone())
+		);
+		assert_eq!(step_through(&root.join("missing").join("..")), Some(canon));
+		assert!(
+			root.join("missing")
+				.join("deeper")
+				.canonicalize_plain()
+				.is_err()
+		);
+	}
+
+	#[test]
+	fn a_walked_path_is_the_one_the_os_gives_for_a_path_it_will_take() {
+		let root = scratch("walk");
+		std::fs::create_dir_all(root.join("a").join("b")).unwrap();
+		let plain_path = root.join("a").join("b");
+		assert_eq!(
+			step_through(&plain_path),
+			std::fs::canonicalize(&plain_path).ok()
+		);
+		assert_eq!(
+			root.join("a")
+				.join("b")
+				.join("..")
+				.canonicalize_plain()
+				.unwrap(),
+			root.join("a").canonicalize_plain().unwrap()
+		);
+	}
+
+	#[cfg(unix)]
+	#[test]
+	fn dotdot_after_a_symlink_leaves_where_the_link_pointed() {
+		let root = scratch("symlink");
+		std::fs::create_dir_all(root.join("real").join("dir")).unwrap();
+		std::fs::create_dir_all(root.join("real").join("next")).unwrap();
+		std::os::unix::fs::symlink(root.join("real").join("dir"), root.join("link")).unwrap();
+		// `link/..` is where the link points from, not the folder holding the link.
+		assert_eq!(
+			root.join("link").join("..").canonicalize_plain().unwrap(),
+			root.join("real").canonicalize_plain().unwrap()
+		);
+		assert_eq!(
+			root.join("link")
+				.join("..")
+				.join("next")
+				.canonicalize_plain()
+				.unwrap(),
+			root.join("real").join("next").canonicalize_plain().unwrap()
+		);
+	}
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
 	use super::*;
 
 	#[test]
