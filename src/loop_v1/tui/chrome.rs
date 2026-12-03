@@ -93,7 +93,7 @@ pub(crate) fn build_queued_prompt_lines(queued: &[String], width: u16) -> Vec<Li
 }
 
 /// Build the one status line under the input box: what is happening (or which keys apply) on
-/// the left when `hints` is set (the deck beside Ember carries them otherwise), session facts
+/// the left when `hints` is set (the deck over the box carries them otherwise), session facts
 /// on the right. When the line is too narrow, the facts on the right are kept and whole hints
 /// are dropped from the left; if the facts alone do not fit, the least important fact goes first.
 pub(crate) fn build_status_line(

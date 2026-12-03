@@ -1,87 +1,74 @@
-//! Ember, the salamander that stands on the input box.
+//! Ember, the salamander that perches on the top edge of the window.
 //!
 //! The sprite is a grid of palette keys, one per pixel, drawn with half blocks: one pixel per
-//! column and two per row. Every frame composes the body, the eyes, and the ember on the
-//! forehead, which doubles as the status light. The feet are drawn separately, on the border.
+//! column and two per row. She is in the TUI's own slate, lit from above, with a cyan eye and a
+//! cyan crest along her back. The crest is the status light: dark while idle, breathing while the
+//! agent thinks, quick while it works, with a spark running along it while subagents are out.
+//!
+//! Her legs stand in the row of the rule she perches on: that row is the upper half of its cells,
+//! and the rule shows wherever a leg is not.
 
 use std::time::{Duration, Instant};
 
 use ratatui::{buffer::Cell, style::Color};
 
-use super::state::{LivePart, TurnUiState};
+use super::{
+	state::{LivePart, TurnUiState},
+	theme::{BORDER_DIM, BRAND_CYAN, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED},
+};
 
-/// Sprite size in terminal cells.
+/// Sprite size in terminal cells. The last row is shared with the rule she stands on.
 pub(crate) const COLS: u16 = 20;
-pub(crate) const ROWS: u16 = 5;
-/// The foot: where it starts on the box border and how many columns it covers.
-const FOOT_X: [u16; 2] = [4, 13];
-const FOOT_W: usize = 3;
+pub(crate) const ROWS: u16 = 3;
+/// Top-left pixel of the eye.
+const EYE: (usize, usize) = (15, 2);
+/// The crest: one pixel in each of these columns, tail to head. It is the top of her hump and
+/// the top of her head, the two places her back rises.
+const CREST: [usize; 6] = [9, 10, 14, 15, 16, 17];
 
-const SKIN: Color = Color::Rgb(232, 118, 74);
-const SHADE: Color = Color::Rgb(184, 78, 48);
-const LIGHT: Color = Color::Rgb(250, 192, 152);
-const BLUSH: Color = Color::Rgb(250, 176, 100);
-const EMBER_DIM: Color = Color::Rgb(206, 108, 48);
-const EMBER_LIT: Color = Color::Rgb(255, 224, 100);
-const EYE: Color = Color::Rgb(14, 16, 22);
-const SHINE: Color = Color::Rgb(238, 244, 250);
-
-/// The body without its eyes, one key per pixel. `.` shows the terminal behind it. The last
-/// row only shows while the body rises for a breath.
-const BODY: [&str; 11] = [
-	".......ssssss.......",
-	"....sssseessssss....",
-	"..sssssseccessssss..",
-	".ssssssssccssssssss.",
-	".ssssssssssssssssss.",
-	".ssssssssssssssssss.",
-	".ssssssssssssssssss.",
-	".sbbssssdssdssssbbs.",
-	"..sssssssddsssssss..",
-	"...ssssssssssssss...",
-	"..ssssssssssssssss..",
+/// The body without its eye, one key per pixel: two pixels to a cell row. `.` shows the terminal
+/// behind it.
+const BODY: [&str; 4] = [
+	".........cc...cccc..",
+	"....BBBBBBBBBBBBBBBB",
+	"....BBBBbbbbbbbbbbBB",
+	".BBBBBBbbbbbbbbbbbB.",
 ];
-const PW: usize = 20;
-const PH: usize = 11;
-/// Top-left pixel of each eye. Eyes are 3×3 and are drawn over the body.
-const EYE_X: [usize; 2] = [4, 13];
-const EYE_Y: usize = 4;
+/// Her legs and the tip of her tail: one pixel to a column, the upper half of the rule's row.
+const FEET: &str = "DD....d........d....";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Px {
 	Clear,
 	Skin,
 	Shade,
-	Blush,
-	/// The core of the ember; the ring around it is `Ember`.
-	EmberCore,
-	Ember,
+	/// The status light, along her back.
+	Crest,
+	Leg,
+	/// The tip of her tail, which lifts when she moves it.
+	Tail,
 	Eye,
-	Shine,
 }
 
 impl Px {
 	fn parse(ch: char) -> Self {
 		match ch {
-			's' => Self::Skin,
-			'd' => Self::Shade,
-			'b' => Self::Blush,
-			'c' => Self::EmberCore,
-			'e' => Self::Ember,
+			'B' => Self::Skin,
+			'b' => Self::Shade,
+			'c' => Self::Crest,
+			'd' => Self::Leg,
+			'D' => Self::Tail,
 			_ => Self::Clear,
 		}
 	}
 
-	fn color(self, ember: Color) -> Option<Color> {
+	fn color(self, x: usize, crest: &impl Fn(usize) -> Color, eye: Color) -> Option<Color> {
 		Some(match self {
 			Self::Clear => return None,
-			Self::Skin => SKIN,
-			Self::Shade => SHADE,
-			Self::Blush => BLUSH,
-			Self::EmberCore => ember,
-			Self::Ember => mix(ember, Color::Rgb(255, 240, 170), 0.45),
-			Self::Eye => EYE,
-			Self::Shine => SHINE,
+			Self::Skin => TEXT_MUTED,
+			Self::Shade | Self::Leg | Self::Tail => TEXT_DIM,
+			Self::Crest => crest(x),
+			Self::Eye => eye,
 		})
 	}
 }
@@ -105,7 +92,7 @@ pub(crate) struct Mascot {
 	blinks: u64,
 	blink_until: Instant,
 	born: Instant,
-	/// Where the eyes point, -1 (left) to 1 (right), eased toward the caret.
+	/// Where the eye points, -1 (left) to 1 (right), eased toward the caret.
 	look: f32,
 	look_target: f32,
 }
@@ -191,39 +178,46 @@ impl Mascot {
 		}
 	}
 
-	/// The sprite for this frame: [`ROWS`] rows of [`COLS`] cells.
+	/// The sprite for this frame: [`ROWS`] rows of [`COLS`] cells. The last row is the rule she
+	/// stands on, with her legs in it.
 	pub fn frame(&self, mood: Mood, tick: usize) -> Vec<Vec<Cell>> {
 		let since = Instant::now()
 			.saturating_duration_since(self.born)
 			.as_secs_f32();
-		let mut px = vec![vec![Px::Clear; PW]; PH];
-		for (y, row) in BODY.iter().enumerate() {
-			for (x, ch) in row.chars().enumerate() {
-				px[y][x] = Px::parse(ch);
-			}
-		}
+		let mut px: Vec<Vec<Px>> = BODY
+			.iter()
+			.map(|row| row.chars().map(Px::parse).collect())
+			.collect();
+		let mut feet: Vec<Px> = FEET.chars().map(Px::parse).collect();
 
-		// The ember is the status light: still when idle, pulsing while the agent works.
-		let ember = match mood {
-			Mood::Idle | Mood::Sleeping => EMBER_DIM,
-			Mood::Thinking => pulse(since * 3.2),
-			Mood::Watching => pulse(since * 7.0),
-			Mood::Working => pulse(since * 11.0),
-			Mood::Startled => EMBER_LIT,
+		// The crest is the status light. One spark runs tail to head while subagents are out.
+		let spark = (since * 10.0) as usize % CREST.len();
+		let crest = |x: usize| match mood {
+			Mood::Idle | Mood::Sleeping => TEXT_MUTED,
+			Mood::Thinking => glow(since * 3.2),
+			Mood::Working => glow(since * 11.0),
+			Mood::Watching if x == CREST[spark] => BRAND_CYAN,
+			Mood::Watching => mix(TEXT_MUTED, BRAND_CYAN, 0.35),
+			Mood::Startled => BRAND_CYAN,
 			Mood::Pleased => mix(
-				EMBER_DIM,
-				EMBER_LIT,
+				BRAND_CYAN,
+				TEXT_MUTED,
 				self.reaction.map_or(0.0, |(_, at)| {
-					(1.0 - at.elapsed().as_secs_f32() / 0.9).clamp(0.0, 1.0)
+					(at.elapsed().as_secs_f32() / 0.9).clamp(0.0, 1.0)
 				}),
 			),
 		};
+		let eye = if mood == Mood::Startled {
+			TEXT_BRIGHT
+		} else {
+			BRAND_CYAN
+		};
 
-		// Eyes: where they point, and whether they are open.
+		// The eye: where it points, and whether it is open. A closed eye is not drawn.
 		let (dx, dy) = match mood {
 			Mood::Idle => (self.look.round() as i32, 0),
-			Mood::Thinking => (if (since * 1.1).sin() > 0.0 { 1 } else { -1 }, -1),
-			Mood::Working => (if self.look_target < 0.0 { -1 } else { 1 }, 1),
+			Mood::Thinking => (0, -1),
+			Mood::Working => (1, 0),
 			Mood::Watching => (if (tick / 10).is_multiple_of(2) { -1 } else { 1 }, 0),
 			Mood::Sleeping | Mood::Startled | Mood::Pleased => (0, 0),
 		};
@@ -233,40 +227,33 @@ impl Mascot {
 		};
 		let blinking =
 			Instant::now() < self.blink_until || mood == Mood::Sleeping || pleased_blink;
-		for base in EYE_X {
-			let x0 = base as i32 + dx;
-			let y0 = (EYE_Y as i32 + dy).clamp(0, PH as i32 - 3);
-			for yy in 0..3 {
-				for xx in 0..3 {
-					if let Some(slot) = px
-						.get_mut((y0 + yy) as usize)
-						.and_then(|row| row.get_mut((x0 + xx) as usize))
-					{
-						// A closed eye is a single dark line; the rest of it is skin again.
-						*slot = match (blinking, yy) {
-							(true, 1) => Px::Eye,
-							(true, _) => Px::Skin,
-							(false, _) => Px::Eye,
-						};
-					}
-				}
-			}
-			if !blinking {
-				for (xx, yy) in [(0, 0), (1, 0), (2, 2)] {
-					if let Some(slot) = px
-						.get_mut((y0 + yy) as usize)
-						.and_then(|row| row.get_mut((x0 + xx) as usize))
-					{
-						*slot = Px::Shine;
-					}
-				}
+		if !blinking {
+			let x = EYE.0 as i32 + dx;
+			let y = (EYE.1 as i32 + dy).clamp(0, BODY.len() as i32 - 1);
+			if let Some(slot) = usize::try_from(x)
+				.ok()
+				.and_then(|x| px[y as usize].get_mut(x))
+			{
+				*slot = Px::Eye;
 			}
 		}
 
-		// A breath when idle; a startle shakes the body a column either way.
-		if mood == Mood::Idle && since.rem_euclid(3.6) < 0.27 {
-			px.remove(0);
+		// The tail: a slow sway when idle, quick while the agent works, a wag when pleased. It
+		// moves at the end of each spell, so she starts at rest.
+		let sway = match mood {
+			Mood::Idle | Mood::Sleeping => Some((3.2, 0.35)),
+			Mood::Thinking => Some((2.0, 0.3)),
+			Mood::Working => Some((0.9, 0.25)),
+			Mood::Watching => Some((1.2, 0.25)),
+			Mood::Pleased => Some((0.24, 0.12)),
+			Mood::Startled => None,
+		};
+		if sway.is_some_and(|(period, hold)| since.rem_euclid(period) >= period - hold) {
+			// The tip lifts off the rule and lies along the tail.
+			feet[..2].fill(Px::Clear);
+			px[BODY.len() - 1][..2].fill(Px::Tail);
 		}
+		// A startle shakes the body a column either way.
 		let shake = match (mood, tick % 4) {
 			(Mood::Startled, 0) => -1,
 			(Mood::Startled, 2) => 1,
@@ -275,13 +262,22 @@ impl Mascot {
 
 		let mut rows = Vec::with_capacity(usize::from(ROWS));
 		for row in 0..usize::from(ROWS) {
+			let on_rule = row + 1 == usize::from(ROWS);
 			let mut cells = Vec::with_capacity(usize::from(COLS));
 			for x in 0..usize::from(COLS) {
 				let sx = x as i32 - shake;
-				let top = pixel(&px, row * 2, sx, ember);
-				let bottom = pixel(&px, row * 2 + 1, sx, ember);
+				let (top, bottom) = if on_rule {
+					(pixel(&feet, sx, &crest, eye), None)
+				} else {
+					(
+						pixel(&px[row * 2], sx, &crest, eye),
+						pixel(&px[row * 2 + 1], sx, &crest, eye),
+					)
+				};
 				cells.push(match (top, bottom) {
-					(None, _) => Cell::default(),
+					(None, _) if on_rule => rule(),
+					(None, None) => Cell::default(),
+					(None, Some(b)) => cell("▄", b, None),
 					(Some(t), None) => cell("▀", t, None),
 					(Some(t), Some(b)) if t == b => cell("█", t, None),
 					(Some(t), Some(b)) => cell("▀", t, Some(b)),
@@ -292,22 +288,9 @@ impl Mascot {
 		rows
 	}
 
-	/// Where the feet go on the box border: the column each one starts at, and its cells.
-	pub fn feet() -> [(u16, [Cell; FOOT_W]); 2] {
-		FOOT_X.map(|start| {
-			let cells = std::array::from_fn(|i| {
-				cell(
-					"▀",
-					if (start as usize + i).is_multiple_of(2) {
-						LIGHT
-					} else {
-						SKIN
-					},
-					None,
-				)
-			});
-			(start, cells)
-		})
+	/// The rule she stands on, to the width given: one row of cells.
+	pub fn rule(width: usize) -> Vec<Cell> {
+		vec![rule(); width]
 	}
 }
 
@@ -321,14 +304,19 @@ fn cell(symbol: &'static str, fg: Color, bg: Option<Color>) -> Cell {
 	cell
 }
 
-fn pulse(phase: f32) -> Color {
-	mix(EMBER_DIM, EMBER_LIT, 0.5 + 0.5 * phase.sin())
+/// The rule at the top of the window, one cell of it.
+fn rule() -> Cell {
+	cell("─", BORDER_DIM, None)
 }
 
-fn pixel(px: &[Vec<Px>], y: usize, x: i32, ember: Color) -> Option<Color> {
-	let row = px.get(y)?;
-	let slot = usize::try_from(x).ok().and_then(|x| row.get(x))?;
-	slot.color(ember)
+/// The crest while the agent is busy: slate and cyan, back and forth.
+fn glow(phase: f32) -> Color {
+	mix(TEXT_MUTED, BRAND_CYAN, 0.45 + 0.45 * phase.sin())
+}
+
+fn pixel(row: &[Px], x: i32, crest: &impl Fn(usize) -> Color, eye: Color) -> Option<Color> {
+	let x = usize::try_from(x).ok()?;
+	row.get(x)?.color(x, crest, eye)
 }
 
 fn mix(a: Color, b: Color, t: f32) -> Color {
@@ -362,6 +350,16 @@ mod tests {
 		Mood::Pleased,
 	];
 
+	/// Cells of the sprite drawn in the accent.
+	fn lit(mascot: &Mascot, mood: Mood, tick: usize) -> usize {
+		mascot
+			.frame(mood, tick)
+			.iter()
+			.flatten()
+			.filter(|c| c.fg == BRAND_CYAN)
+			.count()
+	}
+
 	#[test]
 	fn the_sprite_keeps_its_size_in_every_mood() {
 		let mascot = Mascot::new();
@@ -378,14 +376,46 @@ mod tests {
 	}
 
 	#[test]
-	fn the_body_is_rectangular_and_the_feet_sit_under_it() {
-		assert_eq!(BODY.len(), PH);
-		assert!(BODY.iter().all(|r| r.chars().count() == PW));
-		let feet = Mascot::feet();
-		assert_eq!(feet.len(), FOOT_X.len());
-		for (start, cells) in feet {
-			assert!(usize::from(start) + cells.len() <= usize::from(COLS));
+	fn the_body_is_rectangular_and_the_crest_runs_along_it() {
+		assert_eq!(BODY.len(), 2 * (usize::from(ROWS) - 1));
+		assert!(BODY.iter().all(|r| r.chars().count() == usize::from(COLS)));
+		assert_eq!(FEET.chars().count(), usize::from(COLS));
+		for row in BODY {
+			for (x, ch) in row.chars().enumerate() {
+				if ch == 'c' {
+					assert!(CREST.contains(&x), "stray crest at {x}");
+				}
+			}
 		}
+		for x in CREST {
+			let on_crest = BODY
+				.iter()
+				.filter(|row| row.chars().nth(x) == Some('c'))
+				.count();
+			assert_eq!(on_crest, 1, "column {x}");
+		}
+	}
+
+	#[test]
+	fn the_legs_stand_in_the_rule_and_it_shows_between_them() {
+		let feet = FEET.chars().filter(|c| *c != '.').count();
+		let last = Mascot::new().frame(Mood::Idle, 0).pop().unwrap();
+		let standing = last.iter().filter(|c| c.symbol() == "▀").count();
+		let showing = last.iter().filter(|c| c.symbol() == "─").count();
+		assert_eq!(standing, feet);
+		assert_eq!(standing + showing, usize::from(COLS));
+	}
+
+	#[test]
+	fn the_crest_is_dark_until_the_agent_is_busy() {
+		let mascot = Mascot::new();
+		// Idle, only the eye is in the accent; asleep, not even that.
+		assert_eq!(lit(&mascot, Mood::Idle, 0), 1);
+		assert_eq!(lit(&mascot, Mood::Sleeping, 0), 0);
+		// Startled, the whole crest flares, and the eye goes white.
+		assert_eq!(lit(&mascot, Mood::Startled, 0), CREST.len());
+		// While a spark runs, it and the eye are the only two in the accent.
+		assert_eq!(lit(&mascot, Mood::Watching, 0), 2);
 	}
 
 	#[test]

@@ -3,9 +3,10 @@
 //! The screen is a scrolling transcript with the input box pinned under it:
 //!
 //! ```text
-//! ┌ transcript tail (the newest buffered rows; older rows live in the terminal's scrollback)
+//! ┌ header (Ember on a rule at the top-left of the window)
+//! │ transcript tail (the newest buffered rows; older rows live in the terminal's scrollback)
 //! │ live region (streaming text, tool activity, palette — only while something is happening)
-//! │ perch (Ember on the input box, and the status deck beside it)
+//! │ deck (what the agent is doing; as many rows as it has lines)
 //! │ input box
 //! └ status line
 //! ```
@@ -14,8 +15,8 @@
 //! - [`boot`]: Startup splash (`BootState`) and the welcome card that outlives it.
 //! - [`chrome`]: Input box borders, queued-prompt rows, and the status line.
 //! - [`composer`]: Modal Vim + Readline multiline prompt editor.
-//! - [`deck`]: The status deck beside Ember: activity, backoff, context.
-//! - [`mascot`]: Ember, the salamander sprite that reacts to the agent.
+//! - [`deck`]: The status deck over the input box: activity, backoff, context.
+//! - [`mascot`]: Ember, the salamander on the top rule, who reacts to the agent.
 //! - [`render`]: Live region previews, Markdown conversion, and JSON/tool syntax highlighting.
 //! - [`scrollback`]: Transcript formatters (`commit_*`).
 //! - [`state`]: Shared UI snapshots, verbosity modes, and spinner/duration helpers.
@@ -79,8 +80,8 @@ const INSERT_CHUNK_MAX_ROWS: u16 = 8;
 const MAX_COMPOSER_ROWS: u16 = 6;
 /// Transcript rows the live region may never take away.
 const MIN_TAIL_ROWS: u16 = 3;
-/// Rows the input box, the perch, and the status line always occupy: two borders, one text row,
-/// one status row, and Ember's five.
+/// Rows the window always gives up when idle: the header's three, the deck's two, two borders,
+/// one text row, and one status row.
 const CHROME_ROWS: u16 = 9;
 /// How long the accent takes to cross the input box border once a turn lands.
 const SWEEP: Duration = Duration::from_millis(450);
@@ -95,38 +96,55 @@ struct WorkbenchGeometry {
 	comp_scroll_y: u16,
 	live_h: u16,
 	tail_h: u16,
-	/// Rows under the live region for Ember and the deck; zero on a terminal too small.
+	/// Rows at the top of the window for Ember and her rule; zero on a terminal too small.
+	header_h: u16,
+	/// Rows under the live region for the deck, as many as it has lines; zero without room.
 	perch_h: u16,
 }
 
 /// Pure geometry for one frame, bottom-anchored: the status line takes the last row, the input
-/// box sits above it, the live region grows upward from the box, and the transcript tail gets
-/// whatever is left. All arithmetic saturates at tiny sizes.
+/// box sits above it, the deck is as tall as what it has to say, the live region grows upward
+/// from there, the header takes the first rows, and the transcript tail gets whatever is left.
+/// All arithmetic saturates at tiny sizes.
 fn workbench_geometry(
 	area: Rect,
 	raw_comp_lines: usize,
 	cursor_y: u16,
 	live_lines: usize,
+	deck_lines: usize,
 ) -> WorkbenchGeometry {
 	let framed = area.height >= 6 && area.width >= 24;
 	let borders = if framed { 2u16 } else { 0 };
 
-	let perch_h = if area.height >= 14 && area.width >= mascot::COLS + 24 {
+	// The header needs its rows, the input box, a status line, and a few transcript rows under it.
+	let header_h = if area.height >= 10 && area.width >= mascot::COLS + 24 {
 		mascot::ROWS
+	} else {
+		0
+	};
+
+	// The deck is as tall as what it has to say, as long as a few transcript rows stay.
+	let deck_room = area
+		.height
+		.saturating_sub(header_h + 1 + borders + 1 + MIN_TAIL_ROWS);
+	let perch_h = if framed {
+		(deck_lines as u16).min(deck_room)
 	} else {
 		0
 	};
 
 	let max_comp_h = area
 		.height
-		.saturating_sub(1 + borders + MIN_TAIL_ROWS + perch_h)
+		.saturating_sub(1 + borders + header_h + MIN_TAIL_ROWS + perch_h)
 		.clamp(1, MAX_COMPOSER_ROWS);
 	let comp_h = u16::try_from(raw_comp_lines)
 		.unwrap_or(u16::MAX)
 		.clamp(1, max_comp_h);
 	let comp_scroll_y = cursor_y.saturating_sub(comp_h.saturating_sub(1));
 
-	let above = area.height.saturating_sub(1 + borders + comp_h + perch_h);
+	let above = area
+		.height
+		.saturating_sub(1 + borders + comp_h + perch_h + header_h);
 	let live_h = u16::try_from(live_lines)
 		.unwrap_or(u16::MAX)
 		.min(above.saturating_sub(MIN_TAIL_ROWS));
@@ -137,6 +155,7 @@ fn workbench_geometry(
 		comp_scroll_y,
 		live_h,
 		tail_h: above - live_h,
+		header_h,
 		perch_h,
 	}
 }
@@ -416,7 +435,6 @@ impl InlineTui {
 		let busy = status.turn.is_some();
 		let mood = self.mascot.mood(status.turn);
 		let sprite = self.mascot.frame(mood, tick);
-		let feet = mascot::Mascot::feet();
 		// The border sweep, as a position along the top border from 0 to 1.
 		let sweep = self
 			.sweep_at
@@ -471,23 +489,52 @@ impl InlineTui {
 				}
 			}
 
-			let geo = workbench_geometry(area, raw_comp_lines.len(), cur_y, live_rows.len());
+			let deck_lines =
+				build_deck_lines(composer, status, self.context_tokens, self.context_limit);
+			let geo = workbench_geometry(
+				area,
+				raw_comp_lines.len(),
+				cur_y,
+				live_rows.len(),
+				deck_lines.len(),
+			);
 
-			// 1. Transcript tail, bottom-aligned so its last row touches the live region. Every
-			// row below is placed relative to `area.y`: the viewport starts wherever the cursor
-			// was, which is usually near the bottom of the terminal, not at row 0.
+			// Every row below is placed relative to `area.y`: the viewport starts wherever the
+			// cursor was, which is usually near the bottom of the terminal, not at row 0.
+			// 1. Header: Ember on a rule at the top-left of the window, the rule on to the edge.
+			if geo.header_h > 0 {
+				render_cell_rows(
+					frame,
+					Rect::new(area.x, area.y, mascot::COLS, mascot::ROWS),
+					&sprite,
+				);
+				let rule = mascot::Mascot::rule(usize::from(area.width - mascot::COLS));
+				render_cell_rows(
+					frame,
+					Rect::new(
+						area.x + mascot::COLS,
+						area.y + mascot::ROWS - 1,
+						area.width - mascot::COLS,
+						1,
+					),
+					&[rule],
+				);
+			}
+
+			// 2. Transcript tail, bottom-aligned so its last row touches the live region.
+			let top = area.y + geo.header_h;
 			let tail = workbench.transcript_rows(active, area.width, usize::from(geo.tail_h));
 			let tail_y = geo
 				.tail_h
 				.saturating_sub(u16::try_from(tail.len()).unwrap_or(u16::MAX));
 			render_cell_rows(
 				frame,
-				Rect::new(area.x, area.y + tail_y, area.width, geo.tail_h - tail_y),
+				Rect::new(area.x, top + tail_y, area.width, geo.tail_h - tail_y),
 				&tail,
 			);
 
-			// 2. Live region.
-			let mut y = area.y + geo.tail_h;
+			// 3. Live region.
+			let mut y = top + geo.tail_h;
 			let live_skip = live_rows.len().saturating_sub(usize::from(geo.live_h));
 			y += render_cell_rows(
 				frame,
@@ -495,48 +542,23 @@ impl InlineTui {
 				&live_rows[live_skip..],
 			);
 
-			// 3. Perch: Ember on the left, the status deck beside it.
+			// 4. Deck: as many rows as it has lines, the whole width, over the input box.
 			if geo.perch_h > 0 {
-				y += render_cell_rows(
-					frame,
-					Rect::new(area.x, y, mascot::COLS, geo.perch_h),
-					&sprite,
-				);
-				let deck_w = area.width.saturating_sub(mascot::COLS + 1);
-				let deck_x = area.x + mascot::COLS + 1;
-				let lines = build_deck_lines(
-					composer,
-					status,
-					self.context_tokens,
-					self.context_limit,
-				);
-				// The deck reads bottom-up like a status bar: its last line sits level with
-				// Ember's feet.
-				let deck_rows = render_plain_lines_to_rows(&lines, deck_w);
+				let deck_rows = render_plain_lines_to_rows(&deck_lines, area.width);
 				let shown = deck_rows.len().min(usize::from(geo.perch_h));
 				let skip = deck_rows.len() - shown;
-				let deck_y = y - u16::try_from(shown).unwrap_or(0);
-				render_cell_rows(
+				y += render_cell_rows(
 					frame,
-					Rect::new(deck_x, deck_y, deck_w, geo.perch_h),
+					Rect::new(area.x, y, area.width, geo.perch_h),
 					&deck_rows[skip..],
 				);
 			}
 
-			// 4. Input box. Ember stands on its top border; a turn that just landed sweeps across it.
+			// 5. Input box. A turn that just landed sweeps across its top border.
 			let b_col = composer_border_color(mode);
 			if geo.framed {
 				let top = build_composer_top_border(area.width, b_col);
 				frame.render_widget(Paragraph::new(top), Rect::new(area.x, y, area.width, 1));
-				if geo.perch_h > 0 {
-					for (start, cells) in &feet {
-						for (i, cell) in cells.iter().enumerate() {
-							frame.buffer_mut()
-								[(area.x + start + u16::try_from(i).unwrap_or(0), y)] =
-								cell.clone();
-						}
-					}
-				}
 				if let Some(progress) = sweep {
 					let travel = area.width.saturating_sub(2 + SWEEP_CELLS);
 					let start = 1 + (progress * f32::from(travel)) as u16;
@@ -578,7 +600,7 @@ impl InlineTui {
 				);
 			}
 
-			// 5. Status line, always the last row. It carries the key hints only when the terminal
+			// 6. Status line, always the last row. It carries the key hints only when the terminal
 			// is too small for the deck.
 			let status_line = build_status_line(
 				composer,
@@ -593,7 +615,7 @@ impl InlineTui {
 				Rect::new(area.x, area.bottom() - 1, area.width, 1),
 			);
 		})?;
-		// Ember's eyes follow the caret from the next frame on.
+		// Ember's eye follows the caret from the next frame on.
 		if let Some((x, width)) = caret {
 			self.mascot.watch_caret(usize::from(x), usize::from(width));
 		}
