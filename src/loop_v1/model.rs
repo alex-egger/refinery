@@ -110,6 +110,7 @@ pub fn build_agent(
 		.completion(model_spec.as_str())
 		.erase();
 
+	crate::install_tls_provider();
 	AgentBuilder::new(model)
 		.preamble(system_prompt.to_string())
 		.tool_server_handle(tool_server)
@@ -138,6 +139,7 @@ where
 		.completion(model_spec.as_str())
 		.erase();
 
+	crate::install_tls_provider();
 	AgentBuilder::new(model)
 		.preamble(system_prompt.to_string())
 		.tool_server_handle(tool_server)

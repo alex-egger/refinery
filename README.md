@@ -34,8 +34,9 @@ The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge'
 
 ## Quick start
 
-You need a Rust toolchain that supports edition 2024, plus `cmake`, a C compiler, and `libclang`
-(some dependencies generate bindings and build C at compile time).
+You need a Rust toolchain that supports edition 2024. The only C in the build is `ring`, which uses
+the compiler a standard Rust install already brings, so there is nothing else to install on Linux,
+macOS, or Windows.
 
 ```bash
 cp .env.toml.example .env.toml   # add an OpenAI-compatible key; the file is gitignored

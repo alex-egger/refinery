@@ -1,15 +1,15 @@
-//! Bounded native documentation search and HTTP text fetching using `wreq`.
+//! Bounded native documentation search and HTTP text fetching.
 
 use std::{sync::LazyLock, time::Duration};
 
 use futures::StreamExt;
 
+use reqwest::{Client, redirect::Policy};
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use scraper::{Html, Selector};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use url::Url;
-use wreq::{Client, redirect::Policy};
 
 const DEFAULT_MAX_CHARS: usize = 24_000;
 const MAX_CHARS: usize = 60_000;
@@ -45,7 +45,7 @@ impl Tool for WebFetch {
 	type Output = String;
 
 	fn description(&self) -> String {
-		"Fetch a documentation URL with bounded wreq GET and HTML-to-text extraction."
+		"Fetch a documentation URL with a bounded HTTP GET and HTML-to-text extraction."
 			.to_string()
 	}
 
@@ -103,6 +103,7 @@ struct Fetched {
 }
 
 fn client() -> Result<Client, ToolExecutionError> {
+	crate::install_tls_provider();
 	Client::builder()
 		.user_agent(USER_AGENT)
 		.connect_timeout(Duration::from_secs(10))
@@ -111,7 +112,6 @@ fn client() -> Result<Client, ToolExecutionError> {
 		.gzip(true)
 		.brotli(true)
 		.deflate(true)
-		.zstd(true)
 		.build()
 		.map_err(|e| ToolExecutionError::other(format!("HTTP client setup failed: {e}")))
 }
@@ -126,7 +126,7 @@ async fn fetch(url: &Url) -> Result<Fetched, ToolExecutionError> {
 		.send()
 		.await
 		.map_err(|e| ToolExecutionError::other(format!("request failed: {e}")))?;
-	let final_url = response.uri().to_string();
+	let final_url = response.url().to_string();
 	let status = response.status().as_u16();
 	let content_type = response
 		.headers()
@@ -416,5 +416,16 @@ mod tests {
 		assert_eq!(results[0].title, "wreq docs");
 		assert_eq!(results[0].url, "https://docs.rs/wreq");
 		assert_eq!(results[0].snippet, "HTTP client");
+	}
+
+	/// Network smoke test for the TLS stack (rustls on `ring`, platform verifier):
+	/// `cargo test --locked -- --ignored tls_smoke`
+	#[tokio::test]
+	#[ignore = "makes a real HTTPS request"]
+	async fn tls_smoke() {
+		let fetched = fetch(&Url::parse("https://example.com/").expect("url"))
+			.await
+			.expect("HTTPS fetch");
+		assert!(!fetched.body.is_empty());
 	}
 }

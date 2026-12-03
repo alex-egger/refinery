@@ -2,6 +2,7 @@ use refinery::loop_v1::AgentLoop;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+	refinery::install_tls_provider();
 	let args: Vec<String> = std::env::args().collect();
 	if args.len() > 1 && args[1] == "lab-agent" {
 		let code = AgentLoop::run_lab_agent_cli();
