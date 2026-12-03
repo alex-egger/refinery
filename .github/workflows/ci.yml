@@ -47,7 +47,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # `macos-latest` is an arm64 image, and GitHub was not scheduling it for this repo at
+        # all: twice the job ended with "not acquired by Runner of type hosted". The Intel image
+        # is a separate pool.
+        os: [macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@v7
 
