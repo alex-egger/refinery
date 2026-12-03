@@ -16,10 +16,15 @@ use crate::loop_v1::{
 	dotenv::{Env, Provider},
 };
 
+/// Models worth switching between on OpenAI's own API, cheapest first.
+pub const OPENAI_MODELS: [&str; 3] = ["gpt-5.4-mini", "gpt-5.4", "gpt-5.6"];
+/// Models worth switching between on Anthropic's own API, cheapest first.
+pub const ANTHROPIC_MODELS: [&str; 3] =
+	["claude-haiku-4-5", "claude-sonnet-4-6", "claude-sonnet-5-5"];
 /// The model used with an OpenAI key when nothing names one.
-pub const OPENAI_DEFAULT_MODEL: &str = "gpt-5.4-mini";
+pub const OPENAI_DEFAULT_MODEL: &str = OPENAI_MODELS[0];
 /// The model used with an Anthropic key when nothing names one.
-pub const ANTHROPIC_DEFAULT_MODEL: &str = "claude-haiku-4-5";
+pub const ANTHROPIC_DEFAULT_MODEL: &str = ANTHROPIC_MODELS[0];
 
 /// Default orchestrator model preset (`kimi`).
 pub const DEFAULT_MODEL: &str = KIMI_K31;

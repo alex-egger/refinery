@@ -12,6 +12,7 @@ use super::{
 	},
 	parsing::{ParsedCommand, parse_slash_command},
 	summary::preview_single_line,
+	switchable,
 };
 
 mod compaction_tests {
@@ -348,5 +349,16 @@ mod parsing_tests {
 			ParsedCommand::Mcp("discover ddgs")
 		);
 		assert_eq!(parse_slash_command("/mcp"), ParsedCommand::Mcp(""));
+	}
+
+	#[test]
+	fn model_suggestions_follow_the_provider() {
+		// The presets are OpenRouter IDs, so they are only suggested on a compatible endpoint.
+		assert!(switchable(crate::loop_v1::dotenv::Provider::Compatible).contains("kimi"));
+		let openai = switchable(crate::loop_v1::dotenv::Provider::OpenAi);
+		assert!(openai.starts_with(crate::loop_v1::model::OPENAI_DEFAULT_MODEL));
+		let anthropic = switchable(crate::loop_v1::dotenv::Provider::Anthropic);
+		assert!(anthropic.starts_with(crate::loop_v1::model::ANTHROPIC_DEFAULT_MODEL));
+		assert!(!openai.contains("kimi") && !anthropic.contains("kimi"));
 	}
 }
