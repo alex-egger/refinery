@@ -52,12 +52,14 @@ src/
     │   ├── fs_write.rs        # `patch_lines` (`sub`/`append`/`compact`), `append_file`, `write_file`, `move_file`, `delete_file`
     │   ├── cargo.rs           # `cargo_verify`, `serde`-parsed `cargo_check`/`clippy`, `cargo_test`, `cargo_fmt`
     │   └── tests_workflow.rs  # End-to-end RAII sandbox integration tests across the tool suite
-    ├── tui.rs                 # `InlineTui` (`Viewport::Inline` + `insert_before` scrollback commits)
+    ├── tui.rs                 # `InlineTui`: fixed inline viewport, bottom-anchored window, `insert_before` scrollback
     └── tui/
-        ├── boot.rs            # Animated figure-8 (`∞`) startup screen & welcome banner card
-        ├── chrome.rs          # Full-width top HUD header bar, framed composer box, & Vim statusline footer
+        ├── boot.rs            # Wordmark splash (static resolves into the logo) & welcome card
+        ├── chrome.rs          # Input box borders, queued-prompt rows, & the one status line
         ├── composer.rs        # Modal Vim (`Insert`/`Normal`/`Command`) + Readline multiline editor
-        ├── render.rs          # Markdown/JSON/`LINE#HASH` block formatters and cell row wrapping
+        ├── render.rs          # Live region rows, Markdown, JSON/`LINE#HASH` formatters, & cell row wrapping
+        ├── scrollback.rs      # Transcript blocks (`commit_*`): prompt, tool call, result, note, footer
         ├── state.rs           # `Verbosity`, `TurnUiState`, and `StatusSnapshot` models
-        └── theme.rs           # TrueColor cyber-slate palette, wave gradients, and 1/8th-block bars
+        ├── theme.rs           # One-accent slate palette, 1/8th-block bars, & the Markdown style sheet
+        └── workbench/         # Tabs, command palette, ops drawer (`workbench.rs`) & per-tab transcript buffers
 ```

@@ -119,13 +119,18 @@ pub(crate) fn build_live_preview_rows(
 			(vec![head], rows)
 		}
 		LivePart::Reasoning { text } => {
-			if text.trim().is_empty() {
-				return Vec::new();
-			}
+			// Only the tail of a long think streams, so reasoning never fills the region.
+			const SHOWN: usize = 4;
 			let clean = sanitize_text(text.trim_matches('\n'));
-			let rows = clean
-				.split('\n')
-				.map(|l| Line::from(Span::styled(l.to_string(), thinking)))
+			let lines: Vec<&str> = clean.lines().collect();
+			let hidden = lines.len().saturating_sub(SHOWN);
+			let rows = lines[hidden..]
+				.iter()
+				.enumerate()
+				.map(|(idx, l)| {
+					let lead = if idx == 0 && hidden > 0 { "… " } else { "" };
+					Line::from(Span::styled(format!("{lead}{l}"), thinking))
+				})
 				.collect();
 			(Vec::new(), rows)
 		}

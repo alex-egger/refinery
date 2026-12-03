@@ -19,7 +19,7 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
    - `cargo_verify`: One-shot verification pipeline (`cargo fmt` + `cargo check --all-targets` + `cargo test`) that clears the harness's dirty-edit verification gate.
    - `cargo_check` (supports `clippy: true`): Parses Cargo's JSON stream via `serde`, deduplicates diagnostics across targets, and injects live `LINE#HASH|code` anchors for zero-read error fixes.
    - `cargo_test` & `cargo_fmt`: Structured pass/fail counts with `LINE#HASH` panic anchors on failure, plus workspace formatting.
-   - **Automatic Verification Gate**: Mutations to `.rs` / `Cargo.toml` files mark the workspace unverified (surfaced in tool outputs and the TUI header bar) and automatically trigger a verification pass if a turn concludes with unverified build edits.
+   - **Automatic Verification Gate**: Mutations to `.rs` / `Cargo.toml` files mark the workspace unverified (surfaced in tool outputs and as `▲ N unverified` on the TUI status line) and automatically trigger a verification pass if a turn concludes with unverified build edits.
 5. **Context Window & Token Optimization**:
    - **Intelligent Tombstoning (`agent/prune.rs`)**: Automatically prunes stale/superseded `read_file` outputs when files are read or modified again, tombstones failed edit traces once resolved by a subsequent successful edit, and compacts stale `grep` searches to prevent dead-weight context.
    - **Minimized Tool Schemas**: Stripped redundant prompt boilerplate from all 29 native tools to save thousands of tokens on every LLM turn.

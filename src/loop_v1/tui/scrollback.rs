@@ -145,31 +145,23 @@ impl InlineTui {
 		self.commit_rows(&rows)
 	}
 
+	/// Reasoning only enters the transcript at full verbosity. Otherwise it streamed in the
+	/// live region and that was the last of it; the turn footer still counts its tokens.
 	pub fn commit_reasoning(&mut self, text: &str, verbosity: Verbosity) -> Result<()> {
 		let trimmed = text.trim();
-		if trimmed.is_empty() {
+		if trimmed.is_empty() || verbosity != Verbosity::Full {
 			return Ok(());
 		}
 		let width = self.term_width();
 		let clean = sanitize_text(trimmed);
-		let raw_lines: Vec<&str> = clean.lines().collect();
 		let thinking = Style::default()
 			.fg(TEXT_MUTED)
 			.add_modifier(Modifier::ITALIC);
 
-		let body: Vec<Line<'static>> = match verbosity {
-			Verbosity::Compact => {
-				let preview = raw_lines.last().map(|s| s.trim()).unwrap_or_default();
-				vec![Line::from(Span::styled(
-					format!("… {preview}"),
-					Style::default().fg(TEXT_DIM).add_modifier(Modifier::ITALIC),
-				))]
-			}
-			Verbosity::Verbose | Verbosity::Full => raw_lines
-				.into_iter()
-				.map(|l| Line::from(Span::styled(l.to_string(), thinking)))
-				.collect(),
-		};
+		let body: Vec<Line<'static>> = clean
+			.lines()
+			.map(|l| Line::from(Span::styled(l.to_string(), thinking)))
+			.collect();
 
 		let mut rows = self.separator();
 		rows.extend(indented(&body, 2, width));

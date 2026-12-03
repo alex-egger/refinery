@@ -1,13 +1,14 @@
 # TUI: keybindings, commands, and request resilience
 
-The inline viewport renders a full-width **Top HUD Header Bar** (workspace, active model, tool count, messages, tokens & USD spend), a mode-colored **Framed Composer**, and a **Bottom Lualine/Vim Statusline Footer** (`INSERT` / `NORMAL` / `COMMAND` pill, live pending chord `2d…`, contextual shortcuts, verbosity, and `Ln:Col` cursor coordinates).
+The inline viewport is a **scrolling transcript** with no frame around it: tool calls are one `● name  args` line with their dim results under them, assistant text is plain Markdown, and rows scroll into the terminal's own scrollback as they overflow. The only chrome is a rounded **input box** and one **status line** beneath it. While a turn runs, a live region grows above the input box (streaming text, tool activity, and a per-subagent table during a fan-out) and the status line reads as `⠇ running grep · 3.1s · esc interrupt`; when idle it shows the keys that apply, and on the right it always carries the session facts: `Ln:Col` in Normal mode, cache hit rate, `2/3 tabs ▶`, `▲ N unverified`, verbosity, the short model name, tokens, and spend.
 
 ## Concurrent tabs (Workbench)
 
 Independent interactive sessions run concurrently in one harness. Each tab owns its
 conversation history, streaming/queued turns, prompt draft, token/USD accounting, and
 verification scope; a turn in one tab does not block turns in another. Running, queued,
-and unread markers are tracked per tab in the header, and background-tab completions
+and unread markers are tracked per tab in the status line (`2/3 tabs ▶` means another tab
+is busy), and background-tab completions
 are surfaced without stealing the active view. Cancelling a turn always uses the scope
 of the tab that started it, even when other tabs have turns running.
 
