@@ -9,7 +9,10 @@ use rig::message::Message;
 use crate::{
 	Result,
 	loop_v1::{
-		model::{CHEAP_MODEL, DEFAULT_MODEL, GLM_5_3, ModelSpec},
+		dotenv::Provider,
+		model::{
+			ANTHROPIC_MODELS, CHEAP_MODEL, DEFAULT_MODEL, GLM_5_3, ModelSpec, OPENAI_MODELS,
+		},
 		tui::{
 			InlineTui, Verbosity,
 			theme::{
@@ -19,6 +22,18 @@ use crate::{
 		},
 	},
 };
+
+/// The models `/model` suggests on a provider: the presets on a compatible endpoint, and the
+/// provider's own otherwise.
+fn switchable(provider: Provider) -> String {
+	match provider {
+		Provider::Compatible => {
+			format!("kimi ({DEFAULT_MODEL}) · glm ({GLM_5_3}) · cheap ({CHEAP_MODEL})")
+		}
+		Provider::OpenAi => OPENAI_MODELS.join(" · "),
+		Provider::Anthropic => ANTHROPIC_MODELS.join(" · "),
+	}
+}
 
 mod budget;
 mod compaction;
@@ -49,6 +64,7 @@ pub(super) async fn handle_slash_command(
 	messages: &mut Vec<Message>,
 	verbosity: &mut Verbosity,
 	current_model: &ModelSpec,
+	provider: Provider,
 	tool_names: &[String],
 	mcp_connected: &[(String, usize)],
 	queued_prompts: &mut std::collections::VecDeque<String>,
@@ -69,18 +85,27 @@ pub(super) async fn handle_slash_command(
 							),
 						]),
 						Line::from(vec![
-							Span::styled("presets: ", Style::default().fg(TEXT_DIM)),
+							Span::styled("models:  ", Style::default().fg(TEXT_DIM)),
 							Span::styled(
-								format!(
-									"kimi ({DEFAULT_MODEL}) · glm ({GLM_5_3}) · cheap ({CHEAP_MODEL})"
-								),
+								switchable(provider),
 								Style::default().fg(TEXT_MUTED),
 							),
 						]),
+						Line::from(Span::styled(
+							"/model <id> takes any model ID the provider serves",
+							Style::default().fg(TEXT_DIM),
+						)),
 					],
 				)?;
 			} else {
 				let spec: ModelSpec = arg.parse().map_err(crate::AnyError::from)?;
+				// The presets are OpenRouter IDs, which only a compatible endpoint serves.
+				if provider != Provider::Compatible && !matches!(spec, ModelSpec::Custom(_)) {
+					tui.commit_error(&format!(
+						"'{arg}' is an OpenRouter preset, and this key is on {provider}. `/model` lists the ones to use."
+					))?;
+					return Ok(SlashOutcome::Continue);
+				}
 				return Ok(SlashOutcome::SwitchModel(spec));
 			}
 		}
