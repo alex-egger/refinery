@@ -11,6 +11,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::swarm::convoy::Convoy;
 
 use super::{
@@ -319,7 +320,7 @@ pub(crate) fn run_contract_bench(path: &str) -> Result<BenchReport, String> {
 		root.join(suite_path)
 	};
 	let suite_path = suite_path
-		.canonicalize()
+		.canonicalize_plain()
 		.map_err(|error| format!("cannot canonicalize benchmark path: {error}"))?;
 	let suite_root = suite_path
 		.parent()

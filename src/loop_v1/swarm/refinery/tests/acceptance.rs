@@ -1,4 +1,5 @@
 use super::*;
+use crate::loop_v1::paths::CanonicalizeExt;
 
 #[tokio::test]
 async fn acceptance_filters_run_against_refinery_worktree_not_host() {
@@ -20,7 +21,7 @@ async fn acceptance_filters_run_against_refinery_worktree_not_host() {
 	};
 	let layout = resolve_repo_layout(&crate_dir).expect("repo layout");
 	let expected_root = layout.worktrees_base.join("_refinery").join("crates/alpha");
-	let host_root = crate_dir.canonicalize().expect("host crate root");
+	let host_root = crate_dir.canonicalize_plain().expect("host crate root");
 	let calls = Arc::new(Mutex::new(Vec::new()));
 	let verifier =
 		recording_acceptance_verifier(Arc::clone(&calls), crate_dir.join("accepted.rs"));
@@ -31,7 +32,7 @@ async fn acceptance_filters_run_against_refinery_worktree_not_host() {
 	assert!(outcome.fast_forwarded_host);
 	let calls = calls.lock().expect("call log lock");
 	let expected_root = expected_root
-		.canonicalize()
+		.canonicalize_plain()
 		.expect("refinery crate root exists");
 	assert!(calls.iter().any(|(_, filter, _, _)| filter.is_none()));
 	assert!(

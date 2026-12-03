@@ -13,6 +13,7 @@ use std::{
 use rig::tool::ToolExecutionError;
 use serde::Deserialize;
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::tools::workspace::workspace_root;
 
 const MAX_CRATE_FILES_SCAN: usize = 800;
@@ -91,7 +92,7 @@ pub(super) fn load_cargo_meta() -> Result<Arc<CargoMetaIndex>, ToolExecutionErro
 
 /// Stable cache key for a workspace root, without changing process cwd.
 fn workspace_cache_key(root: &Path) -> PathBuf {
-	if let Ok(canon) = root.canonicalize() {
+	if let Ok(canon) = root.canonicalize_plain() {
 		return canon;
 	}
 	// A missing root still gets a lexical key (`a/b/..` normalises to `a`).
@@ -223,7 +224,7 @@ fn parse_cargo_metadata(stdout: &[u8]) -> Result<CargoMetaIndex, String> {
 		let Some(parent) = manifest.parent() else {
 			continue;
 		};
-		let Ok(root_dir) = parent.canonicalize() else {
+		let Ok(root_dir) = parent.canonicalize_plain() else {
 			continue;
 		};
 
@@ -239,7 +240,7 @@ fn parse_cargo_metadata(stdout: &[u8]) -> Result<CargoMetaIndex, String> {
 
 		let lib_name = lib_target.map(|t| t.name.clone());
 		let entry_src = lib_target
-			.and_then(|t| PathBuf::from(&t.src_path).canonicalize().ok())
+			.and_then(|t| PathBuf::from(&t.src_path).canonicalize_plain().ok())
 			.unwrap_or_else(|| root_dir.join("src/lib.rs"));
 
 		let is_workspace_member = ws_members.contains(pkg.id.as_str());
@@ -359,7 +360,7 @@ pub(super) fn resolve_crate_subpath(
 	rel: &str,
 ) -> Result<PathBuf, ToolExecutionError> {
 	let candidate = entry.root_dir.join(rel);
-	let canon = candidate.canonicalize().map_err(|_| {
+	let canon = candidate.canonicalize_plain().map_err(|_| {
 		ToolExecutionError::other(format!(
 			"path '{rel}' not found inside crate {} v{}",
 			entry.name, entry.version
@@ -415,7 +416,7 @@ fn walk_rs_files(
 	if out.len() >= MAX_CRATE_FILES_SCAN {
 		return;
 	}
-	if let Ok(canon_dir) = dir.canonicalize()
+	if let Ok(canon_dir) = dir.canonicalize_plain()
 		&& !visited.insert(canon_dir)
 	{
 		return;
@@ -441,7 +442,7 @@ fn walk_rs_files(
 			continue;
 		}
 		let path = ent.path();
-		let Ok(canon) = path.canonicalize() else {
+		let Ok(canon) = path.canonicalize_plain() else {
 			continue;
 		};
 		if !canon.starts_with(root_bound) {
@@ -534,7 +535,7 @@ mod tests {
 		let cwd = std::env::current_dir().unwrap();
 
 		let key = workspace_cache_key(&root);
-		assert_eq!(key, root.canonicalize().unwrap());
+		assert_eq!(key, root.canonicalize_plain().unwrap());
 		assert_eq!(workspace_cache_key(&nested.join("..")), key);
 		assert_eq!(workspace_cache_key(&root.join("missing").join("..")), key);
 		let other = test_dir();
@@ -634,7 +635,10 @@ mod tests {
 		let index = parse_cargo_metadata(&bytes).unwrap();
 		assert_eq!(index.crates.len(), 1);
 		assert!(index.crates[0].is_workspace_member);
-		assert_eq!(index.crates[0].root_dir, member_dir.canonicalize().unwrap());
+		assert_eq!(
+			index.crates[0].root_dir,
+			member_dir.canonicalize_plain().unwrap()
+		);
 		assert!(parse_cargo_metadata(b"not json").is_err());
 
 		let _ = fs::remove_dir_all(&root);

@@ -1,5 +1,6 @@
 //! Managed worktree registry (listing/removal) and merged-worktree pruning.
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use std::{
 	collections::BTreeSet,
 	fs,
@@ -199,7 +200,7 @@ pub fn list_managed_worktrees(
 	let merged = merged_branch_set(&layout.git_root);
 	let base_canon = layout
 		.worktrees_base
-		.canonicalize()
+		.canonicalize_plain()
 		.unwrap_or_else(|_| layout.worktrees_base.clone());
 
 	let mut results = Vec::new();
@@ -214,7 +215,7 @@ pub fn list_managed_worktrees(
 		let Some(p) = path else {
 			return;
 		};
-		let p_canon = p.canonicalize().unwrap_or_else(|_| p.clone());
+		let p_canon = p.canonicalize_plain().unwrap_or_else(|_| p.clone());
 		if !p_canon.starts_with(&base_canon) && !p.starts_with(&layout.worktrees_base) {
 			return;
 		}

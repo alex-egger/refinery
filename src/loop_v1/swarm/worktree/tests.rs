@@ -1,6 +1,7 @@
 //! Unit tests for the Git worktree helpers.
 
 use crate::loop_v1::build_info::SourceRevision;
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::tools::workspace::{SwarmTaskContext, with_task_workspace};
 use std::{fs, path::Path};
 
@@ -211,7 +212,7 @@ fn create_task_worktree_refuses_existing_path_without_deleting_it() {
 #[tokio::test]
 async fn task_scope_normalization_matches_path_in_scope_in_nested_monorepo() {
 	let (repo_root, host) = init_temp_git_repo(Some("agent/refinery"));
-	let host = host.canonicalize().unwrap();
+	let host = host.canonicalize_plain().unwrap();
 	let layout = resolve_repo_layout(&host).expect("fixture host must be in a git repo");
 	let crate_rel = layout.crate_rel_path.to_string_lossy().replace('\\', "/");
 	assert_eq!(crate_rel, "agent/refinery");
@@ -259,7 +260,7 @@ async fn task_scope_normalization_matches_path_in_scope_in_nested_monorepo() {
 #[tokio::test]
 async fn task_scope_normalization_is_identity_in_standalone_repo() {
 	let (repo_root, host) = init_temp_git_repo(None);
-	let host = host.canonicalize().unwrap();
+	let host = host.canonicalize_plain().unwrap();
 	let layout = resolve_repo_layout(&host).expect("fixture host must be in a git repo");
 	assert!(layout.crate_rel_path.as_os_str().is_empty());
 

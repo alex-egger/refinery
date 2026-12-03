@@ -5,6 +5,7 @@ use std::{
 	path::{Path, PathBuf},
 };
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::tools::workspace::is_secret_path;
 
 pub(crate) const MAX_INPUT_BYTES: u64 = 1024 * 1024;
@@ -12,7 +13,7 @@ pub(crate) const MAX_INPUT_BYTES: u64 = 1024 * 1024;
 pub(crate) fn current_root() -> Result<PathBuf, String> {
 	std::env::current_dir()
 		.map_err(|error| format!("cannot resolve current directory: {error}"))?
-		.canonicalize()
+		.canonicalize_plain()
 		.map_err(|error| format!("cannot canonicalize current directory: {error}"))
 }
 
@@ -20,7 +21,7 @@ pub(crate) fn read_bounded_regular(root: &Path, raw: &str) -> Result<String, Str
 	if raw.trim().is_empty() {
 		return Err("input path must not be empty".into());
 	}
-	let root = root.canonicalize().map_err(|error| {
+	let root = root.canonicalize_plain().map_err(|error| {
 		format!(
 			"cannot canonicalize input root `{}`: {error}",
 			root.display()
@@ -45,7 +46,7 @@ pub(crate) fn read_bounded_regular(root: &Path, raw: &str) -> Result<String, Str
 			candidate.display()
 		));
 	}
-	let canonical = candidate.canonicalize().map_err(|error| {
+	let canonical = candidate.canonicalize_plain().map_err(|error| {
 		format!(
 			"cannot canonicalize input `{}`: {error}",
 			candidate.display()

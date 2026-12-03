@@ -1,5 +1,6 @@
 //! Canonicalization, containment, and overlap matching of task read/write scopes.
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -68,7 +69,7 @@ pub fn normalize_scope_entry_for_workspace(
 
 	if Path::new(&text).is_absolute() {
 		let canonical_ws = host_workspace
-			.canonicalize()
+			.canonicalize_plain()
 			.unwrap_or_else(|_| host_workspace.to_path_buf());
 		let mut clean_abs = std::path::PathBuf::new();
 		for comp in Path::new(&text).components() {

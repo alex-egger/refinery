@@ -7,6 +7,7 @@ use std::{
 	time::Duration,
 };
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::{
 	tools::diff::generate_file_diff,
 	tools::workspace::{fnv1a64, is_secret_path},
@@ -346,9 +347,12 @@ pub(crate) fn prepare_fixture(
 	destination: &Path,
 ) -> Result<PreparedFixture, String> {
 	let relative = normalize_relative(template)?;
-	let template = suite_root.join(relative).canonicalize().map_err(|error| {
-		format!("failed to resolve fixture template `{template}`: {error}")
-	})?;
+	let template = suite_root
+		.join(relative)
+		.canonicalize_plain()
+		.map_err(|error| {
+			format!("failed to resolve fixture template `{template}`: {error}")
+		})?;
 	if !template.starts_with(suite_root) || !template.is_dir() {
 		return Err("fixture template must be a directory beneath the suite root".to_string());
 	}

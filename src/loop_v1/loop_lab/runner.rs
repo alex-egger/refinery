@@ -6,6 +6,7 @@ use std::{
 	time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::{
 	build_info,
 	swarm::worktree::{capture_host_baseline, diff_host_baseline, head_commit_sha},
@@ -421,10 +422,10 @@ pub(crate) struct LabRunOutput {
 fn resolve_agent_program(program: &Path) -> Result<PathBuf, String> {
 	if program.is_absolute() {
 		return Ok(program
-			.canonicalize()
+			.canonicalize_plain()
 			.unwrap_or_else(|_| program.to_path_buf()));
 	}
-	program.canonicalize().map_err(|error| {
+	program.canonicalize_plain().map_err(|error| {
 		format!(
 			"cannot resolve relative --agent-program `{}`: {error}",
 			program.display()
@@ -479,7 +480,7 @@ pub(crate) fn run_lab_with_executor(
 	executor: &dyn LabAgentExecutor,
 ) -> Result<LabRunOutput, String> {
 	let suite_path = suite_path
-		.canonicalize()
+		.canonicalize_plain()
 		.map_err(|error| error.to_string())?;
 	let suite_root = suite_path
 		.parent()
@@ -502,7 +503,7 @@ pub(crate) fn run_lab_with_executor(
 		));
 	}
 	let host = std::env::current_dir()
-		.and_then(|path| path.canonicalize())
+		.and_then(|path| path.canonicalize_plain())
 		.map_err(|error| error.to_string())?;
 	let host_baseline = capture_host_baseline(&host)
 		.ok_or_else(|| "Loop Lab must run from a readable host Git repository".to_string())?;
@@ -781,7 +782,10 @@ mod tests {
 		let resolved = resolve_agent_program(Path::new("Cargo.toml"))
 			.expect("an existing relative program must canonicalize");
 		assert!(resolved.is_absolute());
-		assert_eq!(resolved, Path::new("Cargo.toml").canonicalize().unwrap());
+		assert_eq!(
+			resolved,
+			Path::new("Cargo.toml").canonicalize_plain().unwrap()
+		);
 
 		let absolute_missing = std::env::temp_dir()
 			.join(format!("missing-absolute-agent-{}", std::process::id()));

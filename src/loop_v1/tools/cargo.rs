@@ -975,6 +975,7 @@ pub async fn cargo_verify(
 mod tests {
 	use super::*;
 	use crate::loop_v1::build_info::source_revision_at;
+	use crate::loop_v1::paths::CanonicalizeExt;
 	use crate::loop_v1::tools::workspace::{
 		SwarmTaskContext, cargo_lock_for_target_dir, with_task_workspace,
 	};
@@ -1003,7 +1004,7 @@ mod tests {
 			"pub fn answer() -> i32 {\n\t42\n}\n",
 		)
 		.unwrap();
-		dir.canonicalize().unwrap()
+		dir.canonicalize_plain().unwrap()
 	}
 
 	fn ok_seam_outcome(passed_tests: usize) -> VerifyRunOutcome {
@@ -1200,7 +1201,7 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
 		std::fs::write(tmp.join("src/owned/a.rs"), "pub fn a() {}\n").unwrap();
 		std::fs::write(tmp.join("src/owned/notes.md"), "# notes\n").unwrap();
 		std::fs::write(tmp.join("src/other/b.rs"), "pub fn b() {}\n").unwrap();
-		let canon = tmp.canonicalize().unwrap();
+		let canon = tmp.canonicalize_plain().unwrap();
 
 		let scope = crate::loop_v1::swarm::worktree::TaskScope::try_for_workspace(
 			&canon,

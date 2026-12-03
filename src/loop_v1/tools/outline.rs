@@ -17,6 +17,7 @@ pub(crate) use symbols::{
 	find_multi_symbol_spans, match_code_symbol_spans, summarize_remaining_symbols,
 };
 
+use crate::loop_v1::paths::CanonicalizeExt;
 use parser::{extract_code_outline, extract_markdown_outline};
 use symbols::locate_workspace_symbol;
 
@@ -241,7 +242,7 @@ fn collect_outline_files(
 	if !path.is_dir() {
 		return Ok(());
 	}
-	if let Ok(canon) = path.canonicalize()
+	if let Ok(canon) = path.canonicalize_plain()
 		&& (!canon.starts_with(workspace_root()) || !visited.insert(canon))
 	{
 		return Ok(());
