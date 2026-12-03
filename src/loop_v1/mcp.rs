@@ -322,6 +322,17 @@ pub(crate) fn sanitize_id(raw: &str) -> String {
 	id.trim_matches('_').to_owned()
 }
 
+/// npm's runners are `.cmd` files on Windows, which only `cmd.exe` can start. For one of
+/// those on Windows, that is `Some(("cmd.exe", ["/C", program]))`.
+fn through_cmd(windows: bool, program: &str) -> Option<(&'static str, [&str; 2])> {
+	(windows
+		&& matches!(
+			program,
+			"npx" | "npm" | "pnpx" | "pnpm" | "yarn" | "yarnpkg"
+		))
+	.then_some(("cmd.exe", ["/C", program]))
+}
+
 async fn spawn_mcp(spec: &McpServerSpec) -> Result<McpConnection> {
 	let parts: Vec<_> = spec.command.split_whitespace().collect();
 	let Some((program, args)) = parts.split_first() else {
@@ -329,6 +340,11 @@ async fn spawn_mcp(spec: &McpServerSpec) -> Result<McpConnection> {
 	};
 
 	let mut proc = Command::new(program);
+	// npm's runners are `.cmd` files on Windows, which only `cmd.exe` can start.
+	if let Some((shell, lead)) = through_cmd(cfg!(windows), program) {
+		proc = Command::new(shell);
+		proc.args(lead);
+	}
 	proc.args(args);
 	proc.envs(&spec.env);
 	// Critical: a timed-out startup or dropped connection must kill its child
@@ -528,6 +544,21 @@ mod tests {
 	use super::*;
 
 	use crate::loop_v1::dotenv::Env;
+
+	#[test]
+	fn npm_runners_go_through_cmd_only_on_windows() {
+		for runner in ["npx", "npm", "pnpx"] {
+			assert_eq!(
+				through_cmd(true, runner),
+				Some(("cmd.exe", ["/C", runner])),
+				"{runner}"
+			);
+		}
+		// `uvx` and `bunx` are real executables there, and nothing changes elsewhere.
+		assert_eq!(through_cmd(true, "uvx"), None);
+		assert_eq!(through_cmd(true, "bunx"), None);
+		assert_eq!(through_cmd(false, "npx"), None);
+	}
 
 	#[test]
 	fn parses_disabled_servers_env_vars_and_defaults() {

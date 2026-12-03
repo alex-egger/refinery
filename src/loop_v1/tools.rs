@@ -30,6 +30,7 @@ mod inspect_crate;
 mod lead;
 mod outline;
 mod pdf;
+mod process_tree;
 pub(crate) mod profiles;
 mod refactor;
 mod shell;
