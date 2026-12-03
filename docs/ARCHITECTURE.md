@@ -57,8 +57,8 @@ src/
         ├── boot.rs            # Wordmark splash (static resolves into the logo) & welcome card
         ├── chrome.rs          # Input box borders, queued-prompt rows, & the one status line
         ├── composer.rs        # Modal Vim (`Insert`/`Normal`/`Command`) + Readline multiline editor
-        ├── deck.rs            # The status deck beside Ember: what the agent is doing, and the context gauge
-        ├── mascot.rs          # Ember, the salamander on the input box: a half-block sprite with moods
+        ├── deck.rs            # The status deck over the input box: what the agent is doing, and the context gauge
+        ├── mascot.rs          # Ember, the salamander on the window's top rule: a half-block sprite, her crest the status light
         ├── render.rs          # Live region rows, Markdown, JSON/`LINE#HASH` formatters, & cell row wrapping
         ├── scrollback.rs      # Transcript blocks (`commit_*`): prompt, tool call, result, note, footer
         ├── state.rs           # `Verbosity`, `TurnUiState`, and `StatusSnapshot` models

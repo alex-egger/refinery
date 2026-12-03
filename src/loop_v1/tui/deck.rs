@@ -1,4 +1,4 @@
-//! The status deck beside Ember: what the agent is doing, and how full the context is.
+//! The status deck over the input box: what the agent is doing, and how full the context is.
 
 use std::time::Duration;
 
