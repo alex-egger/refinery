@@ -10,13 +10,14 @@
 //! ```
 //!
 //! Submodules:
-//! - [`boot`]: Startup viewport (`BootState`) and permanent welcome banner.
+//! - [`boot`]: Startup splash (`BootState`) and the welcome card that outlives it.
 //! - [`chrome`]: Input box borders, queued-prompt rows, and the status line.
 //! - [`composer`]: Modal Vim + Readline multiline prompt editor.
 //! - [`render`]: Live region previews, Markdown conversion, and JSON/tool syntax highlighting.
 //! - [`scrollback`]: Transcript formatters (`commit_*`).
 //! - [`state`]: Shared UI snapshots, verbosity modes, and spinner/duration helpers.
-//! - [`theme`]: TrueColor palette and progress bars.
+//! - [`theme`]: One-accent palette, progress bars, and the Markdown style sheet.
+//! - [`workbench`]: Tabs, the command palette, the ops drawer, and per-tab transcript buffers.
 
 mod boot;
 mod chrome;
