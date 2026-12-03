@@ -76,6 +76,8 @@ struct McpSlot {
 /// Live UI state for the splash shown while the agent initializes.
 pub(crate) struct BootState {
 	model: String,
+	/// The provider and where its key came from: `openai · OPENAI_API_KEY`.
+	provider: String,
 	workspace: String,
 	mcp_slots: Vec<McpSlot>,
 	display_progress: f32,
@@ -87,7 +89,12 @@ pub(crate) struct BootState {
 }
 
 impl BootState {
-	pub fn new(model: String, workspace: String, specs: &[McpServerSpec]) -> Self {
+	pub fn new(
+		model: String,
+		provider: String,
+		workspace: String,
+		specs: &[McpServerSpec],
+	) -> Self {
 		let mcp_slots = specs
 			.iter()
 			.map(|s| McpSlot {
@@ -98,6 +105,7 @@ impl BootState {
 
 		Self {
 			model,
+			provider,
 			workspace,
 			mcp_slots,
 			display_progress: 0.14,
@@ -227,9 +235,15 @@ impl BootState {
 		if t >= SWEEP * 0.8 {
 			let model = label("model");
 			let body = Style::default().fg(TEXT_BODY);
+			let muted = Style::default().fg(TEXT_MUTED);
 			lines.push(Line::from(vec![
 				model,
 				Span::styled(self.model.clone(), body),
+			]));
+			let provider = label("provider");
+			lines.push(Line::from(vec![
+				provider,
+				Span::styled(self.provider.clone(), muted),
 			]));
 			let workspace = label("workspace");
 			lines.push(Line::from(vec![
@@ -486,6 +500,7 @@ mod tests {
 	fn splash_shows_the_wordmark_and_holds_until_the_minimum_is_up() {
 		let mut boot = BootState::new(
 			"moonshotai/kimi-k3.1-pro".to_string(),
+			"openai-compatible · ~/.env.toml".to_string(),
 			"refinery".to_string(),
 			SAMPLE_SPECS,
 		);
@@ -534,6 +549,7 @@ mod tests {
 				width,
 				"refinery",
 				"moonshotai/kimi-k3.1-pro",
+				"openai-compatible · ~/.env.toml",
 				12,
 				17,
 				&[("ddgs".to_string(), 5)],
