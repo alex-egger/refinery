@@ -14,7 +14,7 @@ one table. [The same cut in full quality (MP4).](assets/refinery-demo.mp4)
 
 ## At a glance
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 647 unit tests plus integration tests.
+- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 650 unit tests plus integration tests.
 - **A TUI that stays out of the way** — a plain scrolling transcript, one accent colour, and a live
   table while subagents run.
 - **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
