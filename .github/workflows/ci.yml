@@ -1,10 +1,11 @@
-# The same gate as `just verify`.
+# The same gate as `just verify`, on Linux, plus a build and test on macOS and Windows: the
+# TUI is meant to run on all three.
 name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,8 +15,8 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  verify:
-    name: fmt, check, clippy, test
+  linux:
+    name: fmt, check, clippy, test (ubuntu)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -27,13 +28,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # btls-sys generates bindings with bindgen (needs libclang); aws-lc-rs and
-      # several -sys crates build with cmake.
-      - name: Install native build prerequisites
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake clang libclang-dev pkg-config
-
       - name: Format
         run: cargo fmt --check
 
@@ -42,6 +36,27 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+  desktop:
+    name: check, test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check
+        run: cargo check --all-targets --locked
 
       - name: Test
         run: cargo test --locked
