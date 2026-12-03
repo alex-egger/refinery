@@ -294,9 +294,9 @@ impl AgentLoop {
 		)?;
 		if self.env.mcp.lazy {
 			tui.commit_system_note(
-				"lazy MCP",
+				"mcp is off",
 				vec![Line::from(
-					"no MCP processes or schemas started; use /mcp discover [server|*] when needed",
+					"nothing was started; /mcp lists the servers and /mcp on [server|*] starts one",
 				)],
 			)?;
 		}
@@ -347,6 +347,14 @@ impl AgentLoop {
 		tui.set_output_session(session::MAIN_SESSION_ID);
 		let mut subagent_stream_open = true;
 		let mut closed_stream_resync: Option<events::ClosedStreamResync> = None;
+		// Shell commands ask the user before they run. The TUI is the only one that may answer.
+		use crate::loop_v1::tools::approval::{
+			ShellApprovalDecision, ShellApprovalEvent, pending_shell_approvals,
+			resolve_shell_approval, set_shell_approval_listener, subscribe_shell_approvals,
+		};
+		let mut approval_rx = subscribe_shell_approvals();
+		let mut approvals_open = true;
+		set_shell_approval_listener(true);
 		let mut pending_model_switch: Option<ModelSpec> = None;
 		let mut pending_mcp: Option<session::McpToggle> = None;
 		let mut dirty = true;
@@ -467,6 +475,30 @@ impl AgentLoop {
 						}
 					}
 
+					maybe_approval = approval_rx.recv(), if approvals_open => {
+						match maybe_approval {
+							Ok(ShellApprovalEvent::Requested(request)) => {
+								let session_id = request.session_id;
+								tui.workbench_mut().push_approval(request);
+								mark_unread_if_background(&mut tui, session_id);
+							}
+							Ok(ShellApprovalEvent::Resolved {
+								request_id,
+								session_id,
+							}) => {
+								tui.workbench_mut().resolve_approval(session_id, request_id);
+							}
+							// An event went missing: take the broker's word for what is pending.
+							Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+								tui.workbench_mut().sync_approvals(pending_shell_approvals());
+							}
+							Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+								approvals_open = false;
+							}
+						}
+						dirty = true;
+					}
+
 					Some(job) = swarm_job_rx.recv() => {
 						let origin = session::origin_session_id(job.interactive_session);
 						if job.session == swarm_session {
@@ -516,6 +548,24 @@ impl AgentLoop {
 									KeyRoute::Action(action) => {
 										// Encode once, then let Workbench::handle_command apply the action
 										// once through the same guarded path as typed slash commands.
+										if let crate::loop_v1::tui::WorkbenchAction::ShellApproval {
+											session_id,
+											request_id,
+											approve,
+										} = &action
+										{
+											// The tool is waiting on this and runs or refuses from here.
+											let decision = if *approve {
+												ShellApprovalDecision::Approved
+											} else {
+												ShellApprovalDecision::Denied
+											};
+											if let Err(error) =
+												resolve_shell_approval(*session_id, *request_id, decision)
+											{
+												tui.commit_error(&format!("shell approval: {error}"))?;
+											}
+										}
 										if let Some(command) = action.as_command()
 											&& dispatch_command(
 												&command,
@@ -674,6 +724,8 @@ impl AgentLoop {
 			}
 		}
 
+		// Anything still waiting is refused on the way out.
+		set_shell_approval_listener(false);
 		swarm_commands::clear_job_sink();
 		let _ = swarm_commands::shutdown_swarm_jobs(Duration::from_secs(2)).await;
 		let _ =

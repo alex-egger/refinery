@@ -8,6 +8,13 @@ The only chrome is a rounded **input box**, one **status line** beneath it, and,
 
 While a turn runs, a live region grows above the input box: streaming text, tool activity, and a per-subagent table during a fan-out. The status line carries the session facts on the right: verbosity, the model, tokens, and spend.
 
+A `shell` call never runs on the model's word. The command appears above the input box with its
+working directory and time limit, and nothing else is typed until it is answered: `y` runs it, `n`
+or `Esc` refuses it. It waits ten minutes and then refuses itself. Subagents and headless runs never
+get the tool.
+
+![A shell command waiting for the user's answer](../assets/approval.png)
+
 ![Three research subagents in the live table during a fan-out](../assets/fan-out.png)
 
 ## Startup
@@ -44,6 +51,7 @@ of the tab that started it, even when other tabs have turns running.
 | **`Insert` Mode** (default) | Steady bar cursor; type directly with Readline shortcuts (`Ctrl+A/E/U/K/W`) |
 | `Esc` / `Ctrl+[` | Switch from `Insert`/`Command` → `Normal` mode; in `Normal`, cancel pending chord or active stream |
 | `Alt+R` (or `:retry`) | Skip an active `429` / transient backoff sleep and retry immediately |
+| `y` · `n` · `Esc` | While a `shell` command waits for approval: run it, or refuse it. The tab keys still work; other keys wait |
 | `Enter` | Submit prompt from `Insert` or `Normal` (queues prompt if a turn is streaming) |
 | `Alt+Enter` / `Shift+Enter` / `Ctrl+J` | Insert newline in composer |
 | `Ctrl+P` / `Ctrl+N` or `↑` / `↓` | Navigate prompt history (stashes unsent draft) or move across lines |

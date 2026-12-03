@@ -13,6 +13,8 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::loop_v1::tools::approval::ShellApprovalRequest;
+
 use super::state::StatusSnapshot;
 use super::theme::{BRAND_CYAN, DRAWER_BORDER, TEXT_DIM, TEXT_MUTED};
 
@@ -160,6 +162,8 @@ pub struct Workbench {
 	ops_open: bool,
 	output_session: SessionId,
 	transcripts: HashMap<SessionId, TranscriptBuffer>,
+	/// Shell commands waiting for an answer, oldest first.
+	approvals: Vec<ShellApprovalRequest>,
 }
 
 impl Default for Workbench {
@@ -180,7 +184,31 @@ impl Workbench {
 			ops_open: false,
 			output_session: DEFAULT_SESSION_ID,
 			transcripts,
+			approvals: Vec::new(),
 		}
+	}
+
+	/// A shell command is waiting for the user. It belongs to its own tab.
+	pub fn push_approval(&mut self, request: ShellApprovalRequest) {
+		self.resolve_approval(request.session_id, request.id);
+		self.approvals.push(request);
+	}
+
+	pub fn resolve_approval(&mut self, session_id: SessionId, request_id: u64) {
+		self.approvals
+			.retain(|request| !(request.session_id == session_id && request.id == request_id));
+	}
+
+	/// Take the broker's word for what is still pending, after an event went missing.
+	pub fn sync_approvals(&mut self, pending: Vec<ShellApprovalRequest>) {
+		self.approvals = pending;
+	}
+
+	/// The shell command the active tab is waiting on.
+	pub fn active_approval(&self) -> Option<&ShellApprovalRequest> {
+		self.approvals
+			.iter()
+			.find(|request| request.session_id == self.active_id())
 	}
 
 	pub fn tabs(&self) -> &[Tab] {
@@ -344,7 +372,8 @@ impl Workbench {
 		true
 	}
 
-	/// Route a key before `Composer::handle_key`: palette input first, then global bindings.
+	/// Route a key before `Composer::handle_key`: palette input first, then a shell command
+	/// waiting for an answer, then global bindings.
 	pub fn route_key(&mut self, key: KeyEvent) -> KeyRoute {
 		if self.palette.open {
 			return self.route_palette_key(key);
@@ -352,6 +381,22 @@ impl Workbench {
 		let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 		if key.modifiers.contains(KeyModifiers::ALT) {
 			return KeyRoute::Ignored;
+		}
+		// While a command waits, nothing is typed into the composer: a `y` that was meant for
+		// a prompt must not run something unread. The tab keys still work.
+		if let Some(request) = self.active_approval().cloned() {
+			let global = matches!(
+				key.code,
+				KeyCode::F(2) | KeyCode::F(3) | KeyCode::Tab | KeyCode::BackTab
+			) || matches!(key.code, KeyCode::Char('t') if ctrl);
+			if !global {
+				return match key.code {
+					KeyCode::Char('y' | 'Y') if !ctrl => self.answer_approval(&request, true),
+					KeyCode::Char('n' | 'N') if !ctrl => self.answer_approval(&request, false),
+					KeyCode::Esc => self.answer_approval(&request, false),
+					_ => KeyRoute::Consumed,
+				};
+			}
 		}
 		match key.code {
 			KeyCode::F(2) => KeyRoute::Action(WorkbenchAction::OpenPalette),
@@ -361,6 +406,15 @@ impl Workbench {
 			KeyCode::BackTab => KeyRoute::Action(WorkbenchAction::PrevTab),
 			_ => KeyRoute::Ignored,
 		}
+	}
+
+	fn answer_approval(&mut self, request: &ShellApprovalRequest, approve: bool) -> KeyRoute {
+		self.resolve_approval(request.session_id, request.id);
+		KeyRoute::Action(WorkbenchAction::ShellApproval {
+			session_id: request.session_id,
+			request_id: request.id,
+			approve,
+		})
 	}
 
 	fn route_palette_key(&mut self, key: KeyEvent) -> KeyRoute {
@@ -410,6 +464,8 @@ impl Workbench {
 	/// for actions that are ordinary slash commands (palette entries such as `/tasks`).
 	pub fn apply_action(&mut self, action: WorkbenchAction) -> Option<String> {
 		match action {
+			// Answered by the host with the broker; there is nothing to apply here.
+			WorkbenchAction::ShellApproval { .. } => None,
 			WorkbenchAction::None => None,
 			WorkbenchAction::OpenPalette => {
 				self.palette.open();
@@ -818,6 +874,101 @@ mod tests {
 
 	fn key(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
 		KeyEvent::new(code, modifiers)
+	}
+
+	fn approval(session_id: SessionId, id: u64) -> ShellApprovalRequest {
+		ShellApprovalRequest {
+			id,
+			session_id,
+			command: "cargo test".into(),
+			cwd: ".".into(),
+			timeout_secs: 60,
+		}
+	}
+
+	fn ask(wb: &mut Workbench) {
+		wb.push_approval(approval(wb.active_id(), 7));
+	}
+
+	#[test]
+	fn a_waiting_shell_command_takes_y_n_and_esc() {
+		let mut wb = Workbench::new();
+		let session = wb.active_id();
+		ask(&mut wb);
+		assert_eq!(
+			wb.route_key(key(KeyCode::Char('y'), KeyModifiers::NONE)),
+			KeyRoute::Action(WorkbenchAction::ShellApproval {
+				session_id: session,
+				request_id: 7,
+				approve: true
+			})
+		);
+		assert!(wb.active_approval().is_none());
+
+		ask(&mut wb);
+		assert!(matches!(
+			wb.route_key(key(KeyCode::Char('N'), KeyModifiers::NONE)),
+			KeyRoute::Action(WorkbenchAction::ShellApproval { approve: false, .. })
+		));
+		ask(&mut wb);
+		assert!(matches!(
+			wb.route_key(key(KeyCode::Esc, KeyModifiers::NONE)),
+			KeyRoute::Action(WorkbenchAction::ShellApproval { approve: false, .. })
+		));
+	}
+
+	#[test]
+	fn while_a_command_waits_nothing_reaches_the_composer_but_the_tabs_do() {
+		let mut wb = Workbench::new();
+		ask(&mut wb);
+		for code in [
+			KeyCode::Char('a'),
+			KeyCode::Enter,
+			KeyCode::Backspace,
+			KeyCode::Up,
+		] {
+			assert_eq!(
+				wb.route_key(key(code, KeyModifiers::NONE)),
+				KeyRoute::Consumed
+			);
+		}
+		assert!(wb.active_approval().is_some());
+		// A held control key is not an answer.
+		assert_eq!(
+			wb.route_key(key(KeyCode::Char('y'), KeyModifiers::CONTROL)),
+			KeyRoute::Consumed
+		);
+		assert!(matches!(
+			wb.route_key(key(KeyCode::Char('t'), KeyModifiers::CONTROL)),
+			KeyRoute::Action(WorkbenchAction::NewTab(None))
+		));
+		assert!(matches!(
+			wb.route_key(key(KeyCode::BackTab, KeyModifiers::NONE)),
+			KeyRoute::Action(WorkbenchAction::PrevTab)
+		));
+		assert!(
+			wb.active_approval().is_some(),
+			"the tab keys are not an answer"
+		);
+	}
+
+	#[test]
+	fn a_command_waits_in_its_own_tab_only() {
+		let mut wb = Workbench::new();
+		let other = wb.create_tab(Some("other".into())).unwrap();
+		wb.push_approval(approval(other, 9));
+		wb.select(DEFAULT_SESSION_ID);
+		assert!(wb.active_approval().is_none());
+		assert_eq!(
+			wb.route_key(key(KeyCode::Char('y'), KeyModifiers::NONE)),
+			KeyRoute::Ignored,
+			"the main tab types on"
+		);
+		wb.select(other);
+		assert_eq!(wb.active_approval().map(|request| request.id), Some(9));
+		wb.resolve_approval(other, 9);
+		wb.sync_approvals(vec![approval(other, 10)]);
+		assert_eq!(wb.active_approval().map(|request| request.id), Some(10));
 	}
 
 	#[test]

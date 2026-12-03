@@ -15,6 +15,12 @@ pub enum WorkbenchAction {
 	CloseTab(Option<SessionId>),
 	RenameTab(String),
 	Tabs,
+	/// The user's answer to a shell command that was waiting for it.
+	ShellApproval {
+		session_id: SessionId,
+		request_id: u64,
+		approve: bool,
+	},
 	/// Ordinary slash command the host should dispatch.
 	Command(String),
 }
@@ -37,6 +43,7 @@ impl WorkbenchAction {
 			Self::CloseTab(None) => Some("/tabclose".to_string()),
 			Self::RenameTab(title) => Some(format!("/tabrename {title}")),
 			Self::Tabs => Some("/tabs".to_string()),
+			Self::ShellApproval { .. } => None,
 			Self::Command(cmd) => Some(cmd.clone()),
 		}
 	}
