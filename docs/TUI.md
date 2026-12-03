@@ -2,6 +2,18 @@
 
 The inline viewport is a **scrolling transcript** with no frame around it: tool calls are one `● name  args` line with their dim results under them, assistant text is plain Markdown, and rows scroll into the terminal's own scrollback as they overflow. The only chrome is a rounded **input box** and one **status line** beneath it. While a turn runs, a live region grows above the input box (streaming text, tool activity, and a per-subagent table during a fan-out) and the status line reads as `⠇ running grep · 3.1s · esc interrupt`; when idle it shows the keys that apply, and on the right it always carries the session facts: `Ln:Col` in Normal mode, cache hit rate, `2/3 tabs ▶`, `▲ N unverified`, verbosity, the short model name, tokens, and spend.
 
+![A turn in progress: the prompt, a tool call with its result, and the status line](../assets/turn.png)
+
+![Three research subagents in the live table during a fan-out](../assets/fan-out.png)
+
+## Startup
+
+While the model, tools, and MCP servers are being built, the wordmark resolves out of static. It holds
+for at least 2.2 seconds so it can be read, any key skips it once the agent is ready, and the welcome
+card reports how long the agent actually took.
+
+![The startup splash](../assets/splash.png)
+
 ## Concurrent tabs (Workbench)
 
 Independent interactive sessions run concurrently in one harness. Each tab owns its
