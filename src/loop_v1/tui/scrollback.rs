@@ -1,8 +1,9 @@
 //! Permanent transcript rows (`commit_*` methods on [`InlineTui`]).
 //!
 //! Every block is plain text on the terminal's own background, separated by one blank row:
-//! a `❯` prompt, `● name  args` tool calls with `↳` results under them, dim italic reasoning,
-//! `· title` notes, `×` errors, and one footer line per turn.
+//! a `❯` prompt, `● name  args` tool calls with `↳` results under them, violet italic reasoning,
+//! `· title` notes, `×` errors, and one footer line per turn. Everything the agent calls, reads,
+//! or says in a turn stands behind a dim rule in the gutter, so a turn reads as one block.
 
 use std::time::{Duration, Instant};
 
@@ -24,8 +25,8 @@ use super::{
 	},
 	state::{COMPACT_TOOL_MAX_LINES, VERBOSE_TOOL_MAX_LINES, format_duration},
 	theme::{
-		ACCENT_ERR, ACCENT_WARN, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
-		THINK_VIOLET, TOOL_GOLD, format_tokens,
+		ACCENT_ERR, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM,
+		TEXT_MUTED, THINK_VIOLET, TOOL_GOLD, format_tokens,
 	},
 };
 
@@ -165,7 +166,7 @@ impl InlineTui {
 			.collect();
 
 		let mut rows = self.separator();
-		rows.extend(indented(&body, 2, width));
+		rows.extend(ruled_lines(&body, 2, width));
 		self.commit_rows(&rows)
 	}
 
@@ -200,11 +201,14 @@ impl InlineTui {
 		}
 
 		let mut rows = self.separator();
-		rows.extend(render_plain_lines_to_rows(&[Line::from(header)], width));
+		rows.extend(ruled(render_plain_lines_to_rows(
+			&[Line::from(header)],
+			width.saturating_sub(RULE_COLS),
+		)));
 		if verbosity == Verbosity::Full {
 			let mut lines = Vec::new();
 			format_json_value(arguments, 0, &mut lines);
-			rows.extend(indented(&lines, 2, width));
+			rows.extend(ruled_lines(&lines, 2, width));
 		}
 		self.last_tool_name = Some(name.to_string());
 		self.commit_rows(&rows)
@@ -250,8 +254,11 @@ impl InlineTui {
 			Verbosity::Compact => truncate_styled_lines(body_lines, COMPACT_TOOL_MAX_LINES),
 		};
 
-		let mut rows = render_plain_lines_to_rows(&[Line::from(head)], width);
-		rows.extend(indented(&capped, 4, width));
+		let mut rows = ruled(render_plain_lines_to_rows(
+			&[Line::from(head)],
+			width.saturating_sub(RULE_COLS),
+		));
+		rows.extend(ruled_lines(&capped, 4, width));
 		self.commit_rows(&rows)
 	}
 
@@ -262,10 +269,13 @@ impl InlineTui {
 		}
 		let width = self.term_width();
 		let clean = sanitize_text(trimmed);
-		let md_lines = markdown_to_owned_lines(&clean, width);
+		let md_lines = markdown_to_owned_lines(&clean, width.saturating_sub(RULE_COLS));
 
 		let mut rows = self.separator();
-		rows.extend(render_plain_lines_to_rows(&md_lines, width));
+		rows.extend(ruled(render_plain_lines_to_rows(
+			&md_lines,
+			width.saturating_sub(RULE_COLS),
+		)));
 		self.commit_rows(&rows)
 	}
 
@@ -362,7 +372,25 @@ fn note_title(title: &str) -> Line<'static> {
 	])
 }
 
-/// Wrap `lines` into rows and indent every row by `cols` blank columns.
+/// The gutter rule the agent's rows stand behind, and how many columns it takes.
+pub(crate) const RULE: &str = "│ ";
+pub(crate) const RULE_COLS: u16 = 2;
+
+/// Put `rows` behind the gutter rule. A blank row keeps the rule alone, so the rule runs
+/// unbroken through a turn.
+fn ruled(rows: Vec<Vec<Cell>>) -> Vec<Vec<Cell>> {
+	let rule = Style::default().fg(BORDER_DIM);
+	rows.into_iter()
+		.map(|row| prepend_gutter(RULE, rule, row))
+		.collect()
+}
+
+/// Wrap `lines` into rows for the ruled column and indent every row by `cols` blank columns.
+fn ruled_lines(lines: &[Line<'static>], cols: u16, width: u16) -> Vec<Vec<Cell>> {
+	ruled(indented(lines, cols, width.saturating_sub(RULE_COLS)))
+}
+
+/// Wrap `lines` into rows
 fn indented(lines: &[Line<'static>], cols: u16, width: u16) -> Vec<Vec<Cell>> {
 	let inner = width.saturating_sub(cols).max(8);
 	let pad = " ".repeat(usize::from(cols));
