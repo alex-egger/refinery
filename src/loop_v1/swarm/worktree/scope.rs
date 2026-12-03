@@ -544,7 +544,7 @@ pub fn normalize_task_scope_path(path: &str) -> String {
 	let Ok(layout) = resolve_repo_layout(&host) else {
 		return repo_path;
 	};
-	let crate_rel = layout.crate_rel_path.to_string_lossy();
+	let crate_rel = layout.crate_rel_path.to_string_lossy().replace('\\', "/");
 	let prefix = crate_rel.trim_matches('/');
 	if prefix.is_empty() {
 		repo_path

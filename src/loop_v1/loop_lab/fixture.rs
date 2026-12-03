@@ -347,13 +347,21 @@ pub(crate) fn prepare_fixture(
 	destination: &Path,
 ) -> Result<PreparedFixture, String> {
 	let relative = normalize_relative(template)?;
+	// Both sides canonical, or a root given with a short or differently-spelled name on Windows
+	// would not contain its own template.
+	let suite_root = suite_root.canonicalize_plain().map_err(|error| {
+		format!(
+			"failed to resolve suite root {}: {error}",
+			suite_root.display()
+		)
+	})?;
 	let template = suite_root
 		.join(relative)
 		.canonicalize_plain()
 		.map_err(|error| {
 			format!("failed to resolve fixture template `{template}`: {error}")
 		})?;
-	if !template.starts_with(suite_root) || !template.is_dir() {
+	if !template.starts_with(&suite_root) || !template.is_dir() {
 		return Err("fixture template must be a directory beneath the suite root".to_string());
 	}
 	if destination.exists() {

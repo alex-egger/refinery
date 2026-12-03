@@ -274,6 +274,7 @@ mod tests {
 	use super::*;
 
 	#[test]
+	#[cfg(unix)]
 	fn captures_output_without_a_shell() {
 		let output = run_process(ProcessRequest {
 			program: Path::new("/bin/sh"),
@@ -291,6 +292,7 @@ mod tests {
 	}
 
 	#[test]
+	#[cfg(unix)]
 	fn timeout_returns_observed_status() {
 		let output = run_process(ProcessRequest {
 			program: Path::new("/bin/sh"),
@@ -307,6 +309,7 @@ mod tests {
 	}
 
 	#[test]
+	#[cfg(unix)]
 	fn output_limit_is_honoured_and_reported() {
 		let output = run_process(ProcessRequest {
 			program: Path::new("/bin/sh"),
@@ -323,6 +326,7 @@ mod tests {
 	}
 
 	#[test]
+	#[cfg(unix)]
 	fn undrained_stdin_does_not_stall_timeout() {
 		let started = Instant::now();
 		let output = run_process(ProcessRequest {
@@ -342,5 +346,24 @@ mod tests {
 			"run_process stalled on undrained stdin: {:?}",
 			started.elapsed()
 		);
+	}
+
+	/// The same runner through `cmd.exe`, for the platform that has no `/bin/sh`.
+	#[test]
+	#[cfg(windows)]
+	fn captures_output_through_cmd() {
+		let output = run_process(ProcessRequest {
+			program: Path::new("cmd.exe"),
+			args: &args(&["/C", "echo stdout"]),
+			cwd: Path::new("."),
+			stdin: None,
+			env: vec![],
+			timeout: Duration::from_secs(10),
+			output_limit: 4096,
+		})
+		.unwrap();
+		assert!(output.succeeded(), "{output:?}");
+		assert_eq!(output.stdout.trim(), "stdout");
+		assert_eq!(output.stderr, "");
 	}
 }
