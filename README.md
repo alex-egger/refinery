@@ -15,7 +15,7 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## At a glance
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 655 unit tests plus integration tests.
+- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 658 unit tests plus integration tests.
 - **A TUI that stays out of the way** — a plain scrolling transcript, one accent colour, and a live
   table while subagents run.
 - **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
