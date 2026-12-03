@@ -263,7 +263,8 @@ pub(crate) fn sanitize_text(s: &str) -> String {
 /// wrap into; other blocks are wrapped later, as rows.
 pub(crate) fn markdown_to_owned_lines(md: &str, width: u16) -> Vec<Line<'static>> {
 	let options = tui_markdown::Options::new(MarkdownStyles).table_width(width);
-	let borrowed: Text<'_> = tui_markdown::from_str_with_options(md, &options);
+	let flattened = flatten_breaks(md);
+	let borrowed: Text<'_> = tui_markdown::from_str_with_options(&flattened, &options);
 	borrowed
 		.lines
 		.into_iter()
@@ -280,6 +281,42 @@ pub(crate) fn markdown_to_owned_lines(md: &str, width: u16) -> Vec<Line<'static>
 			owned_line
 		})
 		.collect()
+}
+
+/// Replace `<br>` tags with one space. Models break lines inside table cells with them, a
+/// Markdown table cannot hold a line break, and the tag printed literally is uglier than a
+/// run-on sentence.
+fn flatten_breaks(md: &str) -> String {
+	let bytes = md.as_bytes();
+	let mut out = String::with_capacity(md.len());
+	let mut i = 0;
+	while i < bytes.len() {
+		let at_tag = bytes[i] == b'<'
+			&& bytes[i + 1..]
+				.get(..2)
+				.is_some_and(|p| p.eq_ignore_ascii_case(b"br"));
+		if at_tag {
+			let mut j = i + 3;
+			while bytes.get(j).is_some_and(u8::is_ascii_whitespace) {
+				j += 1;
+			}
+			if bytes.get(j) == Some(&b'/') {
+				j += 1;
+			}
+			if bytes.get(j) == Some(&b'>') {
+				out.push(' ');
+				i = j + 1;
+				while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+					i += 1;
+				}
+				continue;
+			}
+		}
+		let ch = md[i..].chars().next().unwrap_or_default();
+		out.push(ch);
+		i += ch.len_utf8();
+	}
+	out
 }
 
 pub(crate) fn render_plain_lines_to_rows(
@@ -387,5 +424,22 @@ mod tests {
 		let rows = build_live_preview_rows(&turn, 80, 10, 0);
 		assert!(rows.len() >= 3);
 		assert_eq!(build_live_preview_rows(&turn, 80, 2, 0).len(), 2);
+	}
+
+	#[test]
+	fn table_cells_do_not_print_their_line_break_tags() {
+		let md = "| a | b |\n| --- | --- |\n| tui | one.<br>two.<BR /> three |";
+		let text: Vec<String> = markdown_to_owned_lines(md, 80)
+			.iter()
+			.map(Line::to_string)
+			.collect();
+		assert!(
+			text.iter().any(|l| l.contains("one. two. three")),
+			"{text:?}"
+		);
+		assert!(
+			!text.iter().any(|l| l.to_lowercase().contains("<br")),
+			"{text:?}"
+		);
 	}
 }
