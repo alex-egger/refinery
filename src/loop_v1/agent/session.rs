@@ -210,6 +210,14 @@ pub(super) enum SessionAction {
 	Continue,
 	Quit,
 	DiscoverMcp(String),
+	OffMcp(String),
+}
+
+/// An MCP change waiting for the active turns to drain.
+#[derive(Debug)]
+pub(super) enum McpToggle {
+	On(String),
+	Off(String),
 }
 
 /// Dispatch a slash command and apply its session-level effect (quit, deferred model
@@ -225,6 +233,7 @@ pub(super) async fn handle_command_input<'a>(
 	provider: Provider,
 	tool_names: &[String],
 	mcp_connected: &[(String, usize)],
+	mcp_stopped: &[String],
 	composer: &mut Composer,
 	queued_prompts: &mut VecDeque<String>,
 	pending_model_switch: &mut Option<ModelSpec>,
@@ -240,6 +249,7 @@ pub(super) async fn handle_command_input<'a>(
 		provider,
 		tool_names,
 		mcp_connected,
+		mcp_stopped,
 		queued_prompts,
 	)
 	.await?
@@ -268,6 +278,17 @@ pub(super) async fn handle_command_input<'a>(
 				)?;
 			}
 			return Ok(SessionAction::DiscoverMcp(target));
+		}
+		SlashOutcome::OffMcp(target) => {
+			if active_turn.is_some() || other_turns_active {
+				tui.commit_system_note(
+					"MCP shutdown queued",
+					vec![Line::from(
+						"active turns must drain before schemas can refresh",
+					)],
+				)?;
+			}
+			return Ok(SessionAction::OffMcp(target));
 		}
 		SlashOutcome::Steer(msg) => {
 			let prompt = format!("[USER STEERING DIRECTIVE]: {msg}");

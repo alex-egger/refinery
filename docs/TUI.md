@@ -67,7 +67,7 @@ of the tab that started it, even when other tabs have turns running.
 | `/v [verbose\|full\|compact]` | `:v` | Cycle or set reasoning & tool output verbosity |
 | `/tools` | `:tools`, `:ls` | List connected MCP servers (with counts) and all registered tools |
 | `/status` | — | Compare build/current Git revisions and source fingerprints; show whether restart is required |
-| `/mcp [status]`, `/mcp discover [server\|*]` | `:mcp` | Inspect or incrementally discover MCP servers and refresh active tool schemas |
+| `/mcp [status]`, `/mcp on [server\|*]`, `/mcp off [server\|*]` | `:mcp` | List MCP servers, and turn them on or off once the active turns drain |
 | `/s [raw]` (`/p`) | `:s`, `:history` | Inspect conversation history summary (`:s raw` for full `Debug` dump) |
 | `/c` (`/compact`) | `:c`, `:compact` | Compact history to recent turns aligned cleanly to a user turn boundary |
 | `/context` (`/tokens`) | — | Inspect context tokens, system prompt & tool schema costs, message distribution, tombstone/folded counts, largest contributors, and watermark limits |

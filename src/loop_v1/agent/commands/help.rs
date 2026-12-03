@@ -46,9 +46,9 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
-				Span::styled("/mcp [discover <id|*>]", Style::default().fg(BRAND_CYAN)),
+				Span::styled("/mcp [on|off <id|*>]", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
-					" — inspect or discover MCP servers at a safe turn boundary",
+					" — list MCP servers, or turn them on or off at a safe turn boundary",
 					Style::default().fg(TEXT_BODY),
 				),
 			]),

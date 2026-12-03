@@ -7,6 +7,7 @@ pub(in crate::loop_v1::agent) enum SlashOutcome {
 	Quit,
 	SwitchModel(ModelSpec),
 	DiscoverMcp(String),
+	OffMcp(String),
 	Steer(String),
 	QueueEdit,
 }
