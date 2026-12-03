@@ -15,7 +15,9 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.2.2"
 rmcp = { version = "3.11.0", features = ["client", "server", "transport-child-process", "transport-streamable-http-client-reqwest"] }
-rig = { version = "0.47.0", features = ["rmcp"] }
+# Without rig's default `rustls` feature, which would build TLS on aws-lc.
+# The defaults would add rig's `rustls` feature (TLS on aws-lc) and its CLI.
+rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
 syn = { version = "2", features = ["full", "extra-traits", "visit"] }
 
 regex = "1.13.2"
@@ -25,7 +27,10 @@ futures = "0.3.34"
 ratatui = "0.30.2"
 crossterm = "0.29.0"
 tui-markdown = "0.3.13"
-wreq = { version = "0.16.5", default-features = false, features = ["webpki-roots", "tokio-rt", "stream", "gzip", "brotli", "zstd", "deflate", "charset"] }
+# HTTP for the web tools, shared with rig and rmcp. TLS is rustls on `ring`, chosen here so
+# the build needs nothing beyond a C compiler (for `ring`): no cmake, NASM, or libclang.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "charset", "http2", "json", "multipart", "stream", "system-proxy", "gzip", "brotli", "deflate"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 html2text = "0.16"
 scraper = "0.25"
 url = "2"
