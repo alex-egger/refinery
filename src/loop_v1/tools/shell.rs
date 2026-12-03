@@ -129,7 +129,7 @@ pub(crate) async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionE
 	let mut rendered = format!(
 		"shell: {} (cwd: {cwd_display}, timeout: {timeout_secs}s) -> {}",
 		sanitize(args.command.as_bytes(), 512).0.replace('\n', " "),
-		output.status
+		status_words(output.status)
 	);
 	if !output.stdout.is_empty() {
 		rendered.push_str(&format!("\nstdout:\n{}", output.stdout));
@@ -148,6 +148,20 @@ struct ProcessOutput {
 	stdout: String,
 	stderr: String,
 	truncated: bool,
+}
+
+/// How a command ended, in the same words on every platform: Windows says "exit code" otherwise.
+fn status_words(status: std::process::ExitStatus) -> String {
+	#[cfg(not(windows))]
+	{
+		status.to_string()
+	}
+	#[cfg(windows)]
+	{
+		status
+			.code()
+			.map_or_else(|| status.to_string(), |code| format!("exit status: {code}"))
+	}
 }
 
 async fn read_bounded<R>(mut reader: R) -> Result<(Vec<u8>, bool), std::io::Error>

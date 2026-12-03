@@ -1109,12 +1109,17 @@ pub(crate) fn ensure_not_workspace_root(
 	Ok(())
 }
 
-/// Format `path` relative to [`workspace_root`] (returning `"."` for the root itself).
+/// Format `path` relative to [`workspace_root`] (returning `"."` for the root itself). Forward
+/// slashes on every platform: these strings are read by the model, and an anchor written on one
+/// machine has to mean the same on the next.
 pub(crate) fn display_relative(path: &Path) -> String {
 	let active_root = workspace_root();
 	match path.strip_prefix(&active_root) {
 		Ok(rel) if rel.as_os_str().is_empty() => ".".to_string(),
+		#[cfg(not(windows))]
 		Ok(rel) => rel.display().to_string(),
+		#[cfg(windows)]
+		Ok(rel) => rel.to_string_lossy().replace('\\', "/"),
 		Err(_) => path.display().to_string(),
 	}
 }
