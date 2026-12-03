@@ -119,11 +119,12 @@ pub(crate) fn build_live_preview_rows(
 			(vec![head], rows)
 		}
 		LivePart::Reasoning { text } => {
-			// Only the tail of a long think streams, so reasoning never fills the region.
-			const SHOWN: usize = 4;
+			// Only the last rows of a long think stream; the row cap below trims the rest
+			// once the lines have wrapped.
+			const KEPT_LINES: usize = 12;
 			let clean = sanitize_text(text.trim_matches('\n'));
 			let lines: Vec<&str> = clean.lines().collect();
-			let hidden = lines.len().saturating_sub(SHOWN);
+			let hidden = lines.len().saturating_sub(KEPT_LINES);
 			let rows = lines[hidden..]
 				.iter()
 				.enumerate()
@@ -222,9 +223,15 @@ pub(crate) fn build_live_preview_rows(
 			}
 		})
 		.collect::<Vec<_>>();
-	let skip = detail_rows
-		.len()
-		.saturating_sub(max_rows.saturating_sub(lead_rows));
+	// Reasoning keeps to a few rows whatever its lines wrap to; everything else takes the room.
+	const THINKING_ROWS: usize = 3;
+	let room = max_rows.saturating_sub(lead_rows);
+	let keep = if matches!(turn.live, LivePart::Reasoning { .. }) {
+		room.min(THINKING_ROWS)
+	} else {
+		room
+	};
+	let skip = detail_rows.len().saturating_sub(keep);
 	out.extend(detail_rows.into_iter().skip(skip));
 	out.truncate(max_rows);
 	out
