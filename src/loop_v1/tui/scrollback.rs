@@ -200,7 +200,7 @@ impl InlineTui {
 				arguments,
 				match verbosity {
 					Verbosity::Compact => 60,
-					_ => 160,
+					_ => 220,
 				},
 			);
 			if !summary.is_empty() {

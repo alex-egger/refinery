@@ -8,6 +8,8 @@ mod tool_output;
 pub use tool_output::format_tool_result_lines;
 pub(crate) use tool_output::{compact_json_summary, format_json_value};
 
+use std::time::Duration;
+
 use ratatui::{
 	buffer::{Buffer, Cell},
 	layout::Rect,
@@ -17,12 +19,24 @@ use ratatui::{
 };
 
 use super::{
-	state::{LivePart, SPINNER_FRAMES, TurnUiState},
+	state::{LivePart, SPINNER_FRAMES, TurnUiState, format_duration},
 	theme::{
 		BRAND_CYAN, MarkdownStyles, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
-		smooth_progress_bar,
+		format_tokens, smooth_progress_bar,
 	},
 };
+
+/// The first line of `text`, cut to `max_chars` with an ellipsis when it was longer.
+fn first_line(text: &str, max_chars: usize) -> String {
+	let line = text.lines().next().unwrap_or("").trim();
+	let mut chars = line.chars();
+	let kept: String = chars.by_ref().take(max_chars).collect();
+	if chars.next().is_some() {
+		format!("{kept}…")
+	} else {
+		kept
+	}
+}
 
 /// Rows for the live region while a turn runs. They are drawn without any frame so they look
 /// the same as the transcript rows they become once the part completes. `lead` rows are kept
@@ -49,51 +63,60 @@ pub(crate) fn build_live_preview_rows(
 	let (lead, detail): (Vec<Line<'static>>, Vec<Line<'static>>) = match &turn.live {
 		LivePart::None => {
 			let records = crate::loop_v1::tools::delegate::list_subagent_records();
-			let running: Vec<_> = records.iter().filter(|r| r.status == "running").collect();
-			let queued: Vec<_> = records.iter().filter(|r| r.status == "queued").collect();
-			if running.is_empty() && queued.is_empty() {
+			let live: Vec<_> = records
+				.iter()
+				.filter(|r| matches!(r.status.as_str(), "running" | "queued"))
+				.collect();
+			if live.is_empty() {
 				// Tool activity and the phase are already on the status line.
 				return Vec::new();
 			}
-			let mut head = vec![
+			let running = live.iter().filter(|r| r.status == "running").count();
+			let queued = live.len() - running;
+			let head = Line::from(vec![
 				Span::styled(spinner, accent),
 				Span::raw(" "),
 				Span::styled(
-					format!(
-						"{} subagent{} running",
-						running.len(),
-						if running.len() == 1 { "" } else { "s" }
-					),
+					match (running, queued) {
+						(0, 1) => "1 subagent queued".to_string(),
+						(0, q) => format!("{q} subagents queued"),
+						(1, 0) => "1 subagent running".to_string(),
+						(n, 0) => format!("{n} subagents running"),
+						(n, q) => format!("{n} subagents running · {q} queued"),
+					},
 					body,
 				),
-			];
-			if !queued.is_empty() {
-				head.push(Span::styled(format!(" · {} queued", queued.len()), dim));
-			}
+			]);
+
+			// One line of live telemetry per subagent, then the first line of its prompt.
+			let preview_cap = usize::from(width).saturating_sub(8).clamp(20, 100);
 			let mut rows = Vec::new();
-			for r in running.iter().chain(queued.iter()).take(6) {
+			for r in live.iter().take(6) {
 				let short_model = r.model.rsplit('/').next().unwrap_or(&r.model);
 				rows.push(Line::from(vec![
 					Span::styled(format!("  #{:<4} ", r.id), dim),
-					Span::styled(format!("{:<10} ", r.role), muted),
-					Span::styled(format!("{:<18} ", short_model), muted),
-					Span::styled(r.status.clone(), dim),
+					Span::styled(format!("{:<10} ", r.role), body),
+					Span::styled(format!("{:<14} ", short_model), muted),
+					Span::styled(
+						r.status.clone(),
+						if r.status == "running" { accent } else { muted },
+					),
+					Span::styled(format!(" · turn {}", r.turns_used.max(1)), dim),
+					Span::styled(
+						format!(
+							" · {}",
+							format_duration(Duration::from_millis(r.elapsed_ms))
+						),
+						dim,
+					),
+					Span::styled(format!(" · {} tok", format_tokens(r.tokens_used)), dim),
 				]));
-				let preview: String = r
-					.prompt
-					.lines()
-					.next()
-					.unwrap_or("")
-					.trim()
-					.chars()
-					.take(72)
-					.collect();
 				rows.push(Line::from(vec![
-					Span::styled("      ↳ ", dim),
-					Span::styled(preview, muted),
+					Span::styled("     ", dim),
+					Span::styled(first_line(&r.prompt, preview_cap), muted),
 				]));
 			}
-			(vec![Line::from(head)], rows)
+			(vec![head], rows)
 		}
 		LivePart::Reasoning { text } => {
 			if text.trim().is_empty() {
@@ -113,8 +136,8 @@ pub(crate) fn build_live_preview_rows(
 				name.as_str()
 			};
 			let preview = match serde_json::from_str::<serde_json::Value>(json) {
-				Ok(args) => compact_json_summary(&args, 160),
-				Err(_) => streaming_json_preview(json, 160),
+				Ok(args) => compact_json_summary(&args, 220),
+				Err(_) => streaming_json_preview(json, 220),
 			};
 			let mut head = vec![
 				Span::styled(spinner, accent),
@@ -181,9 +204,18 @@ pub(crate) fn build_live_preview_rows(
 
 	let mut out = render_plain_lines_to_rows(&lead, width);
 	let lead_rows = out.len();
-	let detail_rows = wrap_lines_to_rows(&detail, width.saturating_sub(2).max(8))
+	// Detail under a lead row is indented; streaming prose has no lead and sits where the
+	// transcript will put it, so nothing shifts when the part is committed.
+	let indent = if lead_rows == 0 { 0 } else { 2 };
+	let detail_rows = wrap_lines_to_rows(&detail, width.saturating_sub(indent).max(8))
 		.into_iter()
-		.map(|row| prepend_gutter("  ", Style::default(), row))
+		.map(|row| {
+			if indent == 0 {
+				row
+			} else {
+				prepend_gutter("  ", Style::default(), row)
+			}
+		})
 		.collect::<Vec<_>>();
 	let skip = detail_rows
 		.len()

@@ -338,29 +338,55 @@ fn inline_value_spans(val: &Value) -> Vec<Span<'static>> {
 	}
 }
 
+/// Strings inside an array are cut this short so a batch of subtasks still reads as a batch.
+const ARRAY_STRING_CAP: usize = 28;
+
+/// Array items shown before `… +N` takes over.
+const ARRAY_SHOWN: usize = 4;
+
+/// One line of `key: value, …` for a tool call's arguments, at most `max_chars` wide. A string
+/// keeps only its first line; an array is shown item by item, with short strings.
 pub(crate) fn compact_json_summary(val: &Value, max_chars: usize) -> String {
-	let raw = match val {
-		Value::Object(map) => map
-			.iter()
-			.map(|(k, v)| {
-				let v_str = match v {
-					Value::String(s) => {
-						let first = s.lines().next().unwrap_or_default();
-						if s.contains('\n') {
-							format!("\"{first}…\"")
-						} else {
-							format!("\"{first}\"")
-						}
-					}
-					other => other.to_string(),
+	fn quoted(s: &str, cap: usize) -> String {
+		let first = s.lines().next().unwrap_or_default();
+		let mut chars = first.chars();
+		let kept: String = chars.by_ref().take(cap).collect();
+		if s.contains('\n') || chars.next().is_some() {
+			format!("\"{kept}…\"")
+		} else {
+			format!("\"{kept}\"")
+		}
+	}
+
+	fn render(val: &Value, string_cap: usize) -> String {
+		match val {
+			Value::String(s) => quoted(s, string_cap),
+			Value::Object(map) => map
+				.iter()
+				.map(|(k, v)| format!("{k}: {}", render(v, string_cap)))
+				.collect::<Vec<_>>()
+				.join(", "),
+			Value::Array(items) => {
+				let inner_cap = string_cap.min(ARRAY_STRING_CAP);
+				let shown: Vec<String> = items
+					.iter()
+					.take(ARRAY_SHOWN)
+					.map(|item| match item {
+						Value::Object(_) => format!("{{{}}}", render(item, inner_cap)),
+						other => render(other, inner_cap),
+					})
+					.collect();
+				let rest = match items.len().checked_sub(ARRAY_SHOWN) {
+					Some(0) | None => String::new(),
+					Some(n) => format!(", … +{n}"),
 				};
-				format!("{k}: {v_str}")
-			})
-			.collect::<Vec<_>>()
-			.join(", "),
-		other => other.to_string(),
-	};
-	let clean = sanitize_text(&raw);
+				format!("[{}{rest}]", shown.join(", "))
+			}
+			other => other.to_string(),
+		}
+	}
+
+	let clean = sanitize_text(&render(val, max_chars));
 	match clean.char_indices().nth(max_chars) {
 		Some((idx, _)) => format!("{}…", &clean[..idx]),
 		None => clean,
@@ -394,6 +420,23 @@ mod tests {
 		)];
 		let rendered = format_tool_result_lines(&content);
 		assert_eq!(rendered.len(), 3);
+	}
+
+	#[test]
+	fn compact_summary_keeps_a_batch_of_subtasks_readable() {
+		let val = json!({"tasks": [
+			{"prompt": "Map src/loop_v1/tui: list each module and one line on what it owns", "role": "research"},
+			{"prompt": "Map src/loop_v1/swarm: list each module", "role": "research"},
+			{"prompt": "Map src/loop_v1/tools: list each module", "role": "research"}
+		]});
+		let summary = compact_json_summary(&val, 220);
+		assert!(
+			summary.contains("Map src/loop_v1/tools: list …"),
+			"{summary}"
+		);
+		assert!(summary.contains("role: \"research\""));
+		assert!(summary.len() <= 221, "{summary}");
+		assert_eq!(compact_json_summary(&json!("a\nb"), 60), "\"a…\"");
 	}
 
 	#[test]
