@@ -1,0 +1,5 @@
+# Text files are LF everywhere, so a checkout on Windows does not turn them into CRLF.
+* text=auto eol=lf
+*.gif binary
+*.mp4 binary
+*.png binary
