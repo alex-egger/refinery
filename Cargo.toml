@@ -25,6 +25,11 @@ regex = "1.13.2"
 futures = "0.3.34"
 
 ratatui = "0.30.2"
+# `scrolling-regions` on the two crates that implement it, so rows that leave the window scroll
+# the terminal above it in place. Without it, every spill clears the window and it stays blank
+# until the next draw. The facade's feature of that name would also pull in termion.
+ratatui-core = { version = "0.1.2", features = ["scrolling-regions"] }
+ratatui-crossterm = { version = "0.1.2", features = ["scrolling-regions"] }
 crossterm = "0.29.0"
 tui-markdown = "0.3.13"
 # HTTP for the web tools, shared with rig and rmcp. TLS is rustls on `ring`, chosen here so

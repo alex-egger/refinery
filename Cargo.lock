@@ -2513,6 +2513,8 @@ dependencies = [
  "printpdf",
  "quote",
  "ratatui",
+ "ratatui-core",
+ "ratatui-crossterm",
  "regex",
  "reqwest",
  "rig",
