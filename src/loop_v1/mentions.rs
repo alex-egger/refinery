@@ -5,7 +5,10 @@ use std::{
 	path::{Component, Path, PathBuf},
 };
 
-use crate::loop_v1::tools::workspace::{has_nul_byte, workspace_root};
+use crate::loop_v1::{
+	paths::CanonicalizeExt,
+	tools::workspace::{has_nul_byte, is_secret_path, workspace_root},
+};
 
 /// Directories the index does not go into: what a build or a package manager made is not what
 /// a prompt points at. A hidden directory is left out wherever it is.
@@ -42,8 +45,10 @@ impl PathIndex {
 	/// Every file and directory under `root`, near ones first, as far as the caps allow.
 	pub fn walk(root: &Path) -> Self {
 		let mut entries = Vec::new();
-		let mut queue: Vec<(PathBuf, PathBuf, usize)> =
-			vec![(root.to_path_buf(), PathBuf::new(), 0)];
+		// The path is kept as it is written in a prompt, `/` between its parts, whatever the
+		// system puts between them on disk.
+		let mut queue: Vec<(PathBuf, String, usize)> =
+			vec![(root.to_path_buf(), String::new(), 0)];
 		while let Some((dir, relative, depth)) = queue.pop() {
 			if depth > MAX_DEPTH || entries.len() >= MAX_ENTRIES {
 				continue;
@@ -51,7 +56,7 @@ impl PathIndex {
 			let Ok(children) = fs::read_dir(&dir) else {
 				continue;
 			};
-			let mut level: Vec<(PathBuf, PathBuf, bool)> = Vec::new();
+			let mut level: Vec<(PathBuf, String, bool)> = Vec::new();
 			for child in children.flatten() {
 				let Some(name) = child.file_name().to_str().map(str::to_string) else {
 					continue;
@@ -60,21 +65,24 @@ impl PathIndex {
 					continue;
 				}
 				let is_dir = child.file_type().is_ok_and(|kind| kind.is_dir());
-				level.push((child.path(), relative.join(name), is_dir));
+				let path = if relative.is_empty() {
+					name.clone()
+				} else {
+					format!("{relative}/{name}")
+				};
+				level.push((child.path(), path, is_dir));
 			}
 			level.sort_by(|a, b| {
-				b.2.cmp(&a.2).then_with(|| {
-					a.1.file_name()
-						.cmp(&b.1.file_name())
-						.then_with(|| a.1.cmp(&b.1))
-				})
+				b.2.cmp(&a.2)
+					.then_with(|| a.1.rsplit('/').next().cmp(&b.1.rsplit('/').next()))
+					.then_with(|| a.1.cmp(&b.1))
 			});
 			for (path, relative, is_dir) in level {
 				if entries.len() >= MAX_ENTRIES {
 					break;
 				}
 				entries.push(PathEntry {
-					path: relative.display().to_string(),
+					path: relative.clone(),
 					dir: is_dir,
 				});
 				if is_dir {
@@ -190,6 +198,18 @@ fn attach(root: &Path, mention: &str, budget: &mut usize) -> String {
 		return format!("@{mention} — paths are relative to the workspace");
 	}
 	let full = root.join(relative);
+	// The prompt goes to the provider, so what the sandbox keeps to itself stays out of it: a
+	// key, first of all.
+	if is_secret_path(&full) {
+		return format!("@{mention} — that file stays out of prompts; it holds credentials");
+	}
+	let (Ok(full), Ok(root)) = (full.canonicalize_plain(), root.canonicalize_plain()) else {
+		return format!("@{mention} — not found in the workspace");
+	};
+	// A link in the workspace can point out of it.
+	if !full.starts_with(&root) {
+		return format!("@{mention} — outside the workspace, so not brought along");
+	}
 	match fs::symlink_metadata(&full) {
 		Err(_) => format!("@{mention} — not found in the workspace"),
 		Ok(meta) if meta.is_dir() => list_dir(&full, mention),
@@ -375,6 +395,29 @@ mod tests {
 		);
 	}
 
+	#[cfg(unix)]
+	#[test]
+	fn a_link_out_of_the_workspace_is_not_followed() {
+		// Making a link needs privileges on Windows that a test runner does not have.
+		let here = std::env::temp_dir().join(format!("refinery-link-{}", std::process::id()));
+		let there =
+			std::env::temp_dir().join(format!("refinery-outside-{}", std::process::id()));
+		let _ = fs::remove_dir_all(&here);
+		let _ = fs::remove_dir_all(&there);
+		fs::create_dir_all(here.join("docs")).unwrap();
+		fs::create_dir_all(&there).unwrap();
+		fs::write(there.join("secret.md"), "not for a prompt").unwrap();
+		std::os::unix::fs::symlink(there.join("secret.md"), here.join("docs/link.md"))
+			.unwrap();
+
+		let mut budget = TOTAL_CAP;
+		let said = attach(&here, "docs/link.md", &mut budget);
+		let _ = fs::remove_dir_all(&here);
+		let _ = fs::remove_dir_all(&there);
+		assert!(said.contains("outside the workspace"), "{said}");
+		assert!(!said.contains("not for a prompt"), "{said}");
+	}
+
 	#[test]
 	fn a_prompt_that_starts_with_a_dollar_and_a_space_is_a_command() {
 		assert_eq!(
@@ -414,6 +457,15 @@ mod tests {
 		assert!(attach(&root, "docs", &mut budget).starts_with("@docs — a directory: one.md"));
 		assert!(
 			attach(&root, "../elsewhere", &mut budget).contains("relative to the workspace")
+		);
+		// A key stays out of a prompt, and a committed template of one does not.
+		fs::write(root.join(".env.toml"), "personal = \"sk-not-a-real-key\"\n").unwrap();
+		let kept = attach(&root, ".env.toml", &mut budget);
+		assert!(kept.contains("holds credentials"), "{kept}");
+		assert!(!kept.contains("sk-not"), "{kept}");
+		fs::write(root.join(".env.example"), "personal = \"sk-your-key\"\n").unwrap();
+		assert!(
+			attach(&root, ".env.example", &mut budget).starts_with("@.env.example — 1 line:")
 		);
 
 		let mut tiny = 4;

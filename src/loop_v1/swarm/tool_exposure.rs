@@ -538,10 +538,14 @@ mod tests {
 	fn root_defaults_legacy_expose_all() {
 		setup_mock_catalog();
 		let cfg = crate::loop_v1::swarm::SwarmConfig::default();
-		let allowed = crate::loop_v1::tools::root_allowed_tool_names(
+		// Inside a git repository, on a machine that can draw an image.
+		let allowed = crate::loop_v1::tools::root_tools(
 			crate::loop_v1::swarm::OrchestratorMode::Standard,
 			&cfg,
 			&[],
+			&crate::loop_v1::model::ModelSpec::Kimi,
+			true,
+			true,
 		);
 		assert!(allowed.contains(&"get_current_time".to_string()));
 		assert!(allowed.contains(&"search_text".to_string()));
@@ -549,5 +553,17 @@ mod tests {
 		assert!(allowed.contains(&"read_file".to_string()));
 		assert!(allowed.contains(&"image_gen".to_string()));
 		assert_eq!(allowed.len(), 26);
+
+		// With nothing to draw with, the image tool goes and nothing else does.
+		let no_images = crate::loop_v1::tools::root_tools(
+			crate::loop_v1::swarm::OrchestratorMode::Standard,
+			&cfg,
+			&[],
+			&crate::loop_v1::model::ModelSpec::Kimi,
+			true,
+			false,
+		);
+		assert_eq!(no_images.len(), 25);
+		assert!(!no_images.contains(&"image_gen".to_string()));
 	}
 }

@@ -14,9 +14,6 @@ use std::{
 	time::Instant,
 };
 
-#[cfg(test)]
-use std::sync::MutexGuard;
-
 use crate::loop_v1::dotenv::{Env, Provider};
 
 /// OpenAI's own address, for a key of its own that came with none.
@@ -38,13 +35,6 @@ impl Engine {
 			"local" => Some(Self::Local),
 			"cloud" => Some(Self::Cloud),
 			_ => None,
-		}
-	}
-
-	fn name(self) -> String {
-		match self {
-			Self::Local => format!("local {}", local::MODEL),
-			Self::Cloud => setup().cloud.map(|cloud| cloud.named()).unwrap_or_default(),
 		}
 	}
 }
@@ -112,11 +102,11 @@ fn is_openai(address: &str) -> bool {
 		.starts_with("api.openai.com/")
 }
 
-/// Note what the session can draw with. Said once, before the first prompt.
-pub(crate) fn configure(env: &Env) {
+/// The provider's image model, when it has one, as the configuration leaves it.
+fn cloud_for(env: &Env) -> Option<cloud::Cloud> {
 	let named = env.image_model.clone();
 	let address = env.base_url.trim().to_string();
-	let cloud = match env.provider {
+	match env.provider {
 		// The model on this machine sends nothing anywhere, and Anthropic has no image model.
 		Provider::Local | Provider::Anthropic => None,
 		Provider::OpenAi => Some(cloud::Cloud {
@@ -138,7 +128,12 @@ pub(crate) fn configure(env: &Env) {
 				model,
 			})
 		}
-	};
+	}
+}
+
+/// Note what the session can draw with. Said once, before the first prompt.
+pub(crate) fn configure(env: &Env) {
+	let cloud = cloud_for(env);
 	*SETUP.write().unwrap_or_else(|error| error.into_inner()) = Some(Setup { cloud });
 }
 
@@ -148,19 +143,25 @@ pub(crate) fn available() -> bool {
 }
 
 /// Which engine draws, and at what size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Plan {
 	pub engine: Engine,
 	/// The shape asked for. A service that will not take it draws a square instead.
 	pub aspect: Aspect,
 	pub width: u32,
 	pub height: u32,
+	/// What draws, as a line says it: `local sd-turbo` or `cloud gpt-image-1`.
+	named: String,
+	/// What one image costs, when that is known before it is drawn.
+	price: Option<f64>,
+	/// What the first image drawn on this machine still has to fetch, in bytes.
+	left_to_fetch: u64,
 }
 
 impl Plan {
 	/// `local sd-turbo` or `cloud gpt-image-1`.
 	pub(crate) fn engine_name(&self) -> String {
-		self.engine.name()
+		self.named.clone()
 	}
 
 	/// One line for the approval prompt: what draws, how big, and what it costs.
@@ -168,13 +169,10 @@ impl Plan {
 		let shape = format!("{}×{}", self.width, self.height);
 		match self.engine {
 			Engine::Local => {
-				let mut line = format!(
-					"{} · {shape} · on this machine, nothing to pay",
-					self.engine_name()
-				);
-				let left = local::outstanding();
-				if left > 0 {
-					let gigabytes = left as f64 / 1_000_000_000.0;
+				let mut line =
+					format!("{} · {shape} · on this machine, nothing to pay", self.named);
+				if self.left_to_fetch > 0 {
+					let gigabytes = self.left_to_fetch as f64 / 1_000_000_000.0;
 					line.push_str(&format!(
 						" · the first image downloads {gigabytes:.1} GB, once"
 					));
@@ -182,36 +180,41 @@ impl Plan {
 				line
 			}
 			Engine::Cloud => {
-				let price = setup()
-					.cloud
-					.as_ref()
-					.and_then(|cloud| cloud.estimate((self.width, self.height)))
+				let price = self
+					.price
 					.map(|usd| format!("about ${usd:.3}"))
 					.unwrap_or_else(|| "at the service's price".to_string());
-				format!("{} · {shape} · {price}", self.engine_name())
+				format!("{} · {shape} · {price}", self.named)
 			}
 		}
 	}
 }
 
 /// Which engine draws, as the model asked or by default: the cloud when the provider has an
-/// image model, the machine otherwise.
-pub(crate) fn plan(engine: &str, aspect: &str) -> Result<Plan, String> {
+/// image model, the machine otherwise. `engine_here` says whether this platform has a build of
+/// the engine, and `left` is what its first image still has to fetch.
+pub(crate) fn planned(
+	cloud: Option<&cloud::Cloud>,
+	engine_here: bool,
+	left: u64,
+	engine: &str,
+	aspect: &str,
+) -> Result<Plan, String> {
 	let aspect = Aspect::parse(aspect)?;
-	let engine = Engine::parse(engine).unwrap_or(if setup().cloud.is_some() {
+	let engine = Engine::parse(engine).unwrap_or(if cloud.is_some() {
 		Engine::Cloud
 	} else {
 		Engine::Local
 	});
 	match engine {
-		Engine::Cloud if setup().cloud.is_none() => {
+		Engine::Cloud if cloud.is_none() => {
 			return Err(
 				"no image model is configured for this provider. Name one with `image_model` in a \
 				 config file, or draw with engine \"local\""
 					.to_string(),
 			);
 		}
-		Engine::Local if !local::SUPPORTED => {
+		Engine::Local if !engine_here => {
 			return Err(
 				"stable-diffusion.cpp has no build for this platform, so an image can only be \
 				 drawn in the cloud"
@@ -221,12 +224,35 @@ pub(crate) fn plan(engine: &str, aspect: &str) -> Result<Plan, String> {
 		_ => {}
 	}
 	let (width, height) = aspect.size(engine);
+	let (named, price, left_to_fetch) = match engine {
+		Engine::Local => (format!("local {}", local::MODEL), None, left),
+		Engine::Cloud => (
+			cloud.unwrap().named(),
+			cloud.unwrap().estimate((width, height)),
+			0,
+		),
+	};
 	Ok(Plan {
 		engine,
 		aspect,
 		width,
 		height,
+		named,
+		price,
+		left_to_fetch,
 	})
+}
+
+/// The same, for this session and this machine.
+pub(crate) fn plan(engine: &str, aspect: &str) -> Result<Plan, String> {
+	let setup = setup();
+	planned(
+		setup.cloud.as_ref(),
+		local::SUPPORTED,
+		local::outstanding(),
+		engine,
+		aspect,
+	)
 }
 
 /// An image that has been drawn.
@@ -284,16 +310,36 @@ fn png_size(png: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// What the approval prompt shows for an `image_gen` call: the prompt, where the file goes, and
-/// what draws it. `None` for any other tool, and for a call that cannot be read: those are
-/// described as every call is.
+/// what draws it. `None` for any other tool, and for a call that cannot be drawn as it asks:
+/// those are described as every call is.
 pub(crate) fn approval(tool: &str, args: &str) -> Option<String> {
+	let setup = setup();
+	approval_with(
+		setup.cloud.as_ref(),
+		local::SUPPORTED,
+		local::outstanding(),
+		tool,
+		args,
+	)
+}
+
+fn approval_with(
+	cloud: Option<&cloud::Cloud>,
+	engine_here: bool,
+	left: u64,
+	tool: &str,
+	args: &str,
+) -> Option<String> {
 	if tool != "image_gen" {
 		return None;
 	}
 	let args: crate::loop_v1::tools::image_gen::ImageGenArgs =
 		serde_json::from_str(args).ok()?;
 	let prompt = args.prompt.trim();
-	let plan = plan(
+	let plan = planned(
+		cloud,
+		engine_here,
+		left,
 		args.engine.as_deref().unwrap_or_default(),
 		args.aspect.as_deref().unwrap_or_default(),
 	)
@@ -344,32 +390,29 @@ pub(crate) fn take_notes() -> Vec<String> {
 mod tests {
 	use super::*;
 
-	/// The session is configured once for all, so the tests that set it take turns, and each
-	/// holds this until it is done.
-	fn turn() -> MutexGuard<'static, ()> {
-		static TAKE_TURNS: Mutex<()> = Mutex::new(());
-		TAKE_TURNS.lock().unwrap_or_else(|error| error.into_inner())
-	}
-
-	fn configured(cloud: Option<(&str, &str)>) {
-		*SETUP.write().unwrap_or_else(|error| error.into_inner()) = Some(Setup {
-			cloud: cloud.map(|(model, key)| cloud::Cloud {
-				base_url: "https://api.openai.com/v1".to_string(),
-				api_key: key.to_string(),
-				model: model.to_string(),
-			}),
-		});
+	fn a_cloud(model: &str) -> cloud::Cloud {
+		cloud::Cloud {
+			base_url: "https://api.openai.com/v1".to_string(),
+			api_key: "sk-not-a-key".to_string(),
+			model: model.to_string(),
+		}
 	}
 
 	fn cloud_of(toml: &str) -> Option<cloud::Cloud> {
-		let env = Env::from_toml_str(toml).unwrap();
-		configure(&env);
-		setup().cloud
+		cloud_for(&Env::from_toml_str(toml).unwrap())
+	}
+
+	/// Puts the session's configuration back to "nothing" when a test is done with it.
+	struct Unconfigured;
+
+	impl Drop for Unconfigured {
+		fn drop(&mut self) {
+			*SETUP.write().unwrap_or_else(|error| error.into_inner()) = None;
+		}
 	}
 
 	#[test]
 	fn each_provider_gets_the_image_model_it_can_have() {
-		let _turn = turn();
 		let openai = cloud_of("personal = \"sk-ok\"\nimage_model = \"dall-e-3\"").unwrap();
 		assert_eq!(openai.base_url, "https://api.openai.com/v1");
 		assert_eq!(openai.model, "dall-e-3");
@@ -401,34 +444,82 @@ mod tests {
 	}
 
 	#[test]
+	fn configuring_keeps_what_the_provider_has() {
+		let _unconfigured = Unconfigured;
+		assert!(
+			!available() || local::SUPPORTED,
+			"nothing is configured yet"
+		);
+		configure(&Env::from_toml_str("personal = \"sk-ok\"").unwrap());
+		assert_eq!(
+			setup().cloud.map(|cloud| cloud.model),
+			Some(GPT_IMAGE.to_string())
+		);
+		assert!(available());
+		configure(&Env::from_toml_str("provider = \"local\"").unwrap());
+		assert_eq!(setup().cloud, None);
+		// With nothing from a provider, an image can be drawn only where the engine has a build.
+		assert_eq!(available(), local::SUPPORTED);
+	}
+
+	#[test]
 	fn the_engine_is_which_was_asked_or_whichever_is_there() {
-		let _turn = turn();
-		configured(None);
-		assert_eq!(plan("local", "").unwrap().engine, Engine::Local);
 		// With no cloud model, the default is the machine, and the cloud is refused with the way
 		// out in the message.
-		assert_eq!(plan("", "").unwrap().engine, Engine::Local);
-		assert_eq!(plan("auto", "").unwrap().engine, Engine::Local);
-		let refused = plan("cloud", "").unwrap_err();
+		assert_eq!(
+			planned(None, true, 0, "local", "").unwrap().engine,
+			Engine::Local
+		);
+		assert_eq!(
+			planned(None, true, 0, "", "").unwrap().engine,
+			Engine::Local
+		);
+		assert_eq!(
+			planned(None, true, 0, "auto", "").unwrap().engine,
+			Engine::Local
+		);
+		let refused = planned(None, true, 0, "cloud", "").unwrap_err();
 		assert!(refused.contains("image_model"), "{refused}");
 
-		configured(Some(("gpt-image-1", "sk-ok")));
-		assert_eq!(plan("", "").unwrap().engine, Engine::Cloud);
-		assert_eq!(plan("local", "").unwrap().engine, Engine::Local);
+		// With a cloud model, that is the default, and the machine is asked for by name.
+		let gpt = a_cloud(GPT_IMAGE);
+		assert_eq!(
+			planned(Some(&gpt), true, 0, "", "").unwrap().engine,
+			Engine::Cloud
+		);
+		assert_eq!(
+			planned(Some(&gpt), true, 0, "local", "").unwrap().engine,
+			Engine::Local
+		);
+
+		// A platform with no build of the engine draws in the cloud only.
+		let refused = planned(Some(&gpt), false, 0, "local", "").unwrap_err();
+		assert!(refused.contains("no build for this platform"), "{refused}");
+		assert_eq!(
+			planned(Some(&gpt), false, 0, "", "").unwrap().engine,
+			Engine::Cloud
+		);
+		// With neither, there is no way to draw, and it is said which one is missing.
+		let refused = planned(None, false, 0, "local", "").unwrap_err();
+		assert!(refused.contains("no build for this platform"), "{refused}");
+		let refused = planned(None, false, 0, "", "").unwrap_err();
+		assert!(refused.contains("no build for this platform"), "{refused}");
+		let refused = planned(None, false, 0, "cloud", "").unwrap_err();
+		assert!(refused.contains("image_model"), "{refused}");
 	}
 
 	#[test]
 	fn a_plan_says_what_draws_how_big_and_what_it_costs() {
-		let _turn = turn();
-		configured(Some(("gpt-image-1", "sk-ok")));
-		let square = plan("", "").unwrap();
+		let gpt = a_cloud(GPT_IMAGE);
+		let square = planned(Some(&gpt), true, 0, "", "").unwrap();
 		assert_eq!((square.width, square.height), (1024, 1024));
 		assert_eq!(square.aspect, Aspect::Square);
+		assert_eq!(square.engine_name(), "cloud gpt-image-1");
 		assert_eq!(
 			square.describe(),
 			"cloud gpt-image-1 · 1024×1024 · about $0.011"
 		);
-		let tall = plan("", "portrait").unwrap();
+		let tall = planned(Some(&gpt), true, 0, "", "portrait").unwrap();
 		assert_eq!((tall.width, tall.height), (1024, 1536));
 		assert_eq!(tall.aspect, Aspect::Portrait);
 		assert!(
@@ -437,24 +528,35 @@ mod tests {
 			tall.describe()
 		);
 		// A model with no price this can vouch for says so instead of guessing.
-		configured(Some(("some-image-model", "sk-ok")));
+		let other = a_cloud("some-image-model");
 		assert_eq!(
-			plan("", "").unwrap().describe(),
+			planned(Some(&other), true, 0, "", "").unwrap().describe(),
 			"cloud some-image-model · 1024×1024 · at the service's price"
 		);
 
-		let wide = plan("local", "wide").unwrap();
+		let wide = planned(None, true, 0, "local", "wide").unwrap();
 		assert_eq!((wide.width, wide.height), (576, 384));
 		assert_eq!(wide.aspect, Aspect::Landscape);
-		assert_eq!(plan("local", "9:16").unwrap().aspect, Aspect::Portrait);
-		let said = wide.describe();
-		assert!(
-			said.starts_with("local sd-turbo · 576×384 · on this machine, nothing to pay"),
-			"{said}"
+		assert_eq!(wide.engine_name(), "local sd-turbo");
+		assert_eq!(
+			wide.describe(),
+			"local sd-turbo · 576×384 · on this machine, nothing to pay"
+		);
+		assert_eq!(
+			planned(None, true, 0, "local", "9:16").unwrap().aspect,
+			Aspect::Portrait
+		);
+		// Before the first image, it says what is still to be fetched.
+		assert_eq!(
+			planned(None, true, 2_605_529_517, "local", "")
+				.unwrap()
+				.describe(),
+			"local sd-turbo · 512×512 · on this machine, nothing to pay · the first image \
+			 downloads 2.6 GB, once"
 		);
 
 		assert!(
-			plan("", "round")
+			planned(None, true, 0, "", "round")
 				.unwrap_err()
 				.contains("square, landscape and portrait")
 		);
@@ -462,9 +564,11 @@ mod tests {
 
 	#[test]
 	fn an_approval_shows_the_prompt_the_file_and_the_engine() {
-		let _turn = turn();
-		configured(Some(("gpt-image-1", "sk-ok")));
-		let said = approval(
+		let gpt = a_cloud(GPT_IMAGE);
+		let said = approval_with(
+			Some(&gpt),
+			true,
+			0,
 			"image_gen",
 			r#"{"prompt":"a red fox in the snow","aspect":"landscape"}"#,
 		)
@@ -473,7 +577,10 @@ mod tests {
 			said,
 			"a red fox in the snow · images/a-red-fox-in-the-snow.png · cloud gpt-image-1 · 1536×1024 · about $0.016"
 		);
-		let named = approval(
+		let named = approval_with(
+			Some(&gpt),
+			true,
+			0,
 			"image_gen",
 			r#"{"prompt":"a teapot","path":"docs/teapot.png","engine":"local"}"#,
 		)
@@ -484,17 +591,38 @@ mod tests {
 		);
 		// A long prompt is cut to one line.
 		let long = "word ".repeat(60);
-		let said = approval("image_gen", &format!(r#"{{"prompt":"{long}"}}"#)).unwrap();
+		let said = approval_with(
+			Some(&gpt),
+			true,
+			0,
+			"image_gen",
+			&format!(r#"{{"prompt":"{long}"}}"#),
+		)
+		.unwrap();
 		assert!(
 			said.starts_with("word word word") && said.contains('…'),
 			"{said}"
 		);
-		// Any other tool, and what cannot be read, is described as any other call is.
-		assert!(approval("swarm_orchestrate", r#"{"prompt":"a teapot"}"#).is_none());
-		assert!(approval("image_gen", "not json").is_none());
+		// Any other tool, what cannot be read, and what cannot be drawn as it asks are described
+		// as any other call is.
 		assert!(
-			approval("image_gen", r#"{"engine":"cloud"}"#).is_none(),
+			approval_with(
+				Some(&gpt),
+				true,
+				0,
+				"swarm_orchestrate",
+				r#"{"prompt":"a teapot"}"#
+			)
+			.is_none()
+		);
+		assert!(approval_with(Some(&gpt), true, 0, "image_gen", "not json").is_none());
+		assert!(
+			approval_with(Some(&gpt), true, 0, "image_gen", r#"{"engine":"cloud"}"#).is_none(),
 			"no prompt in it"
+		);
+		// Nothing to draw with on a machine with no build of the engine.
+		assert!(
+			approval_with(None, false, 0, "image_gen", r#"{"prompt":"a teapot"}"#).is_none()
 		);
 	}
 
