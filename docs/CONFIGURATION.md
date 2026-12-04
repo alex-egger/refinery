@@ -1,6 +1,7 @@
 # Configuration
 
-refinery needs one API key and finds it on its own. The first place that has one wins:
+refinery finds an API key on its own, and with none at all it uses a model on your machine. The
+first place that has a key wins:
 
 | # | Where | What it reads |
 |---|-------|---------------|
@@ -9,6 +10,7 @@ refinery needs one API key and finds it on its own. The first place that has one
 | 3 | A `.env` file in the project | `OPENAI_API_KEY`, then `ANTHROPIC_API_KEY` |
 | 4 | Your config file | `personal` and `or_url` |
 | 5 | The environment | `OPENAI_API_KEY`, then `ANTHROPIC_API_KEY` |
+| 6 | None of those | `provider = "local"`: the model on this machine, described below |
 
 So the shortest path in is:
 
@@ -36,6 +38,7 @@ directory. "Your config file" is `config.toml` in `~/.config/refinery/` (Linux, 
 | `OPENAI_API_KEY` | `OPENAI_BASE_URL`, `OPENAI_MODEL` | api.openai.com, `gpt-5.4-mini` |
 | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL` | api.anthropic.com, `claude-haiku-4-5` |
 | `REFINERY_API_KEY` | `REFINERY_BASE_URL`, `REFINERY_MODEL` | OpenAI, or Anthropic for a key starting `sk-ant-` |
+| `REFINERY_PROVIDER` | `REFINERY_LOCAL_PORT` | `local` picks the model on this machine over any key; the port is 18421 |
 
 ## Config file
 
@@ -47,6 +50,7 @@ then the project's `.env.toml` on top of it. Keys are matched case-insensitively
 personal = "sk-..."                       # with no address: OpenAI's, or Anthropic's when it starts with sk-ant-
 or_url = "https://openrouter.ai/api/v1"   # any endpoint that speaks the OpenAI API
 # provider = "anthropic"                  # or "openai", or "compatible" (the default when or_url is set)
+# provider = "local"                      # the model on this machine, key or no key
 
 # Optional session defaults
 model = "kimi"        # "kimi", "glm", "cheap", or any "provider/model-id"
@@ -58,3 +62,26 @@ files (`*.example`, `*.sample`, `*.template`) are never loaded as live configura
 workspace sandbox blocks tool access to real credential files. See
 [docs/SWARM_RUNBOOK.md](SWARM_RUNBOOK.md) for operator procedures and
 [docs/RSI_HANDOFF.md](RSI_HANDOFF.md) for the extension workflow.
+
+## The model on this machine
+
+With no key found anywhere, or with `provider = "local"` in a file, or `REFINERY_PROVIDER=local`,
+the agent talks to Liquid's LFM2.5-1.2B-Instruct served by [mistral.rs](https://github.com/EricLBuehler/mistral.rs)
+on `127.0.0.1:18421`. refinery looks for the engine in `~/.cache/refinery/engine/<platform>/mistralrs`,
+downloads it once from its release (36 MB, checked against the checksum GitHub reports for it), and
+starts it. The engine fetches the model (0.8 GB as a Q4_K_M GGUF) into `~/.cache/refinery/hf` on
+its first start. The engine's log is `~/.cache/refinery/logs/mistralrs.log`. A server already
+listening on the port is used as it is and left running when the session ends; one that a session
+started is stopped with it.
+
+It is a small model, and the session is set up for one unless the config says otherwise:
+
+| Setting | Default with any model | Default with the local model |
+|---|---|---|
+| `max_turns` | 300 | 8 |
+| `compaction` | `balanced` | `ultra`, so the history is pruned early |
+| Sampling | the provider's | temperature 0 |
+| Tools | by model ceiling | six: `read_directory`, `read_file`, `grep`, `write_file`, `patch_lines`, `shell` |
+
+A `max_turns` or a compaction setting in a file is respected as written. To try the model with a
+key in place: `REFINERY_PROVIDER=local cargo run --release --locked`.

@@ -24,6 +24,15 @@ for at least 2.2 seconds so it can be read, any key skips it once the agent is r
 card reports how long the agent actually took, which model is in use, and where its key came from.
 The key is found on its own; the order is in [CONFIGURATION.md](CONFIGURATION.md).
 
+With no key anywhere, the card's provider line reads `local · no API key found`: the session runs on
+the model on this machine, started under the splash (the first time downloads the engine and the
+model), and a note under the card says so. The card's tool line counts what the session's model can
+actually call, not everything that is mounted.
+
+Outside a git repository, a note says that convoys, worktrees and the Refinery are off. The
+`/convoy`, `/refinery`, `/worktrees`, `/swarm`, `/escalations` and `/proofpatch` commands answer that
+they need a repository, and the tools behind them are not offered to the model.
+
 ![The startup splash](../assets/splash.png)
 
 ## Concurrent tabs (Workbench)

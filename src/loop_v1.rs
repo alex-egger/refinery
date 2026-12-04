@@ -14,6 +14,9 @@
 
 /// Embedded system prompt guiding the agent's behavior and tool workflow.
 pub(crate) static SYSTEM_PROMPT: &str = include_str!("./system.md");
+/// The short one, for the model on this machine: six tools and the rule that a tool result is
+/// answered, not asked for again.
+pub(crate) static LOCAL_SYSTEM_PROMPT: &str = include_str!("./local_system.md");
 
 pub mod build_info;
 
@@ -21,6 +24,7 @@ pub(crate) mod agent;
 pub(crate) mod budget;
 pub(crate) mod dotenv;
 pub(crate) mod llm_retry;
+pub(crate) mod local;
 pub(crate) mod loop_lab;
 pub(crate) mod mcp;
 pub(crate) mod model;

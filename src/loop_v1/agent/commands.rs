@@ -11,7 +11,8 @@ use crate::{
 	loop_v1::{
 		dotenv::Provider,
 		model::{
-			ANTHROPIC_MODELS, CHEAP_MODEL, DEFAULT_MODEL, GLM_5_3, ModelSpec, OPENAI_MODELS,
+			ANTHROPIC_MODELS, CHEAP_MODEL, DEFAULT_MODEL, GLM_5_3, LOCAL_MODEL, ModelSpec,
+			OPENAI_MODELS,
 		},
 		tui::{
 			InlineTui, Verbosity,
@@ -32,6 +33,7 @@ fn switchable(provider: Provider) -> String {
 		}
 		Provider::OpenAi => OPENAI_MODELS.join(" · "),
 		Provider::Anthropic => ANTHROPIC_MODELS.join(" · "),
+		Provider::Local => format!("local ({LOCAL_MODEL}), the one model this machine serves"),
 	}
 }
 
@@ -100,6 +102,20 @@ pub(super) async fn handle_slash_command(
 				)?;
 			} else {
 				let spec: ModelSpec = arg.parse().map_err(crate::AnyError::from)?;
+				// The server on this machine serves one model. Anywhere else it is a fresh
+				// start away, with no key to remove.
+				if provider == Provider::Local && spec != ModelSpec::Local {
+					tui.commit_error(&format!(
+						"'{arg}' is not served here: the server on this machine has one model, {LOCAL_MODEL}. Add an API key to use another."
+					))?;
+					return Ok(SlashOutcome::Continue);
+				}
+				if provider != Provider::Local && spec == ModelSpec::Local {
+					tui.commit_error(&format!(
+						"'{arg}' is the model on this machine, used when no API key is found. Start refinery with REFINERY_PROVIDER=local to try it."
+					))?;
+					return Ok(SlashOutcome::Continue);
+				}
 				// The presets are OpenRouter IDs, which only a compatible endpoint serves.
 				if provider != Provider::Compatible && !matches!(spec, ModelSpec::Custom(_)) {
 					tui.commit_error(&format!(
@@ -465,7 +481,15 @@ pub(super) async fn handle_slash_command(
 		}
 
 		ParsedCommand::Swarm(command, arg) => {
-			super::swarm_commands::handle_swarm_command(command, arg, tui).await?;
+			// Convoys, worktrees and the Refinery all land through git. Outside a repository
+			// there is nothing for these to act on.
+			if !crate::loop_v1::swarm::worktree::workspace_is_git_repo() {
+				tui.commit_error(&format!(
+					"/{command} needs a git repository, and this directory is not in one"
+				))?;
+			} else {
+				super::swarm_commands::handle_swarm_command(command, arg, tui).await?;
+			}
 		}
 
 		ParsedCommand::Unknown(other) => {

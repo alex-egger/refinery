@@ -78,11 +78,23 @@ const MINIMAL: &[&str] = &[
 	"pdf_read",
 ];
 
+/// The model on this machine. Six tools whose schemas it can hold at once: it reads, searches,
+/// writes and patches, and runs a command behind the approval prompt.
+const LOCAL: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"write_file",
+	"patch_lines",
+	"shell",
+];
+
 pub(crate) fn model_tool_ceiling(model: &ModelSpec) -> &'static [&'static str] {
 	match model {
 		ModelSpec::Cheap | ModelSpec::Hy4 => MINIMAL,
 		ModelSpec::Custom(_) => COMPACT,
 		ModelSpec::Glm | ModelSpec::Kimi => FULL,
+		ModelSpec::Local => LOCAL,
 	}
 }
 
@@ -124,6 +136,30 @@ mod tests {
 		let custom = ModelSpec::Custom("provider/model".to_string());
 		assert!(native_tool_allowed(&custom, "shell"));
 		assert!(!native_tool_allowed(&custom, "commit_host_patch"));
+	}
+
+	#[test]
+	fn the_local_model_gets_six_tools_and_no_swarm() {
+		let local = ModelSpec::Local;
+		assert_eq!(model_tool_ceiling(&local).len(), 6);
+		for name in [
+			"read_file",
+			"write_file",
+			"patch_lines",
+			"grep",
+			"shell",
+			"read_directory",
+		] {
+			assert!(native_tool_allowed(&local, name), "{name}");
+		}
+		for withheld in [
+			"delegate_task",
+			"swarm_orchestrate",
+			"commit_host_patch",
+			"cargo_verify",
+		] {
+			assert!(!native_tool_allowed(&local, withheld), "{withheld}");
+		}
 	}
 
 	#[test]
