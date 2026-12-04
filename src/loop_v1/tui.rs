@@ -51,7 +51,10 @@ use std::{
 
 use crossterm::{
 	cursor::SetCursorStyle,
-	event::{self, DisableBracketedPaste, EnableBracketedPaste, Event},
+	event::{
+		self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyboardEnhancementFlags,
+		PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+	},
 	execute,
 	terminal::{disable_raw_mode, enable_raw_mode, size as terminal_size},
 };
@@ -68,7 +71,8 @@ use tokio::sync::mpsc;
 use crate::Result;
 use chrome::{
 	build_approval_lines, build_composer_bottom_border, build_composer_top_border,
-	build_queued_prompt_lines, build_status_line, composer_border_color, frame_composer_line,
+	build_queued_prompt_lines, build_status_line, build_tab_line, composer_border_color,
+	frame_composer_line,
 };
 use deck::build_deck_lines;
 use render::{build_live_preview_rows, render_plain_lines_to_rows};
@@ -214,7 +218,14 @@ impl InlineTui {
 
 		enable_raw_mode()?;
 		let mut stdout = io::stdout();
-		let _ = execute!(stdout, EnableBracketedPaste);
+		// On a terminal that speaks the kitty keyboard protocol, keys that share a byte with
+		// another (Ctrl+Tab and Tab, Shift+Enter and Enter) arrive apart from then on. One that
+		// does not ignores the request.
+		let _ = execute!(
+			stdout,
+			EnableBracketedPaste,
+			PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+		);
 
 		let backend = CrosstermBackend::new(stdout);
 		let terminal = match Terminal::with_options(
@@ -225,7 +236,11 @@ impl InlineTui {
 		) {
 			Ok(t) => t,
 			Err(err) => {
-				let _ = execute!(io::stdout(), DisableBracketedPaste);
+				let _ = execute!(
+					io::stdout(),
+					PopKeyboardEnhancementFlags,
+					DisableBracketedPaste
+				);
 				let _ = disable_raw_mode();
 				return Err(err.into());
 			}
@@ -516,7 +531,14 @@ impl InlineTui {
 
 			// Every row below is placed relative to `area.y`: the viewport starts wherever the
 			// cursor was, which is usually near the bottom of the terminal, not at row 0.
-			// 1. Header: Ember on a rule at the top-left of the window, the rule on to the edge.
+			// 1. Header: Ember on a rule at the top-left of the window, the rule on to the edge,
+			// and the tabs standing on it, the active one on a lit piece of the rule.
+			let tab_line = (geo.header_h > 0)
+				.then(|| {
+					let room = usize::from(area.width - mascot::COLS - 1);
+					build_tab_line(workbench.tabs(), workbench.active_index(), room)
+				})
+				.flatten();
 			if geo.header_h > 0 {
 				render_cell_rows(
 					frame,
@@ -534,6 +556,29 @@ impl InlineTui {
 					),
 					&[rule],
 				);
+				if let Some(tabs) = &tab_line {
+					let (x, w) = (area.x + mascot::COLS + 1, area.width - mascot::COLS - 1);
+					let labels =
+						render_plain_lines_to_rows(std::slice::from_ref(&tabs.labels), w)
+							.into_iter()
+							.next()
+							.unwrap_or_default();
+					render_cell_rows(
+						frame,
+						Rect::new(x, area.y + mascot::ROWS - 2, w, 1),
+						&[labels],
+					);
+					render_cell_rows(
+						frame,
+						Rect::new(
+							x + u16::try_from(tabs.lit_at).unwrap_or(u16::MAX),
+							area.y + mascot::ROWS - 1,
+							u16::try_from(tabs.lit.len()).unwrap_or(u16::MAX),
+							1,
+						),
+						std::slice::from_ref(&tabs.lit),
+					);
+				}
 			}
 
 			// 2. Transcript tail, bottom-aligned so its last row touches the live region.
@@ -616,11 +661,16 @@ impl InlineTui {
 			}
 
 			// 6. Status line, always the last row. It carries the key hints only when the terminal
-			// is too small for the deck.
+			// is too small for the deck, and counts the tabs only when there is no rule to stand
+			// them on.
 			let status_line = build_status_line(
 				composer,
 				status,
-				workbench.tab_summary(),
+				if tab_line.is_some() {
+					None
+				} else {
+					workbench.tab_summary()
+				},
 				area.width,
 				tick,
 				geo.perch_h == 0,
@@ -667,6 +717,7 @@ impl Drop for InlineTui {
 		let _ = execute!(
 			io::stdout(),
 			SetCursorStyle::DefaultUserShape,
+			PopKeyboardEnhancementFlags,
 			DisableBracketedPaste
 		);
 		let _ = disable_raw_mode();
@@ -681,6 +732,7 @@ fn install_panic_hook() {
 			let _ = execute!(
 				io::stdout(),
 				SetCursorStyle::DefaultUserShape,
+				PopKeyboardEnhancementFlags,
 				DisableBracketedPaste
 			);
 			let _ = disable_raw_mode();

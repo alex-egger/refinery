@@ -79,19 +79,38 @@ that answers up front.
 
 Independent interactive sessions run concurrently in one harness. Each tab owns its
 conversation history, streaming/queued turns, prompt draft, token/USD accounting, and
-verification scope; a turn in one tab does not block turns in another. Running, queued,
-and unread markers are tracked per tab in the status line (`2/3 tabs ▶` means another tab
-is busy), and background-tab completions
-are surfaced without stealing the active view. Cancelling a turn always uses the scope
-of the tab that started it, even when other tabs have turns running.
+verification scope; a turn in one tab does not block turns in another. Background-tab
+completions are surfaced without stealing the active view, and cancelling a turn always uses
+the scope of the tab that started it, even when other tabs have turns running.
+
+With more than one tab open, the tabs stand on Ember's rule at the top of the window, each
+with its number and name: `▶` while a turn runs or a prompt is queued in it, `+3` for three
+turns unread, and `•` for an unsent draft. The active tab is the bright one, on a piece of the
+rule that is cyan. On a terminal too small for the rule, the status line counts the tabs
+instead (`2/3 tabs ▶`). When they do not all fit, the ones farthest from the active tab are
+left out and an ellipsis stands for them.
+
+A tab is named after the first prompt typed into it, so `Walk the permissions` is what the tab
+is called from then on. One made with a name keeps it, and `/tabrename` changes it.
+
+The commands go by vim's names, with its abbreviations and its counts. `2gt` is the second tab
+from the start and `2gT` two tabs back; a count past the end lands on the last tab.
 
 | Tab command | Alias / key | Purpose |
 | :--- | :--- | :--- |
-| `/tab new [title]` | `/tabnew`, `Ctrl+T` | Create an independent tab (optionally titled) |
-| `/tab switch <id>` · `/tabnext` · `/tabprev` | `/tabselect <id>`, `Ctrl+Tab` / `Ctrl+Shift+Tab`, `gt` / `gT` (Normal) | Switch active tab |
+| `/tab new [title]` | `/tabnew`, `:tabe[dit]`, `:tabnew`, `Ctrl+T` | Create an independent tab (optionally titled) |
+| `/tabnext [n]` | `/tabn[ext]`, `/tab next [n]`, `Ctrl+Tab`, `gt`, `2gt` | The next tab, or the `n`th from the start |
+| `/tabprev [n]` | `/tabp[revious]`, `:tabN[ext]`, `/tab prev [n]`, `Ctrl+Shift+Tab`, `gT`, `2gT` | The previous tab, or `n` tabs back |
+| `/tabfirst` · `/tablast` | `:tabfir[st]`, `:tabr[ewind]`, `:tabl[ast]`, `/tab first`, `/tab last` | The first tab, the last one |
+| `/tab switch <id>` | `/tabselect <id>` | Switch to a tab by its session id |
 | `/tab rename <title>` | `/tabrename <title>` | Rename the active tab |
-| `/tabs` · `/tab list` | `F2` palette | List tabs with running/queued/draft/unread state |
-| `/tabclose [id]` | `/tab close [id]` | Close an idle tab by id (defaults to active); refuses if it still owns turns, queued prompts, subagents or swarm jobs |
+| `/tabs` · `/tab list` | `:tabs`, `F2` palette | List tabs with running/queued/draft/unread state |
+| `/tabclose [id]` | `:tabc[lose] [id]`, `/tab close [id]` | Close an idle tab by id (defaults to active); refuses if it still owns turns, queued prompts, subagents or swarm jobs |
+
+`Ctrl+Tab`, `Ctrl+Shift+Tab` and `Shift+Enter` share a byte with `Tab` and `Enter` on an old
+terminal. refinery asks the terminal to send its keys apart (the kitty keyboard protocol, which
+kitty, foot, Ghostty, WezTerm and recent Alacritty speak), and where that is refused they are
+`Tab` and `Enter`; `gt`, `gT` and `Alt+Enter` work everywhere.
 
 ## Modal Keybindings
 
@@ -112,7 +131,8 @@ of the tab that started it, even when other tabs have turns running.
 | `x` `X` · `r<ch>` · `~` · `J` | Delete char, replace char, toggle case, or join lines |
 | `yy` `Y` `yw` · `p` `P` | Yank lines/motions and paste after/before cursor |
 | `u` / `Ctrl+R` | Multi-step undo / redo |
-| `:` | Enter **Ex Command Mode** (`:q`, `:w`, `:d`, `:help`, `:tools`, `:v`, `:model`, `:c`, `:clear`) without losing an unsent draft |
+| `gt` · `gT` · `{count}gt` · `{count}gT` | Next tab, previous tab, the `n`th tab from the start, `n` tabs back |
+| `:` | Enter **Ex Command Mode** (`:q`, `:w`, `:d`, `:help`, `:tools`, `:v`, `:model`, `:c`, `:clear`, `:tabn`) without losing an unsent draft |
 | `ZZ` / `ZQ` · `Ctrl+C` | Submit-or-exit / quit immediately · Global interrupt (cancel stream, clear draft, or exit) |
 
 ## Slash & `:ex` Commands
@@ -129,7 +149,7 @@ of the tab that started it, even when other tabs have turns running.
 | `/s [raw]` (`/p`) | `:s`, `:history` | Inspect conversation history summary (`:s raw` for full `Debug` dump) |
 | `/c` (`/compact`) | `:c`, `:compact` | Compact history to recent turns aligned cleanly to a user turn boundary |
 | `/context` (`/tokens`) | — | Inspect context tokens, system prompt & tool schema costs, message distribution, tombstone/folded counts, largest contributors, and watermark limits |
-| `/tab new [title]` · `/tab switch <id>` · `/tabs` · `/tabclose [id]` | — | Create, switch, list, and safely close concurrent tabs (see above) |
+| `/tab new [title]` · `/tabnext [n]` · `/tabprev [n]` · `/tab switch <id>` · `/tabs` · `/tabclose [id]` | `:tabe`, `:tabn`, `:tabp`, `:tabl` | Create, switch, list, and safely close concurrent tabs (see above) |
 | `/clear` (`/reset`) | `:clear` | Clear conversation history (`:d` clears only the composer draft) |
 | `/swarm` · `/convoy` · `/refinery` | — | Configure swarms, inspect/pause/resume per-Convoy supervisor, create/inspect/dispatch Convoys, run the Refinery |
 | `/escalations` · `/worktrees` | — | Review blockers and managed Git worktrees (`/worktrees prune` is Mayor-only) |

@@ -1133,6 +1133,10 @@ fn submit_prompt<'a>(
 	let result = if let Some(index) = sessions.iter().position(|state| state.id == active_id) {
 		let state = &mut sessions[index];
 		state.auto_verify_used = false;
+		// A tab is named after the first prompt typed into it, unless it was named when made.
+		if tui.workbench_mut().title_from_prompt(active_id, &input) {
+			state.title = tui.workbench().active().title.clone();
+		}
 		let Some(input) = state.prompt_or_queue_for_model_switch(
 			input,
 			model_switch_pending && active_turn.is_none(),

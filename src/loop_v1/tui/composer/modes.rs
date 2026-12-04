@@ -4,7 +4,8 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{
 	super::workbench::{
-		CMD_OPS, CMD_PALETTE, CMD_TAB_CLOSE, CMD_TAB_NEW, CMD_TAB_NEXT, CMD_TAB_PREV, CMD_TABS,
+		CMD_OPS, CMD_PALETTE, CMD_TAB_CLOSE, CMD_TAB_FIRST, CMD_TAB_LAST, CMD_TAB_NEW,
+		CMD_TAB_NEXT, CMD_TAB_PREV, CMD_TABS,
 	},
 	Composer, ComposerAction, VimMode,
 	motions::{next_str_boundary, prev_str_boundary},
@@ -246,18 +247,20 @@ impl Composer {
 					ComposerAction::Command(format!("/c {rest}"))
 				}
 			}
-			"tabnew" => ComposerAction::Command(if rest.is_empty() {
-				CMD_TAB_NEW.to_string()
-			} else {
-				format!("{CMD_TAB_NEW} {rest}")
-			}),
-			"tabnext" => ComposerAction::Command(CMD_TAB_NEXT.to_string()),
-			"tabprev" => ComposerAction::Command(CMD_TAB_PREV.to_string()),
-			"tabclose" => ComposerAction::Command(if rest.is_empty() {
-				CMD_TAB_CLOSE.to_string()
-			} else {
-				format!("{CMD_TAB_CLOSE} {rest}")
-			}),
+			// Tabs, by vim's names and its abbreviations. A count goes with them: `:tabnext 2` is
+			// the second tab, `:tabprevious 2` is two back, `:tabclose 3` closes that one.
+			"tabnew" | "tabe" | "tabedit" => {
+				ComposerAction::Command(with_rest(CMD_TAB_NEW, rest))
+			}
+			"tabnext" | "tabn" => ComposerAction::Command(with_rest(CMD_TAB_NEXT, rest)),
+			"tabprev" | "tabp" | "tabprevious" | "tabN" | "tabNext" => {
+				ComposerAction::Command(with_rest(CMD_TAB_PREV, rest))
+			}
+			"tabfirst" | "tabfir" | "tabrewind" | "tabr" => {
+				ComposerAction::Command(CMD_TAB_FIRST.to_string())
+			}
+			"tablast" | "tabl" => ComposerAction::Command(CMD_TAB_LAST.to_string()),
+			"tabclose" | "tabc" => ComposerAction::Command(with_rest(CMD_TAB_CLOSE, rest)),
 			"tabs" => ComposerAction::Command(CMD_TABS.to_string()),
 			"palette" => ComposerAction::Command(CMD_PALETTE.to_string()),
 			"ops" => ComposerAction::Command(CMD_OPS.to_string()),
@@ -292,5 +295,14 @@ impl Composer {
 			self.history.push(submitted.clone());
 		}
 		ComposerAction::Submit(submitted)
+	}
+}
+
+/// A command with what follows it on the `:` line, if anything does.
+fn with_rest(command: &str, rest: &str) -> String {
+	if rest.is_empty() {
+		command.to_string()
+	} else {
+		format!("{command} {rest}")
 	}
 }
