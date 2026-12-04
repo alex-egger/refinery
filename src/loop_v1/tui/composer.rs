@@ -8,9 +8,11 @@
 //! - [`visual`]: Soft-wrapped visual line layout and terminal cursor coordinates.
 //! - [`complete`]: The list `@` and `$ ` open while they are typed, and what a chosen entry puts
 //!   in the draft.
+//! - [`images`]: Images read from the clipboard, waiting in the draft for the next prompt.
 
 mod complete;
 mod editing;
+mod images;
 mod modes;
 mod motions;
 mod normal;
@@ -21,6 +23,7 @@ use std::sync::Arc;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use super::workbench::{CMD_OPS, CMD_PALETTE, CMD_TAB_NEW, CMD_TAB_NEXT, CMD_TAB_PREV};
+use crate::loop_v1::clipboard::ClipboardImage;
 use complete::Completion;
 pub(crate) use complete::Sources;
 
@@ -156,6 +159,8 @@ pub struct Composer {
 	/// What `@` and `$ ` offer: handed over by the host.
 	sources: Arc<Sources>,
 	completion: Option<Completion>,
+	/// Images read from the clipboard, to go with the next prompt sent.
+	attachments: Vec<ClipboardImage>,
 }
 
 impl Composer {

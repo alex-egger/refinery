@@ -4,6 +4,7 @@
 //! - [`agent`]: Main interactive event loop, slash commands, and streaming turn state machine.
 //! - [`build_info`]: Build-time Git/source identity and on-demand restart-drift provenance.
 //! - [`budget`]: Multi-dimensional turn, token, and USD spend budgets with soft-landing synthesis hooks.
+//! - [`clipboard`]: An image read from the system clipboard, to go with the next prompt.
 //! - [`dotenv`]: `.env.toml` credential discovery and parsing.
 //! - [`llm_retry`]: Resilient `CompletionModel` wrapper with `429` rate-limit sleeps, exponential backoff, and structured `serde` error diagnostics.
 //! - [`mcp`]: Concurrent external MCP server bootstrap and tool registration.
@@ -23,6 +24,7 @@ pub mod build_info;
 
 pub(crate) mod agent;
 pub(crate) mod budget;
+pub(crate) mod clipboard;
 pub(crate) mod dotenv;
 pub(crate) mod llm_retry;
 pub(crate) mod local;

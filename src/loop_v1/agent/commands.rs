@@ -41,6 +41,7 @@ mod budget;
 mod compaction;
 mod help;
 mod parsing;
+mod paste;
 mod permissions;
 mod status;
 mod summary;
@@ -58,6 +59,7 @@ pub(super) use self::{
 		handle_prune_command,
 	},
 	parsing::{ParsedCommand, SlashOutcome, parse_slash_command},
+	paste::handle_paste_command,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -223,6 +225,8 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Permissions(arg) => {
 			permissions::handle_permissions_command(arg, tui, tool_names)?
 		}
+		// Answered before this is reached, where the draft is in reach.
+		ParsedCommand::Paste(_) => {}
 		ParsedCommand::Clear => {
 			let count = messages.len();
 			messages.clear();

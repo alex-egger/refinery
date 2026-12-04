@@ -287,11 +287,13 @@ impl Composer {
 		self.redo_stack.clear();
 		self.pending.clear();
 		self.mode = VimMode::Insert;
+		self.completion = None;
 
-		if submitted.is_empty() {
+		// Nothing typed sends nothing, unless an image is waiting to go.
+		if submitted.is_empty() && self.attachments.is_empty() {
 			return ComposerAction::None;
 		}
-		if self.history.last() != Some(&submitted) {
+		if !submitted.is_empty() && self.history.last() != Some(&submitted) {
 			self.history.push(submitted.clone());
 		}
 		ComposerAction::Submit(submitted)

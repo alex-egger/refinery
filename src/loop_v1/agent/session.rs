@@ -15,7 +15,10 @@ use crate::{
 	Result,
 	loop_v1::{
 		agent::{
-			commands::{SlashOutcome, handle_slash_command},
+			commands::{
+				ParsedCommand, SlashOutcome, handle_paste_command, handle_slash_command,
+				parse_slash_command,
+			},
 			turn::ActiveTurn,
 		},
 		budget::{GLOBAL_BUDGET, SharedBudget},
@@ -245,6 +248,11 @@ pub(super) async fn handle_command_input<'a>(
 	other_turns_active: bool,
 	active_turn: &mut Option<ActiveTurn<'a>>,
 ) -> Result<SessionAction> {
+	// `/paste` reads an image for the draft, which only this caller has in reach.
+	if let ParsedCommand::Paste(arg) = parse_slash_command(raw) {
+		handle_paste_command(arg, tui, composer, provider).await?;
+		return Ok(SessionAction::Continue);
+	}
 	match handle_slash_command(
 		raw,
 		tui,
@@ -307,6 +315,8 @@ pub(super) async fn handle_command_input<'a>(
 					messages,
 					*verbosity,
 					&mut Vec::new(),
+					// A steering directive is sent as it is: no image goes with it.
+					&mut Composer::default(),
 					active_turn,
 					queued_prompts,
 					true,
@@ -333,6 +343,8 @@ pub(super) async fn handle_command_input<'a>(
 }
 
 /// Queue a prompt for the next turn, or start it now when no turn is active.
+/// Start a turn for `prompt`, or queue it behind the one running. When it starts at once it
+/// takes what goes with it from `composer`: the images read from the clipboard.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn enqueue_or_start<'a>(
 	prompt: String,
@@ -341,6 +353,7 @@ pub(super) fn enqueue_or_start<'a>(
 	messages: &[Message],
 	verbosity: Verbosity,
 	shell_notes: &mut Vec<String>,
+	composer: &mut Composer,
 	active_turn: &mut Option<ActiveTurn<'a>>,
 	queued_prompts: &mut VecDeque<String>,
 	front: bool,
@@ -359,6 +372,7 @@ pub(super) fn enqueue_or_start<'a>(
 			prompt,
 			shell_preamble(shell_notes),
 			verbosity,
+			composer.take_attachments(),
 			messages,
 		)?;
 		shell_notes.clear();
