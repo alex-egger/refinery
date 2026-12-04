@@ -22,7 +22,7 @@ pub(crate) fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
 		Ok(resolved) => resolved,
 		Err(error) => {
 			return match step_through(path) {
-				Some(resolved) => Ok(resolved),
+				Some(resolved) => Ok(plain(resolved)),
 				None => Err(error),
 			};
 		}
