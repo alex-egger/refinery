@@ -560,9 +560,7 @@ impl AgentLoop {
 					maybe_approval = approval_rx.recv(), if approvals_open => {
 						match maybe_approval {
 							Ok(ApprovalEvent::Requested(request)) => {
-								let session_id = request.session_id;
 								tui.workbench_mut().push_approval(request);
-								mark_unread_if_background(&mut tui, session_id);
 							}
 							Ok(ApprovalEvent::Resolved {
 								request_id,
@@ -917,6 +915,9 @@ fn restore_session_turn<'a>(
 	}
 }
 
+/// Count a turn that ended in a tab that is not the one on screen, so its `+n` is the number of
+/// turns that finished there since it was last looked at. What lands while a turn runs (a call
+/// asking, a block committed) is not counted: the tab's `▶` says a turn is on.
 fn mark_unread_if_background(tui: &mut InlineTui, session_id: SessionId) {
 	if tui.workbench().active_id() != session_id {
 		tui.workbench_mut().mark_unread(session_id);
@@ -1282,7 +1283,6 @@ fn start_queued_turns<'a>(
 			scope,
 			turn,
 		});
-		mark_unread_if_background(tui, session_id);
 	}
 	Ok(())
 }
@@ -1366,7 +1366,6 @@ fn handle_turn_poll_scoped(
 					for image in images {
 						state.composer.attach(image);
 					}
-					mark_unread_if_background(tui, session_id);
 					*dirty = true;
 					*stream_dirty = false;
 				}
@@ -1380,7 +1379,6 @@ fn handle_turn_poll_scoped(
 				tui,
 				sessions[session_index].verbosity,
 			)?;
-			mark_unread_if_background(tui, session_id);
 			if let StreamErrorDisposition::Fatal(formatted) = disposition {
 				let session_turn = turns.remove(index);
 				session_turn.turn.abort_with_formatted_error(
@@ -1388,6 +1386,7 @@ fn handle_turn_poll_scoped(
 					&mut sessions[session_index].messages,
 					&formatted,
 				)?;
+				mark_unread_if_background(tui, session_id);
 			}
 		}
 		TurnPollEvent::Stream(stream_item) => match stream_item {
@@ -1404,7 +1403,6 @@ fn handle_turn_poll_scoped(
 				if committed {
 					*dirty = true;
 					*stream_dirty = false;
-					mark_unread_if_background(tui, session_id);
 				} else {
 					*stream_dirty = true;
 				}
@@ -1417,7 +1415,6 @@ fn handle_turn_poll_scoped(
 					tui,
 					sessions[session_index].verbosity,
 				)?;
-				mark_unread_if_background(tui, session_id);
 				if let StreamErrorDisposition::Fatal(formatted) = disposition {
 					let session_turn = turns.remove(index);
 					session_turn.turn.abort_with_formatted_error(
@@ -1425,6 +1422,7 @@ fn handle_turn_poll_scoped(
 						&mut sessions[session_index].messages,
 						&formatted,
 					)?;
+					mark_unread_if_background(tui, session_id);
 				}
 			}
 			None => {

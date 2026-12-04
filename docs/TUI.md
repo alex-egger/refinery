@@ -85,8 +85,9 @@ completions are surfaced without stealing the active view, and cancelling a turn
 the scope of the tab that started it, even when other tabs have turns running.
 
 With more than one tab open, the tabs stand on Ember's rule at the top of the window, each
-with its number and name: `▶` while a turn runs or a prompt is queued in it, `+3` for three
-turns unread, and `•` for an unsent draft. The active tab is the bright one, on a piece of the
+with its number and name: `▶` while a turn runs, a prompt is queued or a call waits in it for
+your answer, `+3` once three turns have finished there since you looked, and `•` for an unsent
+draft. The active tab is the bright one, on a piece of the
 rule that is cyan. On a terminal too small for the rule, the status line counts the tabs
 instead (`2/3 tabs ▶`). When they do not all fit, the ones farthest from the active tab are
 left out and an ellipsis stands for them.
