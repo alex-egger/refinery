@@ -11,6 +11,7 @@
 //! - [`verification`]: Unverified build-edit gate and follow-up prompt.
 
 mod commands;
+mod completion_feed;
 mod context;
 pub(crate) mod context_estimate;
 mod events;
@@ -43,6 +44,7 @@ use crate::{
 		dotenv::{Env, Provider},
 		local::LocalServer,
 		mcp::McpBootEvent,
+		mentions::shell_preamble,
 		model::{ModelSpec, build_agent},
 		session::{SessionScope, with_session_scope, with_session_scope_sync},
 		swarm::{
@@ -51,6 +53,7 @@ use crate::{
 			swarm_config_snapshot, update_swarm_config,
 			worktree::workspace_is_git_repo,
 		},
+		tools::workspace::workspace_root,
 		tools::{
 			ToolRegistry, native_count, workspace_display_name, workspace_unverified_count,
 		},
@@ -61,7 +64,10 @@ use crate::{
 		},
 	},
 };
-use turn::{ActiveTurn, StreamErrorDisposition, TurnPollEvent, poll_active_turn};
+use completion_feed::CompletionFeed;
+use turn::{
+	ActiveTurn, OwnShellOutcome, StreamErrorDisposition, TurnPollEvent, poll_active_turn,
+};
 
 /// Compose the orchestrator prompt from an explicit snapshot. Shared by startup, MCP schema
 /// rebuilds, and `/model` switches so no path can drop the base or conditional Mayor contract.
@@ -432,6 +438,7 @@ impl AgentLoop {
 		let mut pending_mcp: Option<session::McpToggle> = None;
 		let mut dirty = true;
 		let mut stream_dirty = false;
+		let mut completion = CompletionFeed::default();
 
 		let mut frame_timer = time::interval(Duration::from_millis(33));
 		frame_timer.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
@@ -752,6 +759,22 @@ impl AgentLoop {
 					}
 
 					_ = frame_timer.tick() => {
+						// `@` and `$ ` in the composer offer the files of the workspace, read over on a
+						// thread, and the last commands run.
+						let active_id = tui.workbench().active_id();
+						let active = sessions.iter().find(|state| state.id == active_id);
+						let list_open = active.is_some_and(|state| state.composer.completion_open());
+						if let Some(scope) = active.map(|state| state.scope.clone())
+							&& (list_open || !completion.walked())
+						{
+							completion.walk_if_stale(with_session_scope_sync(scope, workspace_root));
+						}
+						if let Some(sources) = completion.take_fresh() {
+							for state in &mut sessions {
+								state.composer.set_sources(sources.clone());
+							}
+							dirty = true;
+						}
 						if !subagent_stream_open
 							&& closed_stream_resync.as_mut().is_some_and(|tracker| {
 								tracker.poll_resync(
@@ -1149,6 +1172,8 @@ fn submit_prompt<'a>(
 				agent,
 				tui,
 				&state.messages,
+				state.verbosity,
+				&mut state.shell_notes,
 				&mut active_turn,
 				&mut state.queued_prompts,
 				false,
@@ -1227,9 +1252,18 @@ fn start_queued_turns<'a>(
 		let scope = state.scope.clone();
 		tui.set_output_session(session_id);
 		context::enforce_context_watermarks(&mut state.messages, tui)?;
+		// The `$` runs since the last turn go in front of the prompt, for the model.
 		let turn = with_session_scope_sync(scope.clone(), || {
-			ActiveTurn::start(agent, tui, next_prompt, &state.messages)
+			ActiveTurn::start(
+				agent,
+				tui,
+				next_prompt,
+				shell_preamble(&state.shell_notes),
+				state.verbosity,
+				&state.messages,
+			)
 		})?;
+		state.shell_notes.clear();
 		turns.push(SessionTurn {
 			session_id,
 			scope,
@@ -1300,6 +1334,26 @@ fn handle_turn_poll_scoped(
 		TurnPollEvent::BackoffElapsed => {
 			turns[index].turn.resume_after_backoff();
 			*dirty = true;
+		}
+		TurnPollEvent::OwnShellDone => {
+			let state = &mut sessions[session_index];
+			match turns[index].turn.finish_own_shell(tui, state.verbosity)? {
+				OwnShellOutcome::Continue => *dirty = true,
+				OwnShellOutcome::Done(run) => {
+					turns.remove(index);
+					if !run.is_empty() {
+						state.shell_notes.push(run);
+						// The last few runs are enough for the model to know about.
+						if state.shell_notes.len() > 3 {
+							let stale = state.shell_notes.len() - 3;
+							state.shell_notes.drain(..stale);
+						}
+					}
+					mark_unread_if_background(tui, session_id);
+					*dirty = true;
+					*stream_dirty = false;
+				}
+			}
 		}
 		TurnPollEvent::StreamStalled => {
 			*dirty = true;

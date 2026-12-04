@@ -6,16 +6,23 @@
 //! - [`editing`]: Undo/redo stacks, yank/paste registers, character/line edits, and prompt history.
 //! - [`motions`]: UTF-8 boundaries, word scanners, character find, and `%` bracket matching.
 //! - [`visual`]: Soft-wrapped visual line layout and terminal cursor coordinates.
+//! - [`complete`]: The list `@` and `$ ` open while they are typed, and what a chosen entry puts
+//!   in the draft.
 
+mod complete;
 mod editing;
 mod modes;
 mod motions;
 mod normal;
 mod visual;
 
+use std::sync::Arc;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use super::workbench::{CMD_OPS, CMD_PALETTE, CMD_TAB_NEW, CMD_TAB_NEXT, CMD_TAB_PREV};
+use complete::Completion;
+pub(crate) use complete::Sources;
 
 const MAX_UNDO_ENTRIES: usize = 100;
 
@@ -146,6 +153,9 @@ pub struct Composer {
 	history: Vec<String>,
 	history_idx: Option<usize>,
 	draft_stash: String,
+	/// What `@` and `$ ` offer: handed over by the host.
+	sources: Arc<Sources>,
+	completion: Option<Completion>,
 }
 
 impl Composer {
@@ -191,6 +201,7 @@ impl Composer {
 		self.cmd_text.clear();
 		self.cmd_cursor = 0;
 		self.mode = VimMode::Insert;
+		self.completion = None;
 	}
 
 	pub fn insert_paste(&mut self, pasted: &str) {
@@ -248,15 +259,34 @@ impl Composer {
 			return ComposerAction::Command(command.to_string());
 		}
 
+		// The list `@` or `$ ` opened takes the first key that is its own, Esc included.
+		if let Some(action) = self.handle_completion_key(key) {
+			return action;
+		}
+
 		// Ctrl+[ is equivalent to Esc in all terminals/Vim
 		if key.code == KeyCode::Esc || (ctrl && key.code == KeyCode::Char('[')) {
 			return self.handle_escape();
 		}
 
 		match self.mode {
-			VimMode::Insert => self.handle_insert_key(key),
-			VimMode::Normal => self.handle_normal_key(key),
-			VimMode::Command => self.handle_command_key(key),
+			VimMode::Insert => {
+				let action = self.handle_insert_key(key);
+				if self.mode == VimMode::Insert {
+					self.rescan();
+				} else {
+					self.completion = None;
+				}
+				action
+			}
+			VimMode::Normal => {
+				self.completion = None;
+				self.handle_normal_key(key)
+			}
+			VimMode::Command => {
+				self.completion = None;
+				self.handle_command_key(key)
+			}
 		}
 	}
 }

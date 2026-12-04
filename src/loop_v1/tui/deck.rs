@@ -10,7 +10,6 @@ use ratatui::{
 use crate::loop_v1::tools::approval::ApprovalRequest;
 
 use super::{
-	chrome::mode_hints,
 	composer::Composer,
 	state::{LivePart, StatusSnapshot, TurnUiState, format_duration},
 	theme::{
@@ -138,7 +137,7 @@ pub(crate) fn build_deck_lines(
 						.add_modifier(Modifier::BOLD),
 				));
 			}
-			for (idx, (key, desc)) in mode_hints(composer.mode()).iter().enumerate() {
+			for (idx, (key, desc)) in composer.hints().iter().enumerate() {
 				let separator = if idx == 0 {
 					Span::raw("")
 				} else {

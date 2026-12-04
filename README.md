@@ -15,7 +15,7 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## At a glance
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 697 unit tests plus integration tests.
+- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 709 unit tests plus integration tests.
 - **A TUI that stays out of the way** — a plain scrolling transcript, one accent colour, and a live
   table while subagents run.
 - **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
@@ -26,6 +26,9 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   box until you answer it. `y` allows it once, `a` allows that tool for the rest of the run, `n` or
   `Esc` refuses it, and the model is told that you did. A `shell` command asks every time, runs in
   its own process group, and is killed on timeout. Subagents and headless runs never get the tool.
+- **`@` a file, `$ ` a command** — `@` in the composer brings a file into the prompt from a list
+  of the workspace's paths; `$ ` runs a command of your own with nothing to approve, and the
+  model reads what it printed.
 - **A local model with no key** — no API key anywhere means Liquid's LFM2.5-1.2B-Instruct through a
   mistral.rs server that refinery starts and stops itself, on chat completions, with six tools.
 - **Swarms** — a Convoy is a DAG of tasks; dependency-ready, path-disjoint waves run in separate

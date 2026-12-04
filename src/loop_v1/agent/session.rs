@@ -20,6 +20,7 @@ use crate::{
 		},
 		budget::{GLOBAL_BUDGET, SharedBudget},
 		dotenv::Provider,
+		mentions::shell_preamble,
 		model::ModelSpec,
 		session::SessionScope,
 		tools::delegate,
@@ -43,6 +44,9 @@ pub(super) struct SessionState {
 	pub composer: Composer,
 	pub queued_prompts: VecDeque<String>,
 	pub verbosity: Verbosity,
+	/// `$` commands the user ran with nothing asked of the model. They go in front of the next
+	/// prompt, where the model reads them.
+	pub shell_notes: Vec<String>,
 	pub session_cost: f64,
 	pub session_tokens: u64,
 	pub session_cached_tokens: u64,
@@ -63,6 +67,7 @@ impl SessionState {
 			composer: Composer::default(),
 			queued_prompts: VecDeque::new(),
 			verbosity,
+			shell_notes: Vec::new(),
 			session_cost: 0.0,
 			session_tokens: 0,
 			session_cached_tokens: 0,
@@ -300,6 +305,8 @@ pub(super) async fn handle_command_input<'a>(
 					agent,
 					tui,
 					messages,
+					*verbosity,
+					&mut Vec::new(),
 					active_turn,
 					queued_prompts,
 					true,
@@ -326,11 +333,14 @@ pub(super) async fn handle_command_input<'a>(
 }
 
 /// Queue a prompt for the next turn, or start it now when no turn is active.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn enqueue_or_start<'a>(
 	prompt: String,
 	agent: &'a Agent,
 	tui: &mut InlineTui,
 	messages: &[Message],
+	verbosity: Verbosity,
+	shell_notes: &mut Vec<String>,
 	active_turn: &mut Option<ActiveTurn<'a>>,
 	queued_prompts: &mut VecDeque<String>,
 	front: bool,
@@ -342,7 +352,17 @@ pub(super) fn enqueue_or_start<'a>(
 			queued_prompts.push_back(prompt);
 		}
 	} else {
-		*active_turn = Some(ActiveTurn::start(agent, tui, prompt, messages)?);
+		// The `$` runs since the last turn go in front of the prompt, for the model.
+		let turn = ActiveTurn::start(
+			agent,
+			tui,
+			prompt,
+			shell_preamble(shell_notes),
+			verbosity,
+			messages,
+		)?;
+		shell_notes.clear();
+		*active_turn = Some(turn);
 	}
 
 	Ok(())

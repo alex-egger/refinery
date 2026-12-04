@@ -112,6 +112,27 @@ terminal. refinery asks the terminal to send its keys apart (the kitty keyboard 
 kitty, foot, Ghostty, WezTerm and recent Alacritty speak), and where that is refused they are
 `Tab` and `Enter`; `gt`, `gT` and `Alt+Enter` work everywhere.
 
+## `@` a file, `$ ` a command
+
+`@` in the composer is for a file or a directory in the workspace. While it is being typed, a
+list stands over the input box with what answers it: the entries of the last directory named,
+directories before files, and for a bare word a file of that name from anywhere else in the
+workspace. `↑` and `↓` choose, `Tab` puts the entry in the draft, and a directory keeps the list
+open for what is in it. `Esc` closes it. Enter sends the prompt when the entry chosen is what
+was typed already.
+
+On send, every `@path` in the prompt goes to the model with what it points at: a text file up
+to 64 KiB comes along whole, a directory as a listing of what is in it, and anything else as a
+line saying why not (too large, binary, or not in the workspace). The transcript keeps the prompt
+as it was typed.
+
+A prompt that begins with `$ ` is a command of your own. It asks for nothing: it runs at the
+root of the workspace, and what it printed stands in the transcript as a `shell` call, with
+`Ctrl+C` to stop it. Text under the command line is a prompt: the command runs first and the
+model reads its output with the question. A command on its own asks nothing of the model; it is
+held and goes in front of the next prompt, so `what is in src?` after `$ ls src` is answered from
+that listing. `$ ` on its own offers the commands entered in this session, newest first.
+
 ## Modal Keybindings
 
 | Mode / Key | Action |
@@ -122,6 +143,7 @@ kitty, foot, Ghostty, WezTerm and recent Alacritty speak), and where that is ref
 | `y` · `a` · `n` · `Esc` | While a tool call waits for your answer: allow it once, allow that tool for the rest of the run (`a`, never for `shell`), or refuse it. A key that follows other keys within 400 ms is not an answer. The tab keys still work; other keys wait |
 | `Enter` | Submit prompt from `Insert` or `Normal` (queues prompt if a turn is streaming) |
 | `Alt+Enter` / `Shift+Enter` / `Ctrl+J` | Insert newline in composer |
+| `↑` · `↓` · `Tab` · `Esc` | While the list under `@` or `$ ` is open: choose an entry, put it in the draft, or close the list |
 | `Ctrl+P` / `Ctrl+N` or `↑` / `↓` | Navigate prompt history (stashes unsent draft) or move across lines |
 | **`Normal` Mode** (`Esc`) | Steady block cursor; supports numeric counts (`2dd`, `3w`, `5j`) |
 | `h` `j` `k` `l` · `w` `b` `e` · `0` `^` `$` | Character, line, word, and line-boundary motions |

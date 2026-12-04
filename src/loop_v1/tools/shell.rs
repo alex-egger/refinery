@@ -1,6 +1,6 @@
 //! Arbitrary shell execution with mandatory one-shot interactive approval.
 
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{collections::VecDeque, path::Path, process::Stdio, sync::Mutex, time::Duration};
 
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use serde::Deserialize;
@@ -12,16 +12,82 @@ use super::{
 	approval::{ApprovalDecision, request_shell_approval},
 	workspace::{
 		active_verify_tracker, current_interactive_session, display_relative,
-		resolve_workspace_path,
+		resolve_workspace_path, workspace_root,
 	},
 };
 
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
-const MAX_TIMEOUT_SECS: u64 = 300;
+pub(crate) const MAX_TIMEOUT_SECS: u64 = 300;
 /// How long a command waits for the user whatever they picked for its run time: a person has
 /// to read it. Past it the command is refused.
 const APPROVAL_WAIT: Duration = Duration::from_secs(600);
 const STREAM_CAP: usize = 32 * 1024;
+/// How many of the last commands `$` in the composer offers again.
+const RECENT_CAP: usize = 12;
+
+static RECENT_COMMANDS: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+
+/// Remember a command for `$` in the composer, as a shell remembers what was entered. Only its
+/// first line is kept, and the same one twice in a row is not kept twice.
+pub(crate) fn note_recent_command(command: &str) {
+	let Some(first) = command
+		.lines()
+		.next()
+		.map(str::trim)
+		.filter(|line| !line.is_empty())
+	else {
+		return;
+	};
+	let Ok(mut recent) = RECENT_COMMANDS.lock() else {
+		return;
+	};
+	if recent.back().is_some_and(|last| last == first) {
+		return;
+	}
+	recent.push_back(first.to_string());
+	while recent.len() > RECENT_CAP {
+		recent.pop_front();
+	}
+}
+
+/// The last commands, newest last.
+pub(crate) fn recent_commands() -> Vec<String> {
+	RECENT_COMMANDS
+		.lock()
+		.map(|recent| recent.iter().cloned().collect())
+		.unwrap_or_default()
+}
+
+/// A command the user typed themselves, as it is shown and as the model reads it.
+pub(crate) struct OwnCommandOutput {
+	/// The transcript's copy, in the words the `shell` tool uses.
+	pub shown: String,
+	/// The model's copy.
+	pub model: String,
+}
+
+/// Run a command the user typed in the composer (`$ cargo test`). It is theirs, so it asks
+/// for nothing, and it runs at the root of the session's workspace.
+pub(crate) async fn run_own_command(
+	command: String,
+	timeout: Duration,
+) -> Result<OwnCommandOutput, ToolExecutionError> {
+	if command.trim().is_empty() {
+		return Err(ToolExecutionError::other("`command` must not be empty"));
+	}
+	if command.contains('\0') {
+		return Err(ToolExecutionError::other(
+			"`command` must not contain NUL bytes",
+		));
+	}
+	note_recent_command(&command);
+	active_verify_tracker().record_mutation("<shell>");
+	let output = run_process(&command, &workspace_root(), timeout).await?;
+	Ok(OwnCommandOutput {
+		shown: format!("{}{}", status_words(output.status), streams(&output)),
+		model: render_for_model(&command, &output),
+	})
+}
 
 #[derive(Debug, Deserialize)]
 pub struct ShellArgs {
@@ -124,17 +190,18 @@ pub(crate) async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionE
 				.unwrap_or_default()
 		)));
 	}
+	note_recent_command(&args.command);
 
 	// A shell is an arbitrary mutation capability, so every approved invocation marks this
 	// task's independent build-verification baseline stale.
 	active_verify_tracker().record_mutation("<shell>");
 	let output = run_process(&args.command, &cwd, timeout).await?;
-	let cwd_display = display_relative(&cwd);
-	let mut rendered = format!(
-		"shell: {} (cwd: {cwd_display}, timeout: {timeout_secs}s) -> {}",
-		sanitize(args.command.as_bytes(), 512).0.replace('\n', " "),
-		status_words(output.status)
-	);
+	Ok(render_output(&args.command, &cwd, timeout_secs, &output))
+}
+
+/// What a run ended with and printed, each stream under its heading.
+fn streams(output: &ProcessOutput) -> String {
+	let mut rendered = String::new();
 	if !output.stdout.is_empty() {
 		rendered.push_str(&format!("\nstdout:\n{}", output.stdout));
 	}
@@ -144,7 +211,33 @@ pub(crate) async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionE
 	if output.truncated {
 		rendered.push_str("\n[output capped at 32 KiB per stream]");
 	}
-	Ok(rendered)
+	rendered
+}
+
+/// One run in the words every shell result uses.
+fn render_output(
+	command: &str,
+	cwd: &Path,
+	timeout_secs: u64,
+	output: &ProcessOutput,
+) -> String {
+	let cwd_display = display_relative(cwd);
+	format!(
+		"shell: {} (cwd: {cwd_display}, timeout: {timeout_secs}s) -> {}{}",
+		sanitize(command.as_bytes(), 512).0.replace('\n', " "),
+		status_words(output.status),
+		streams(output)
+	)
+}
+
+/// The same run as a prompt line and what came out of it, for the model.
+fn render_for_model(command: &str, output: &ProcessOutput) -> String {
+	format!(
+		"$ {}\n{}{}",
+		command.trim_end(),
+		status_words(output.status),
+		streams(output)
+	)
 }
 
 struct ProcessOutput {

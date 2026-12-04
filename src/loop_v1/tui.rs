@@ -35,7 +35,7 @@ pub(crate) mod theme;
 mod workbench;
 
 pub(crate) use boot::BootState;
-pub(crate) use composer::{Composer, ComposerAction, VimMode};
+pub(crate) use composer::{Composer, ComposerAction, Sources, VimMode};
 pub(crate) use render::format_tool_result_lines;
 pub(crate) use state::{
 	ActiveTool, LivePart, StatusSnapshot, TurnUiState, Verbosity, format_duration,
@@ -512,6 +512,11 @@ impl InlineTui {
 						area.width,
 					));
 				}
+			}
+			// The list `@` or `$ ` opens sits right over the input box, under whatever else is
+			// going on, so it is the last thing left out when the room runs short.
+			if let Some(list) = composer.completion_lines(area.width) {
+				live_rows.extend(render_plain_lines_to_rows(&list, area.width));
 			}
 
 			let deck_lines = build_deck_lines(

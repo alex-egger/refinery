@@ -91,11 +91,12 @@ impl Tab {
 }
 
 /// A tab's name from the first prompt typed into it: its first line, whole words, no longer than
-/// [`TITLE_MAX_CHARS`], with an ellipsis where it was cut.
+/// [`TITLE_MAX_CHARS`], with an ellipsis where it was cut. A `$` command names it by the command.
 fn title_from_prompt(prompt: &str) -> String {
 	let Some(first) = prompt.lines().find(|line| !line.trim().is_empty()) else {
 		return String::new();
 	};
+	let first = first.strip_prefix("$ ").unwrap_or(first);
 	let words: Vec<&str> = first.split_whitespace().collect();
 	let chars = |text: &str| text.chars().count();
 	// A line that will be cut keeps a character of room for the ellipsis.
@@ -1284,6 +1285,10 @@ mod tests {
 			"fix the failing test in…"
 		);
 		assert_eq!(title_from_prompt("\n\n"), "");
+		assert_eq!(
+			title_from_prompt("$ cargo test\nwhy does it fail?"),
+			"cargo test"
+		);
 		assert_eq!(
 			title_from_prompt(&"x".repeat(40)),
 			"xxxxxxxxxxxxxxxxxxxxxxx…"

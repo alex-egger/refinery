@@ -297,7 +297,7 @@ pub(crate) fn build_status_line(
 						.add_modifier(Modifier::BOLD),
 				));
 			}
-			for (idx, (key, desc)) in mode_hints(composer.mode()).iter().enumerate() {
+			for (idx, (key, desc)) in composer.hints().iter().enumerate() {
 				let separator = if idx == 0 {
 					Span::raw(" ")
 				} else {
@@ -533,6 +533,11 @@ fn clip_spans_no_pad(spans: Vec<Span<'static>>, max_w: usize) -> Vec<Span<'stati
 		}
 	}
 	out
+}
+
+/// Spans on one row, cut where the row ends.
+pub(crate) fn clip_spans(spans: Vec<Span<'static>>, width: u16) -> Line<'static> {
+	clip_spans_to_width(spans, usize::from(width))
 }
 
 fn clip_spans_to_width(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
