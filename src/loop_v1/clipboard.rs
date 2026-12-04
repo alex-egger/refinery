@@ -4,6 +4,8 @@ use std::process::Command;
 
 use rig::message::{DocumentSourceKind, Image, ImageMediaType, UserContent};
 
+use crate::loop_v1::base64::encode;
+
 /// The most an image from the clipboard may weigh, before it is encoded for the model.
 const MAX_BYTES: usize = 12 * 1024 * 1024;
 
@@ -64,7 +66,7 @@ impl ClipboardImage {
 	/// The image as the model reads it.
 	pub(crate) fn to_content(&self) -> UserContent {
 		UserContent::Image(Image {
-			data: DocumentSourceKind::Base64(base64(&self.bytes)),
+			data: DocumentSourceKind::Base64(encode(&self.bytes)),
 			media_type: Some(self.media_type.clone()),
 			detail: None,
 			native: None,
@@ -153,34 +155,6 @@ fn webp_size(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
 		),
 		_ => (None, None),
 	}
-}
-
-/// Standard base64, with padding, as an image goes into a prompt.
-fn base64(bytes: &[u8]) -> String {
-	const ALPHABET: &[u8; 64] =
-		b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-	for chunk in bytes.chunks(3) {
-		let trio = [
-			chunk[0],
-			chunk.get(1).copied().unwrap_or(0),
-			chunk.get(2).copied().unwrap_or(0),
-		];
-		let n = (u32::from(trio[0]) << 16) | (u32::from(trio[1]) << 8) | u32::from(trio[2]);
-		out.push(char::from(ALPHABET[(n >> 18 & 63) as usize]));
-		out.push(char::from(ALPHABET[(n >> 12 & 63) as usize]));
-		out.push(if chunk.len() > 1 {
-			char::from(ALPHABET[(n >> 6 & 63) as usize])
-		} else {
-			'='
-		});
-		out.push(if chunk.len() > 2 {
-			char::from(ALPHABET[(n & 63) as usize])
-		} else {
-			'='
-		});
-	}
-	out
 }
 
 #[cfg(target_os = "linux")]
@@ -336,17 +310,6 @@ mod tests {
 	}
 
 	#[test]
-	fn base64_is_the_standard_one_with_padding() {
-		assert_eq!(base64(b""), "");
-		assert_eq!(base64(b"f"), "Zg==");
-		assert_eq!(base64(b"fo"), "Zm8=");
-		assert_eq!(base64(b"foo"), "Zm9v");
-		assert_eq!(base64(b"foob"), "Zm9vYg==");
-		assert_eq!(base64(b"fooba"), "Zm9vYmE=");
-		assert_eq!(base64(b"foobar"), "Zm9vYmFy");
-	}
-
-	#[test]
 	fn an_image_knows_its_kind_and_its_size() {
 		assert_eq!(
 			ClipboardImage::from_bytes(png(1100, 496))
@@ -412,6 +375,6 @@ mod tests {
 			panic!("not an image");
 		};
 		assert_eq!(image.media_type, Some(ImageMediaType::PNG));
-		assert_eq!(image.data, DocumentSourceKind::Base64(base64(&png(1, 1))));
+		assert_eq!(image.data, DocumentSourceKind::Base64(encode(&png(1, 1))));
 	}
 }

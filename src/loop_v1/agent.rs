@@ -60,7 +60,7 @@ use crate::{
 		tui::{
 			BootState, ComposerAction, InlineTui, KeyRoute, SessionId, StatusSnapshot,
 			Verbosity,
-			theme::{ACCENT_ERR, BRAND_CYAN, TEXT_BODY, TEXT_MUTED},
+			theme::{ACCENT_ERR, BRAND_CYAN, TEXT_BODY, TEXT_DIM, TEXT_MUTED},
 		},
 	},
 };
@@ -159,6 +159,8 @@ impl AgentLoop {
 		progress_tx: Option<mpsc::UnboundedSender<McpBootEvent>>,
 	) -> Result<Self> {
 		GLOBAL_BUDGET.replace_config(env.budget.clone());
+		// What an image can be drawn with: read before the model is told which tools it has.
+		crate::loop_v1::image::configure(&env);
 		// With no provider key the model on this machine serves the session. Starting it can take
 		// a while the first time, so it happens under the splash.
 		let local_server = match env.provider {
@@ -354,7 +356,7 @@ impl AgentLoop {
 			tui.commit_system_note(
 				"local model",
 				vec![Line::from(format!(
-					"Liquid LFM2.5-1.2B-Instruct on mistral.rs, {server} · six tools · a prompt takes a few seconds"
+					"Liquid LFM2.5-1.2B-Instruct on mistral.rs, {server} · seven tools · a prompt takes a few seconds"
 				))],
 			)?;
 		}
@@ -773,6 +775,15 @@ impl AgentLoop {
 							for state in &mut sessions {
 								state.composer.set_sources(sources.clone());
 							}
+							dirty = true;
+						}
+						// An image being drawn says what it is doing: a model being fetched, then
+						// the draw.
+						for note in crate::loop_v1::image::take_notes() {
+							tui.commit_note_line(
+								"image",
+								vec![Span::styled(note, Style::default().fg(TEXT_DIM))],
+							)?;
 							dirty = true;
 						}
 						if !subagent_stream_open

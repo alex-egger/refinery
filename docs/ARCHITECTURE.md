@@ -24,6 +24,10 @@ src/
     ├── budget.rs              # Turn/session token & USD caps and subagent turn budgeting
     ├── dotenv.rs              # Typed config, `Provider`, and the key lookup order (`dotenv/load.rs`: env vars, `.env`, config files)
     ├── llm_retry.rs           # `serde` provider error classification & `429`/`5xx` exponential backoff (`llm_retry/` helpers)
+    ├── base64.rs              # Standard base64 with padding, for images in and out of prompts and APIs
+    ├── image/                 # Drawing an image: `mod.rs` (which engine, and the plan), `local.rs` (SD-Turbo on this machine), `cloud.rs` (the Images API), `fetch.rs` (pinned, resumable downloads), `zip.rs` (the engine's archive)
+    ├── clipboard.rs           # An image from the system clipboard, as a part of the next prompt
+    ├── mentions.rs            # `@path` expansion into a prompt, and the `$ ` shell line
     ├── mcp.rs                 # Concurrent MCP child-process bootstrap with bounded startup timeouts
     ├── model.rs               # `ModelSpec` presets, the per-provider `rig::Agent` builder, and token/USD accounting
     ├── headless.rs            # Thin short-lived CLI facade (`refinery swarm`) for offline/status ops
@@ -42,7 +46,7 @@ src/
     │   ├── escalate.rs        # Worker `escalate_blocker` tool & structured escalation records
     │   ├── formulas.rs        # Built-in Convoy templates (`recon-plan-execute`, …)
     │   └── witness.rs         # Deterministic stall/loop detection for subagents
-    ├── tools.rs               # `ToolRegistry` mounting 29 native workspace tools + dynamic MCP tools
+    ├── tools.rs               # `ToolRegistry` mounting 30 native workspace tools + dynamic MCP tools
     ├── tools/
     │   ├── workspace.rs       # Canonical sandboxing, `LineAnchor`/`LineHash`, & `VerificationTracker`
     │   ├── fs_read.rs         # `read_directory` and `read_file` (`ranges`, `tail`, `symbol`)
@@ -51,6 +55,7 @@ src/
     │   ├── diff.rs            # `workspace_diff` (pure-Rust LCS unified diff & git diff inspector)
     │   ├── fs_write.rs        # `patch_lines` (`sub`/`append`/`compact`), `append_file`, `write_file`, `move_file`, `delete_file`
     │   ├── cargo.rs           # `cargo_verify`, `serde`-parsed `cargo_check`/`clippy`, `cargo_test`, `cargo_fmt`
+    │   ├── image_gen.rs       # `image_gen`: a PNG drawn into the workspace, on this machine or in the cloud
     │   └── tests_workflow.rs  # End-to-end RAII sandbox integration tests across the tool suite
     ├── tui.rs                 # `InlineTui`: fixed inline viewport, bottom-anchored window, `insert_before` scrollback
     └── tui/

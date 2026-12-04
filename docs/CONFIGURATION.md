@@ -39,6 +39,7 @@ directory. "Your config file" is `config.toml` in `~/.config/refinery/` (Linux, 
 | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL` | api.anthropic.com, `claude-haiku-4-5` |
 | `REFINERY_API_KEY` | `REFINERY_BASE_URL`, `REFINERY_MODEL` | OpenAI, or Anthropic for a key starting `sk-ant-` |
 | `REFINERY_PROVIDER` | `REFINERY_LOCAL_PORT` | `local` picks the model on this machine over any key; the port is 18421 |
+| `REFINERY_IMAGE_MODEL` | | The image model `image_gen` draws with in the cloud, for one shell; otherwise a config file's `image_model` decides |
 
 ## Config file
 
@@ -51,6 +52,7 @@ personal = "sk-..."                       # with no address: OpenAI's, or Anthro
 or_url = "https://openrouter.ai/api/v1"   # any endpoint that speaks the OpenAI API
 # provider = "anthropic"                  # or "openai", or "compatible" (the default when or_url is set)
 # provider = "local"                      # the model on this machine, key or no key
+# image_model = "gpt-image-1"             # the image model image_gen draws with in the cloud; see below
 
 # Optional session defaults
 model = "kimi"        # "kimi", "glm", "cheap", or any "provider/model-id"
@@ -81,7 +83,34 @@ It is a small model, and the session is set up for one unless the config says ot
 | `max_turns` | 300 | 8 |
 | `compaction` | `balanced` | `ultra`, so the history is pruned early |
 | Sampling | the provider's | temperature 0 |
-| Tools | by model ceiling | six: `read_directory`, `read_file`, `grep`, `write_file`, `patch_lines`, `shell` |
+| Tools | by model ceiling | seven: `read_directory`, `read_file`, `grep`, `write_file`, `patch_lines`, `shell`, `image_gen` |
 
 A `max_turns` or a compaction setting in a file is respected as written. To try the model with a
 key in place: `REFINERY_PROVIDER=local cargo run --release --locked`.
+
+## Drawing an image
+
+`image_gen` writes a PNG into the workspace, and can go one of two ways:
+
+- **Local.** SD-Turbo through [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp),
+  on the CPU: 512 px, one step, about fifteen seconds on a recent laptop, nothing to pay and
+  nothing leaves the machine. The first image fetches the engine (25 MB) and the model (2.6 GB in
+  three files) into `~/.cache/refinery/image/`, each checked against the checksum its release
+  reports, and says so on screen while it does. An interrupted download resumes where it stopped.
+- **Cloud.** The provider's image model over the OpenAI Images API, `{base_url}/images/generations`:
+  1024 px, sharper, and billed by the provider. With an OpenAI key the model is `gpt-image-1` at
+  low quality, $0.011 for a square and $0.016 for the longer shapes by its price list; what an
+  image actually used is on its result line.
+
+Which one draws: `engine = "local"` or `"cloud"` in the call, and otherwise the cloud when the
+provider has an image model, the machine when it does not. The prompt that asks for your `y` names
+the engine, the size and the price. `image_model` in a config file, or `REFINERY_IMAGE_MODEL` in
+the environment, names the cloud model: an OpenAI key needs nothing, another endpoint
+(`provider = "compatible"`) draws in the cloud only once a model is named for it, and Anthropic's
+API and the model on this machine never do.
+
+The engine's release is not the newest. Since October 2026 its Linux build is made on Ubuntu 26.04
+and needs glibc 2.43 to start; the one pinned here asks for 2.38, which every distribution of the
+last few years has. There is no build for an Intel Mac or for Linux on Arm. SD-Turbo is Stability
+AI's, under a licence of its own: free for most ends, and
+[commercial use is separate](https://stability.ai/license).

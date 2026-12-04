@@ -2508,6 +2508,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "crossterm",
+ "flate2",
  "futures",
  "html2text",
  "http",

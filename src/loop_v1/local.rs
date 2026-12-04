@@ -7,8 +7,8 @@
 //! the port is used as it is and left running. The model itself (0.8 GB as a Q4_K_M GGUF) is
 //! fetched by the engine on its first start.
 //!
-//! It is a small model and is treated as one: six tools ([`crate::loop_v1::tools::profiles`]), a
-//! short prompt, a short history, and chat completions, the one route on which it finishes a
+//! It is a small model and is treated as one: seven tools ([`crate::loop_v1::tools::profiles`]),
+//! a short prompt, a short history, and chat completions, the one route on which it finishes a
 //! tool call.
 
 use std::{

@@ -15,7 +15,7 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## At a glance
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 716 unit tests plus integration tests.
+- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 744 unit tests plus integration tests.
 - **A TUI that stays out of the way** — a plain scrolling transcript, one accent colour, and a live
   table while subagents run.
 - **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
@@ -31,7 +31,11 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   to approve, and the model reads what it printed; `/paste` sends the image in the clipboard
   with the next prompt.
 - **A local model with no key** — no API key anywhere means Liquid's LFM2.5-1.2B-Instruct through a
-  mistral.rs server that refinery starts and stops itself, on chat completions, with six tools.
+  mistral.rs server that refinery starts and stops itself, on chat completions, with seven tools.
+- **An image, drawn either way** — `image_gen` writes a PNG into the workspace with SD-Turbo on
+  your own CPU (about fifteen seconds at 512 px, nothing to pay, nothing leaves the machine) or
+  with the provider's image model over the Images API (`gpt-image-1` at low quality, about a cent
+  an image). The approval prompt says which one draws and what it costs before anything runs.
 - **Swarms** — a Convoy is a DAG of tasks; dependency-ready, path-disjoint waves run in separate
   git worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery** — finished task branches are merged into a staging worktree, verified with
@@ -56,9 +60,10 @@ cargo test --locked              # offline; no credentials needed
 machine: Liquid's LFM2.5-1.2B-Instruct (0.8 GB), served by [mistral.rs](https://github.com/EricLBuehler/mistral.rs),
 which refinery downloads on first use, starts, and stops with the session. The first start fetches
 the engine and the model; after that it is ready in about a second. Nothing leaves the machine.
-It is a small model: it lists, reads, writes and patches files through six tools, and a prompt
-takes a few seconds. `provider = "local"` in a config file, or `REFINERY_PROVIDER=local`, picks it
-even when a key is set.
+It is a small model: it lists, reads, writes and patches files and draws an image through seven
+tools, and a prompt takes a few seconds. With no key at all, asking for a picture pulls SD-Turbo
+(2.6 GB, once) and draws it on the CPU. `provider = "local"` in a config file, or
+`REFINERY_PROVIDER=local`, picks it even when a key is set.
 
 It also runs outside a git repository. There, convoys, worktrees and the Refinery are switched off
 and the tools that need them are not offered; the file and shell tools work as usual.
@@ -102,6 +107,10 @@ This is an early project and these are real. Roughly in the order they are being
   loses the thread on questions that need arithmetic or counting. The engine re-reads the whole
   prompt on every turn on a CPU, so long sessions get slower, and there is no engine build for Intel
   Macs.
+- The image engine has builds for Linux on x86_64 (glibc 2.38 or newer), Apple silicon, and
+  Windows on x86_64. Only the Linux build has been run; the other two come from the same pinned
+  release, unchecked here. An image's price is on its result line but not in the session's spend,
+  and the cloud path was rehearsed against a stand-in rather than a paid API.
 - Errors are mostly stringly typed.
 
 ## Documentation

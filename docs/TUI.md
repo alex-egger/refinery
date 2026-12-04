@@ -44,7 +44,7 @@ or `/permissions reset`. A tool's own answer wins over the one for its class.
 | Class | Asks before | Tools |
 | :--- | :--- | :--- |
 | `read` | reading the workspace | `read_directory`, `read_file`, `file_outline`, `code_context`, `grep`, `inspect_crate`, `find_symbol`, `ast_query`, `workspace_diff`, `pdf_read` |
-| `write` | changing a file | `create_directory`, `write_file`, `append_file`, `patch_lines`, `move_file`, `delete_file`, `refactor_rename`, `checkpoint_workspace`, `pdf_write`, `cargo_fmt`, `commit_host_patch` |
+| `write` | changing a file | `create_directory`, `write_file`, `append_file`, `patch_lines`, `move_file`, `delete_file`, `refactor_rename`, `checkpoint_workspace`, `pdf_write`, `image_gen`, `cargo_fmt`, `commit_host_patch` |
 | `run` | running a command, a build, tests, or another agent | `shell`, `cargo_check`, `cargo_test`, `cargo_verify`, `delegate_task`, `swarm_orchestrate` |
 | `network` | reaching the network | `web_fetch`, `docs_search` |
 
@@ -142,6 +142,20 @@ carries it to the model along with what was typed. An image with nothing typed i
 and asks for itself. `/paste drop` puts it back, and a prompt carries six images at the most.
 
 With the model on this machine, which reads text only, `/paste` says so and keeps nothing.
+
+## Drawing an image
+
+Ask for a picture and the model calls `image_gen`, which waits for your `y` like any other tool.
+The prompt says what will draw it before anything is fetched or billed:
+`a red fox in the snow, photograph · images/a-red-fox-in-the-snow.png · local sd-turbo · 512×512 ·
+on this machine, nothing to pay`, or with an OpenAI key, `cloud gpt-image-1 · 1536×1024 · about
+$0.016`. The first local image adds `the first image downloads 2.6 GB, once`; the screen then says
+what is being fetched, and `drawing with sd-turbo on this machine: 512×512` while it runs. The
+result is a record: the engine, the path, the price, the size and how long it took. The model is
+told that it has not seen the image.
+
+Prices, configuration and the engine's platform builds are in
+[CONFIGURATION.md](CONFIGURATION.md).
 
 ## Modal Keybindings
 
