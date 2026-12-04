@@ -95,6 +95,7 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("refactor_rename", PermissionClass::Write),
 	("checkpoint_workspace", PermissionClass::Write),
 	("pdf_write", PermissionClass::Write),
+	("image_gen", PermissionClass::Write),
 	("cargo_fmt", PermissionClass::Write),
 	("commit_host_patch", PermissionClass::Write),
 	("shell", PermissionClass::Run),
@@ -138,6 +139,7 @@ const VERBS: &[(&str, &str)] = &[
 	("refactor_rename", "rename across files"),
 	("checkpoint_workspace", "snapshot the workspace"),
 	("pdf_write", "write"),
+	("image_gen", "draw"),
 	("cargo_fmt", "reformat the workspace with"),
 	("commit_host_patch", "commit the workspace"),
 	("cargo_check", "build with"),
@@ -307,9 +309,10 @@ pub(crate) fn summary(args: &str) -> String {
 	one_line(&parts.join(" · "), LIMIT)
 }
 
-/// The arguments that say what a call is on.
+/// The arguments that say what a call is on, the most telling first.
 const LEADS: &[&str] = &[
-	"path", "file", "files", "command", "url", "query", "pattern", "task", "tasks", "name",
+	"prompt", "path", "file", "files", "command", "url", "query", "pattern", "task", "tasks",
+	"name",
 ];
 
 /// How much of a call's arguments the prompt shows.
@@ -447,7 +450,10 @@ impl PermissionHook {
 	/// Put the call to the user and wait for the answer.
 	async fn ask(&self, session: u64, name: &str, args: &str) -> DispatchAction {
 		let class = self.class(name);
-		let wait = match request_tool_approval(session, name, class, summary(args)) {
+		// An image says what draws it and what that costs, which its arguments alone do not.
+		let about =
+			crate::loop_v1::image::approval(name, args).unwrap_or_else(|| summary(args));
+		let wait = match request_tool_approval(session, name, class, about) {
 			Ok(wait) => wait,
 			Err(reason) => return refuse(name, reason, false),
 		};

@@ -547,6 +547,7 @@ mod tests {
 		assert!(allowed.contains(&"search_text".to_string()));
 		assert!(allowed.contains(&"search_news".to_string()));
 		assert!(allowed.contains(&"read_file".to_string()));
-		assert_eq!(allowed.len(), 25);
+		assert!(allowed.contains(&"image_gen".to_string()));
+		assert_eq!(allowed.len(), 26);
 	}
 }

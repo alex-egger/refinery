@@ -13,6 +13,9 @@
 //! 6. None of those: the model on this machine ([`crate::loop_v1::local`]), which needs no key.
 //!    `provider = "local"` in a file, or `REFINERY_PROVIDER=local`, goes straight there.
 //!
+//! `REFINERY_IMAGE_MODEL` names the image model `image_gen` draws with in the cloud, for one
+//! shell, over the `image_model` of a config file.
+//!
 //! The exported keys come last on purpose: they sit in a shell for every tool to share, and
 //! should not quietly replace a provider this one was pointed at. `REFINERY_API_KEY` and a
 //! project's files are this tool's own, so they win.
@@ -167,6 +170,10 @@ fn assemble(
 	let compaction_named =
 		table.contains_key("compaction") || table.contains_key("compaction_mode");
 	let mut env = Env::from_table(table)?;
+	// The image model can be named for one shell.
+	if let Some(model) = exported.get("REFINERY_IMAGE_MODEL") {
+		env.image_model = Some(model);
+	}
 
 	// The key does not layer: the first place that holds one decides.
 	let file = |found: Option<(&str, &toml::Table)>| {
@@ -530,6 +537,24 @@ mod tests {
 
 	fn table(src: &str) -> toml::Table {
 		normalize_table(toml::from_str(src).unwrap())
+	}
+
+	#[test]
+	fn an_image_model_in_the_environment_is_named_over_a_file_s() {
+		let file = table(
+			"personal = \"sk-ok\"\nor_url = \"https://example.com/v1\"\nimage_model = \"from-a-file\"",
+		);
+		let exported = vars(&[("REFINERY_IMAGE_MODEL", "from-the-shell")]);
+		let env = assemble(Some(("./.env.toml", &file)), None, None, &exported).unwrap();
+		assert_eq!(env.image_model.as_deref(), Some("from-the-shell"));
+		// Not in the environment: the file's stands.
+		let none = HashMap::new();
+		let env = assemble(Some(("./.env.toml", &file)), None, None, &none).unwrap();
+		assert_eq!(env.image_model.as_deref(), Some("from-a-file"));
+		// With no key at all, the model on this machine is used, and the setting stays.
+		let env = assemble(None, None, None, &exported).unwrap();
+		assert_eq!(env.provider, Provider::Local);
+		assert_eq!(env.image_model.as_deref(), Some("from-the-shell"));
 	}
 
 	#[test]

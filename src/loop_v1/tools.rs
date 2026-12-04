@@ -11,6 +11,7 @@
 //! - [`refactor`]: Comment- and string-safe multi-file identifier rename (`refactor_rename`).
 //! - [`ast_query`]: AST-aware Rust code query, signature extraction, and validation (`ast_query`).
 //! - [`cargo`]: `serde`-parsed `cargo_check`/`clippy`, `cargo_test`, `cargo_fmt`, and `cargo_verify`.
+//! - [`image_gen`]: an image drawn into the workspace (`image_gen`), on this machine or in the cloud.
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
@@ -26,6 +27,7 @@ mod fs_read;
 mod fs_write;
 mod grep;
 mod host_patch;
+pub(crate) mod image_gen;
 mod inspect_crate;
 // Kept as the legacy lead-pack behavior gate exercised by tool_pack tests.
 #[allow(dead_code)]
@@ -71,7 +73,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 29;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 30;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -105,6 +107,7 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"pdf_read",
 	"pdf_write",
 	"shell",
+	"image_gen",
 ];
 
 /// Focused Standard-mode ceiling before applying the model-specific intersection.
@@ -131,6 +134,7 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"pdf_read",
 	"pdf_write",
 	"shell",
+	"image_gen",
 ];
 
 /// How many of `names` are native tools. The rest came from MCP servers.
@@ -423,6 +427,10 @@ pub(crate) fn root_tools(
 	if !git {
 		tools.retain(|name| !GIT_REQUIRED_TOOL_NAMES.contains(&name.as_str()));
 	}
+	// With no image model to draw with anywhere, the tool would only fail.
+	if !crate::loop_v1::image::available() {
+		tools.retain(|name| name != "image_gen");
+	}
 	tools
 }
 
@@ -489,6 +497,7 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(pdf::PdfRead)
 		.tool(pdf::PdfWrite)
 		.tool(shell::Shell)
+		.tool(image_gen::ImageGen)
 		.run()
 }
 
@@ -749,7 +758,7 @@ mod tests {
 			assert_eq!(with_git.len() - without.len(), needed.len());
 			assert!(without.iter().any(|tool| tool == "read_file"));
 		}
-		// The model on this machine has its six tools either way.
+		// The model on this machine has its seven tools either way.
 		let local = root_tools(
 			OrchestratorMode::Standard,
 			&swarm,
@@ -757,7 +766,7 @@ mod tests {
 			&ModelSpec::Local,
 			true,
 		);
-		assert_eq!(local.len(), 6);
+		assert_eq!(local.len(), 7);
 		assert_eq!(
 			local,
 			root_tools(

@@ -34,6 +34,7 @@ const FULL: &[&str] = &[
 	"web_fetch",
 	"docs_search",
 	"pdf_read",
+	"image_gen",
 	"pdf_write",
 	"shell",
 ];
@@ -57,6 +58,7 @@ const COMPACT: &[&str] = &[
 	"web_fetch",
 	"docs_search",
 	"pdf_read",
+	"image_gen",
 	"shell",
 ];
 
@@ -76,10 +78,11 @@ const MINIMAL: &[&str] = &[
 	"escalate_blocker",
 	"web_fetch",
 	"pdf_read",
+	"image_gen",
 ];
 
-/// The model on this machine. Six tools whose schemas it can hold at once: it reads, searches,
-/// writes and patches, and runs a command behind the approval prompt.
+/// The model on this machine. Seven tools whose schemas it can hold at once: it reads, searches,
+/// writes and patches, runs a command behind the approval prompt, and draws an image.
 const LOCAL: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -87,6 +90,7 @@ const LOCAL: &[&str] = &[
 	"write_file",
 	"patch_lines",
 	"shell",
+	"image_gen",
 ];
 
 pub(crate) fn model_tool_ceiling(model: &ModelSpec) -> &'static [&'static str] {
@@ -139,9 +143,9 @@ mod tests {
 	}
 
 	#[test]
-	fn the_local_model_gets_six_tools_and_no_swarm() {
+	fn the_local_model_gets_seven_tools_and_no_swarm() {
 		let local = ModelSpec::Local;
-		assert_eq!(model_tool_ceiling(&local).len(), 6);
+		assert_eq!(model_tool_ceiling(&local).len(), 7);
 		for name in [
 			"read_file",
 			"write_file",
@@ -149,6 +153,7 @@ mod tests {
 			"grep",
 			"shell",
 			"read_directory",
+			"image_gen",
 		] {
 			assert!(native_tool_allowed(&local, name), "{name}");
 		}

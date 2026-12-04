@@ -40,6 +40,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 ring = "0.17"
 # The body and header types of the HTTP middleware that shapes requests for the local model.
 bytes = "1"
+# Deflate, to unpack the image engine's release archive without `unzip` or `tar`. The default
+# backend is `miniz_oxide`, so nothing here needs a C compiler beyond `ring`'s.
+flate2 = "1"
 http = "1"
 html2text = "0.16"
 scraper = "0.25"

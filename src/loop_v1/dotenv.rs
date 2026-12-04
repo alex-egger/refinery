@@ -151,6 +151,11 @@ pub struct Env {
 	/// Optional swarm/Mayor orchestration defaults (`[swarm]` in a config file).
 	#[serde(default)]
 	pub swarm: SwarmConfig,
+	/// The provider's image model for `image_gen` (`image_model` in a config file, or
+	/// `REFINERY_IMAGE_MODEL`). OpenAI's `gpt-image-1` when none is named and the provider is
+	/// OpenAI's; on another endpoint, none until one is named.
+	#[serde(default)]
+	pub image_model: Option<String>,
 }
 
 impl Env {
@@ -475,6 +480,19 @@ mod tests {
 		.unwrap();
 		assert_eq!(custom_env.effective_mcp_servers().len(), 1);
 		assert_eq!(custom_env.effective_mcp_servers()[0].name, "git");
+	}
+
+	#[test]
+	fn an_image_model_is_named_or_left_to_the_provider() {
+		let base = "personal = \"sk-ok\"\nor_url = \"https://example.com/v1\"";
+		assert_eq!(Env::from_toml_str(base).unwrap().image_model, None);
+		assert_eq!(
+			Env::from_toml_str(&format!("{base}\nimage_model = \"some-image-model\""))
+				.unwrap()
+				.image_model
+				.as_deref(),
+			Some("some-image-model")
+		);
 	}
 
 	#[test]

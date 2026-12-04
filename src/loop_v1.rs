@@ -3,6 +3,8 @@
 //! Module map:
 //! - [`agent`]: Main interactive event loop, slash commands, and streaming turn state machine.
 //! - [`build_info`]: Build-time Git/source identity and on-demand restart-drift provenance.
+//! - [`base64`]: Standard base64, the form an image takes in and out of a prompt or an API.
+//! - [`image`]: Drawing an image: SD-Turbo on this machine, or the provider's image model.
 //! - [`budget`]: Multi-dimensional turn, token, and USD spend budgets with soft-landing synthesis hooks.
 //! - [`clipboard`]: An image read from the system clipboard, to go with the next prompt.
 //! - [`dotenv`]: `.env.toml` credential discovery and parsing.
@@ -16,16 +18,18 @@
 
 /// Embedded system prompt guiding the agent's behavior and tool workflow.
 pub(crate) static SYSTEM_PROMPT: &str = include_str!("./system.md");
-/// The short one, for the model on this machine: six tools and the rule that a tool result is
+/// The short one, for the model on this machine: seven tools and the rule that a tool result is
 /// answered, not asked for again.
 pub(crate) static LOCAL_SYSTEM_PROMPT: &str = include_str!("./local_system.md");
 
 pub mod build_info;
 
 pub(crate) mod agent;
+pub(crate) mod base64;
 pub(crate) mod budget;
 pub(crate) mod clipboard;
 pub(crate) mod dotenv;
+pub(crate) mod image;
 pub(crate) mod llm_retry;
 pub(crate) mod local;
 pub(crate) mod loop_lab;
