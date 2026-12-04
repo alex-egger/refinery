@@ -64,7 +64,8 @@ The key is found on its own; the order is in [CONFIGURATION.md](CONFIGURATION.md
 With no key anywhere, the card's provider line reads `local · no API key found`: the session runs on
 the model on this machine, started under the splash (the first time downloads the engine and the
 model), and a note under the card says so. The card's tool line counts what the session's model can
-actually call, not everything that is mounted.
+actually call, not everything that is mounted. That model reads text only, so `/paste` keeps
+nothing with a prompt on it.
 
 Outside a git repository, a note says that convoys, worktrees and the Refinery are off. The
 `/convoy`, `/refinery`, `/worktrees`, `/swarm`, `/escalations` and `/proofpatch` commands answer that
@@ -133,6 +134,15 @@ model reads its output with the question. A command on its own asks nothing of t
 held and goes in front of the next prompt, so `what is in src?` after `$ ls src` is answered from
 that listing. `$ ` on its own offers the commands entered in this session, newest first.
 
+## An image from the clipboard
+
+`/paste` reads the image in the system clipboard and keeps it with the draft. The deck over the
+input box says so, `▣ image · 1100×496 png · goes with the next prompt`, and the prompt sent next
+carries it to the model along with what was typed. An image with nothing typed is sent as it is,
+and asks for itself. `/paste drop` puts it back, and a prompt carries six images at the most.
+
+With the model on this machine, which reads text only, `/paste` says so and keeps nothing.
+
 ## Modal Keybindings
 
 | Mode / Key | Action |
@@ -166,6 +176,7 @@ that listing. `$ ` on its own offers the commands entered in this session, newes
 | `/v [verbose\|full\|compact]` | `:v` | Cycle or set reasoning & tool output verbosity |
 | `/tools` | `:tools`, `:ls` | List connected MCP servers (with counts) and all registered tools |
 | `/permissions [allow\|ask\|block] [tool\|reads\|writes\|runs\|network\|all]`, `/permissions reset` | — | Which tools ask before they run, by class; answer up front for one tool or a whole class, for the rest of the run |
+| `/paste [drop]` | — | An image from the system clipboard goes with the next prompt; `drop` puts it back |
 | `/status` | — | Compare build/current Git revisions and source fingerprints; show whether restart is required |
 | `/mcp [status]`, `/mcp on [server\|*]`, `/mcp off [server\|*]` | `:mcp` | List MCP servers, and turn them on or off once the active turns drain |
 | `/s [raw]` (`/p`) | `:s`, `:history` | Inspect conversation history summary (`:s raw` for full `Debug` dump) |

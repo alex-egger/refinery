@@ -157,6 +157,11 @@ pub(crate) fn build_deck_lines(
 		}
 	}
 
+	// Images read from the clipboard, waiting to go with the next prompt.
+	if let Some(waiting) = composer.attachment_line() {
+		lines.push(waiting);
+	}
+
 	if context_tokens > 0 {
 		let ratio = context_limit
 			.filter(|limit| *limit > 0)

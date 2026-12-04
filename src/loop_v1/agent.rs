@@ -1174,6 +1174,7 @@ fn submit_prompt<'a>(
 				&state.messages,
 				state.verbosity,
 				&mut state.shell_notes,
+				&mut state.composer,
 				&mut active_turn,
 				&mut state.queued_prompts,
 				false,
@@ -1260,6 +1261,7 @@ fn start_queued_turns<'a>(
 				next_prompt,
 				shell_preamble(&state.shell_notes),
 				state.verbosity,
+				state.composer.take_attachments(),
 				&state.messages,
 			)
 		})?;
@@ -1339,7 +1341,7 @@ fn handle_turn_poll_scoped(
 			let state = &mut sessions[session_index];
 			match turns[index].turn.finish_own_shell(tui, state.verbosity)? {
 				OwnShellOutcome::Continue => *dirty = true,
-				OwnShellOutcome::Done(run) => {
+				OwnShellOutcome::Done { run, images } => {
 					turns.remove(index);
 					if !run.is_empty() {
 						state.shell_notes.push(run);
@@ -1348,6 +1350,10 @@ fn handle_turn_poll_scoped(
 							let stale = state.shell_notes.len() - 3;
 							state.shell_notes.drain(..stale);
 						}
+					}
+					// Nothing was asked of the model, so the images go back to the draft.
+					for image in images {
+						state.composer.attach(image);
 					}
 					mark_unread_if_background(tui, session_id);
 					*dirty = true;

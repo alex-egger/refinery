@@ -20,7 +20,7 @@ use ratatui::{
 use rig::{
 	Agent,
 	agent::MultiTurnStreamItem,
-	message::{Message, ToolCall, ToolResult, ToolResultContent},
+	message::{Message, ToolCall, ToolResult, ToolResultContent, UserContent},
 	run::PromptResponse,
 	tool::ToolExecutionError,
 };
@@ -30,6 +30,7 @@ use tokio::time::{self, Sleep};
 use crate::{
 	Result,
 	loop_v1::{
+		clipboard::ClipboardImage,
 		llm_retry::{
 			ClassifiedLlmError, GLOBAL_RATE_PACER, LlmErrorKind, classify_llm_error,
 			compute_backoff_delay,
@@ -61,6 +62,8 @@ struct OwnShellRun {
 	preamble: String,
 	/// What was typed under the command line, as the model reads it.
 	rest: String,
+	/// Images read from the clipboard, to go with the rest.
+	images: Vec<ClipboardImage>,
 	/// The run while it is going, and its result once it has ended.
 	run: Option<Pin<Box<dyn Future<Output = ShellResult> + Send>>>,
 	result: Option<ShellResult>,
@@ -71,9 +74,12 @@ struct OwnShellRun {
 pub(super) enum OwnShellOutcome {
 	/// There is a prompt under the command line, and the model is being asked about it now.
 	Continue,
-	/// The command was the whole prompt. The turn is over without a model call, and the run is
-	/// kept for the model until the next prompt.
-	Done(String),
+	/// The command was the whole prompt. The turn is over without a model call: the run is kept
+	/// for the model until the next prompt, and the images go back to the draft.
+	Done {
+		run: String,
+		images: Vec<ClipboardImage>,
+	},
 }
 
 /// Maximum time an LLM HTTP/SSE stream may stay completely silent (while no local/MCP
@@ -93,7 +99,8 @@ struct PendingBackoff {
 
 pub(super) struct ActiveTurn<'a> {
 	agent: &'a Agent,
-	pub user_prompt: String,
+	/// The prompt as the model reads it: its text, with `@` files and any image brought along.
+	user_message: Message,
 	/// Set while the user's own `$` command runs; the model is asked nothing until it is done.
 	own_shell: Option<OwnShellRun>,
 	base_history: Vec<Message>,
@@ -111,16 +118,41 @@ pub(super) struct ActiveTurn<'a> {
 
 impl<'a> ActiveTurn<'a> {
 	/// `preamble` is what the model reads before the prompt and nothing on screen shows: the `$`
-	/// commands run since the last turn.
+	/// commands run since the last turn. `images` were read from the clipboard and go along.
 	pub fn start(
 		agent: &'a Agent,
 		tui: &mut InlineTui,
 		user_prompt: String,
 		preamble: String,
 		verbosity: Verbosity,
+		images: Vec<ClipboardImage>,
 		messages: &[Message],
 	) -> Result<Self> {
-		tui.commit_user_prompt(&user_prompt)?;
+		// An image sent with nothing typed stands as the prompt.
+		let typed = user_prompt;
+		let only_images = typed.trim().is_empty() && !images.is_empty();
+		let shown = || {
+			if only_images {
+				"(an image, and nothing else)".to_string()
+			} else {
+				typed.clone()
+			}
+		};
+		tui.commit_user_prompt(&shown())?;
+		if !images.is_empty() {
+			let name = if images.len() == 1 {
+				"image attached"
+			} else {
+				"images attached"
+			};
+			tui.commit_note_line(
+				name,
+				vec![Span::styled(
+					describe(&images),
+					Style::default().fg(TEXT_DIM),
+				)],
+			)?;
+		}
 		let _ = crate::loop_v1::tools::checkpoint::CHECKPOINT_MGR.save(
 			Some("auto:last-turn"),
 			Some("automatic pre-turn snapshot"),
@@ -136,11 +168,10 @@ impl<'a> ActiveTurn<'a> {
 		let mut ui = TurnUiState::new();
 		ui.max_steps = crate::loop_v1::budget::active_budget().snapshot().max_turns;
 
-		// A `$` line is a command of the user's own. It runs before the model is asked anything,
-		// and what it printed goes to the model with the rest of the prompt. Anything else has
-		// its `@` mentions brought along.
-		let own_shell = split_own_shell(&user_prompt)
-			.map(|(command, rest)| {
+		let (own_shell, user_message) = match split_own_shell(&typed) {
+			// A `$` line is a command of the user's own. It runs before the model is asked
+			// anything, and what it printed goes to the model with the rest of the prompt.
+			Some((command, rest)) => {
 				tui.commit_tool_call("shell", &json!({ "command": command }), verbosity)?;
 				ui.phase = "running shell".to_string();
 				ui.active_tools.push(ActiveTool {
@@ -148,22 +179,28 @@ impl<'a> ActiveTurn<'a> {
 					name: "shell".to_string(),
 					started_at: now,
 				});
-				Ok::<_, crate::AnyError>(OwnShellRun {
-					command: command.clone(),
-					started_at: now,
-					preamble: preamble.clone(),
-					rest: expand(&rest),
-					run: Some(Box::pin(shell::run_own_command(
-						command,
-						Duration::from_secs(shell::MAX_TIMEOUT_SECS),
-					))),
-					result: None,
-				})
-			})
-			.transpose()?;
-		let model_prompt = own_shell
-			.is_none()
-			.then(|| format!("{preamble}{}", expand(&user_prompt)));
+				(
+					Some(OwnShellRun {
+						command: command.clone(),
+						started_at: now,
+						preamble,
+						rest: expand(&rest),
+						images,
+						run: Some(Box::pin(shell::run_own_command(
+							command,
+							Duration::from_secs(shell::MAX_TIMEOUT_SECS),
+						))),
+						result: None,
+					}),
+					Message::user(String::new()),
+				)
+			}
+			// Anything else has its `@` mentions and its images brought along.
+			None => (
+				None,
+				model_message(format!("{preamble}{}", expand(&typed)), &images),
+			),
+		};
 
 		let (stream, retry_sleep) = if own_shell.is_some() {
 			(None, None)
@@ -185,7 +222,7 @@ impl<'a> ActiveTurn<'a> {
 			(
 				Some(build_stream(
 					agent,
-					model_prompt.clone().unwrap_or_default(),
+					user_message.clone(),
 					base_history.clone(),
 				)),
 				None,
@@ -194,7 +231,7 @@ impl<'a> ActiveTurn<'a> {
 
 		let mut turn = Self {
 			agent,
-			user_prompt,
+			user_message,
 			own_shell,
 			base_history,
 			completed_step_messages: Vec::new(),
@@ -252,7 +289,7 @@ impl<'a> ActiveTurn<'a> {
 		let stream = if self.completed_step_messages.is_empty() {
 			build_stream(
 				self.agent,
-				self.user_prompt.clone(),
+				self.user_message.clone(),
 				self.base_history.clone(),
 			)
 		} else {
@@ -260,12 +297,15 @@ impl<'a> ActiveTurn<'a> {
 				self.base_history.len() + 1 + self.completed_step_messages.len(),
 			);
 			resumed_history.extend(self.base_history.iter().cloned());
-			resumed_history.push(Message::user(self.user_prompt.clone()));
+			resumed_history.push(self.user_message.clone());
 			resumed_history.extend(self.completed_step_messages.iter().cloned());
 
 			build_stream(
 				self.agent,
-				"[continuing turn after transient rate-limit backoff — proceed directly from the completed tool results above without repeating already-applied edits]".to_string(),
+				Message::user(
+					"[continuing turn after transient rate-limit backoff — proceed directly from \
+					 the completed tool results above without repeating already-applied edits]",
+				),
 				resumed_history,
 			)
 		};
@@ -407,7 +447,7 @@ impl<'a> ActiveTurn<'a> {
 	) -> Result<()> {
 		self.flush_live_to_scrollback(tui, verbosity)?;
 
-		let user_msg = Message::user(self.user_prompt.clone());
+		let user_msg = self.user_message.clone();
 		if let Some(resp) = self.finished_response.take() {
 			if !messages.is_empty() && resp.messages.starts_with(messages) {
 				*messages = resp.messages;
@@ -453,7 +493,10 @@ impl<'a> ActiveTurn<'a> {
 		verbosity: Verbosity,
 	) -> Result<OwnShellOutcome> {
 		let Some(run) = self.own_shell.take() else {
-			return Ok(OwnShellOutcome::Done(String::new()));
+			return Ok(OwnShellOutcome::Done {
+				run: String::new(),
+				images: Vec::new(),
+			});
 		};
 		self.ui.active_tools.clear();
 		self.ui.phase = "thinking".to_string();
@@ -483,14 +526,18 @@ impl<'a> ActiveTurn<'a> {
 			Err(error) => format!("$ {}\nit did not run: {error}", run.command),
 		};
 		if run.rest.trim().is_empty() {
-			return Ok(OwnShellOutcome::Done(shown_to_model));
+			return Ok(OwnShellOutcome::Done {
+				run: shown_to_model,
+				images: run.images,
+			});
 		}
 		let prompt = format!(
 			"{}I have just run this command in the shell myself, so there is no need to run it \
 			 again:\n\n{shown_to_model}\n\n{}",
 			run.preamble, run.rest
 		);
-		self.stream = Some(build_stream(self.agent, prompt, self.base_history.clone()));
+		let message = model_message(prompt, &run.images);
+		self.stream = Some(build_stream(self.agent, message, self.base_history.clone()));
 		Ok(OwnShellOutcome::Continue)
 	}
 
@@ -518,7 +565,7 @@ impl<'a> ActiveTurn<'a> {
 		self.flush_completed_tool_batch();
 		record_interrupted_history(
 			messages,
-			std::mem::take(&mut self.user_prompt),
+			self.user_message.clone(),
 			std::mem::take(&mut self.completed_step_messages),
 			std::mem::take(&mut self.accumulated_text),
 		);
@@ -535,7 +582,7 @@ impl<'a> ActiveTurn<'a> {
 		self.flush_completed_tool_batch();
 		record_interrupted_history(
 			messages,
-			self.user_prompt,
+			self.user_message,
 			self.completed_step_messages,
 			self.accumulated_text,
 		);
@@ -543,9 +590,34 @@ impl<'a> ActiveTurn<'a> {
 	}
 }
 
+/// The prompt as the model reads it: its text, then any image read from the clipboard. An
+/// image sent with nothing typed asks for itself.
+fn model_message(prompt: String, images: &[ClipboardImage]) -> Message {
+	if images.is_empty() {
+		return Message::user(prompt);
+	}
+	let text = if prompt.trim().is_empty() {
+		"Look at this image. Tell me what you see.".to_string()
+	} else {
+		prompt
+	};
+	let mut content = vec![UserContent::text(text)];
+	content.extend(images.iter().map(ClipboardImage::to_content));
+	Message::User { content }
+}
+
+/// `1100×496 png, 640×480 jpeg`: the images as the transcript names them.
+fn describe(images: &[ClipboardImage]) -> String {
+	images
+		.iter()
+		.map(ClipboardImage::describe)
+		.collect::<Vec<_>>()
+		.join(", ")
+}
+
 fn build_stream<'a>(
 	agent: &'a Agent,
-	prompt: String,
+	prompt: Message,
 	history: Vec<Message>,
 ) -> AgentStream<'a> {
 	Box::pin(
@@ -604,14 +676,11 @@ pub(super) async fn poll_active_turn(turn: &mut ActiveTurn<'_>) -> TurnPollEvent
 
 fn record_interrupted_history(
 	messages: &mut Vec<Message>,
-	user_prompt: String,
+	user_message: Message,
 	completed_steps: Vec<Message>,
 	accumulated_text: String,
 ) {
-	if user_prompt.is_empty() {
-		return;
-	}
-	messages.push(Message::user(user_prompt));
+	messages.push(user_message);
 	messages.extend(completed_steps);
 	if accumulated_text.trim().is_empty() {
 		messages.push(Message::assistant("[turn interrupted]"));
@@ -632,7 +701,7 @@ mod tests {
 		let step = vec![Message::assistant("intermediate step")];
 		record_interrupted_history(
 			&mut history,
-			"refactor foo".to_string(),
+			Message::user("refactor foo"),
 			step,
 			"partial reply".to_string(),
 		);

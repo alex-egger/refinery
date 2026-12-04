@@ -67,6 +67,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("/paste [drop]          ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — an image from the clipboard goes with the next prompt; drop puts it back",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("y · a · n · esc          ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — while a tool call waits: allow once, always for that tool, or refuse it",
