@@ -7,6 +7,8 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::loop_v1::tools::approval::ApprovalRequest;
+
 use super::{
 	chrome::mode_hints,
 	composer::Composer,
@@ -36,10 +38,12 @@ const VERB_EVERY: Duration = Duration::from_millis(2500);
 const CONTEXT_BAR: usize = 12;
 
 /// Lines for the deck: the activity (or the keys that apply), the countdown while backing off,
-/// and the context gauge.
+/// and the context gauge. While a call waits on the user, the deck says so and carries the keys
+/// that answer it instead of the interrupt.
 pub(crate) fn build_deck_lines(
 	composer: &Composer,
 	status: &StatusSnapshot<'_>,
+	waiting: Option<&ApprovalRequest>,
 	context_tokens: usize,
 	context_limit: Option<usize>,
 ) -> Vec<Line<'static>> {
@@ -50,7 +54,10 @@ pub(crate) fn build_deck_lines(
 	let mut lines = Vec::new();
 	match status.turn {
 		Some(turn) => {
-			let (lead, color) = activity(turn);
+			let (lead, color) = match waiting {
+				Some(_) => ("waiting for you".to_string(), ACCENT_WARN),
+				None => activity(turn),
+			};
 			let mut line = vec![
 				mark(color),
 				Span::styled(lead, Style::default().fg(color)),
@@ -72,8 +79,22 @@ pub(crate) fn build_deck_lines(
 				));
 			}
 			line.push(Span::raw("   "));
-			line.push(Span::styled("esc", muted));
-			line.push(Span::styled(" interrupt", dim));
+			match waiting {
+				Some(request) => {
+					line.push(Span::styled("y", muted));
+					line.push(Span::styled(" allow", dim));
+					if request.remembers() {
+						line.push(Span::styled(" · a", muted));
+						line.push(Span::styled(" always", dim));
+					}
+					line.push(Span::styled(" · n", muted));
+					line.push(Span::styled(" or esc refuse", dim));
+				}
+				None => {
+					line.push(Span::styled("esc", muted));
+					line.push(Span::styled(" interrupt", dim));
+				}
+			}
 			lines.push(Line::from(line));
 
 			if let LivePart::Backoff {

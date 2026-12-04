@@ -18,6 +18,7 @@ use crate::loop_v1::{
 	budget::{BudgetEnforcementHook, ENGINE_HARD_MAX_TURNS},
 	dotenv::{Env, Provider},
 	local,
+	tools::permissions::PermissionHook,
 };
 
 /// Models worth switching between on OpenAI's own API, cheapest first.
@@ -156,7 +157,8 @@ fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 	}
 }
 
-/// Construct a configured orchestrator [`rig::Agent`] wired to active-session budget enforcement.
+/// Construct a configured orchestrator [`rig::Agent`] wired to active-session budget enforcement
+/// and to the user's permissions, so that a tool call in this session asks before it runs.
 pub fn build_agent(
 	env: &Env,
 	model_spec: &ModelSpec,
@@ -165,11 +167,12 @@ pub fn build_agent(
 ) -> Agent {
 	let model = client(env, model_spec);
 
-	builder(env, model, system_prompt, tool_server)
+	builder(env, model, system_prompt, tool_server.clone())
 		.default_max_turns(ENGINE_HARD_MAX_TURNS)
 		.add_hook(
 			BudgetEnforcementHook::orchestrator_active_session_for_model(model_spec.clone()),
 		)
+		.add_hook(PermissionHook::new(tool_server))
 		.build()
 }
 

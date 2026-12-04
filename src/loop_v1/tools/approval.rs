@@ -1,9 +1,10 @@
-//! Session-keyed, one-shot human approval for arbitrary shell commands.
+//! Session-keyed, one-shot human approval for what a model does to a workspace.
 //!
-//! The `shell` tool calls `request_shell_approval` and refuses the command when that fails. The
-//! TUI subscribes at startup, shows each request above the input box, and resolves it with the
-//! user's answer. Nothing else may grant one: with no listener, in a headless run or a subagent,
-//! every `shell` call is refused.
+//! A `shell` command asks here from inside the tool. Every other tool a root session calls asks
+//! here from [`super::PermissionHook`] before it runs. Either way nothing proceeds until the user
+//! answers. The TUI subscribes at startup, shows each request above the input box, and resolves it
+//! with the user's answer. Nothing else may grant one: with no listener, in a headless run or a
+//! subagent, every request fails and the caller refuses.
 
 use std::{
 	collections::HashMap,
@@ -12,36 +13,68 @@ use std::{
 
 use tokio::sync::{broadcast, oneshot};
 
+use super::permissions::PermissionClass;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ShellApprovalRequest {
+pub(crate) struct ApprovalRequest {
 	pub(crate) id: u64,
 	pub(crate) session_id: u64,
-	pub(crate) command: String,
-	pub(crate) cwd: String,
-	pub(crate) timeout_secs: u64,
+	pub(crate) subject: ApprovalSubject,
+}
+
+/// What is asking: a shell command, or another tool by what it is about to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ApprovalSubject {
+	Shell {
+		command: String,
+		cwd: String,
+		timeout_secs: u64,
+	},
+	Tool {
+		name: String,
+		class: PermissionClass,
+		summary: String,
+	},
+}
+
+impl ApprovalRequest {
+	/// The tool behind the request.
+	pub(crate) fn tool_name(&self) -> &str {
+		match &self.subject {
+			ApprovalSubject::Shell { .. } => "shell",
+			ApprovalSubject::Tool { name, .. } => name,
+		}
+	}
+
+	/// Whether "always" is an answer. A shell command is arbitrary, so it asks every time.
+	pub(crate) fn remembers(&self) -> bool {
+		matches!(self.subject, ApprovalSubject::Tool { .. })
+	}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ShellApprovalDecision {
+pub(crate) enum ApprovalDecision {
 	Approved,
+	/// Approved, and the tool behind the request goes unasked for the rest of the run.
+	ApprovedAlways,
 	Denied,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ShellApprovalEvent {
-	Requested(ShellApprovalRequest),
+pub(crate) enum ApprovalEvent {
+	Requested(ApprovalRequest),
 	Resolved { request_id: u64, session_id: u64 },
 }
 
 #[derive(Debug)]
-pub(crate) struct ShellApprovalResolution {
-	pub(crate) decision: ShellApprovalDecision,
+pub(crate) struct ApprovalResolution {
+	pub(crate) decision: ApprovalDecision,
 	pub(crate) reason: Option<String>,
 }
 
 struct Pending {
-	request: ShellApprovalRequest,
-	tx: oneshot::Sender<ShellApprovalResolution>,
+	request: ApprovalRequest,
+	tx: oneshot::Sender<ApprovalResolution>,
 }
 
 #[derive(Default)]
@@ -53,7 +86,7 @@ struct State {
 
 struct Inner {
 	state: Mutex<State>,
-	tx: broadcast::Sender<ShellApprovalEvent>,
+	tx: broadcast::Sender<ApprovalEvent>,
 }
 
 impl Inner {
@@ -62,36 +95,66 @@ impl Inner {
 	}
 
 	fn resolved(&self, session_id: u64, request_id: u64) {
-		let _ = self.tx.send(ShellApprovalEvent::Resolved {
+		let _ = self.tx.send(ApprovalEvent::Resolved {
 			request_id,
 			session_id,
 		});
+	}
+
+	fn settle(
+		&self,
+		pending: Pending,
+		decision: ApprovalDecision,
+		reason: Option<String>,
+	) -> Result<ApprovalRequest, String> {
+		pending
+			.tx
+			.send(ApprovalResolution { decision, reason })
+			.map_err(|_| {
+				format!(
+					"approval #{} for session {} was cancelled before resolution",
+					pending.request.id, pending.request.session_id
+				)
+			})?;
+		let request = pending.request;
+		self.resolved(request.session_id, request.id);
+		Ok(request)
 	}
 
 	fn resolve(
 		&self,
 		session_id: u64,
 		request_id: u64,
-		decision: ShellApprovalDecision,
+		decision: ApprovalDecision,
 		reason: Option<String>,
-	) -> Result<ShellApprovalRequest, String> {
+	) -> Result<ApprovalRequest, String> {
 		let pending = self
 			.lock()
 			.pending
 			.remove(&(session_id, request_id))
 			.ok_or_else(|| {
-				format!(
-					"shell approval #{request_id} for session {session_id} is stale or unknown"
-				)
+				format!("approval #{request_id} for session {session_id} is stale or unknown")
 			})?;
-		pending
-			.tx
-			.send(ShellApprovalResolution { decision, reason })
-			.map_err(|_| {
-				format!("shell approval #{request_id} was cancelled before resolution")
-			})?;
-		self.resolved(session_id, request_id);
-		Ok(pending.request)
+		self.settle(pending, decision, reason)
+	}
+
+	/// Answer every pending request whose tool is `tool`, and say how many.
+	fn approve_tool(&self, tool: &str) -> usize {
+		let pending: Vec<Pending> = {
+			let mut state = self.lock();
+			let keys: Vec<(u64, u64)> = state
+				.pending
+				.iter()
+				.filter(|(_, entry)| entry.request.tool_name() == tool)
+				.map(|(key, _)| *key)
+				.collect();
+			keys.into_iter()
+				.filter_map(|key| state.pending.remove(&key))
+				.collect()
+		};
+		pending.into_iter().fold(0, |ran, entry| {
+			usize::from(self.settle(entry, ApprovalDecision::Approved, None).is_ok()) + ran
+		})
 	}
 
 	fn deny_session(&self, session_id: u64, reason: &str) -> usize {
@@ -108,7 +171,7 @@ impl Inner {
 				.resolve(
 					session_id,
 					id,
-					ShellApprovalDecision::Denied,
+					ApprovalDecision::Denied,
 					Some(reason.to_string()),
 				)
 				.is_ok()
@@ -139,7 +202,7 @@ impl Broker {
 		}
 	}
 
-	fn subscribe(&self) -> broadcast::Receiver<ShellApprovalEvent> {
+	fn subscribe(&self) -> broadcast::Receiver<ApprovalEvent> {
 		self.inner.tx.subscribe()
 	}
 
@@ -164,24 +227,20 @@ impl Broker {
 	fn request(
 		&self,
 		session_id: u64,
-		command: String,
-		cwd: String,
-		timeout_secs: u64,
-	) -> Result<ShellApprovalWait, String> {
+		subject: ApprovalSubject,
+	) -> Result<ApprovalWait, String> {
 		let (tx, rx) = oneshot::channel();
 		let request = {
 			let mut state = self.inner.lock();
 			if !state.listener_available {
-				return Err("no HITL approval listener; command was not executed".into());
+				return Err("no HITL approval listener; nothing was run".into());
 			}
 			let id = state.next_id.max(1);
 			state.next_id = id.wrapping_add(1).max(1);
-			let request = ShellApprovalRequest {
+			let request = ApprovalRequest {
 				id,
 				session_id,
-				command,
-				cwd,
-				timeout_secs,
+				subject,
 			};
 			state.pending.insert(
 				(session_id, id),
@@ -195,13 +254,13 @@ impl Broker {
 		if self
 			.inner
 			.tx
-			.send(ShellApprovalEvent::Requested(request.clone()))
+			.send(ApprovalEvent::Requested(request.clone()))
 			.is_err()
 		{
 			self.inner.lock().pending.remove(&(session_id, request.id));
-			return Err("no HITL approval subscriber; command was not executed".into());
+			return Err("no HITL approval subscriber; nothing was run".into());
 		}
-		Ok(ShellApprovalWait {
+		Ok(ApprovalWait {
 			inner: Arc::clone(&self.inner),
 			session_id,
 			id: request.id,
@@ -210,7 +269,7 @@ impl Broker {
 		})
 	}
 
-	fn pending(&self) -> Vec<ShellApprovalRequest> {
+	fn pending(&self) -> Vec<ApprovalRequest> {
 		let mut pending: Vec<_> = self
 			.inner
 			.lock()
@@ -225,46 +284,52 @@ impl Broker {
 
 static GLOBAL: LazyLock<Broker> = LazyLock::new(Broker::new);
 
-pub(crate) fn subscribe_shell_approvals() -> broadcast::Receiver<ShellApprovalEvent> {
+pub(crate) fn subscribe_approvals() -> broadcast::Receiver<ApprovalEvent> {
 	GLOBAL.subscribe()
 }
 
-pub(crate) fn set_shell_approval_listener(available: bool) {
+pub(crate) fn set_approval_listener(available: bool) {
 	GLOBAL.set_listener(available);
 }
 
-pub(crate) fn pending_shell_approvals() -> Vec<ShellApprovalRequest> {
+pub(crate) fn pending_approvals() -> Vec<ApprovalRequest> {
 	GLOBAL.pending()
 }
 
-pub(crate) fn resolve_shell_approval(
+pub(crate) fn resolve_approval(
 	session_id: u64,
 	request_id: u64,
-	decision: ShellApprovalDecision,
-) -> Result<ShellApprovalRequest, String> {
+	decision: ApprovalDecision,
+) -> Result<ApprovalRequest, String> {
 	GLOBAL.inner.resolve(session_id, request_id, decision, None)
 }
 
-/// Refuse every command a session is still waiting on. Dropping a turn does this by itself, so
+/// Run every request still waiting on `tool`. Called once the user has said "always" for it, so
+/// the same call queued behind it on another tab does not ask again.
+pub(crate) fn approve_tool_requests(tool: &str) -> usize {
+	GLOBAL.inner.approve_tool(tool)
+}
+
+/// Refuse every request a session is still waiting on. Dropping a turn does this by itself, so
 /// the TUI has no call for it; it is here for a host that closes a session without its turn.
 #[allow(
 	dead_code,
 	reason = "no caller once a dropped turn refuses its own request"
 )]
-pub(crate) fn deny_shell_approvals_for_session(session_id: u64, reason: &str) -> usize {
+pub(crate) fn deny_approvals_for_session(session_id: u64, reason: &str) -> usize {
 	GLOBAL.inner.deny_session(session_id, reason)
 }
 
-pub(crate) struct ShellApprovalWait {
+pub(crate) struct ApprovalWait {
 	inner: Arc<Inner>,
 	session_id: u64,
 	id: u64,
-	rx: Option<oneshot::Receiver<ShellApprovalResolution>>,
+	rx: Option<oneshot::Receiver<ApprovalResolution>>,
 	settled: bool,
 }
 
-impl ShellApprovalWait {
-	pub(crate) async fn wait(mut self) -> Result<ShellApprovalResolution, String> {
+impl ApprovalWait {
+	pub(crate) async fn wait(mut self) -> Result<ApprovalResolution, String> {
 		let rx = self
 			.rx
 			.take()
@@ -277,7 +342,7 @@ impl ShellApprovalWait {
 	}
 }
 
-impl Drop for ShellApprovalWait {
+impl Drop for ApprovalWait {
 	fn drop(&mut self) {
 		if self.settled {
 			return;
@@ -288,11 +353,11 @@ impl Drop for ShellApprovalWait {
 			.pending
 			.remove(&(self.session_id, self.id));
 		if let Some(pending) = pending {
-			let _ = pending.tx.send(ShellApprovalResolution {
-				decision: ShellApprovalDecision::Denied,
-				reason: Some("approval wait cancelled".into()),
-			});
-			self.inner.resolved(self.session_id, self.id);
+			let _ = self.inner.settle(
+				pending,
+				ApprovalDecision::Denied,
+				Some("approval wait cancelled".into()),
+			);
 		}
 	}
 }
@@ -302,22 +367,69 @@ pub(crate) fn request_shell_approval(
 	command: String,
 	cwd: String,
 	timeout_secs: u64,
-) -> Result<ShellApprovalWait, String> {
-	GLOBAL.request(session_id, command, cwd, timeout_secs)
+) -> Result<ApprovalWait, String> {
+	GLOBAL.request(
+		session_id,
+		ApprovalSubject::Shell {
+			command,
+			cwd,
+			timeout_secs,
+		},
+	)
+}
+
+pub(crate) fn request_tool_approval(
+	session_id: u64,
+	name: &str,
+	class: PermissionClass,
+	summary: String,
+) -> Result<ApprovalWait, String> {
+	GLOBAL.request(
+		session_id,
+		ApprovalSubject::Tool {
+			name: name.to_string(),
+			class,
+			summary,
+		},
+	)
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
 
+	fn shell(command: &str) -> ApprovalSubject {
+		ApprovalSubject::Shell {
+			command: command.into(),
+			cwd: ".".into(),
+			timeout_secs: 10,
+		}
+	}
+
+	fn tool(name: &str, summary: &str) -> ApprovalSubject {
+		ApprovalSubject::Tool {
+			name: name.into(),
+			class: PermissionClass::Read,
+			summary: summary.into(),
+		}
+	}
+
+	fn request(id: u64, session_id: u64, subject: ApprovalSubject) -> ApprovalRequest {
+		ApprovalRequest {
+			id,
+			session_id,
+			subject,
+		}
+	}
+
 	#[test]
 	fn listener_and_subscriber_are_both_required() {
 		let broker = Broker::new();
-		assert!(broker.request(1, "true".into(), ".".into(), 10).is_err());
+		assert!(broker.request(1, shell("true")).is_err());
 		broker.set_listener(true);
-		assert!(broker.request(1, "true".into(), ".".into(), 10).is_err());
+		assert!(broker.request(1, shell("true")).is_err());
 		let _receiver = broker.subscribe();
-		assert!(broker.request(1, "true".into(), ".".into(), 10).is_ok());
+		assert!(broker.request(1, shell("true")).is_ok());
 	}
 
 	#[tokio::test]
@@ -325,29 +437,27 @@ mod tests {
 		let broker = Broker::new();
 		let _receiver = broker.subscribe();
 		broker.set_listener(true);
-		let wait = broker
-			.request(7, "printf ok".into(), ".".into(), 10)
-			.unwrap();
+		let wait = broker.request(7, shell("printf ok")).unwrap();
 		let id = broker.pending()[0].id;
 		assert!(
 			broker
 				.inner
-				.resolve(8, id, ShellApprovalDecision::Approved, None)
+				.resolve(8, id, ApprovalDecision::Approved, None)
 				.is_err()
 		);
 		broker
 			.inner
-			.resolve(7, id, ShellApprovalDecision::Approved, None)
+			.resolve(7, id, ApprovalDecision::Approved, None)
 			.unwrap();
 		assert!(
 			broker
 				.inner
-				.resolve(7, id, ShellApprovalDecision::Denied, None)
+				.resolve(7, id, ApprovalDecision::Denied, None)
 				.is_err()
 		);
 		assert_eq!(
 			wait.wait().await.unwrap().decision,
-			ShellApprovalDecision::Approved
+			ApprovalDecision::Approved
 		);
 	}
 
@@ -356,29 +466,72 @@ mod tests {
 		let broker = Broker::new();
 		let mut receiver = broker.subscribe();
 		broker.set_listener(true);
-		let wait = broker.request(9, "true".into(), ".".into(), 10).unwrap();
+		let wait = broker.request(9, shell("true")).unwrap();
 		let id = broker.pending()[0].id;
 		drop(wait);
 		assert!(broker.pending().is_empty());
 		assert!(matches!(
 			receiver.try_recv(),
-			Ok(ShellApprovalEvent::Requested(_))
+			Ok(ApprovalEvent::Requested(_))
 		));
 		assert!(matches!(
 			receiver.try_recv(),
-			Ok(ShellApprovalEvent::Resolved { request_id, session_id: 9 }) if request_id == id
+			Ok(ApprovalEvent::Resolved { request_id, session_id: 9 }) if request_id == id
 		));
 	}
 
 	#[tokio::test]
-	async fn disabling_listener_denies_pending_commands() {
+	async fn disabling_listener_denies_pending_requests() {
 		let broker = Broker::new();
 		let _receiver = broker.subscribe();
 		broker.set_listener(true);
-		let wait = broker.request(10, "true".into(), ".".into(), 10).unwrap();
+		let wait = broker.request(10, shell("true")).unwrap();
 		broker.set_listener(false);
 		let resolution = wait.wait().await.unwrap();
-		assert_eq!(resolution.decision, ShellApprovalDecision::Denied);
+		assert_eq!(resolution.decision, ApprovalDecision::Denied);
 		assert!(resolution.reason.unwrap().contains("listener closed"));
+	}
+
+	#[tokio::test]
+	async fn always_runs_the_rest_of_the_same_tool_and_nothing_else() {
+		let broker = Broker::new();
+		let _receiver = broker.subscribe();
+		broker.set_listener(true);
+		let grep_a = broker.request(1, tool("grep", "pattern todo")).unwrap();
+		let grep_b = broker.request(2, tool("grep", "pattern fixme")).unwrap();
+		let write = broker.request(2, tool("write_file", "path a.rs")).unwrap();
+		assert_eq!(broker.pending().len(), 3);
+
+		assert_eq!(broker.inner.approve_tool("grep"), 2);
+		let write_id = broker.pending()[0].id;
+		assert_eq!(
+			broker
+				.inner
+				.resolve(2, write_id, ApprovalDecision::ApprovedAlways, None)
+				.unwrap()
+				.subject,
+			tool("write_file", "path a.rs")
+		);
+		assert_eq!(
+			write.wait().await.unwrap().decision,
+			ApprovalDecision::ApprovedAlways
+		);
+		assert_eq!(
+			grep_a.wait().await.unwrap().decision,
+			ApprovalDecision::Approved
+		);
+		assert_eq!(
+			grep_b.wait().await.unwrap().decision,
+			ApprovalDecision::Approved
+		);
+	}
+
+	#[test]
+	fn only_a_tool_remembers_an_answer() {
+		assert!(!request(0, 1, shell("ls")).remembers());
+		assert_eq!(request(0, 1, shell("ls")).tool_name(), "shell");
+		let grep = request(0, 1, tool("grep", "pattern todo"));
+		assert!(grep.remembers());
+		assert_eq!(grep.tool_name(), "grep");
 	}
 }

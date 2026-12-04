@@ -9,7 +9,7 @@ use tokio::{io::AsyncReadExt, process::Command};
 
 use super::process_tree::{ProcessTree, isolate};
 use super::{
-	approval::{ShellApprovalDecision, request_shell_approval},
+	approval::{ApprovalDecision, request_shell_approval},
 	workspace::{
 		active_verify_tracker, current_interactive_session, display_relative,
 		resolve_workspace_path,
@@ -115,7 +115,7 @@ pub(crate) async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionE
 			)));
 		}
 	};
-	if resolution.decision == ShellApprovalDecision::Denied {
+	if resolution.decision == ApprovalDecision::Denied {
 		return Err(ToolExecutionError::permission_denied(format!(
 			"shell command denied{}",
 			resolution
@@ -305,8 +305,8 @@ mod tests {
 	use super::*;
 	use crate::loop_v1::tools::{
 		approval::{
-			ShellApprovalEvent, deny_shell_approvals_for_session, pending_shell_approvals,
-			resolve_shell_approval, set_shell_approval_listener, subscribe_shell_approvals,
+			ApprovalEvent, deny_approvals_for_session, pending_approvals, resolve_approval,
+			set_approval_listener, subscribe_approvals,
 		},
 		workspace::with_optional_interactive_session,
 	};
@@ -326,8 +326,8 @@ mod tests {
 	#[tokio::test]
 	async fn approved_command_executes_once() {
 		let session_id = 48_101;
-		let mut events = subscribe_shell_approvals();
-		set_shell_approval_listener(true);
+		let mut events = subscribe_approvals();
+		set_approval_listener(true);
 		let task = tokio::spawn(with_optional_interactive_session(
 			Some(session_id),
 			shell_exec(ShellArgs {
@@ -338,14 +338,13 @@ mod tests {
 		));
 		let request = loop {
 			match events.recv().await.unwrap() {
-				ShellApprovalEvent::Requested(request) if request.session_id == session_id => {
+				ApprovalEvent::Requested(request) if request.session_id == session_id => {
 					break request;
 				}
 				_ => continue,
 			}
 		};
-		resolve_shell_approval(session_id, request.id, ShellApprovalDecision::Approved)
-			.unwrap();
+		resolve_approval(session_id, request.id, ApprovalDecision::Approved).unwrap();
 		let output = task.await.unwrap().unwrap();
 		assert!(output.contains("hitl-ok"), "{output}");
 		assert!(output.contains("exit status: 0"), "{output}");
@@ -354,8 +353,8 @@ mod tests {
 	#[tokio::test]
 	async fn pending_approvals_can_be_listed_and_denied_per_session() {
 		let session_id = 48_102;
-		let mut events = subscribe_shell_approvals();
-		set_shell_approval_listener(true);
+		let mut events = subscribe_approvals();
+		set_approval_listener(true);
 		let task = tokio::spawn(with_optional_interactive_session(
 			Some(session_id),
 			shell_exec(ShellArgs {
@@ -366,23 +365,20 @@ mod tests {
 		));
 		let request_id = loop {
 			match events.recv().await.unwrap() {
-				ShellApprovalEvent::Requested(request) if request.session_id == session_id => {
+				ApprovalEvent::Requested(request) if request.session_id == session_id => {
 					break request.id;
 				}
 				_ => continue,
 			}
 		};
 		assert!(
-			pending_shell_approvals()
+			pending_approvals()
 				.iter()
 				.any(|request| request.session_id == session_id && request.id == request_id)
 		);
-		assert_eq!(
-			deny_shell_approvals_for_session(session_id, "session closed"),
-			1
-		);
+		assert_eq!(deny_approvals_for_session(session_id, "session closed"), 1);
 		assert!(
-			pending_shell_approvals()
+			pending_approvals()
 				.iter()
 				.all(|request| request.id != request_id)
 		);

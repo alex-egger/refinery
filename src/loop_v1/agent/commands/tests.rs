@@ -328,6 +328,10 @@ mod parsing_tests {
 		);
 		assert_eq!(parse_slash_command("/budget"), ParsedCommand::Budget(""));
 		assert_eq!(
+			parse_slash_command("/perms allow reads"),
+			ParsedCommand::Permissions("allow reads")
+		);
+		assert_eq!(
 			parse_slash_command("/budget turns 400"),
 			ParsedCommand::Budget("turns 400")
 		);
