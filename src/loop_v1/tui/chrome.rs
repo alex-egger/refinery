@@ -579,6 +579,8 @@ mod tests {
 		ApprovalRequest {
 			id: 1,
 			session_id: 1,
+
+			since: std::time::Instant::now(),
 			subject: ApprovalSubject::Tool {
 				name: "read_file".into(),
 				class: PermissionClass::Read,

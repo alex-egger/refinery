@@ -915,6 +915,7 @@ mod tests {
 		ApprovalRequest {
 			id,
 			session_id,
+			since: Instant::now(),
 			subject: ApprovalSubject::Shell {
 				command: "cargo test".into(),
 				cwd: ".".into(),
@@ -927,6 +928,7 @@ mod tests {
 		ApprovalRequest {
 			id,
 			session_id,
+			since: Instant::now(),
 			subject: ApprovalSubject::Tool {
 				name: "read_file".into(),
 				class: PermissionClass::Read,
