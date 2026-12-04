@@ -370,7 +370,21 @@ fn one_line(text: &str, max: usize) -> String {
 
 /// What is being fetched or drawn while the tool runs, for the screen. The session's loop takes
 /// them as they come.
-static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static NOTES: Mutex<Notes> = Mutex::new(Notes(Vec::new()));
+
+/// The notes made while a tool ran, in the order they came.
+struct Notes(Vec<String>);
+
+impl Notes {
+	fn push(&mut self, text: String) {
+		self.0.push(text);
+	}
+
+	/// The notes made since the last look, oldest first.
+	fn take(&mut self) -> Vec<String> {
+		std::mem::take(&mut self.0)
+	}
+}
 
 pub(crate) fn note(text: String) {
 	if let Ok(mut notes) = NOTES.lock() {
@@ -382,7 +396,7 @@ pub(crate) fn note(text: String) {
 pub(crate) fn take_notes() -> Vec<String> {
 	NOTES
 		.lock()
-		.map(|mut notes| std::mem::take(&mut *notes))
+		.map(|mut notes| notes.take())
 		.unwrap_or_default()
 }
 
@@ -626,14 +640,16 @@ mod tests {
 		);
 	}
 
+	// A pile of its own: another test's notes, made in parallel, are not in it.
 	#[test]
 	fn notes_pile_up_until_the_loop_takes_them() {
-		note("fetching the image engine (25 MB, once)".to_string());
-		note("drawing with sd-turbo on this machine: 512×512".to_string());
-		let taken = take_notes();
+		let mut notes = Notes(Vec::new());
+		notes.push("fetching the image engine (25 MB, once)".to_string());
+		notes.push("drawing with sd-turbo on this machine: 512×512".to_string());
+		let taken = notes.take();
 		assert_eq!(taken.len(), 2, "{taken:?}");
 		assert!(taken[1].starts_with("drawing with sd-turbo"));
-		assert!(take_notes().is_empty());
+		assert!(notes.take().is_empty());
 	}
 
 	#[test]
