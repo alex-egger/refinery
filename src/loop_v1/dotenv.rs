@@ -3,7 +3,8 @@
 //! [`Env::new`] assembles an [`Env`] from several places. Settings such as `[budget]` or
 //! `[swarm]` layer: the user's config file first, then the project's `.env.toml` on top of it.
 //! The key is different, since only one can be used: the first place that holds one decides the
-//! provider. The order is listed in the `load` module.
+//! provider. The order is listed in the `load` module. Where no key turns up at all, the model on
+//! this machine is used ([`crate::loop_v1::local`]).
 //!
 //! Committed templates such as `.env.toml.example` are never discovered or read.
 
@@ -27,6 +28,7 @@ use crate::{
 };
 
 mod load;
+pub(crate) use load::key_lookup_message;
 
 const ENV_FILE_NAME: &str = ".env.toml";
 /// Committed template suffixes that must never be loaded as live credentials.
@@ -46,6 +48,10 @@ pub enum Provider {
 	#[default]
 	#[serde(alias = "openai-compatible")]
 	Compatible,
+	/// The model on this machine ([`crate::loop_v1::local`]): what no key at all comes to, and
+	/// what `provider = "local"` asks for.
+	#[serde(alias = "liquid")]
+	Local,
 }
 
 impl Provider {
@@ -67,6 +73,7 @@ impl Provider {
 			Self::OpenAi => ModelSpec::Custom(OPENAI_DEFAULT_MODEL.to_string()),
 			Self::Anthropic => ModelSpec::Custom(ANTHROPIC_DEFAULT_MODEL.to_string()),
 			Self::Compatible => ModelSpec::Kimi,
+			Self::Local => ModelSpec::Local,
 		}
 	}
 }
@@ -77,6 +84,7 @@ impl fmt::Display for Provider {
 			Self::OpenAi => "openai",
 			Self::Anthropic => "anthropic",
 			Self::Compatible => "openai-compatible",
+			Self::Local => "local",
 		})
 	}
 }
@@ -169,7 +177,7 @@ impl Env {
 	#[cfg_attr(not(test), allow(dead_code))]
 	pub fn from_toml_str(raw: &str) -> Result<Self> {
 		let env = Self::from_table(normalize_table(toml::from_str(raw)?))?;
-		if env.api_key.trim().is_empty() {
+		if env.api_key.trim().is_empty() && env.provider != Provider::Local {
 			return Err("`personal` (API key) must not be empty".into());
 		}
 		// An unnamed key with no address already fell back to its shape, so only a named
@@ -467,6 +475,24 @@ mod tests {
 		.unwrap();
 		assert_eq!(custom_env.effective_mcp_servers().len(), 1);
 		assert_eq!(custom_env.effective_mcp_servers()[0].name, "git");
+	}
+
+	#[test]
+	fn local_needs_no_key_and_names_the_local_model() {
+		let env = Env::from_toml_str("provider = \"local\"").unwrap();
+		assert_eq!(env.provider, Provider::Local);
+		assert_eq!(env.model, ModelSpec::Local);
+		assert!(env.api_key.is_empty());
+		// `liquid` is accepted as a plainer word for it.
+		assert_eq!(
+			Env::from_toml_str("provider = \"liquid\"")
+				.unwrap()
+				.provider,
+			Provider::Local
+		);
+
+		// The other providers still want a key.
+		assert!(Env::from_toml_str("provider = \"openai\"").is_err());
 	}
 
 	#[test]

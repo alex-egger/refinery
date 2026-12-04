@@ -6,7 +6,10 @@ use rig::{
 	Agent, AgentBuilder, DynModel,
 	completion::Usage,
 	operation::Completion,
-	providers::{anthropic::AnthropicConfig, openai::OpenAIConfig},
+	providers::{
+		anthropic::AnthropicConfig,
+		openai::{OpenAIConfig, Route},
+	},
 	tool::server::ToolServerHandle,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
@@ -14,6 +17,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use crate::loop_v1::{
 	budget::{BudgetEnforcementHook, ENGINE_HARD_MAX_TURNS},
 	dotenv::{Env, Provider},
+	local,
 };
 
 /// Models worth switching between on OpenAI's own API, cheapest first.
@@ -37,6 +41,9 @@ pub const GLM_5_3: &str = "z-ai/glm-5.3";
 pub const KIMI_K31: &str = "moonshotai/kimi-k3.1-pro";
 /// Full provider ID for the HY4 preset; the bare `hy4` alias intentionally selects Cheap.
 pub const HY4: &str = "tencent/hy4";
+/// What the model on this machine is called: Liquid's LFM2.5-1.2B-Instruct on mistral.rs
+/// ([`crate::loop_v1::local`]). The name the server itself takes is [`local::wire_model_id`].
+pub const LOCAL_MODEL: &str = "lfm2.5-1.2b-instruct";
 
 /// Strongly-typed model selector supporting named presets and arbitrary provider model IDs.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -49,6 +56,8 @@ pub enum ModelSpec {
 	Kimi,
 	/// Full ID `tencent/hy4`; the bare `hy4` alias intentionally stays Cheap.
 	Hy4,
+	/// The model on this machine, used when no provider key is configured.
+	Local,
 	Custom(String),
 }
 
@@ -60,6 +69,7 @@ impl ModelSpec {
 			Self::Glm => GLM_5_3,
 			Self::Kimi => KIMI_K31,
 			Self::Hy4 => HY4,
+			Self::Local => LOCAL_MODEL,
 			Self::Custom(id) => id.as_str(),
 		}
 	}
@@ -92,6 +102,7 @@ impl FromStr for ModelSpec {
 			"glm" | "glm-5.3" | "glm_5_3" | GLM_5_3 => Ok(Self::Glm),
 			"kimi" | "kimi-k31" | "kimi_k31" | "kimi-k3.1-pro" | KIMI_K31 => Ok(Self::Kimi),
 			HY4 => Ok(Self::Hy4),
+			"local" | "liquid" | "lfm2.5-1.2b" | "lfm2.5-1.2b-instruct" => Ok(Self::Local),
 			_ => Ok(Self::Custom(trimmed.to_string())),
 		}
 	}
@@ -133,6 +144,15 @@ fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 			};
 			config.client().completion(model_spec.as_str()).erase()
 		}
+		// The server on this machine is talked to on chat completions: it is the one route on
+		// which the small model comes back from a tool call. It serves one model, whatever a
+		// subagent's role asked for, and needs no key.
+		Provider::Local => OpenAIConfig::new("local")
+			.with_base_url(&env.base_url)
+			.with_route(Route::Chat)
+			.connect(local::http_client())
+			.completion(local::wire_model_id())
+			.erase(),
 	}
 }
 
@@ -145,14 +165,30 @@ pub fn build_agent(
 ) -> Agent {
 	let model = client(env, model_spec);
 
-	AgentBuilder::new(model)
-		.preamble(system_prompt.to_string())
-		.tool_server_handle(tool_server)
+	builder(env, model, system_prompt, tool_server)
 		.default_max_turns(ENGINE_HARD_MAX_TURNS)
 		.add_hook(
 			BudgetEnforcementHook::orchestrator_active_session_for_model(model_spec.clone()),
 		)
 		.build()
+}
+
+/// An agent under construction with its model, prompt and tools, set the way its provider needs.
+fn builder(
+	env: &Env,
+	model: DynModel<Completion>,
+	system_prompt: &str,
+	tool_server: ToolServerHandle,
+) -> AgentBuilder {
+	let builder = AgentBuilder::new(model)
+		.preamble(system_prompt.to_string())
+		.tool_server_handle(tool_server);
+	// The small model chooses its tools more surely when it does not sample.
+	if env.provider == Provider::Local {
+		builder.temperature(0.0)
+	} else {
+		builder
+	}
 }
 
 /// Construct a configured subagent [`rig::Agent`] with an explicit turn limit and lifecycle hook.
@@ -169,9 +205,7 @@ where
 {
 	let model = client(env, model_spec);
 
-	AgentBuilder::new(model)
-		.preamble(system_prompt.to_string())
-		.tool_server_handle(tool_server)
+	builder(env, model, system_prompt, tool_server)
 		.default_max_turns(engine_max_turns)
 		.add_hook(hook)
 		.build()
@@ -339,8 +373,22 @@ mod tests {
 			);
 		}
 
+		for alias in ["local", "Liquid", "lfm2.5-1.2b-instruct", LOCAL_MODEL] {
+			assert_eq!(
+				alias.parse::<ModelSpec>().unwrap(),
+				ModelSpec::Local,
+				"{alias}"
+			);
+		}
+		assert_eq!(ModelSpec::Local.as_str(), LOCAL_MODEL);
+
 		// Every preset round-trips through its documented full provider ID.
-		for spec in [ModelSpec::Glm, ModelSpec::Kimi, ModelSpec::Hy4] {
+		for spec in [
+			ModelSpec::Glm,
+			ModelSpec::Kimi,
+			ModelSpec::Hy4,
+			ModelSpec::Local,
+		] {
 			let json = serde_json::to_string(&spec).unwrap();
 			assert_eq!(serde_json::from_str::<ModelSpec>(&json).unwrap(), spec);
 		}

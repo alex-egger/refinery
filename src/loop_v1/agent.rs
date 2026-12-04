@@ -38,9 +38,10 @@ use tokio::{runtime::Runtime, sync::mpsc, time};
 use crate::{
 	Result,
 	loop_v1::{
-		SYSTEM_PROMPT,
+		LOCAL_SYSTEM_PROMPT, SYSTEM_PROMPT,
 		budget::GLOBAL_BUDGET,
 		dotenv::{Env, Provider},
+		local::LocalServer,
 		mcp::McpBootEvent,
 		model::{ModelSpec, build_agent},
 		session::{SessionScope, with_session_scope, with_session_scope_sync},
@@ -48,10 +49,10 @@ use crate::{
 			orchestrator_system_prompt,
 			persistence::{self, RecoveryReport},
 			swarm_config_snapshot, update_swarm_config,
+			worktree::workspace_is_git_repo,
 		},
 		tools::{
-			NATIVE_TOOL_COUNT, ToolRegistry, workspace_display_name,
-			workspace_unverified_count,
+			ToolRegistry, native_count, workspace_display_name, workspace_unverified_count,
 		},
 		tui::{
 			BootState, ComposerAction, InlineTui, KeyRoute, SessionId, StatusSnapshot,
@@ -74,14 +75,31 @@ fn live_orchestrator_prompt() -> String {
 	compose_orchestrator_prompt(&swarm_config_snapshot())
 }
 
+/// What the model is told before anything else. The model on this machine gets the short
+/// contract: it cannot hold the full one and its tools at once. Any other model gets the full
+/// one, minus the part about git when there is none.
+fn session_prompt(env: &Env) -> String {
+	session_prompt_for(env, workspace_is_git_repo())
+}
+
+/// What goes at the end of the prompt when the workspace is not inside a git repository.
+const NO_GIT_SECTION: &str = "\n\n---\n# No git repository\nThis directory is not inside a git repository. `delegate_task`, `swarm_orchestrate` and `commit_host_patch` are not available here, and neither are convoys and the Refinery. Work with the file and shell tools directly.";
+
+/// The same, with the question of the workspace answered.
+fn session_prompt_for(env: &Env, git: bool) -> String {
+	if env.provider == Provider::Local {
+		return LOCAL_SYSTEM_PROMPT.to_string();
+	}
+	let mut prompt = live_orchestrator_prompt();
+	if !git {
+		prompt.push_str(NO_GIT_SECTION);
+	}
+	prompt
+}
+
 /// Every agent rebuild goes through this one composition path.
 fn build_with_live_prompt(env: &Env, model: &ModelSpec, registry: &ToolRegistry) -> Agent {
-	build_agent(
-		env,
-		model,
-		&live_orchestrator_prompt(),
-		registry.server.clone(),
-	)
+	build_agent(env, model, &session_prompt(env), registry.server.clone())
 }
 
 /// Top-level runtime harness owning the configured [`rig::Agent`] and [`ToolRegistry`].
@@ -92,6 +110,8 @@ pub struct AgentLoop {
 	active_model: ModelSpec,
 	agent: Agent,
 	registry: ToolRegistry,
+	/// The model server this session started, stopped when the session ends.
+	local_server: Option<LocalServer>,
 }
 
 impl AgentLoop {
@@ -109,12 +129,17 @@ impl AgentLoop {
 		}
 		#[cfg(not(test))]
 		{
-			let recovery_report = persistence::initialize_from_workspace()
-				.map_err(|e| {
+			// Outside a git repository there is no convoy state to recover. Convoys, worktrees and
+			// the Refinery are off for the session; the tools that need them are not offered.
+			let recovery_report = if workspace_is_git_repo() {
+				persistence::initialize_from_workspace().map_err(|e| {
 					crate::AnyError::from(format!(
 						"convoy persistence initialization failed: {e}. Fix the snapshot/lock issue before launching workers."
 					))
-				})?;
+				})?
+			} else {
+				RecoveryReport::default()
+			};
 			if let Ok(env) = Env::new() {
 				GLOBAL_BUDGET.replace_config(env.budget.clone());
 				update_swarm_config(|config| *config = env.swarm.clone());
@@ -128,8 +153,15 @@ impl AgentLoop {
 		progress_tx: Option<mpsc::UnboundedSender<McpBootEvent>>,
 	) -> Result<Self> {
 		GLOBAL_BUDGET.replace_config(env.budget.clone());
+		// With no provider key the model on this machine serves the session. Starting it can take
+		// a while the first time, so it happens under the splash.
+		let local_server = match env.provider {
+			Provider::Local => Some(LocalServer::start().await?),
+			_ => None,
+		};
 		// Fail before any worker can launch if the snapshot is corrupt or the repo is locked by
 		// another harness process; memory-only operation is never treated as durable.
+		let git = workspace_is_git_repo();
 		let recovery_report = Self::initialize_from_workspace()?;
 		update_swarm_config(|config| *config = env.swarm.clone());
 		prune::GLOBAL_COMPACTION.replace(env.compaction.clone());
@@ -148,10 +180,11 @@ impl AgentLoop {
 
 		Ok(Self {
 			env,
-			recovery_report: Some(recovery_report),
+			recovery_report: git.then_some(recovery_report),
 			active_model,
 			agent,
 			registry,
+			local_server,
 		})
 	}
 
@@ -281,12 +314,14 @@ impl AgentLoop {
 	) -> Result<()> {
 		let mut tool_names = self.registry.active_tool_names(&self.active_model);
 		tool_names.sort();
+		// The card counts what this session's model can call, not everything that is mounted.
+		let native_active = native_count(&tool_names);
 
 		tui.commit_banner(
 			workspace_name,
 			self.active_model.as_str(),
 			&self.env.provider_line(),
-			NATIVE_TOOL_COUNT,
+			native_active,
 			tool_names.len(),
 			&self.registry.mcp_connected,
 			&self.registry.warnings,
@@ -297,6 +332,31 @@ impl AgentLoop {
 				"mcp is off",
 				vec![Line::from(
 					"nothing was started; /mcp lists the servers and /mcp on [server|*] starts one",
+				)],
+			)?;
+		}
+		if self.env.provider == Provider::Local {
+			let server = if self
+				.local_server
+				.as_ref()
+				.is_some_and(LocalServer::started_here)
+			{
+				"started for this session"
+			} else {
+				"already running"
+			};
+			tui.commit_system_note(
+				"local model",
+				vec![Line::from(format!(
+					"Liquid LFM2.5-1.2B-Instruct on mistral.rs, {server} · six tools · a prompt takes a few seconds"
+				))],
+			)?;
+		}
+		if !workspace_is_git_repo() {
+			tui.commit_system_note(
+				"no git repository",
+				vec![Line::from(
+					"convoys, worktrees and the refinery are off here; the file tools work as usual",
 				)],
 			)?;
 		}
@@ -1404,13 +1464,15 @@ mod tests {
 	use std::sync::Arc;
 
 	use super::{
-		SYSTEM_PROMPT, ScopedTurn, SessionId, compose_orchestrator_prompt,
-		remove_turn_with_own_scope,
+		LOCAL_SYSTEM_PROMPT, NO_GIT_SECTION, SYSTEM_PROMPT, ScopedTurn, SessionId,
+		compose_orchestrator_prompt, remove_turn_with_own_scope, session_prompt_for,
 	};
 	use crate::loop_v1::{
 		budget::{BudgetConfig, SharedBudget},
+		dotenv::Env,
 		session::{SessionScope, current_session_scope, with_session_scope_sync},
 		swarm::{MAYOR_SYSTEM_PROMPT, OrchestratorMode, SwarmConfig},
+		tools::native_count,
 	};
 
 	fn scope_for(id: SessionId) -> SessionScope {
@@ -1423,6 +1485,31 @@ mod tests {
 			scope,
 			turn: "inert",
 		}
+	}
+
+	#[test]
+	fn the_model_on_this_machine_gets_the_short_prompt_and_no_git_gets_a_note() {
+		let local = Env::from_toml_str("provider = \"local\"").unwrap();
+		assert_eq!(session_prompt_for(&local, true), LOCAL_SYSTEM_PROMPT);
+		assert_eq!(session_prompt_for(&local, false), LOCAL_SYSTEM_PROMPT);
+
+		let cloud = Env::from_toml_str("personal = \"sk-ok\"").unwrap();
+		let with_git = session_prompt_for(&cloud, true);
+		assert!(with_git.contains(SYSTEM_PROMPT));
+		assert!(!with_git.contains("No git repository"));
+		let without_git = session_prompt_for(&cloud, false);
+		assert!(without_git.starts_with(&with_git));
+		assert!(without_git.ends_with(NO_GIT_SECTION));
+	}
+
+	#[test]
+	fn the_card_counts_the_native_tools_a_model_can_call() {
+		let names: Vec<String> = ["read_file", "write_file", "mcp__x__y", "grep"]
+			.iter()
+			.map(|name| name.to_string())
+			.collect();
+		assert_eq!(native_count(&names), 3);
+		assert_eq!(native_count(&[]), 0);
 	}
 
 	#[test]

@@ -36,6 +36,11 @@ tui-markdown = "0.3.13"
 # the build needs nothing beyond a C compiler (for `ring`): no cmake, NASM, or libclang.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "charset", "http2", "json", "multipart", "stream", "system-proxy", "gzip", "brotli", "deflate"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# SHA-256 for the checksum of the local engine download. Already built for TLS on `ring`.
+ring = "0.17"
+# The body and header types of the HTTP middleware that shapes requests for the local model.
+bytes = "1"
+http = "1"
 html2text = "0.16"
 scraper = "0.25"
 url = "2"

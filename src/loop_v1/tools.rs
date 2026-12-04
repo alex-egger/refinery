@@ -72,7 +72,6 @@ pub(crate) const NATIVE_TOOL_COUNT: usize = 29;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
-#[cfg(test)]
 pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -130,6 +129,19 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"pdf_write",
 	"shell",
 ];
+
+/// How many of `names` are native tools. The rest came from MCP servers.
+pub(crate) fn native_count(names: &[String]) -> usize {
+	names
+		.iter()
+		.filter(|name| ROOT_NATIVE_TOOL_NAMES.contains(&name.as_str()))
+		.count()
+}
+
+/// Tools that need a git repository: a worker's worktree, a convoy, a landing. Outside one they
+/// are not offered at all.
+const GIT_REQUIRED_TOOL_NAMES: &[&str] =
+	&["delegate_task", "swarm_orchestrate", "commit_host_patch"];
 
 /// Exact native allowlist enforced on every completion turn when `OrchestratorMode::Mayor` is active.
 pub(crate) const MAYOR_NATIVE_TOOL_NAMES: &[&str] = &[
@@ -362,6 +374,19 @@ pub(crate) fn root_allowed_tool_names_for_model(
 	root_mcp: &[String],
 	model: &ModelSpec,
 ) -> Vec<String> {
+	let git = crate::loop_v1::swarm::worktree::workspace_is_git_repo();
+	root_tools(mode, swarm, root_mcp, model, git)
+}
+
+/// The same, with the question answered: whether the workspace is a git repository decides if
+/// the tools that need one are on the list.
+pub(crate) fn root_tools(
+	mode: OrchestratorMode,
+	swarm: &SwarmConfig,
+	root_mcp: &[String],
+	model: &ModelSpec,
+	git: bool,
+) -> Vec<String> {
 	let model_ceiling = profiles::model_tool_ceiling(model);
 	let mut tools = Vec::new();
 	match mode {
@@ -391,6 +416,9 @@ pub(crate) fn root_allowed_tool_names_for_model(
 				}
 			}
 		}
+	}
+	if !git {
+		tools.retain(|name| !GIT_REQUIRED_TOOL_NAMES.contains(&name.as_str()));
 	}
 	tools
 }
@@ -696,6 +724,47 @@ mod tests {
 			.names()
 			.map(str::to_string)
 			.collect()
+	}
+
+	#[test]
+	fn outside_a_git_repository_nothing_that_needs_git_is_offered() {
+		let kimi = ModelSpec::Kimi;
+		let swarm = SwarmConfig::default();
+		for mode in [OrchestratorMode::Standard, OrchestratorMode::Mayor] {
+			let with_git = root_tools(mode, &swarm, &[], &kimi, true);
+			let without = root_tools(mode, &swarm, &[], &kimi, false);
+			let needed: Vec<&str> = GIT_REQUIRED_TOOL_NAMES
+				.iter()
+				.copied()
+				.filter(|name| with_git.iter().any(|tool| tool == name))
+				.collect();
+			assert!(!needed.is_empty());
+			for name in &needed {
+				assert!(!without.iter().any(|tool| tool == name), "{mode:?} {name}");
+			}
+			// Nothing else goes with them.
+			assert_eq!(with_git.len() - without.len(), needed.len());
+			assert!(without.iter().any(|tool| tool == "read_file"));
+		}
+		// The model on this machine has its six tools either way.
+		let local = root_tools(
+			OrchestratorMode::Standard,
+			&swarm,
+			&[],
+			&ModelSpec::Local,
+			true,
+		);
+		assert_eq!(local.len(), 6);
+		assert_eq!(
+			local,
+			root_tools(
+				OrchestratorMode::Standard,
+				&swarm,
+				&[],
+				&ModelSpec::Local,
+				false
+			)
+		);
 	}
 
 	#[test]

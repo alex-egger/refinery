@@ -29,7 +29,7 @@ pub use lease::{HostWriteLease, acquire_host_write_lease, is_host_write_lease_he
 pub use provision::{create_task_worktree, prepare_refinery_worktree};
 pub(crate) use registry::worktree_is_actionable;
 pub use registry::{list_managed_worktrees, prune_managed_worktrees, remove_task_worktree};
-pub use repo::resolve_repo_layout;
+pub use repo::{resolve_repo_layout, workspace_is_git_repo};
 #[allow(unused_imports)]
 pub use scope::{
 	TaskScope, normalize_repo_changed_path, normalize_repo_scope_path,

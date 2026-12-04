@@ -15,7 +15,7 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## At a glance
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 658 unit tests plus integration tests.
+- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 673 unit tests plus integration tests.
 - **A TUI that stays out of the way** — a plain scrolling transcript, one accent colour, and a live
   table while subagents run.
 - **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
@@ -25,6 +25,8 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 - **Shell is fail-closed** — a `shell` call waits for a one-shot approval in the terminal (`y` to
   run it, `n` or `Esc` to refuse), runs in its own process group, and is killed on timeout.
   Subagents and headless runs never get the tool.
+- **A local model with no key** — no API key anywhere means Liquid's LFM2.5-1.2B-Instruct through a
+  mistral.rs server that refinery starts and stops itself, on chat completions, with six tools.
 - **Swarms** — a Convoy is a DAG of tasks; dependency-ready, path-disjoint waves run in separate
   git worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery** — finished task branches are merged into a staging worktree, verified with
@@ -44,6 +46,17 @@ export OPENAI_API_KEY=...        # or ANTHROPIC_API_KEY; see docs/CONFIGURATION.
 cargo run --release --locked     # opens the TUI
 cargo test --locked              # offline; no credentials needed
 ```
+
+**No key? It still runs.** With no API key anywhere, refinery falls back to a model on your own
+machine: Liquid's LFM2.5-1.2B-Instruct (0.8 GB), served by [mistral.rs](https://github.com/EricLBuehler/mistral.rs),
+which refinery downloads on first use, starts, and stops with the session. The first start fetches
+the engine and the model; after that it is ready in about a second. Nothing leaves the machine.
+It is a small model: it lists, reads, writes and patches files through six tools, and a prompt
+takes a few seconds. `provider = "local"` in a config file, or `REFINERY_PROVIDER=local`, picks it
+even when a key is set.
+
+It also runs outside a git repository. There, convoys, worktrees and the Refinery are switched off
+and the tools that need them are not offered; the file and shell tools work as usual.
 
 `cargo run --release --locked -- --help` lists the subcommands: the TUI (default), `swarm` (a JSON
 control facade for scripting), `proofpatch`, and `lab`. Configuration lives in
@@ -72,6 +85,10 @@ This is an early project and these are real. Roughly in the order they are being
 - Subagent prompts and the HTTP client have no timeout, and the stream watchdog pauses while a tool runs.
 - The Refinery verifies by running the workspace's own `cargo test`. It cannot verify a non-Cargo
   repository, and scope checks are off by default.
+- The model on this machine is small. It handles listing, reading, creating and patching files, and
+  loses the thread on questions that need arithmetic or counting. The engine re-reads the whole
+  prompt on every turn on a CPU, so long sessions get slower, and there is no engine build for Intel
+  Macs.
 - Errors are mostly stringly typed.
 
 ## Documentation

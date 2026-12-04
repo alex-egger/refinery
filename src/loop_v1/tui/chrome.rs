@@ -266,10 +266,10 @@ pub(crate) fn build_status_line(
 			muted,
 		));
 	}
-	facts.push(Span::styled(
-		spend_label(effective_cost, status.max_session_cost_usd),
-		spend_style,
-	));
+	let spend = spend_label(effective_cost, status.max_session_cost_usd);
+	if !spend.is_empty() {
+		facts.push(Span::styled(spend, spend_style));
+	}
 
 	// Keep the longest suffix of facts that fits on its own.
 	let mut start = 0;
@@ -365,7 +365,12 @@ fn short_model(model: &str) -> &str {
 	model.rsplit('/').next().unwrap_or(model)
 }
 
+/// The session's spend, with its cap when one is set. Nothing is shown for a session that has
+/// spent nothing and has no cap: the model on this machine never spends.
 fn spend_label(cost: f64, cap: Option<f64>) -> String {
+	if cost <= 0.0 && cap.is_none() {
+		return String::new();
+	}
 	match cap {
 		Some(cap) => format!("${cost:.4}/${cap:.2}"),
 		None => format!("${cost:.4}"),
@@ -569,6 +574,9 @@ mod tests {
 	fn spend_label_shows_the_cap_when_set() {
 		assert_eq!(spend_label(0.5, None), "$0.5000");
 		assert_eq!(spend_label(0.5, Some(5.0)), "$0.5000/$5.00");
+		// Nothing spent and no cap to measure it against: no figure at all.
+		assert_eq!(spend_label(0.0, None), "");
+		assert_eq!(spend_label(0.0, Some(5.0)), "$0.0000/$5.00");
 		assert_eq!(short_model("moonshotai/kimi-k3.1-pro"), "kimi-k3.1-pro");
 	}
 }

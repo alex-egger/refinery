@@ -10,6 +10,8 @@
 //!    variable already exported wins over the file's.
 //! 4. The user's config file: `config.toml` in refinery's config directory, or `~/.env.toml`.
 //! 5. `OPENAI_API_KEY`, then `ANTHROPIC_API_KEY`, already in the environment.
+//! 6. None of those: the model on this machine ([`crate::loop_v1::local`]), which needs no key.
+//!    `provider = "local"` in a file, or `REFINERY_PROVIDER=local`, goes straight there.
 //!
 //! The exported keys come last on purpose: they sit in a shell for every tool to share, and
 //! should not quietly replace a provider this one was pointed at. `REFINERY_API_KEY` and a
@@ -26,7 +28,18 @@ use std::{
 
 use super::{ENV_FILE_NAME, Env, MAX_ANCESTOR_DEPTH, Provider, file_in, normalize_table};
 use crate::loop_v1::paths::CanonicalizeExt;
-use crate::{Result, loop_v1::model::ModelSpec};
+use crate::{
+	Result,
+	loop_v1::{
+		agent::prune::{CompactionConfig, CompactionMode},
+		local,
+		model::ModelSpec,
+	},
+};
+
+/// Tool rounds one prompt gets from the model on this machine. It loses the thread sooner than a
+/// large one, and every round re-reads the whole prompt.
+const LOCAL_MAX_TURNS: usize = 8;
 
 const DOTENV_FILE_NAME: &str = ".env";
 
@@ -67,6 +80,17 @@ trait Vars {
 impl Vars for HashMap<String, String> {
 	fn get(&self, name: &str) -> Option<String> {
 		self.get(name).filter(|v| !v.trim().is_empty()).cloned()
+	}
+}
+
+/// A file's table, read for one variable: a string that says something.
+impl Vars for Option<&toml::Table> {
+	fn get(&self, name: &str) -> Option<String> {
+		(*self)?
+			.get(name)?
+			.as_str()
+			.filter(|v| !v.trim().is_empty())
+			.map(str::to_string)
 	}
 }
 
@@ -136,6 +160,12 @@ fn assemble(
 		merge(&mut table, over.clone());
 	}
 	let model_named = table.contains_key("model");
+	let turns_named = table.contains_key("max_turns")
+		|| table
+			.get("budget")
+			.is_some_and(|budget| budget.get("max_turns").is_some());
+	let compaction_named =
+		table.contains_key("compaction") || table.contains_key("compaction_mode");
 	let mut env = Env::from_table(table)?;
 
 	// The key does not layer: the first place that holds one decides.
@@ -145,13 +175,36 @@ fn assemble(
 	let ambient = || {
 		from_env(&OPENAI, exported, dotenv).or_else(|| from_env(&ANTHROPIC, exported, dotenv))
 	};
-	let Some(credential) = from_env(&REFINERY, exported, dotenv)
+	// `provider = "local"` in a file, or `REFINERY_PROVIDER=local`, asks for the model on this
+	// machine whether or not a key turns up.
+	let asked_local = |vars: &dyn Vars| {
+		vars.get("REFINERY_PROVIDER")
+			.is_some_and(|value| value.trim().eq_ignore_ascii_case("local"))
+	};
+	let in_a_file =
+		|found: Option<(&str, &toml::Table)>| asked_local(&found.map(|(_, table)| table));
+	let forced_local = env.provider == Provider::Local
+		|| asked_local(exported)
+		|| dotenv.is_some_and(|(_, vars)| asked_local(vars))
+		|| in_a_file(project)
+		|| in_a_file(user);
+	let credential = from_env(&REFINERY, exported, dotenv)
 		.or_else(|| file(project))
 		.or_else(|| if dotenv.is_some() { ambient() } else { None })
 		.or_else(|| file(user))
 		.or_else(ambient)
-	else {
-		return Err(no_key_message().into());
+		.filter(|_| !forced_local);
+	let Some(credential) = credential else {
+		return Ok(on_this_machine(
+			env,
+			if forced_local {
+				local_was_asked_in(project, user, exported, dotenv)
+			} else {
+				"no API key found".to_string()
+			},
+			turns_named,
+			compaction_named,
+		));
 	};
 
 	env.provider = credential.provider;
@@ -170,6 +223,54 @@ fn assemble(
 	};
 	env.source = credential.source;
 	Ok(env)
+}
+
+/// The configuration for the model on this machine: no key, the server's address, the settings as
+/// they were layered, and, where nothing named them, the limits of a small model.
+fn on_this_machine(
+	mut env: Env,
+	source: String,
+	turns_named: bool,
+	compaction_named: bool,
+) -> Env {
+	env.provider = Provider::Local;
+	env.api_key = "local".into();
+	env.base_url = local::base_url();
+	env.model = ModelSpec::Local;
+	env.source = source;
+	if !turns_named {
+		env.budget.max_turns = LOCAL_MAX_TURNS;
+	}
+	// Every turn is read whole again, so the history is kept short by default.
+	if !compaction_named {
+		env.compaction = CompactionConfig::for_mode(CompactionMode::Ultra);
+	}
+	env
+}
+
+/// How the banner says where the model on this machine was asked for.
+fn local_was_asked_in(
+	project: Option<(&str, &toml::Table)>,
+	user: Option<(&str, &toml::Table)>,
+	exported: &dyn Vars,
+	dotenv: Option<(&str, &HashMap<String, String>)>,
+) -> String {
+	let named = |found: Option<(&str, &toml::Table)>| {
+		found
+			.filter(|(_, table)| table.contains_key("provider"))
+			.map(|(label, _)| format!("{label} (provider = local)"))
+	};
+	exported
+		.get("REFINERY_PROVIDER")
+		.map(|_| "REFINERY_PROVIDER=local".to_string())
+		.or_else(|| named(project))
+		.or_else(|| named(user))
+		.or_else(|| {
+			dotenv
+				.filter(|(_, vars)| vars.contains_key("REFINERY_PROVIDER"))
+				.map(|(label, _)| format!("REFINERY_PROVIDER in {label}"))
+		})
+		.unwrap_or_else(|| "provider = local".to_string())
 }
 
 /// Read the family from one place. Whatever is missing there stays missing: nothing is borrowed
@@ -397,12 +498,13 @@ fn display_path(path: &Path, cwd: &Path) -> String {
 	path.display().to_string()
 }
 
-fn no_key_message() -> String {
+/// Where an API key can be put, for a session that cannot use the model on this machine.
+pub(crate) fn key_lookup_message() -> String {
 	let config_dir = user_config_dir()
 		.map(|dir| dir.display().to_string())
 		.unwrap_or_else(|| "<config directory>".to_string());
 	format!(
-		"no API key found. refinery looked in this order:\n  \
+		"an API key goes in one of these places, and the first one that holds one is used:\n  \
 		REFINERY_API_KEY           in the environment, then in a .env file\n  \
 		.env.toml                  in this directory or its parents\n  \
 		OPENAI_API_KEY             in a .env file in this project\n  \
@@ -591,18 +693,66 @@ mod tests {
 	}
 
 	#[test]
-	fn nothing_found_says_where_to_look() {
-		let error = assemble(None, None, None, &HashMap::new())
-			.unwrap_err()
-			.to_string();
-		for needle in [
-			"REFINERY_API_KEY",
-			"OPENAI_API_KEY",
-			"ANTHROPIC_API_KEY",
-			".env.toml",
-		] {
-			assert!(error.contains(needle), "{error}");
-		}
+	fn with_no_key_anywhere_the_model_on_this_machine_is_used() {
+		let none = HashMap::new();
+		let env = assemble(None, None, None, &none).unwrap();
+		assert_eq!(env.provider, Provider::Local);
+		assert_eq!(env.model, ModelSpec::Local);
+		assert_eq!(env.api_key, "local");
+		assert!(env.base_url.starts_with("http://127.0.0.1:"));
+		assert!(env.base_url.ends_with("/v1"));
+		assert_eq!(env.source, "no API key found");
+		// A small model: eight rounds to a prompt, and a history pruned early.
+		assert_eq!(env.budget.max_turns, LOCAL_MAX_TURNS);
+		assert_eq!(env.compaction.mode, CompactionMode::Ultra);
+	}
+
+	#[test]
+	fn local_can_be_asked_for_over_a_key_that_is_there() {
+		let openai = vars(&[("OPENAI_API_KEY", "k")]);
+		// In the environment.
+		let forced = vars(&[("OPENAI_API_KEY", "k"), ("REFINERY_PROVIDER", "Local")]);
+		let env = assemble(None, None, None, &forced).unwrap();
+		assert_eq!(env.provider, Provider::Local);
+		assert_eq!(env.source, "REFINERY_PROVIDER=local");
+		// In a file.
+		let project = table("personal = \"p\"\nprovider = \"local\"");
+		let env = assemble(Some(("./.env.toml", &project)), None, None, &openai).unwrap();
+		assert_eq!(env.provider, Provider::Local);
+		assert_eq!(env.model, ModelSpec::Local);
+		assert_eq!(env.source, "./.env.toml (provider = local)");
+		// In the user's file, with the project's settings kept.
+		let user = table("provider = \"local\"");
+		let project = table("verbosity = \"compact\"\n\n[budget]\nmax_turns = 3");
+		let env = assemble(
+			Some(("./.env.toml", &project)),
+			Some(("user", &user)),
+			None,
+			&openai,
+		)
+		.unwrap();
+		assert_eq!(env.provider, Provider::Local);
+		assert_eq!(env.source, "user (provider = local)");
+		assert_eq!(env.budget.max_turns, 3);
+		assert_eq!(env.verbosity, crate::loop_v1::tui::Verbosity::Compact);
+	}
+
+	#[test]
+	fn a_key_still_wins_when_local_was_not_asked_for() {
+		let openai = vars(&[("OPENAI_API_KEY", "k")]);
+		let env = assemble(None, None, None, &openai).unwrap();
+		assert_eq!(env.provider, Provider::OpenAi);
+		assert_ne!(env.model, ModelSpec::Local);
+	}
+
+	#[test]
+	fn the_local_limits_give_way_to_what_the_config_names() {
+		let none = HashMap::new();
+		let user = table("max_turns = 20\ncompaction = \"balanced\"");
+		let env = assemble(None, Some(("user", &user)), None, &none).unwrap();
+		assert_eq!(env.provider, Provider::Local);
+		assert_eq!(env.budget.max_turns, 20);
+		assert_eq!(env.compaction.mode, CompactionMode::Balanced);
 	}
 
 	#[test]
