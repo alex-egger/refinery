@@ -36,7 +36,7 @@ pub(crate) mod permissions;
 mod process_tree;
 pub(crate) mod profiles;
 mod refactor;
-mod shell;
+pub(crate) mod shell;
 #[cfg(test)]
 mod tests_workflow;
 mod tool_pack;

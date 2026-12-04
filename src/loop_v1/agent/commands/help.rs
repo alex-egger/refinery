@@ -60,6 +60,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("@file · $ command      ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — bring a file along with @, from a list; run a command of your own with $",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("y · a · n · esc          ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — while a tool call waits: allow once, always for that tool, or refuse it",

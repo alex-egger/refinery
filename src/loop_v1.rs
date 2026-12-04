@@ -8,6 +8,7 @@
 //! - [`llm_retry`]: Resilient `CompletionModel` wrapper with `429` rate-limit sleeps, exponential backoff, and structured `serde` error diagnostics.
 //! - [`mcp`]: Concurrent external MCP server bootstrap and tool registration.
 //! - [`model`]: Model client construction and token/spend accounting.
+//! - [`mentions`]: `@path` in a prompt (the composer's completion and what the model reads) and the `$` shell line.
 //! - [`tools`]: Workspace-sandboxed filesystem, structural outline, regex search, and Cargo tools.
 //! - [`tui`]: Inline Ratatui terminal interface, multiline composer, and scrollback renderer.
 //! - [`loop_lab`]: Pure Loop Lab schema, fingerprints, summaries, and baseline comparator (no executor).
@@ -27,6 +28,7 @@ pub(crate) mod llm_retry;
 pub(crate) mod local;
 pub(crate) mod loop_lab;
 pub(crate) mod mcp;
+pub(crate) mod mentions;
 pub(crate) mod model;
 pub(crate) mod paths;
 pub mod proofpatch;

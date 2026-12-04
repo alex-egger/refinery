@@ -6,7 +6,9 @@
 mod stream;
 
 use std::{
+	future::Future,
 	pin::Pin,
+	task::Poll,
 	time::{Duration, Instant},
 };
 
@@ -18,9 +20,11 @@ use ratatui::{
 use rig::{
 	Agent,
 	agent::MultiTurnStreamItem,
-	message::{Message, ToolCall, ToolResult},
+	message::{Message, ToolCall, ToolResult, ToolResultContent},
 	run::PromptResponse,
+	tool::ToolExecutionError,
 };
+use serde_json::json;
 use tokio::time::{self, Sleep};
 
 use crate::{
@@ -30,8 +34,10 @@ use crate::{
 			ClassifiedLlmError, GLOBAL_RATE_PACER, LlmErrorKind, classify_llm_error,
 			compute_backoff_delay,
 		},
+		mentions::{expand, split_own_shell},
+		tools::shell::{self, OwnCommandOutput},
 		tui::{
-			InlineTui, LivePart, TurnUiState, Verbosity,
+			ActiveTool, InlineTui, LivePart, TurnUiState, Verbosity, format_tool_result_lines,
 			theme::{ACCENT_WARN, TEXT_BODY, TEXT_DIM},
 		},
 	},
@@ -43,6 +49,31 @@ pub(super) type AgentStream<'a> =
 pub(super) enum StreamErrorDisposition {
 	BackingOff,
 	Fatal(String),
+}
+
+type ShellResult = std::result::Result<OwnCommandOutput, ToolExecutionError>;
+
+/// The user's own `$` command, which runs before the model is asked anything.
+struct OwnShellRun {
+	command: String,
+	started_at: Instant,
+	/// The `$` runs before this prompt, for the model and nowhere else.
+	preamble: String,
+	/// What was typed under the command line, as the model reads it.
+	rest: String,
+	/// The run while it is going, and its result once it has ended.
+	run: Option<Pin<Box<dyn Future<Output = ShellResult> + Send>>>,
+	result: Option<ShellResult>,
+}
+
+/// What came of the user's own command.
+#[derive(Debug)]
+pub(super) enum OwnShellOutcome {
+	/// There is a prompt under the command line, and the model is being asked about it now.
+	Continue,
+	/// The command was the whole prompt. The turn is over without a model call, and the run is
+	/// kept for the model until the next prompt.
+	Done(String),
 }
 
 /// Maximum time an LLM HTTP/SSE stream may stay completely silent (while no local/MCP
@@ -63,6 +94,8 @@ struct PendingBackoff {
 pub(super) struct ActiveTurn<'a> {
 	agent: &'a Agent,
 	pub user_prompt: String,
+	/// Set while the user's own `$` command runs; the model is asked nothing until it is done.
+	own_shell: Option<OwnShellRun>,
 	base_history: Vec<Message>,
 	completed_step_messages: Vec<Message>,
 	pending_tool_calls: Vec<ToolCall>,
@@ -77,10 +110,14 @@ pub(super) struct ActiveTurn<'a> {
 }
 
 impl<'a> ActiveTurn<'a> {
+	/// `preamble` is what the model reads before the prompt and nothing on screen shows: the `$`
+	/// commands run since the last turn.
 	pub fn start(
 		agent: &'a Agent,
 		tui: &mut InlineTui,
 		user_prompt: String,
+		preamble: String,
+		verbosity: Verbosity,
 		messages: &[Message],
 	) -> Result<Self> {
 		tui.commit_user_prompt(&user_prompt)?;
@@ -96,38 +133,69 @@ impl<'a> ActiveTurn<'a> {
 			&super::prune::PruneOptions::from_config(&ccfg),
 		);
 		let now = Instant::now();
-
-		let (stream, retry_sleep) =
-			if let Some(pace_delay) = GLOBAL_RATE_PACER.required_pacing_delay() {
-				(
-					None,
-					Some(PendingBackoff {
-						sleep: Box::pin(time::sleep(pace_delay)),
-						wake_at: now + pace_delay,
-						total_delay: pace_delay,
-						attempt: 1,
-						max_attempts: 1,
-						label: "rate-limit pacing".to_string(),
-						provider: None,
-						summary: "smoothing burst rate after recent 429 response".to_string(),
-					}),
-				)
-			} else {
-				(
-					Some(build_stream(
-						agent,
-						user_prompt.clone(),
-						base_history.clone(),
-					)),
-					None,
-				)
-			};
-
 		let mut ui = TurnUiState::new();
 		ui.max_steps = crate::loop_v1::budget::active_budget().snapshot().max_turns;
+
+		// A `$` line is a command of the user's own. It runs before the model is asked anything,
+		// and what it printed goes to the model with the rest of the prompt. Anything else has
+		// its `@` mentions brought along.
+		let own_shell = split_own_shell(&user_prompt)
+			.map(|(command, rest)| {
+				tui.commit_tool_call("shell", &json!({ "command": command }), verbosity)?;
+				ui.phase = "running shell".to_string();
+				ui.active_tools.push(ActiveTool {
+					id: "own-shell".to_string(),
+					name: "shell".to_string(),
+					started_at: now,
+				});
+				Ok::<_, crate::AnyError>(OwnShellRun {
+					command: command.clone(),
+					started_at: now,
+					preamble: preamble.clone(),
+					rest: expand(&rest),
+					run: Some(Box::pin(shell::run_own_command(
+						command,
+						Duration::from_secs(shell::MAX_TIMEOUT_SECS),
+					))),
+					result: None,
+				})
+			})
+			.transpose()?;
+		let model_prompt = own_shell
+			.is_none()
+			.then(|| format!("{preamble}{}", expand(&user_prompt)));
+
+		let (stream, retry_sleep) = if own_shell.is_some() {
+			(None, None)
+		} else if let Some(pace_delay) = GLOBAL_RATE_PACER.required_pacing_delay() {
+			(
+				None,
+				Some(PendingBackoff {
+					sleep: Box::pin(time::sleep(pace_delay)),
+					wake_at: now + pace_delay,
+					total_delay: pace_delay,
+					attempt: 1,
+					max_attempts: 1,
+					label: "rate-limit pacing".to_string(),
+					provider: None,
+					summary: "smoothing burst rate after recent 429 response".to_string(),
+				}),
+			)
+		} else {
+			(
+				Some(build_stream(
+					agent,
+					model_prompt.clone().unwrap_or_default(),
+					base_history.clone(),
+				)),
+				None,
+			)
+		};
+
 		let mut turn = Self {
 			agent,
 			user_prompt,
+			own_shell,
 			base_history,
 			completed_step_messages: Vec::new(),
 			pending_tool_calls: Vec::new(),
@@ -377,12 +445,63 @@ impl<'a> ActiveTurn<'a> {
 		Ok(())
 	}
 
+	/// Show how the user's own command ended, then ask the model about the rest of the prompt,
+	/// or end the turn there when the command was the whole of it.
+	pub fn finish_own_shell(
+		&mut self,
+		tui: &mut InlineTui,
+		verbosity: Verbosity,
+	) -> Result<OwnShellOutcome> {
+		let Some(run) = self.own_shell.take() else {
+			return Ok(OwnShellOutcome::Done(String::new()));
+		};
+		self.ui.active_tools.clear();
+		self.ui.phase = "thinking".to_string();
+		let outcome = run.result.unwrap_or_else(|| {
+			Err(ToolExecutionError::other(
+				"the run was dropped before it ended",
+			))
+		});
+		let lines = match &outcome {
+			Ok(output) => {
+				format_tool_result_lines(&[ToolResultContent::text(output.shown.clone())])
+			}
+			Err(error) => vec![Line::from(Span::styled(
+				format!("$ {} did not run: {error}", run.command),
+				Style::default().fg(TEXT_DIM),
+			))],
+		};
+		tui.commit_tool_result(
+			"shell",
+			outcome.is_err(),
+			Some(run.started_at.elapsed()),
+			lines,
+			verbosity,
+		)?;
+		let shown_to_model = match outcome {
+			Ok(output) => output.model,
+			Err(error) => format!("$ {}\nit did not run: {error}", run.command),
+		};
+		if run.rest.trim().is_empty() {
+			return Ok(OwnShellOutcome::Done(shown_to_model));
+		}
+		let prompt = format!(
+			"{}I have just run this command in the shell myself, so there is no need to run it \
+			 again:\n\n{shown_to_model}\n\n{}",
+			run.preamble, run.rest
+		);
+		self.stream = Some(build_stream(self.agent, prompt, self.base_history.clone()));
+		Ok(OwnShellOutcome::Continue)
+	}
+
 	pub fn cancel(
 		&mut self,
 		tui: &mut InlineTui,
 		messages: &mut Vec<Message>,
 		verbosity: Verbosity,
 	) -> Result<()> {
+		// The user's own command is killed with its run.
+		self.own_shell = None;
 		self.retry_sleep = None;
 		self.stream = None;
 		let _ = self.flush_live_to_scrollback(tui, verbosity);
@@ -443,12 +562,28 @@ pub(super) enum TurnPollEvent {
 	Stream(Option<Result<MultiTurnStreamItem>>),
 	BackoffElapsed,
 	StreamStalled,
+	/// The user's own command has ended, well or badly.
+	OwnShellDone,
 }
 
 pub(super) async fn poll_active_turn(turn: &mut ActiveTurn<'_>) -> TurnPollEvent {
 	if let Some(backoff) = turn.retry_sleep.as_mut() {
 		backoff.sleep.as_mut().await;
 		return TurnPollEvent::BackoffElapsed;
+	}
+	// The run is polled where it lies and its result kept, so a poll that is dropped for another
+	// turn's event loses nothing of it.
+	if let Some(run) = turn.own_shell.as_mut() {
+		if let Some(run_future) = run.run.as_mut()
+			&& let Poll::Ready(result) = futures::poll!(run_future.as_mut())
+		{
+			run.run = None;
+			run.result = Some(result);
+		}
+		if run.result.is_some() {
+			return TurnPollEvent::OwnShellDone;
+		}
+		std::future::pending::<TurnPollEvent>().await;
 	}
 	let active_tools_empty = turn.ui.active_tools.is_empty();
 	let idle_deadline = turn.last_activity_at + STREAM_IDLE_TIMEOUT;
