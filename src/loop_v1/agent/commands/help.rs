@@ -185,9 +185,12 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
-				Span::styled("/tab new [title] · /tabnext · /tabprev", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
-					" — create or switch independent interactive sessions (Ctrl+T · Ctrl+Tab · gt/gT)",
+					"/tab new [title] · /tabnext [n] · /tabprev [n]",
+					Style::default().fg(BRAND_CYAN),
+				),
+				Span::styled(
+					" — create or switch sessions; 2gt is the second tab, 2gT two back (Ctrl+T · gt/gT)",
 					Style::default().fg(TEXT_BODY),
 				),
 			]),

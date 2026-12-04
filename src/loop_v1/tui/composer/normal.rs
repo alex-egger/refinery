@@ -131,11 +131,20 @@ impl Composer {
 					}
 					self.clamp_normal_cursor();
 				}
+				// `2gt` is the second tab and `2gT` two tabs back, as in vim.
 				KeyCode::Char('t') => {
-					return ComposerAction::Command(CMD_TAB_NEXT.to_string());
+					return ComposerAction::Command(if has_explicit_count {
+						format!("{CMD_TAB_NEXT} {n}")
+					} else {
+						CMD_TAB_NEXT.to_string()
+					});
 				}
 				KeyCode::Char('T') => {
-					return ComposerAction::Command(CMD_TAB_PREV.to_string());
+					return ComposerAction::Command(if has_explicit_count {
+						format!("{CMD_TAB_PREV} {n}")
+					} else {
+						CMD_TAB_PREV.to_string()
+					});
 				}
 				_ => {}
 			}

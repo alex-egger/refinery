@@ -338,6 +338,41 @@ mod tests {
 	}
 
 	#[test]
+	fn vim_tab_commands_take_abbreviations_and_counts() {
+		let command = |raw: &str| ComposerAction::Command(raw.to_string());
+		let ex = |line: &str| {
+			let mut c = Composer::default();
+			c.handle_key(key(KeyCode::Esc, KeyModifiers::NONE));
+			type_keys(&mut c, &format!(":{line}"));
+			c.handle_key(key(KeyCode::Enter, KeyModifiers::NONE))
+		};
+		assert_eq!(ex("tabe research"), command("/tabnew research"));
+		assert_eq!(ex("tabn"), command("/tabnext"));
+		assert_eq!(ex("tabnext 2"), command("/tabnext 2"));
+		assert_eq!(ex("tabN"), command("/tabprev"));
+		assert_eq!(ex("tabp 2"), command("/tabprev 2"));
+		assert_eq!(ex("tabl"), command("/tablast"));
+		assert_eq!(ex("tabr"), command("/tabfirst"));
+		assert_eq!(ex("tabc 3"), command("/tabclose 3"));
+
+		// `2gt` is the second tab and `2gT` two tabs back, as in vim.
+		let normal = |keys: &str| {
+			let mut c = Composer::default();
+			c.handle_key(key(KeyCode::Esc, KeyModifiers::NONE));
+			let (count, chord) = keys.split_at(keys.len() - 1);
+			type_keys(&mut c, count);
+			c.handle_key(key(
+				KeyCode::Char(chord.chars().next().unwrap()),
+				KeyModifiers::NONE,
+			))
+		};
+		assert_eq!(normal("gt"), command("/tabnext"));
+		assert_eq!(normal("gT"), command("/tabprev"));
+		assert_eq!(normal("2gt"), command("/tabnext 2"));
+		assert_eq!(normal("3gT"), command("/tabprev 3"));
+	}
+
+	#[test]
 	fn history_stashes_and_restores_unsent_draft() {
 		let mut c = Composer::default();
 		c.insert_paste("first prompt");

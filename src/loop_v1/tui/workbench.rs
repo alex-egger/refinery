@@ -48,6 +48,8 @@ pub const CMD_OPS: &str = "/ops";
 pub const CMD_TAB_NEW: &str = "/tabnew";
 pub const CMD_TAB_NEXT: &str = "/tabnext";
 pub const CMD_TAB_PREV: &str = "/tabprev";
+pub const CMD_TAB_FIRST: &str = "/tabfirst";
+pub const CMD_TAB_LAST: &str = "/tablast";
 pub const CMD_TAB_CLOSE: &str = "/tabclose";
 pub const CMD_TABS: &str = "/tabs";
 
@@ -60,6 +62,8 @@ pub struct Tab {
 	pub queued: usize,
 	pub unread: usize,
 	pub has_draft: bool,
+	/// Named by the user when it was made or since. Until then its first prompt names it.
+	titled: bool,
 }
 
 /// Compact description of the tab strip, shown only when more than one tab is open.
@@ -81,8 +85,41 @@ impl Tab {
 			queued: 0,
 			unread: 0,
 			has_draft: false,
+			titled: false,
 		}
 	}
+}
+
+/// A tab's name from the first prompt typed into it: its first line, whole words, no longer than
+/// [`TITLE_MAX_CHARS`], with an ellipsis where it was cut.
+fn title_from_prompt(prompt: &str) -> String {
+	let Some(first) = prompt.lines().find(|line| !line.trim().is_empty()) else {
+		return String::new();
+	};
+	let words: Vec<&str> = first.split_whitespace().collect();
+	let chars = |text: &str| text.chars().count();
+	// A line that will be cut keeps a character of room for the ellipsis.
+	let whole =
+		words.iter().map(|word| chars(word)).sum::<usize>() + words.len().saturating_sub(1);
+	let room = TITLE_MAX_CHARS - usize::from(whole > TITLE_MAX_CHARS);
+	let mut out = String::new();
+	for word in words.iter().copied() {
+		if chars(&out) + chars(word) + usize::from(!out.is_empty()) > room {
+			break;
+		}
+		if !out.is_empty() {
+			out.push(' ');
+		}
+		out.push_str(word);
+	}
+	if whole > TITLE_MAX_CHARS {
+		if out.is_empty() {
+			// The first word is too long on its own: it is cut where the room ends.
+			out = words[0].chars().take(room).collect();
+		}
+		out.push('…');
+	}
+	out
 }
 
 /// Palette overlay state: case-insensitive substring filter, selection, and input cursor.
@@ -263,12 +300,14 @@ impl Workbench {
 			return None;
 		}
 		let id = self.allocate_id();
-		let name = title
+		let named = title
 			.as_deref()
 			.map(bounded_title)
-			.filter(|t| !t.is_empty())
-			.unwrap_or_else(|| format!("tab-{id}"));
-		self.tabs.push(Tab::new(id, name));
+			.filter(|t| !t.is_empty());
+		let name = named.clone().unwrap_or_else(|| format!("tab-{id}"));
+		let mut tab = Tab::new(id, name);
+		tab.titled = named.is_some();
+		self.tabs.push(tab);
 		self.transcripts.insert(id, TranscriptBuffer::default());
 		self.active_idx = self.tabs.len() - 1;
 		self.output_session = id;
@@ -287,6 +326,41 @@ impl Workbench {
 	pub fn switch_next(&mut self) -> SessionId {
 		self.select_index((self.active_idx + 1) % self.tabs.len());
 		self.active_id()
+	}
+
+	/// The `place`th tab from the start, the first being 1, for `2gt` and `:tabnext 2`. A number
+	/// past the end names the last tab, as it lands on the last one in vim.
+	pub fn tab_at(&self, place: usize) -> SessionId {
+		self.tabs
+			.get(place.saturating_sub(1))
+			.or_else(|| self.tabs.last())
+			.map_or(DEFAULT_SESSION_ID, |tab| tab.id)
+	}
+
+	/// The tab `count` places back, round the end, for `2gT` and `:tabprevious 2`.
+	pub fn tab_back(&self, count: usize) -> SessionId {
+		let len = self.tabs.len().max(1);
+		self.tabs
+			.get((self.active_idx + len - count.min(len)) % len)
+			.or_else(|| self.tabs.first())
+			.map_or(DEFAULT_SESSION_ID, |tab| tab.id)
+	}
+
+	/// Name a tab after the first prompt typed into it, unless it has a name of its own.
+	pub fn title_from_prompt(&mut self, id: SessionId, prompt: &str) -> bool {
+		let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else {
+			return false;
+		};
+		if tab.titled {
+			return false;
+		}
+		let title = title_from_prompt(prompt);
+		if title.is_empty() {
+			return false;
+		}
+		tab.title = title;
+		tab.titled = true;
+		true
 	}
 
 	pub fn switch_prev(&mut self) -> SessionId {
@@ -345,7 +419,8 @@ impl Workbench {
 		let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else {
 			return false;
 		};
-		tab.title = title.to_string();
+		tab.title = title;
+		tab.titled = true;
 		true
 	}
 
@@ -542,6 +617,23 @@ impl Workbench {
 		}
 	}
 
+	/// `:tabnext 2`, `2gt` and `/tab next 2` go to the second tab from the start. Without a
+	/// number, or with one that is not a place, the next tab.
+	fn place_or_next(&self, arg: &str, otherwise: WorkbenchAction) -> WorkbenchAction {
+		match arg.trim().parse::<usize>() {
+			Ok(place) if place > 0 => WorkbenchAction::SelectTab(self.tab_at(place)),
+			_ => otherwise,
+		}
+	}
+
+	/// `:tabprevious 2` and `2gT` go two tabs back. Without a number, the previous one.
+	fn back_or_prev(&self, arg: &str, otherwise: WorkbenchAction) -> WorkbenchAction {
+		match arg.trim().parse::<usize>() {
+			Ok(count) if count > 0 => WorkbenchAction::SelectTab(self.tab_back(count)),
+			_ => otherwise,
+		}
+	}
+
 	/// Interpret a workbench command (`/tabnew`, `/tabnext`, ...) and mutate tab state.
 	/// Returns `true` when the command was handled here and should not reach the host dispatcher.
 	pub fn handle_command(&mut self, raw: &str) -> bool {
@@ -560,8 +652,10 @@ impl Workbench {
 					"new" => {
 						WorkbenchAction::NewTab((!arg.is_empty()).then(|| arg.to_string()))
 					}
-					"next" => WorkbenchAction::NextTab,
-					"prev" | "previous" => WorkbenchAction::PrevTab,
+					"next" => self.place_or_next(arg, WorkbenchAction::NextTab),
+					"prev" | "previous" => self.back_or_prev(arg, WorkbenchAction::PrevTab),
+					"first" => WorkbenchAction::SelectTab(self.tab_at(1)),
+					"last" => WorkbenchAction::SelectTab(self.tab_at(usize::MAX)),
 					"close" => WorkbenchAction::CloseTab(arg.parse::<SessionId>().ok()),
 					"list" => WorkbenchAction::Tabs,
 					"rename" => WorkbenchAction::RenameTab(arg.to_string()),
@@ -575,8 +669,10 @@ impl Workbench {
 			CMD_TAB_NEW => {
 				WorkbenchAction::NewTab((!rest.is_empty()).then(|| rest.to_string()))
 			}
-			CMD_TAB_NEXT => WorkbenchAction::NextTab,
-			CMD_TAB_PREV => WorkbenchAction::PrevTab,
+			CMD_TAB_NEXT => self.place_or_next(rest, WorkbenchAction::NextTab),
+			CMD_TAB_PREV => self.back_or_prev(rest, WorkbenchAction::PrevTab),
+			CMD_TAB_FIRST => WorkbenchAction::SelectTab(self.tab_at(1)),
+			CMD_TAB_LAST => WorkbenchAction::SelectTab(self.tab_at(usize::MAX)),
 			CMD_TAB_CLOSE => {
 				let target = rest.parse::<SessionId>().ok();
 				WorkbenchAction::CloseTab(target)
@@ -1139,6 +1235,77 @@ mod tests {
 		assert!(wb.set_running(b, false));
 		assert!(wb.close(b));
 		assert!(!wb.has_session(b));
+	}
+
+	#[test]
+	fn tab_counts_go_to_a_place_or_back_a_way() {
+		let mut wb = Workbench::new();
+		let second = wb.create_tab(None).unwrap();
+		let third = wb.create_tab(None).unwrap();
+		assert_eq!(wb.tab_at(2), second);
+		assert_eq!(
+			wb.tab_at(99),
+			third,
+			"a count past the end lands on the last tab"
+		);
+		assert_eq!(wb.tab_at(0), DEFAULT_SESSION_ID);
+		assert_eq!(wb.tab_back(1), second, "from the last tab, back one");
+		wb.select(DEFAULT_SESSION_ID);
+		assert_eq!(wb.tab_back(1), third, "round the end from the first");
+		assert_eq!(wb.tab_back(2), second);
+		assert_eq!(
+			wb.tab_back(9),
+			DEFAULT_SESSION_ID,
+			"a count past the end is a whole turn"
+		);
+
+		wb.handle_command("/tabnext 2");
+		assert_eq!(wb.active_id(), second);
+		wb.handle_command("/tabnext 0");
+		assert_eq!(wb.active_id(), third, "no place is the next tab");
+		wb.handle_command("/tabprev 2");
+		assert_eq!(wb.active_id(), DEFAULT_SESSION_ID);
+		wb.handle_command("/tablast");
+		assert_eq!(wb.active_id(), third);
+		wb.handle_command("/tab first");
+		assert_eq!(wb.active_id(), DEFAULT_SESSION_ID);
+		wb.handle_command("/tab next 3");
+		assert_eq!(wb.active_id(), third);
+	}
+
+	#[test]
+	fn a_tab_is_named_after_its_first_prompt_unless_it_was_named() {
+		assert_eq!(
+			title_from_prompt("  Walk the permissions\nand the rest  "),
+			"Walk the permissions"
+		);
+		assert_eq!(
+			title_from_prompt("fix the failing test in the composer's tab handling"),
+			"fix the failing test in…"
+		);
+		assert_eq!(title_from_prompt("\n\n"), "");
+		assert_eq!(
+			title_from_prompt(&"x".repeat(40)),
+			"xxxxxxxxxxxxxxxxxxxxxxx…"
+		);
+		assert_eq!(TITLE_MAX_CHARS, 24);
+
+		let mut wb = Workbench::new();
+		let named = wb.create_tab(Some("research".to_string())).unwrap();
+		let plain = wb.create_tab(None).unwrap();
+		assert!(wb.title_from_prompt(plain, "list the tabs"));
+		assert_eq!(wb.tabs()[2].title, "list the tabs");
+		assert!(
+			!wb.title_from_prompt(plain, "something else"),
+			"once named, it stays"
+		);
+		assert_eq!(wb.tabs()[2].title, "list the tabs");
+		assert!(
+			!wb.title_from_prompt(named, "list the tabs"),
+			"a name of its own is kept"
+		);
+		assert_eq!(wb.tabs()[1].title, "research");
+		assert!(!wb.title_from_prompt(9999, "nowhere"));
 	}
 
 	#[test]
