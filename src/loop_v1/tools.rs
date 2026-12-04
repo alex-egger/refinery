@@ -382,17 +382,20 @@ pub(crate) fn root_allowed_tool_names_for_model(
 	model: &ModelSpec,
 ) -> Vec<String> {
 	let git = crate::loop_v1::swarm::worktree::workspace_is_git_repo();
-	root_tools(mode, swarm, root_mcp, model, git)
+	let images = crate::loop_v1::image::available();
+	root_tools(mode, swarm, root_mcp, model, git, images)
 }
 
-/// The same, with the question answered: whether the workspace is a git repository decides if
-/// the tools that need one are on the list.
+/// The same, with both questions answered: whether the workspace is a git repository decides
+/// if the tools that need one are on the list, and whether anything here can draw an image
+/// decides if `image_gen` is.
 pub(crate) fn root_tools(
 	mode: OrchestratorMode,
 	swarm: &SwarmConfig,
 	root_mcp: &[String],
 	model: &ModelSpec,
 	git: bool,
+	images: bool,
 ) -> Vec<String> {
 	let model_ceiling = profiles::model_tool_ceiling(model);
 	let mut tools = Vec::new();
@@ -427,8 +430,8 @@ pub(crate) fn root_tools(
 	if !git {
 		tools.retain(|name| !GIT_REQUIRED_TOOL_NAMES.contains(&name.as_str()));
 	}
-	// With no image model to draw with anywhere, the tool would only fail.
-	if !crate::loop_v1::image::available() {
+	// With nothing to draw with anywhere, the tool would only fail.
+	if !images {
 		tools.retain(|name| name != "image_gen");
 	}
 	tools
@@ -743,8 +746,8 @@ mod tests {
 		let kimi = ModelSpec::Kimi;
 		let swarm = SwarmConfig::default();
 		for mode in [OrchestratorMode::Standard, OrchestratorMode::Mayor] {
-			let with_git = root_tools(mode, &swarm, &[], &kimi, true);
-			let without = root_tools(mode, &swarm, &[], &kimi, false);
+			let with_git = root_tools(mode, &swarm, &[], &kimi, true, true);
+			let without = root_tools(mode, &swarm, &[], &kimi, false, true);
 			let needed: Vec<&str> = GIT_REQUIRED_TOOL_NAMES
 				.iter()
 				.copied()
@@ -765,6 +768,7 @@ mod tests {
 			&[],
 			&ModelSpec::Local,
 			true,
+			true,
 		);
 		assert_eq!(local.len(), 7);
 		assert_eq!(
@@ -774,9 +778,22 @@ mod tests {
 				&swarm,
 				&[],
 				&ModelSpec::Local,
-				false
+				false,
+				true
 			)
 		);
+		// On a machine with no build of the image engine and no cloud model, six: the tool
+		// would only fail, so it is not offered.
+		let none = root_tools(
+			OrchestratorMode::Standard,
+			&swarm,
+			&[],
+			&ModelSpec::Local,
+			true,
+			false,
+		);
+		assert_eq!(none.len(), 6);
+		assert!(!none.iter().any(|tool| tool == "image_gen"));
 	}
 
 	#[test]

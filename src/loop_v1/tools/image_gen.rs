@@ -265,12 +265,7 @@ mod tests {
 
 	#[test]
 	fn the_report_is_a_record_of_the_file_the_shape_and_the_price() {
-		let local = Plan {
-			engine: Engine::Local,
-			aspect: image::Aspect::Square,
-			width: 512,
-			height: 512,
-		};
+		let local = image::planned(None, true, 0, "local", "").unwrap();
 		let drawn = Drawing {
 			png: Vec::new(),
 			width: 512,
@@ -293,12 +288,12 @@ mod tests {
 			})
 		);
 		// A cloud image is priced by what it used, and a square asked for by default says why.
-		let cloud = Plan {
-			engine: Engine::Cloud,
-			aspect: image::Aspect::Landscape,
-			width: 1536,
-			height: 1024,
+		let gpt = image::cloud::Cloud {
+			base_url: "https://api.openai.com/v1".to_string(),
+			api_key: "sk-not-a-key".to_string(),
+			model: "gpt-image-1".to_string(),
 		};
+		let cloud = image::planned(Some(&gpt), true, 0, "cloud", "landscape").unwrap();
 		let drawn = Drawing {
 			png: Vec::new(),
 			width: 1024,
