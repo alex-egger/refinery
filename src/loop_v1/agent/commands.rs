@@ -41,6 +41,7 @@ mod budget;
 mod compaction;
 mod help;
 mod parsing;
+mod permissions;
 mod status;
 mod summary;
 mod tasks;
@@ -219,6 +220,9 @@ pub(super) async fn handle_slash_command(
 			summary::handle_context_command(tui, messages, current_model)?
 		}
 		ParsedCommand::Budget(arg) => budget::handle_budget_command(arg, tui)?,
+		ParsedCommand::Permissions(arg) => {
+			permissions::handle_permissions_command(arg, tui, tool_names)?
+		}
 		ParsedCommand::Clear => {
 			let count = messages.len();
 			messages.clear();

@@ -15,16 +15,17 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## At a glance
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 673 unit tests plus integration tests.
+- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 692 unit tests plus integration tests.
 - **A TUI that stays out of the way** — a plain scrolling transcript, one accent colour, and a live
   table while subagents run.
 - **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
   provider rate limits that resumes from the last completed tool result instead of redoing work.
 - **Context treated as a budget** — reads return `line#hash` anchors, patches are checked against
   them, stale tool output is tombstoned, and history is compacted.
-- **Shell is fail-closed** — a `shell` call waits for a one-shot approval in the terminal (`y` to
-  run it, `n` or `Esc` to refuse), runs in its own process group, and is killed on timeout.
-  Subagents and headless runs never get the tool.
+- **Every tool asks first** — a read, a write, a build, a subagent: the call waits above the input
+  box until you answer it. `y` allows it once, `a` allows that tool for the rest of the run, `n` or
+  `Esc` refuses it, and the model is told that you did. A `shell` command asks every time, runs in
+  its own process group, and is killed on timeout. Subagents and headless runs never get the tool.
 - **A local model with no key** — no API key anywhere means Liquid's LFM2.5-1.2B-Instruct through a
   mistral.rs server that refinery starts and stops itself, on chat completions, with six tools.
 - **Swarms** — a Convoy is a DAG of tasks; dependency-ready, path-disjoint waves run in separate
@@ -58,6 +59,12 @@ even when a key is set.
 It also runs outside a git repository. There, convoys, worktrees and the Refinery are switched off
 and the tools that need them are not offered; the file and shell tools work as usual.
 
+Nothing runs on the model's word. Each call waits above the input box with what it is about, a
+file it wants to read or write, a command, a URL, and nothing else is typed until you answer:
+`y` once, `a` for the rest of the run, `n` or `Esc` to refuse. `/permissions` answers up front for
+one tool or a whole class, so `/permissions allow reads` stops the asking for every read. An
+answer lasts for the run and is never written to disk.
+
 `cargo run --release --locked -- --help` lists the subcommands: the TUI (default), `swarm` (a JSON
 control facade for scripting), `proofpatch`, and `lab`. Configuration lives in
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
@@ -77,8 +84,10 @@ CI runs these on every push. Together they are `just verify`.
 
 This is an early project and these are real. Roughly in the order they are being fixed:
 
-- **The trust boundary is incomplete.** `shell` goes through the approval prompt, but `cargo_check`,
-  `cargo_test`, and `cargo_verify` run code the agent just wrote without it.
+- **The gate covers the session you are talking to, and nothing under it.** Every tool a terminal
+  session calls asks first. A subagent's own calls do not: they run under the launch you approved
+  when it was delegated, inside its worktree and tool policy. A run with no one to ask, such as the
+  headless swarm CLI, goes as it did before.
 - `web_fetch` validates only the URL scheme. MCP servers are off at launch now, but the built-in set
   still includes an unpinned `npx …@latest` if you turn it on.
 - The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.

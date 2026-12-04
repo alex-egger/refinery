@@ -1,5 +1,7 @@
 //! Workbench actions and palette command catalogue.
 
+use crate::loop_v1::tools::approval::ApprovalDecision;
+
 use super::{CMD_PALETTE, CMD_TAB_NEW, CMD_TAB_NEXT, CMD_TAB_PREV, SessionId};
 
 /// Typed intent from workbench-specific keys / palette entries.
@@ -15,11 +17,11 @@ pub enum WorkbenchAction {
 	CloseTab(Option<SessionId>),
 	RenameTab(String),
 	Tabs,
-	/// The user's answer to a shell command that was waiting for it.
-	ShellApproval {
+	/// The user's answer to a tool call that was waiting for it.
+	Approval {
 		session_id: SessionId,
 		request_id: u64,
-		approve: bool,
+		decision: ApprovalDecision,
 	},
 	/// Ordinary slash command the host should dispatch.
 	Command(String),
@@ -43,7 +45,7 @@ impl WorkbenchAction {
 			Self::CloseTab(None) => Some("/tabclose".to_string()),
 			Self::RenameTab(title) => Some(format!("/tabrename {title}")),
 			Self::Tabs => Some("/tabs".to_string()),
-			Self::ShellApproval { .. } => None,
+			Self::Approval { .. } => None,
 			Self::Command(cmd) => Some(cmd.clone()),
 		}
 	}
@@ -58,7 +60,7 @@ pub struct PaletteCommand {
 	pub action: WorkbenchAction,
 }
 
-pub fn palette_commands() -> [PaletteCommand; 8] {
+pub fn palette_commands() -> [PaletteCommand; 9] {
 	[
 		PaletteCommand {
 			label: "/help",
@@ -103,6 +105,12 @@ pub fn palette_commands() -> [PaletteCommand; 8] {
 			action: WorkbenchAction::Command("/verify".to_string()),
 		},
 		PaletteCommand {
+			label: "/permissions",
+			command: "/permissions",
+			hint: "which tools ask",
+			action: WorkbenchAction::Command("/permissions".to_string()),
+		},
+		PaletteCommand {
 			label: "/v",
 			command: "/v",
 			hint: "cycle verbosity",
@@ -127,6 +135,7 @@ mod tests {
 			"/queue",
 			"/budget",
 			"/verify",
+			"/permissions",
 			"/v",
 		] {
 			assert!(labels.contains(&expected), "missing {expected}");

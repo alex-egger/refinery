@@ -11,6 +11,8 @@
 //! - [`refactor`]: Comment- and string-safe multi-file identifier rename (`refactor_rename`).
 //! - [`ast_query`]: AST-aware Rust code query, signature extraction, and validation (`ast_query`).
 //! - [`cargo`]: `serde`-parsed `cargo_check`/`clippy`, `cargo_test`, `cargo_fmt`, and `cargo_verify`.
+//! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
+//! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
 pub(crate) mod approval;
 mod ast_query;
@@ -30,6 +32,7 @@ mod inspect_crate;
 mod lead;
 mod outline;
 mod pdf;
+pub(crate) mod permissions;
 mod process_tree;
 pub(crate) mod profiles;
 mod refactor;

@@ -4,7 +4,10 @@
 //! Nothing in this module touches the terminal: all state transitions and line builders are
 //! pure functions of their inputs so they can be unit-tested without an inline viewport.
 
-use std::collections::HashMap;
+use std::{
+	collections::HashMap,
+	time::{Duration, Instant},
+};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{
@@ -13,7 +16,7 @@ use ratatui::{
 	text::{Line, Span},
 };
 
-use crate::loop_v1::tools::approval::ShellApprovalRequest;
+use crate::loop_v1::tools::approval::{ApprovalDecision, ApprovalRequest};
 
 use super::state::StatusSnapshot;
 use super::theme::{BRAND_CYAN, DRAWER_BORDER, TEXT_DIM, TEXT_MUTED};
@@ -33,6 +36,10 @@ pub const TRANSCRIPT_CAP: usize = 512;
 
 /// Maximum stored characters in a tab title (display width is further clipped by chrome).
 pub const TITLE_MAX_CHARS: usize = 24;
+
+/// How long a key has to stand on its own to answer a call that is waiting. A prompt can come
+/// up in the middle of a typed sentence, and its next letter must not read as an answer.
+const ANSWER_GAP: Duration = Duration::from_millis(400);
 
 /// Workbench command-wire protocol. The unmodifiable host loop matches `ComposerAction`
 /// exhaustively, so new keys are emitted as `ComposerAction::Command` values with these verbs.
@@ -162,8 +169,12 @@ pub struct Workbench {
 	ops_open: bool,
 	output_session: SessionId,
 	transcripts: HashMap<SessionId, TranscriptBuffer>,
-	/// Shell commands waiting for an answer, oldest first.
-	approvals: Vec<ShellApprovalRequest>,
+	/// Tool calls and shell commands waiting for the user, oldest first.
+	approvals: Vec<ApprovalRequest>,
+	/// When the last key arrived.
+	last_key_at: Option<Instant>,
+	/// How long a key must stand on its own to answer: [`ANSWER_GAP`]. Tests shorten it.
+	answer_gap: Duration,
 }
 
 impl Default for Workbench {
@@ -185,11 +196,13 @@ impl Workbench {
 			output_session: DEFAULT_SESSION_ID,
 			transcripts,
 			approvals: Vec::new(),
+			last_key_at: None,
+			answer_gap: ANSWER_GAP,
 		}
 	}
 
-	/// A shell command is waiting for the user. It belongs to its own tab.
-	pub fn push_approval(&mut self, request: ShellApprovalRequest) {
+	/// A tool call is waiting for the user. It belongs to its own tab.
+	pub fn push_approval(&mut self, request: ApprovalRequest) {
 		self.resolve_approval(request.session_id, request.id);
 		self.approvals.push(request);
 	}
@@ -200,12 +213,12 @@ impl Workbench {
 	}
 
 	/// Take the broker's word for what is still pending, after an event went missing.
-	pub fn sync_approvals(&mut self, pending: Vec<ShellApprovalRequest>) {
+	pub fn sync_approvals(&mut self, pending: Vec<ApprovalRequest>) {
 		self.approvals = pending;
 	}
 
-	/// The shell command the active tab is waiting on.
-	pub fn active_approval(&self) -> Option<&ShellApprovalRequest> {
+	/// The call the active tab is waiting on.
+	pub fn active_approval(&self) -> Option<&ApprovalRequest> {
 		self.approvals
 			.iter()
 			.find(|request| request.session_id == self.active_id())
@@ -372,9 +385,15 @@ impl Workbench {
 		true
 	}
 
-	/// Route a key before `Composer::handle_key`: palette input first, then a shell command
-	/// waiting for an answer, then global bindings.
+	/// Route a key before `Composer::handle_key`: palette input first, then a call waiting for
+	/// an answer, then global bindings.
 	pub fn route_key(&mut self, key: KeyEvent) -> KeyRoute {
+		// An answer has to stand on its own: a prompt that came up in the middle of a typed
+		// sentence is not answered by its next letter.
+		let alone = self
+			.last_key_at
+			.is_none_or(|at| at.elapsed() >= self.answer_gap);
+		self.last_key_at = Some(Instant::now());
 		if self.palette.open {
 			return self.route_palette_key(key);
 		}
@@ -382,8 +401,9 @@ impl Workbench {
 		if key.modifiers.contains(KeyModifiers::ALT) {
 			return KeyRoute::Ignored;
 		}
-		// While a command waits, nothing is typed into the composer: a `y` that was meant for
-		// a prompt must not run something unread. The tab keys still work.
+		// While a call waits, nothing is typed into the composer: a `y` that was meant for a
+		// prompt must not run something unread, and a key that follows other keys in a hurry is
+		// a letter of a sentence, not an answer. The tab keys still work.
 		if let Some(request) = self.active_approval().cloned() {
 			let global = matches!(
 				key.code,
@@ -391,9 +411,19 @@ impl Workbench {
 			) || matches!(key.code, KeyCode::Char('t') if ctrl);
 			if !global {
 				return match key.code {
-					KeyCode::Char('y' | 'Y') if !ctrl => self.answer_approval(&request, true),
-					KeyCode::Char('n' | 'N') if !ctrl => self.answer_approval(&request, false),
-					KeyCode::Esc => self.answer_approval(&request, false),
+					KeyCode::Char('y' | 'Y') if !ctrl && alone => {
+						self.answer_approval(&request, ApprovalDecision::Approved)
+					}
+					// "Always" is an answer for a tool, never for a shell command.
+					KeyCode::Char('a' | 'A') if !ctrl && alone && request.remembers() => {
+						self.answer_approval(&request, ApprovalDecision::ApprovedAlways)
+					}
+					KeyCode::Char('n' | 'N') if !ctrl && alone => {
+						self.answer_approval(&request, ApprovalDecision::Denied)
+					}
+					KeyCode::Esc if alone => {
+						self.answer_approval(&request, ApprovalDecision::Denied)
+					}
 					_ => KeyRoute::Consumed,
 				};
 			}
@@ -408,12 +438,16 @@ impl Workbench {
 		}
 	}
 
-	fn answer_approval(&mut self, request: &ShellApprovalRequest, approve: bool) -> KeyRoute {
+	fn answer_approval(
+		&mut self,
+		request: &ApprovalRequest,
+		decision: ApprovalDecision,
+	) -> KeyRoute {
 		self.resolve_approval(request.session_id, request.id);
-		KeyRoute::Action(WorkbenchAction::ShellApproval {
+		KeyRoute::Action(WorkbenchAction::Approval {
 			session_id: request.session_id,
 			request_id: request.id,
-			approve,
+			decision,
 		})
 	}
 
@@ -465,7 +499,7 @@ impl Workbench {
 	pub fn apply_action(&mut self, action: WorkbenchAction) -> Option<String> {
 		match action {
 			// Answered by the host with the broker; there is nothing to apply here.
-			WorkbenchAction::ShellApproval { .. } => None,
+			WorkbenchAction::Approval { .. } => None,
 			WorkbenchAction::None => None,
 			WorkbenchAction::OpenPalette => {
 				self.palette.open();
@@ -871,36 +905,91 @@ pub fn build_palette_lines(palette: &PaletteState, width: u16) -> Vec<Line<'stat
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::loop_v1::tools::{approval::ApprovalSubject, permissions::PermissionClass};
 
 	fn key(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
 		KeyEvent::new(code, modifiers)
 	}
 
-	fn approval(session_id: SessionId, id: u64) -> ShellApprovalRequest {
-		ShellApprovalRequest {
+	fn shell(session_id: SessionId, id: u64) -> ApprovalRequest {
+		ApprovalRequest {
 			id,
 			session_id,
-			command: "cargo test".into(),
-			cwd: ".".into(),
-			timeout_secs: 60,
+			subject: ApprovalSubject::Shell {
+				command: "cargo test".into(),
+				cwd: ".".into(),
+				timeout_secs: 60,
+			},
+		}
+	}
+
+	fn read(session_id: SessionId, id: u64) -> ApprovalRequest {
+		ApprovalRequest {
+			id,
+			session_id,
+			subject: ApprovalSubject::Tool {
+				name: "read_file".into(),
+				class: PermissionClass::Read,
+				summary: "file src/main.rs".into(),
+			},
 		}
 	}
 
 	fn ask(wb: &mut Workbench) {
-		wb.push_approval(approval(wb.active_id(), 7));
+		wb.push_approval(shell(wb.active_id(), 7));
+	}
+
+	/// These tests answer key after key with no pause between them, as a person at a screen
+	/// never would.
+	fn quick_answers(wb: &mut Workbench) {
+		wb.answer_gap = Duration::ZERO;
+	}
+
+	#[test]
+	fn a_letter_of_a_typed_sentence_is_not_an_answer() {
+		let mut wb = Workbench::new();
+		wb.push_approval(read(wb.active_id(), 8));
+		// The prompt came up mid-word: "Walk" has an `a` in it.
+		for letter in "Walk".chars() {
+			assert_eq!(
+				wb.route_key(key(KeyCode::Char(letter), KeyModifiers::NONE)),
+				KeyRoute::Consumed
+			);
+		}
+		assert!(
+			wb.active_approval().is_some(),
+			"the `a` of the sentence allowed nothing"
+		);
+		// An answer right behind a `y` is one key too many as well.
+		assert_eq!(
+			wb.route_key(key(KeyCode::Char('y'), KeyModifiers::NONE)),
+			KeyRoute::Consumed
+		);
+		assert!(wb.active_approval().is_some());
+		// Once the typing has stopped, the same key is an answer.
+		wb.last_key_at = Some(Instant::now() - 2 * ANSWER_GAP);
+		assert!(matches!(
+			wb.route_key(key(KeyCode::Char('a'), KeyModifiers::NONE)),
+			KeyRoute::Action(WorkbenchAction::Approval {
+				request_id: 8,
+				decision: ApprovalDecision::ApprovedAlways,
+				..
+			})
+		));
 	}
 
 	#[test]
 	fn a_waiting_shell_command_takes_y_n_and_esc() {
 		let mut wb = Workbench::new();
+		quick_answers(&mut wb);
 		let session = wb.active_id();
 		ask(&mut wb);
 		assert_eq!(
 			wb.route_key(key(KeyCode::Char('y'), KeyModifiers::NONE)),
-			KeyRoute::Action(WorkbenchAction::ShellApproval {
+			KeyRoute::Action(WorkbenchAction::Approval {
 				session_id: session,
 				request_id: 7,
-				approve: true
+				decision: ApprovalDecision::Approved
 			})
 		);
 		assert!(wb.active_approval().is_none());
@@ -908,18 +997,63 @@ mod tests {
 		ask(&mut wb);
 		assert!(matches!(
 			wb.route_key(key(KeyCode::Char('N'), KeyModifiers::NONE)),
-			KeyRoute::Action(WorkbenchAction::ShellApproval { approve: false, .. })
+			KeyRoute::Action(WorkbenchAction::Approval {
+				decision: ApprovalDecision::Denied,
+				..
+			})
 		));
 		ask(&mut wb);
 		assert!(matches!(
 			wb.route_key(key(KeyCode::Esc, KeyModifiers::NONE)),
-			KeyRoute::Action(WorkbenchAction::ShellApproval { approve: false, .. })
+			KeyRoute::Action(WorkbenchAction::Approval {
+				decision: ApprovalDecision::Denied,
+				..
+			})
 		));
+	}
+
+	#[test]
+	fn a_waiting_tool_call_can_be_allowed_always_a_shell_command_cannot() {
+		let mut wb = Workbench::new();
+		quick_answers(&mut wb);
+		wb.push_approval(read(wb.active_id(), 8));
+		assert!(matches!(
+			wb.route_key(key(KeyCode::Char('a'), KeyModifiers::NONE)),
+			KeyRoute::Action(WorkbenchAction::Approval {
+				request_id: 8,
+				decision: ApprovalDecision::ApprovedAlways,
+				..
+			})
+		));
+
+		// A held control key is not an answer, even for a tool.
+		wb.push_approval(read(wb.active_id(), 9));
+		assert_eq!(
+			wb.route_key(key(KeyCode::Char('a'), KeyModifiers::CONTROL)),
+			KeyRoute::Consumed
+		);
+		assert!(matches!(
+			wb.route_key(key(KeyCode::Char('A'), KeyModifiers::NONE)),
+			KeyRoute::Action(WorkbenchAction::Approval {
+				request_id: 9,
+				decision: ApprovalDecision::ApprovedAlways,
+				..
+			})
+		));
+
+		// A shell command is arbitrary: `a` reaches nothing and the call keeps waiting.
+		ask(&mut wb);
+		assert_eq!(
+			wb.route_key(key(KeyCode::Char('a'), KeyModifiers::NONE)),
+			KeyRoute::Consumed
+		);
+		assert!(wb.active_approval().is_some());
 	}
 
 	#[test]
 	fn while_a_command_waits_nothing_reaches_the_composer_but_the_tabs_do() {
 		let mut wb = Workbench::new();
+		quick_answers(&mut wb);
 		ask(&mut wb);
 		for code in [
 			KeyCode::Char('a'),
@@ -955,8 +1089,9 @@ mod tests {
 	#[test]
 	fn a_command_waits_in_its_own_tab_only() {
 		let mut wb = Workbench::new();
+		quick_answers(&mut wb);
 		let other = wb.create_tab(Some("other".into())).unwrap();
-		wb.push_approval(approval(other, 9));
+		wb.push_approval(shell(other, 9));
 		wb.select(DEFAULT_SESSION_ID);
 		assert!(wb.active_approval().is_none());
 		assert_eq!(
@@ -967,7 +1102,7 @@ mod tests {
 		wb.select(other);
 		assert_eq!(wb.active_approval().map(|request| request.id), Some(9));
 		wb.resolve_approval(other, 9);
-		wb.sync_approvals(vec![approval(other, 10)]);
+		wb.sync_approvals(vec![shell(other, 10)]);
 		assert_eq!(wb.active_approval().map(|request| request.id), Some(10));
 	}
 

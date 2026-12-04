@@ -472,8 +472,8 @@ impl InlineTui {
 					area.width,
 				));
 			}
-			// A shell command waiting for the user stands in for the live region: it is what the
-			// turn is doing.
+			// A call waiting for the user stands in for the live region: it is what the turn is
+			// doing.
 			if live_rows.is_empty()
 				&& let Some(request) = workbench.active_approval()
 			{
@@ -499,8 +499,13 @@ impl InlineTui {
 				}
 			}
 
-			let deck_lines =
-				build_deck_lines(composer, status, self.context_tokens, self.context_limit);
+			let deck_lines = build_deck_lines(
+				composer,
+				status,
+				workbench.active_approval(),
+				self.context_tokens,
+				self.context_limit,
+			);
 			let geo = workbench_geometry(
 				area,
 				raw_comp_lines.len(),

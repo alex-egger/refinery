@@ -17,6 +17,8 @@ use ratatui::{
 };
 use tui_markdown::{AlertKind, StyleSheet};
 
+use crate::loop_v1::tools::permissions::PermissionClass;
+
 // ── Accent and semantic colours ──────────────────────────────────────────────
 
 pub(crate) const BRAND_CYAN: Color = Color::Rgb(56, 189, 248); // #38bdf8
@@ -37,6 +39,17 @@ pub(crate) const BORDER_DIM: Color = Color::Rgb(58, 74, 98); // #3a4a62
 pub(crate) const DRAWER_BORDER: Color = Color::Rgb(84, 100, 122); // #54647a
 
 const EIGHTH_BLOCKS: [char; 8] = [' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉'];
+
+/// The hue a class of tool asks in: the accent for reading, caution for changing files, failure
+/// for anything that runs, and plain bright text for reaching the network.
+pub(crate) fn class_color(class: PermissionClass) -> Color {
+	match class {
+		PermissionClass::Read => BRAND_CYAN,
+		PermissionClass::Write => ACCENT_WARN,
+		PermissionClass::Run => ACCENT_ERR,
+		PermissionClass::Network => TEXT_BRIGHT,
+	}
+}
 
 /// Markdown typography for assistant text: bold headings with no background and no `#` markers,
 /// accent inline code, muted list markers and blockquotes, and alerts labelled by word.

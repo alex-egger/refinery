@@ -8,14 +8,48 @@ The only chrome is a rounded **input box**, one **status line** beneath it, and,
 
 While a turn runs, a live region grows above the input box: streaming text, tool activity, and a per-subagent table during a fan-out. The status line carries the session facts on the right: verbosity, the model, tokens, and spend.
 
-A `shell` call never runs on the model's word. The command appears above the input box with its
-working directory and time limit, and nothing else is typed until it is answered: `y` runs it, `n`
-or `Esc` refuses it. It waits ten minutes and then refuses itself. Subagents and headless runs never
-get the tool.
+![Three research subagents in the live table during a fan-out](../assets/fan-out.png)
+
+## Permissions
+
+Nothing the model can call runs on its own word. A read, a write, a build, a subagent, a fetch: the
+call appears above the input box with what it is about, and nothing else is typed until it is
+answered. `y` allows it once, `a` allows that tool for the rest of the run, and `n` or `Esc`
+refuses it. The model is told that you refused, and not to call the tool again unless you ask. A
+call that waits ten minutes refuses itself.
 
 ![A shell command waiting for the user's answer](../assets/approval.png)
 
-![Three research subagents in the live table during a fan-out](../assets/fan-out.png)
+A tool other than `shell` reads like this: `read_file wants to read:` over `file src/main.rs ·
+end_line 120 · start_line 40`, then `y once · a always for read_file · n or esc refuse`. The
+summary is made of the call's arguments: a long value shows its first line, cut short. The deck
+under it says `waiting for you` and repeats the keys.
+
+`shell` keeps the prompt above, with the command, its working directory and its time limit. It asks
+every time: a command is arbitrary, so `a` does nothing there and it cannot be allowed up front.
+Subagents and headless runs never get the tool.
+
+An answer has to stand on its own. A key that follows other keys within 400 ms is a letter of a
+sentence, not an answer, so a prompt that comes up while you type is not answered by your next
+letter. Those letters are dropped like every other key while a call waits, and the call keeps
+waiting for one that stands alone.
+
+`/permissions` lists the tools this session offers by class, with the answers that hold, and takes
+one up front: `/permissions allow reads`, `/permissions block delete_file`, `/permissions ask grep`,
+or `/permissions reset`. A tool's own answer wins over the one for its class.
+
+| Class | Asks before | Tools |
+| :--- | :--- | :--- |
+| `read` | reading the workspace | `read_directory`, `read_file`, `file_outline`, `code_context`, `grep`, `inspect_crate`, `find_symbol`, `ast_query`, `workspace_diff`, `pdf_read` |
+| `write` | changing a file | `create_directory`, `write_file`, `append_file`, `patch_lines`, `move_file`, `delete_file`, `refactor_rename`, `checkpoint_workspace`, `pdf_write`, `cargo_fmt`, `commit_host_patch` |
+| `run` | running a command, a build, tests, or another agent | `shell`, `cargo_check`, `cargo_test`, `cargo_verify`, `delegate_task`, `swarm_orchestrate` |
+| `network` | reaching the network | `web_fetch`, `docs_search` |
+
+A tool from an MCP server is a write unless its server declares it read-only, and shares that
+class's answers. An answer holds for the rest of the run and is never written to disk.
+
+The gate rides on the session you are talking to. A subagent's own calls run under the launch you
+approved when it was delegated, and anything with no one to ask goes as it did before.
 
 ## Startup
 
@@ -32,6 +66,9 @@ actually call, not everything that is mounted.
 Outside a git repository, a note says that convoys, worktrees and the Refinery are off. The
 `/convoy`, `/refinery`, `/worktrees`, `/swarm`, `/escalations` and `/proofpatch` commands answer that
 they need a repository, and the tools behind them are not offered to the model.
+
+A third note says that every tool asks before it runs, with the keys that answer and the command
+that answers up front.
 
 ![The startup splash](../assets/splash.png)
 
@@ -60,7 +97,7 @@ of the tab that started it, even when other tabs have turns running.
 | **`Insert` Mode** (default) | Steady bar cursor; type directly with Readline shortcuts (`Ctrl+A/E/U/K/W`) |
 | `Esc` / `Ctrl+[` | Switch from `Insert`/`Command` → `Normal` mode; in `Normal`, cancel pending chord or active stream |
 | `Alt+R` (or `:retry`) | Skip an active `429` / transient backoff sleep and retry immediately |
-| `y` · `n` · `Esc` | While a `shell` command waits for approval: run it, or refuse it. The tab keys still work; other keys wait |
+| `y` · `a` · `n` · `Esc` | While a tool call waits for your answer: allow it once, allow that tool for the rest of the run (`a`, never for `shell`), or refuse it. A key that follows other keys within 400 ms is not an answer. The tab keys still work; other keys wait |
 | `Enter` | Submit prompt from `Insert` or `Normal` (queues prompt if a turn is streaming) |
 | `Alt+Enter` / `Shift+Enter` / `Ctrl+J` | Insert newline in composer |
 | `Ctrl+P` / `Ctrl+N` or `↑` / `↓` | Navigate prompt history (stashes unsent draft) or move across lines |
@@ -83,6 +120,7 @@ of the tab that started it, even when other tabs have turns running.
 | `/model [<id>]` | `:m`, `:model` | List the models this key can reach (`kimi`, `glm`, `cheap` on a compatible endpoint), or switch live |
 | `/v [verbose\|full\|compact]` | `:v` | Cycle or set reasoning & tool output verbosity |
 | `/tools` | `:tools`, `:ls` | List connected MCP servers (with counts) and all registered tools |
+| `/permissions [allow\|ask\|block] [tool\|reads\|writes\|runs\|network\|all]`, `/permissions reset` | — | Which tools ask before they run, by class; answer up front for one tool or a whole class, for the rest of the run |
 | `/status` | — | Compare build/current Git revisions and source fingerprints; show whether restart is required |
 | `/mcp [status]`, `/mcp on [server\|*]`, `/mcp off [server\|*]` | `:mcp` | List MCP servers, and turn them on or off once the active turns drain |
 | `/s [raw]` (`/p`) | `:s`, `:history` | Inspect conversation history summary (`:s raw` for full `Debug` dump) |
