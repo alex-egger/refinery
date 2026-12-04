@@ -58,13 +58,15 @@ pub(crate) fn build_deck_lines(
 				Some(_) => ("waiting for you".to_string(), ACCENT_WARN),
 				None => activity(turn),
 			};
+			// A waiting call counts from when it started waiting, not from the turn's start.
+			let elapsed = waiting.map_or_else(
+				|| turn.started_at.elapsed(),
+				|request| request.since.elapsed(),
+			);
 			let mut line = vec![
 				mark(color),
 				Span::styled(lead, Style::default().fg(color)),
-				Span::styled(
-					format!(" · {}", format_duration(turn.started_at.elapsed())),
-					muted,
-				),
+				Span::styled(format!(" · {}", format_duration(elapsed)), muted),
 			];
 			if turn.step > 1 {
 				line.push(Span::styled(

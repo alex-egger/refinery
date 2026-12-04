@@ -9,6 +9,7 @@
 use std::{
 	collections::HashMap,
 	sync::{Arc, LazyLock, Mutex, MutexGuard},
+	time::Instant,
 };
 
 use tokio::sync::{broadcast, oneshot};
@@ -20,6 +21,8 @@ pub(crate) struct ApprovalRequest {
 	pub(crate) id: u64,
 	pub(crate) session_id: u64,
 	pub(crate) subject: ApprovalSubject,
+	/// When the call started waiting, so the screen can say for how long.
+	pub(crate) since: Instant,
 }
 
 /// What is asking: a shell command, or another tool by what it is about to do.
@@ -241,6 +244,7 @@ impl Broker {
 				id,
 				session_id,
 				subject,
+				since: Instant::now(),
 			};
 			state.pending.insert(
 				(session_id, id),
@@ -419,6 +423,7 @@ mod tests {
 			id,
 			session_id,
 			subject,
+			since: Instant::now(),
 		}
 	}
 

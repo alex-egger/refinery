@@ -18,16 +18,19 @@ answered. `y` allows it once, `a` allows that tool for the rest of the run, and 
 refuses it. The model is told that you refused, and not to call the tool again unless you ask. A
 call that waits ten minutes refuses itself.
 
-![A shell command waiting for the user's answer](../assets/approval.png)
+![A grep call waiting for the user's answer, after two reads were allowed](../assets/permissions.png)
 
-A tool other than `shell` reads like this: `read_file wants to read:` over `file src/main.rs ·
-end_line 120 · start_line 40`, then `y once · a always for read_file · n or esc refuse`. The
-summary is made of the call's arguments: a long value shows its first line, cut short. The deck
-under it says `waiting for you` and repeats the keys.
+A tool other than `shell` reads like this: `grep wants to search for:` over
+`path src/loop_v1 · pattern pub (async )?fn run`, then `y once · a always for grep · n or esc
+refuse`. The summary is made of the call's arguments: a long value shows its first line, cut short,
+and a list of tasks shows what each one is. The deck under it says `waiting for you`, for how long
+the call has waited, and repeats the keys.
 
-`shell` keeps the prompt above, with the command, its working directory and its time limit. It asks
+`shell` keeps its own prompt, with the command, its working directory and its time limit. It asks
 every time: a command is arbitrary, so `a` does nothing there and it cannot be allowed up front.
 Subagents and headless runs never get the tool.
+
+![A shell command waiting for the user's answer](../assets/approval.png)
 
 An answer has to stand on its own. A key that follows other keys within 400 ms is a letter of a
 sentence, not an answer, so a prompt that comes up while you type is not answered by your next
