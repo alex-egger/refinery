@@ -140,12 +140,12 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"role": {
 					"type": "string",
-					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing"],
+					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo"],
 					"description": "Specialists read-only; polecat/engineer read/write; leads orchestrate"
 				},
 				"model": {
 					"type": "string",
-					"description": "Model override; blank uses the role default (cheap workers, glm leads and specialists)"
+					"description": "Model override; blank uses the role default"
 				},
 				"max_turns": {
 					"type": "integer",
@@ -153,12 +153,12 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"max_tokens": {
 					"type": "integer",
-					"description": "Token budget before the final synthesis (overrides the default)"
+					"description": "Token budget before the final synthesis"
 				},
 				"max_cost_usd": {
 					"type": "number",
 					"type": "number",
-					"description": "USD budget before the final synthesis (overrides the default)"
+					"description": "USD budget before the final synthesis"
 				},
 				"required_tools": {
 					"type": "array",
@@ -200,7 +200,7 @@ impl rig::tool::Tool for DelegateTask {
 						"required": ["prompt"],
 						"properties": {
 							"prompt": { "type": "string", "description": "Subtask prompt" },
-							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing"] },
+							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo"] },
 							"model": { "type": "string", "description": "Override; blank uses role default" },
 							"max_turns": { "type": "integer", "description": "Max turns (default 120, max 1000)" },
 							"max_tokens": { "type": "integer", "description": "Token budget (overrides default)" },
@@ -522,7 +522,11 @@ mod tests {
 				"defense",
 				"cyber",
 				"drone",
-				"manufacturing"
+				"manufacturing",
+				"hardware",
+				"geopolitics",
+				"legal",
+				"cfo",
 			])
 		);
 		for field in [

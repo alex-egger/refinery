@@ -172,6 +172,10 @@ mod tests {
 			("cyber", SwarmRole::Cyber),
 			("drone", SwarmRole::Drone),
 			("manufacturing", SwarmRole::Manufacturing),
+			("ee", SwarmRole::Hardware),
+			("geopolitical", SwarmRole::Geopolitics),
+			("attorney", SwarmRole::Legal),
+			("controller", SwarmRole::Cfo),
 			("financial_analyst", SwarmRole::Quant),
 			("finance", SwarmRole::Quant),
 		];
