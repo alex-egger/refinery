@@ -263,6 +263,19 @@ async fn drive_subagent_execution_inner(
 		prepared.max_depth,
 		prepared.task_worktree.is_some(),
 	);
+	// Skills named for the task go into the instructions, where pruning and compaction leave them.
+	let system_prompt = if prepared.skills.is_empty() {
+		role_preamble
+	} else {
+		let bodies = crate::loop_v1::skills::bodies(
+			&crate::loop_v1::tools::workspace::workspace_root(),
+			&prepared.skills,
+		)
+		.unwrap_or_else(|error| {
+			format!("\n\n(the skills named for this task could not be read: {error})")
+		});
+		format!("{role_preamble}{bodies}")
+	};
 	let mut effective_prompt = prepared.prompt;
 	while let Ok(directive) = prepared.steer_rx.try_recv() {
 		effective_prompt.push_str("\n\n[STEERING DIRECTIVE]: ");
@@ -318,7 +331,7 @@ async fn drive_subagent_execution_inner(
 	let agent = build_agent_with_hook(
 		env,
 		&model_spec,
-		&role_preamble,
+		&system_prompt,
 		tool_server,
 		engine_max_turns,
 		hook,

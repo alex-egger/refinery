@@ -37,6 +37,7 @@ const FULL: &[&str] = &[
 	"dns_lookup",
 	"tls_cert",
 	"http_headers",
+	"skill",
 	"pdf_read",
 	"image_gen",
 	"pdf_write",
@@ -65,6 +66,7 @@ const COMPACT: &[&str] = &[
 	"dns_lookup",
 	"tls_cert",
 	"http_headers",
+	"skill",
 	"pdf_read",
 	"image_gen",
 	"shell",
@@ -89,6 +91,7 @@ const MINIMAL: &[&str] = &[
 	"dns_lookup",
 	"tls_cert",
 	"http_headers",
+	"skill",
 	"pdf_read",
 	"image_gen",
 ];

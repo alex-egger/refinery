@@ -212,6 +212,7 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"dns_lookup" => server.tool(osint::DnsLookup),
 		"tls_cert" => server.tool(osint::TlsCert),
 		"http_headers" => server.tool(osint::HttpHeaders),
+		"skill" => server.tool(crate::loop_v1::skills::SkillTool),
 		"pdf_read" => server.tool(pdf::PdfRead),
 		"pdf_write" => server.tool(pdf::PdfWrite),
 		"shell" => server.tool(shell::Shell),

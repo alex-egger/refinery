@@ -78,7 +78,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 34;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 35;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -113,6 +113,7 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"dns_lookup",
 	"tls_cert",
 	"http_headers",
+	"skill",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -144,6 +145,7 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"dns_lookup",
 	"tls_cert",
 	"http_headers",
+	"skill",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -182,6 +184,7 @@ pub(crate) const MAYOR_NATIVE_TOOL_NAMES: &[&str] = &[
 	"dns_lookup",
 	"tls_cert",
 	"http_headers",
+	"skill",
 	"pdf_read",
 ];
 
@@ -309,6 +312,12 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 		m.insert(
 			"http_headers",
 			json_serialized_len(&rig::tool::tool_definition(&osint::HttpHeaders)),
+		);
+		m.insert(
+			"skill",
+			json_serialized_len(&rig::tool::tool_definition(
+				&crate::loop_v1::skills::SkillTool,
+			)),
 		);
 		m.insert(
 			"pdf_read",
@@ -534,6 +543,7 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(osint::DnsLookup)
 		.tool(osint::TlsCert)
 		.tool(osint::HttpHeaders)
+		.tool(crate::loop_v1::skills::SkillTool)
 		.tool(pdf::PdfRead)
 		.tool(pdf::PdfWrite)
 		.tool(shell::Shell)

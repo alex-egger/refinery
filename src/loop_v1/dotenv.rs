@@ -158,6 +158,12 @@ pub struct Env {
 	pub image_model: Option<String>,
 }
 
+/// Where this OS keeps the user's refinery configuration: `%APPDATA%\refinery`,
+/// `~/Library/Application Support/refinery`, or `$XDG_CONFIG_HOME/refinery`.
+pub(crate) fn user_config_dir() -> Option<PathBuf> {
+	load::user_config_dir()
+}
+
 impl Env {
 	/// Resolved MCP server list (`mcp_servers` from config if set, otherwise [`DEFAULT_MCP_SERVERS`]).
 	pub fn effective_mcp_servers(&self) -> &[McpServerSpec] {

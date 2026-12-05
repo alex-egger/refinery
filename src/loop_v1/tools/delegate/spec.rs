@@ -79,6 +79,10 @@ pub struct SubagentSpec {
 	/// Optional tool exposure policy narrowing native tools and selecting permitted MCP tools.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub tool_policy: Option<crate::loop_v1::swarm::types::tool_exposure::TaskToolPolicy>,
+	/// Skills to load into this worker's instructions, by name. A name that is not installed
+	/// fails the launch before anything is reserved.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub skills: Vec<String>,
 }
 
 struct ActiveMutationReservation {
@@ -161,6 +165,8 @@ pub(crate) struct PreparedSubagent {
 	pub(super) swarm_role: SwarmRole,
 	pub(super) model_spec: ModelSpec,
 	pub(super) prompt: String,
+	/// The skills named for this worker, each checked to be installed.
+	pub(super) skills: Vec<String>,
 	pub(super) limits: SubagentRunLimits,
 	pub(super) background: bool,
 	pub(super) cancel_rx: watch::Receiver<bool>,
@@ -557,6 +563,25 @@ pub(super) fn prepare_subagent_launch(
 	let (role, swarm_role) = crate::loop_v1::swarm::role_launch::parse(spec.role.as_deref())
 		.map_err(ToolExecutionError::other)?;
 
+	// Skills are checked here, before a worker ID, a worktree or a lease is taken.
+	let installed =
+		crate::loop_v1::skills::discover(&crate::loop_v1::tools::workspace::workspace_root());
+	let mut skills: Vec<String> = Vec::new();
+	for name in spec
+		.skills
+		.iter()
+		.map(|name| name.trim())
+		.filter(|name| !name.is_empty())
+	{
+		if skills.iter().any(|known| known == name) {
+			continue;
+		}
+		crate::loop_v1::skills::find(&installed.skills, name).ok_or_else(|| {
+			ToolExecutionError::other(crate::loop_v1::skills::unknown_skill(name, &installed))
+		})?;
+		skills.push(name.to_string());
+	}
+
 	let swarm_cfg = swarm_config_snapshot();
 	let parent_ctx = current_task_context();
 	// Session attribution is orthogonal to worktree lineage: capture it where the record is
@@ -735,6 +760,7 @@ pub(super) fn prepare_subagent_launch(
 		swarm_role,
 		model_spec,
 		prompt,
+		skills,
 		limits,
 		background,
 		cancel_rx,

@@ -2,6 +2,7 @@
 
 use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
+	skills::{self, DATA_ANALYSIS, OSINT_METHOD, QUANT_RESEARCH},
 	swarm::types::{SwarmConfig, SwarmRole},
 	tools::data_env,
 };
@@ -40,6 +41,9 @@ pub(crate) fn mayor_allowed_tool_names(cfg: &SwarmConfig) -> Vec<String> {
 		"web_fetch",
 		"docs_search",
 		"pdf_read",
+		"skill",
+		"recall",
+		"remember",
 		"grep",
 		"find_symbol",
 		"ast_query",
@@ -111,12 +115,13 @@ pub(crate) fn subagent_role_preamble(
 	}
 }
 
-/// What the three specialists share: a read-only leaf.
+/// What the three specialists share: a read-only leaf that carries its method.
 struct Specialist {
 	title: &'static str,
 	aliases: &'static str,
 	brief: &'static str,
 	tools: &'static str,
+	method: &'static str,
 	/// What the prompt says is installed on this machine: the data tools, or the scanners.
 	machine: Option<fn() -> String>,
 }
@@ -126,6 +131,7 @@ const ANALYST: Specialist = Specialist {
 	aliases: "canonical `analyst`; aliases `data_analyst`, `data-analyst`, `analytics`",
 	brief: "profile and analyse the data in this workspace",
 	tools: "`csv_profile` reads a CSV or TSV, and `shell` runs a script",
+	method: DATA_ANALYSIS,
 	machine: Some(data_env::summary),
 };
 
@@ -134,6 +140,7 @@ const QUANT: Specialist = Specialist {
 	aliases: "canonical `quant`; aliases `quant_analyst`, `financial_analyst`, `finance`",
 	brief: "research prices, returns, volatility and strategies from the data in this workspace",
 	tools: "`csv_profile` reads a CSV or TSV, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
+	method: QUANT_RESEARCH,
 	machine: Some(data_env::summary),
 };
 
@@ -142,6 +149,7 @@ const OSINT: Specialist = Specialist {
 	aliases: "canonical `osint`; aliases `osint_specialist`, `osint-specialist`",
 	brief: "research a name from public sources",
 	tools: "`dns_lookup`, `tls_cert` and `http_headers` ask a host about itself, `web_fetch` and `docs_search` read the web, and `shell` runs a command such as `whois`",
+	method: OSINT_METHOD,
 	machine: None,
 };
 
@@ -164,8 +172,15 @@ fn specialist_preamble(role: SwarmRole, depth: usize, max_depth: usize) -> Strin
 	format!(
 		"You are a **{}** ({}), a read-only specialist at Depth {depth}/{max_depth}.\n\
 		 - You {}. You cannot edit files and must not delegate: {}. Every `shell` command waits for the user's approval.\n\
-		 - For a blocking contradiction, call `escalate_blocker(summary, details)` instead of guessing.{machine}",
-		spec.title, spec.aliases, spec.brief, spec.tools
+		 - For a blocking contradiction, call `escalate_blocker(summary, details)` instead of guessing.{machine}\n\
+		 \n# Method\n{}",
+		spec.title,
+		spec.aliases,
+		spec.brief,
+		spec.tools,
+		skills::parse_skill(spec.method)
+			.map(|file| file.body)
+			.unwrap_or_default()
 	)
 }
 
@@ -190,16 +205,20 @@ mod tests {
 	}
 
 	#[test]
-	fn specialists_get_no_write_or_delegation_tools() {
-		for (role, first_tool) in [
-			(SwarmRole::Analyst, "csv_profile"),
-			(SwarmRole::Quant, "csv_profile"),
-			(SwarmRole::Osint, "dns_lookup"),
+	fn specialists_get_their_method_and_no_write_or_delegation_tools() {
+		for (role, method, first_tool) in [
+			(SwarmRole::Analyst, DATA_ANALYSIS, "csv_profile"),
+			(SwarmRole::Quant, QUANT_RESEARCH, "csv_profile"),
+			(SwarmRole::Osint, OSINT_METHOD, "dns_lookup"),
 		] {
 			let prompt = subagent_role_preamble(role, 2, 4, true);
 			assert!(prompt.contains("Depth 2/4"), "{role:?}");
 			assert!(prompt.contains("escalate_blocker"), "{role:?}");
 			assert!(prompt.contains(first_tool), "{role:?}");
+			assert!(
+				prompt.contains(skills::parse_skill(method).unwrap().body),
+				"{role:?} carries its method"
+			);
 			assert!(prompt.contains("waits for the user's approval"), "{role:?}");
 			for absent in [
 				"write_file",
