@@ -171,7 +171,7 @@ const QUANT: Specialist = Specialist {
 const OSINT: Specialist = Specialist {
 	title: "OSINT Specialist",
 	brief: "research a name from public sources",
-	tools: "`dns_lookup`, `tls_cert` and `http_headers` ask a host about itself, `web_fetch` and `docs_search` read the web, and `shell` runs a command such as `whois`",
+	tools: "`dns_lookup`, `tls_cert`, `http_headers`, `rdap_lookup`, `cert_history` and `host_profile` ask registries, logs and scanners about a name, a network or an address, `ioc_extract` pulls the indicators out of a text, `ioc_check` and `sanctions_check` say what public sources publish about one, `email_headers` reads a mail's headers, `web_search` finds and `web_fetch` reads a page, and `shell` runs a command such as `whois`",
 	method: OSINT_METHOD,
 	machine: None,
 };
@@ -187,7 +187,7 @@ const DEFENSE: Specialist = Specialist {
 const CYBER: Specialist = Specialist {
 	title: "Cyber Specialist",
 	brief: "review a system's security from public advisories, from what its hosts publish about themselves, and with the scanners this machine has",
-	tools: "`read_file` and `grep` read the code under review, `csv_profile` a scan export, `dns_lookup`, `tls_cert` and `http_headers` ask a host about itself, `web_fetch` and `docs_search` find advisories, and `shell` runs a command",
+	tools: "`read_file` and `grep` read the code under review, `csv_profile` a scan export, `dns_lookup`, `tls_cert`, `http_headers` and `host_profile` ask a host about itself, `ioc_check` says what the public sources publish about an indicator, `web_fetch` and `docs_search` find advisories, and `shell` runs a command",
 	method: CYBER_REVIEW,
 	machine: Some(data_env::security_summary),
 };
@@ -219,7 +219,7 @@ const HARDWARE: Specialist = Specialist {
 const GEOPOLITICS: Specialist = Specialist {
 	title: "Geopolitical Analyst",
 	brief: "analyse a region, an actor, a conflict or a decision from the public record",
-	tools: "`pdf_read` opens a report or a white paper, `csv_profile` a table of trade or aid, `web_fetch` and `docs_search` read the news and the think tanks, and `shell` runs a script",
+	tools: "`pdf_read` opens a report or a white paper, `csv_profile` a table of trade or aid, `web_fetch` and `docs_search` read the news and the think tanks, `sanctions_check` screens a name against the OFAC and UN lists, and `shell` runs a script",
 	method: GEOPOLITICAL_ANALYSIS,
 	machine: Some(data_env::summary),
 };
@@ -227,7 +227,7 @@ const GEOPOLITICS: Specialist = Specialist {
 const LEGAL: Specialist = Specialist {
 	title: "Legal Analyst",
 	brief: "read a contract, a statute, a regulation or a dispute from the primary sources, and say when a lawyer is needed",
-	tools: "`read_file` and `grep` read the contract and the correspondence, `pdf_read` opens a filing or a statute, `web_fetch` and `docs_search` find the case and the regulation, and `shell` runs a script over a document set",
+	tools: "`read_file` and `grep` read the contract and the correspondence, `pdf_read` opens a filing or a statute, `web_fetch` and `docs_search` find the case and the regulation, `sanctions_check` screens a name against the OFAC and UN lists, and `shell` runs a script over a document set",
 	method: LEGAL_ANALYSIS,
 	machine: Some(data_env::summary),
 };
@@ -259,7 +259,7 @@ const MISSILE: Specialist = Specialist {
 const INDUSTRY: Specialist = Specialist {
 	title: "Defense Industry Analyst",
 	brief: "analyse who makes what: a defense contractor's product lines, capacity and rates as its filings and releases state them, its backlog, its awards and its suppliers",
-	tools: "`pdf_read` opens a filing or a release, `xlsx_read` a range of a backlog or awards sheet and `csv_profile` a CSV, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the numbers",
+	tools: "`pdf_read` opens a filing or a release, `xlsx_read` a range of a backlog or awards sheet and `csv_profile` a CSV, `web_fetch` and `docs_search` read the web, `sanctions_check` screens a company and its suppliers against the OFAC and UN lists, and `shell` runs a script over the numbers",
 	method: DEFENSE_INDUSTRY,
 	machine: Some(data_env::summary),
 };
@@ -323,7 +323,7 @@ const SURVEILLANCE: Specialist = Specialist {
 const COUNTERINTEL: Specialist = Specialist {
 	title: "Counterintelligence Analyst",
 	brief: "read the threat as the public record documents it: indictments, advisory warnings, how targeting is described in open reporting, insider-risk patterns and the published rules",
-	tools: "`read_file` and `pdf_read` open a record in the workspace, `web_search` finds where a case or an advisory is written about, `web_fetch` keeps it, `dns_lookup`, `tls_cert` and `http_headers` ask a host about itself, and `shell` runs a command",
+	tools: "`read_file` and `pdf_read` open a record in the workspace, `web_search` finds where a case or an advisory is written about, `web_fetch` keeps it, `rdap_lookup`, `cert_history`, `host_profile`, `dns_lookup`, `tls_cert` and `http_headers` ask about a name, a network or an address, `ioc_extract` and `email_headers` read a text, `ioc_check` and `sanctions_check` say what public sources publish, and `shell` runs a command",
 	method: CI_ANALYSIS,
 	machine: None,
 };
@@ -331,7 +331,7 @@ const COUNTERINTEL: Specialist = Specialist {
 const LOGISTICS: Specialist = Specialist {
 	title: "Supply Chain and Logistics Specialist",
 	brief: "analyse lift, throughput and days of supply from published rates, the industrial base through public awards, routes and ports, and inventory arithmetic over the workspace's data",
-	tools: "`csv_profile` reads an inventory or a shipment log, `xlsx_read` a range of a sheet, `pdf_read` opens a publication, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the arithmetic",
+	tools: "`csv_profile` reads an inventory or a shipment log, `xlsx_read` a range of a sheet, `pdf_read` opens a publication, `web_fetch` and `docs_search` read the web, `sanctions_check` screens a supplier against the OFAC and UN lists, and `shell` runs a script over the arithmetic",
 	method: LOGISTICS_ANALYSIS,
 	machine: Some(data_env::summary),
 };

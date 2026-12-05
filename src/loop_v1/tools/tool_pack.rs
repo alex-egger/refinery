@@ -8,8 +8,8 @@ use rig::tool::server::{ToolServer, ToolServerHandle};
 
 use super::{
 	ast_query, cargo, checkpoint, code_context, data, delegate, diff, find_symbol, fs_read,
-	fs_write, grep, inspect_crate, library, osint, outline, pdf, refactor, rss, search, shell,
-	wayback, web,
+	fs_write, grep, inspect_crate, ioc, library, mail, osint, osint_lookup, outline, pdf,
+	refactor, rss, sanctions, search, shell, wayback, web,
 };
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
@@ -157,11 +157,19 @@ const QUANT_TOOLS: &[&str] = &[
 const OSINT_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
+	"web_search",
 	"web_fetch",
 	"docs_search",
 	"dns_lookup",
 	"tls_cert",
 	"http_headers",
+	"rdap_lookup",
+	"cert_history",
+	"host_profile",
+	"ioc_extract",
+	"ioc_check",
+	"email_headers",
+	"sanctions_check",
 	"pdf_read",
 	"source_search",
 	"source_open",
@@ -184,7 +192,8 @@ const DEFENSE_TOOLS: &[&str] = &[
 ];
 /// Drone warfare analysis works from the same documents and the same tables.
 const DRONE_TOOLS: &[&str] = DEFENSE_TOOLS;
-/// A cyber review adds the code under review, and the lookups that show what a host exposes.
+/// A cyber review adds the code under review, the lookups that show what a host exposes, and
+/// what the public sources say of an indicator.
 const CYBER_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -193,6 +202,8 @@ const CYBER_TOOLS: &[&str] = &[
 	"dns_lookup",
 	"tls_cert",
 	"http_headers",
+	"host_profile",
+	"ioc_check",
 	"web_fetch",
 	"docs_search",
 	"source_search",
@@ -217,10 +228,36 @@ const HARDWARE_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
-/// Geopolitical analysis works from the same documents and the same tables as defense.
-const GEOPOLITICS_TOOLS: &[&str] = DEFENSE_TOOLS;
-/// A legal read is a contract, a statute and the cases about it, with the correspondence beside.
-const LEGAL_TOOLS: &[&str] = HARDWARE_TOOLS;
+/// Geopolitical analysis reads what defense reads, and screens a name against the sanctions lists.
+const GEOPOLITICS_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"web_fetch",
+	"docs_search",
+	"pdf_read",
+	"sanctions_check",
+	"source_search",
+	"source_open",
+	"shell",
+	"escalate_blocker",
+];
+/// A legal read is a contract, a statute and the cases about it, with the correspondence beside
+/// and a name screened against the sanctions lists.
+const LEGAL_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"pdf_read",
+	"web_fetch",
+	"docs_search",
+	"sanctions_check",
+	"source_search",
+	"source_open",
+	"shell",
+	"escalate_blocker",
+];
 /// The books get what a datasheet gets: a table, a document, and a script.
 const CFO_TOOLS: &[&str] = HARDWARE_TOOLS;
 
@@ -272,22 +309,8 @@ const DEFENSE_SEARCH_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
-/// A counterintelligence read is an OSINT read with the web searched.
-const COUNTERINTEL_TOOLS: &[&str] = &[
-	"read_directory",
-	"read_file",
-	"web_search",
-	"web_fetch",
-	"docs_search",
-	"dns_lookup",
-	"tls_cert",
-	"http_headers",
-	"pdf_read",
-	"source_search",
-	"source_open",
-	"shell",
-	"escalate_blocker",
-];
+/// A counterintelligence read is an OSINT read.
+const COUNTERINTEL_TOOLS: &[&str] = OSINT_TOOLS;
 /// An aircraft is read like a part: its fact sheet, its budget line, a table of hours and costs.
 const AERIAL_TOOLS: &[&str] = &[
 	"read_directory",
@@ -311,12 +334,27 @@ const AIR_SUPREMACY_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
 const LAND_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
 /// A collection plan is built from doctrine, fact sheets and a table.
 const SURVEILLANCE_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
-/// Lift and throughput: published rates, an inventory in the workspace, and a script.
-const LOGISTICS_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// Lift and throughput: published rates, an inventory in the workspace, a script, and a
+/// supplier screened against the sanctions lists.
+const LOGISTICS_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_fetch",
+	"docs_search",
+	"sanctions_check",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"shell",
+	"escalate_blocker",
+];
 /// A program of record: the budget line, the fact sheet, and the buys by year.
 const MISSILE_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
-/// A company: its filings, its backlog, and the public record of its awards.
-const INDUSTRY_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// A company: its filings, its backlog, the public record of its awards, and its name and its
+/// suppliers' screened against the sanctions lists.
+const INDUSTRY_TOOLS: &[&str] = LOGISTICS_TOOLS;
 /// A loitering munition: the published analysis, found and then read.
 const LOITERING_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
 /// The other side's decisive point: the scenario, the published history, and a table.
@@ -412,6 +450,13 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"dns_lookup" => server.tool(osint::DnsLookup),
 		"tls_cert" => server.tool(osint::TlsCert),
 		"http_headers" => server.tool(osint::HttpHeaders),
+		"rdap_lookup" => server.tool(osint_lookup::RdapLookup),
+		"cert_history" => server.tool(osint_lookup::CertHistory),
+		"host_profile" => server.tool(osint_lookup::HostProfile),
+		"ioc_extract" => server.tool(ioc::IocExtract),
+		"ioc_check" => server.tool(ioc::IocCheck),
+		"email_headers" => server.tool(mail::EmailHeaders),
+		"sanctions_check" => server.tool(sanctions::SanctionsCheck),
 		"skill" => server.tool(crate::loop_v1::skills::SkillTool),
 		"source_search" => server.tool(crate::loop_v1::memory::SourceSearch),
 		"source_open" => server.tool(crate::loop_v1::memory::SourceOpen),
@@ -459,6 +504,38 @@ mod tests {
 		let collector = compiled_names(&pack("collector", 1, 4));
 		assert!(collector.iter().any(|name| name == "web_search"));
 		assert!(!collector.iter().any(|name| name == "library_add"));
+	}
+
+	#[test]
+	fn the_lookups_join_the_packs_they_were_built_for() {
+		let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);
+		for name in [
+			"rdap_lookup",
+			"cert_history",
+			"host_profile",
+			"ioc_extract",
+			"ioc_check",
+			"email_headers",
+			"sanctions_check",
+			"web_search",
+		] {
+			assert!(has("osint", name), "osint lacks {name}");
+			assert!(has("counterintel", name), "counterintel lacks {name}");
+		}
+		for name in ["ioc_check", "host_profile"] {
+			assert!(has("cyber", name), "cyber lacks {name}");
+			assert!(
+				!has("cyber", "ioc_extract"),
+				"cyber reads its logs by other means"
+			);
+		}
+		for role in ["geopolitics", "legal", "industry", "logistics"] {
+			assert!(has(role, "sanctions_check"), "{role} lacks sanctions_check");
+		}
+		// The rest of the specialists gain theirs in the steps that build them.
+		for role in ["defense", "drone", "missile", "analyst", "quant"] {
+			assert!(!has(role, "sanctions_check"), "{role} has sanctions_check");
+		}
 	}
 
 	fn pack(role: &str, depth: usize, max_depth: usize) -> CompiledToolPack {

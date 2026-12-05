@@ -52,7 +52,7 @@ const REDACTED: [&str; 4] = [
 	"proxy-authorization",
 ];
 
-fn cut(text: &str, max_chars: usize) -> String {
+pub(super) fn cut(text: &str, max_chars: usize) -> String {
 	if text.chars().count() <= max_chars {
 		text.to_string()
 	} else {
@@ -142,7 +142,7 @@ fn lookup_kind(raw: Option<&str>) -> Result<Lookup, ToolExecutionError> {
 }
 
 /// A domain as a fully qualified name, with the final dot.
-fn validate_domain(raw: &str) -> Result<String, ToolExecutionError> {
+pub(super) fn validate_domain(raw: &str) -> Result<String, ToolExecutionError> {
 	let name = raw.trim().trim_end_matches('.');
 	if name.is_empty()
 		|| name.len() > 253
@@ -825,7 +825,7 @@ async fn resolve_public(host: &str, port: u16) -> Result<Vec<SocketAddr>, ToolEx
 }
 
 /// Whether an address can only be somewhere on the public internet.
-fn is_public(ip: IpAddr) -> bool {
+pub(super) fn is_public(ip: IpAddr) -> bool {
 	match ip.to_canonical() {
 		IpAddr::V4(v4) => {
 			let [a, b, _, _] = v4.octets();
@@ -858,6 +858,24 @@ fn is_public(ip: IpAddr) -> bool {
 				|| site_local)
 		}
 	}
+}
+
+/// How many single-character insertions, deletions or changes turn `a` into `b`.
+pub(super) fn edits(a: &str, b: &str) -> usize {
+	let b: Vec<char> = b.chars().collect();
+	let mut row: Vec<usize> = (0..=b.len()).collect();
+	for (at, left) in a.chars().enumerate() {
+		let mut next = vec![at + 1];
+		for (at, right) in b.iter().enumerate() {
+			next.push(
+				(if left == *right { 0 } else { 1 } + row[at])
+					.min(row[at + 1] + 1)
+					.min(next[at] + 1),
+			);
+		}
+		row = next;
+	}
+	row[b.len()]
 }
 
 /// The host a URL names, as `lookup_host` takes it (an IPv6 literal in brackets, so it is not
@@ -1141,6 +1159,14 @@ mod tests {
 			format_rdata(&RData::PTR(PTR(name("dns.google.")))).unwrap(),
 			"dns.google."
 		);
+	}
+
+	#[test]
+	fn two_names_are_compared_by_their_edits() {
+		assert_eq!(edits("paypal.com", "paypal.com"), 0);
+		assert_eq!(edits("paypa1.com", "paypal.com"), 1);
+		assert_eq!(edits("paypal.net", "gmail.com"), 8);
+		assert_eq!(edits("", "abc"), 3);
 	}
 
 	#[test]
