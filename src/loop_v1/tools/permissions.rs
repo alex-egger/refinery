@@ -131,6 +131,16 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("host_profile", PermissionClass::Network),
 	("ioc_check", PermissionClass::Network),
 	("sanctions_check", PermissionClass::Network),
+	("contract_lookup", PermissionClass::Network),
+	("congress_search", PermissionClass::Network),
+	("govinfo_search", PermissionClass::Network),
+	("crs_search", PermissionClass::Network),
+	("attack_lookup", PermissionClass::Network),
+	("contract_lookup", PermissionClass::Network),
+	("congress_search", PermissionClass::Network),
+	("govinfo_search", PermissionClass::Network),
+	("crs_search", PermissionClass::Network),
+	("attack_lookup", PermissionClass::Network),
 	("ioc_extract", PermissionClass::Read),
 	("email_headers", PermissionClass::Read),
 ];
@@ -201,6 +211,16 @@ const VERBS: &[(&str, &str)] = &[
 	("ioc_check", "check"),
 	("email_headers", "read the headers of"),
 	("sanctions_check", "screen"),
+	("contract_lookup", "search the federal awards of"),
+	("congress_search", "search the bills of"),
+	("govinfo_search", "search the published documents of"),
+	("crs_search", "search the reports of"),
+	("attack_lookup", "look up a technique in"),
+	("contract_lookup", "search the federal awards of"),
+	("congress_search", "search the bills of"),
+	("govinfo_search", "search the published documents of"),
+	("crs_search", "search the reports of"),
+	("attack_lookup", "look up a technique in"),
 ];
 
 pub(crate) fn verb(tool: &str, class: PermissionClass) -> &'static str {

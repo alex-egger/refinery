@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 /// Every tool that is named here, by the name it will be mounted under.
 pub(crate) const PLANNED: &[&str] = &[
 	"advisory_lookup",
-	"contract_lookup",
 	"image_read",
 	"spc_chart",
 	"datasheet_lookup",
@@ -68,60 +67,6 @@ impl Tool for AdvisoryLookup {
 			 the CISA known-exploited JSON feed through `http::get()`; wait 600 ms \
 			 between NVD requests, which is its term without a key; cut each description to \
 			 its first paragraph; say which source answered"
-		)
-	}
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ContractLookupArgs {
-	/// A recipient's name, or a part of one.
-	#[serde(default)]
-	pub recipient: Option<String>,
-	/// An awarding agency or sub-agency, by name.
-	#[serde(default)]
-	pub agency: Option<String>,
-	/// A NAICS code, such as `336414`.
-	#[serde(default)]
-	pub naics: Option<String>,
-	/// The most awards to return: 20 unless asked, 100 at most.
-	#[serde(default)]
-	pub limit: Option<usize>,
-}
-
-/// For the defense specialist.
-pub struct ContractLookup;
-
-impl Tool for ContractLookup {
-	const NAME: &'static str = "contract_lookup";
-	type Error = ToolExecutionError;
-	type Args = ContractLookupArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"US federal awards by recipient, agency or NAICS code, from USASpending's public API: who holds them, for how much, and until when."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","properties":{
-			"recipient":{"type":"string","description":"A recipient's name, or a part of one"},
-			"agency":{"type":"string","description":"An awarding agency, by name"},
-			"naics":{"type":"string","description":"A NAICS code, such as 336414"},
-			"limit":{"type":"integer","description":"The most awards to return; 20 unless asked, 100 at most"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		let _ = args;
-		todo!(
-			"contract_lookup: POST https://api.usaspending.gov/api/v2/search/spending_by_award/ \
-			 with one of recipient, agency or NAICS set, through `http::get()`; refuse a \
-			 call that names none of the three; answer each award with its recipient, its agency, \
-			 its description cut to one line, its amount and its period"
 		)
 	}
 }
@@ -428,7 +373,6 @@ mod tests {
 	fn a_planned_tool_is_mounted_nowhere_until_its_body_is_written() {
 		let named = [
 			<AdvisoryLookup as Tool>::NAME,
-			<ContractLookup as Tool>::NAME,
 			<ImageRead as Tool>::NAME,
 			<SpcChart as Tool>::NAME,
 			<DatasheetLookup as Tool>::NAME,
@@ -461,9 +405,6 @@ mod tests {
 
 	#[test]
 	fn a_planned_tool_takes_the_arguments_it_names() {
-		let args: ContractLookupArgs =
-			serde_json::from_value(json!({ "naics": "336414" })).unwrap();
-		assert_eq!(args.naics.as_deref(), Some("336414"));
 		assert!(
 			serde_json::from_value::<ImageReadArgs>(json!({})).is_err(),
 			"`file` is required"

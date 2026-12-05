@@ -7,9 +7,9 @@
 use rig::tool::server::{ToolServer, ToolServerHandle};
 
 use super::{
-	ast_query, cargo, checkpoint, code_context, data, delegate, diff, find_symbol, fs_read,
-	fs_write, grep, inspect_crate, ioc, library, mail, osint, osint_lookup, outline, pdf,
-	refactor, rss, sanctions, search, shell, wayback, web,
+	ast_query, attack, cargo, checkpoint, code_context, data, delegate, diff, find_symbol,
+	fs_read, fs_write, grep, inspect_crate, ioc, library, mail, osint, osint_lookup, outline,
+	pdf, public_record, refactor, rss, sanctions, search, shell, wayback, web,
 };
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
@@ -194,6 +194,10 @@ const DEFENSE_TOOLS: &[&str] = &[
 	"pdf_read",
 	"source_search",
 	"source_open",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
 	"shell",
 	"escalate_blocker",
 ];
@@ -215,6 +219,7 @@ const CYBER_TOOLS: &[&str] = &[
 	"docs_search",
 	"source_search",
 	"source_open",
+	"attack_lookup",
 	"shell",
 	"escalate_blocker",
 ];
@@ -235,7 +240,8 @@ const HARDWARE_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
-/// Geopolitical analysis reads what defense reads, and screens a name against the sanctions lists.
+/// Geopolitical analysis reads what defense reads, screens a name against the sanctions lists,
+/// and reads bills, published documents and CRS reports.
 const GEOPOLITICS_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -246,11 +252,14 @@ const GEOPOLITICS_TOOLS: &[&str] = &[
 	"sanctions_check",
 	"source_search",
 	"source_open",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
 	"shell",
 	"escalate_blocker",
 ];
-/// A legal read is a contract, a statute and the cases about it, with the correspondence beside
-/// and a name screened against the sanctions lists.
+/// A legal read is a contract, a statute and the cases about it, with the correspondence beside,
+/// a name screened against the sanctions lists, and bills, published documents and CRS reports.
 const LEGAL_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -262,6 +271,9 @@ const LEGAL_TOOLS: &[&str] = &[
 	"sanctions_check",
 	"source_search",
 	"source_open",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
 	"shell",
 	"escalate_blocker",
 ];
@@ -286,8 +298,8 @@ const COLLECTOR_TOOLS: &[&str] = &[
 	"escalate_blocker",
 ];
 
-/// Defense analysis with a spreadsheet beside it: a budget table, an inventory, a readiness
-/// sheet, a table of organization.
+/// Defense analysis with a spreadsheet beside it, a budget table, an inventory, a readiness
+/// sheet, a table of organization, and the public record of awards, bills and reports.
 const DEFENSE_SHEET_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -298,6 +310,10 @@ const DEFENSE_SHEET_TOOLS: &[&str] = &[
 	"source_search",
 	"source_open",
 	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
 	"shell",
 	"escalate_blocker",
 ];
@@ -313,6 +329,10 @@ const DEFENSE_SEARCH_TOOLS: &[&str] = &[
 	"source_search",
 	"source_open",
 	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
 	"shell",
 	"escalate_blocker",
 ];
@@ -330,6 +350,10 @@ const AERIAL_TOOLS: &[&str] = &[
 	"docs_search",
 	"source_search",
 	"source_open",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
 	"shell",
 	"escalate_blocker",
 ];
@@ -354,6 +378,10 @@ const LOGISTICS_TOOLS: &[&str] = &[
 	"source_search",
 	"source_open",
 	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
 	"shell",
 	"escalate_blocker",
 ];
@@ -366,8 +394,8 @@ const INDUSTRY_TOOLS: &[&str] = LOGISTICS_TOOLS;
 const LOITERING_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
 /// The other side's decisive point: the scenario, the published history, and a table.
 const HUNTER_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
-/// An asset of critical infrastructure: a filing, a register, a table, and an owner
-/// screened against the sanctions lists.
+/// An asset of critical infrastructure: a filing, a register, a table, an owner screened
+/// against the sanctions lists, and a bill or a regulation by keyword.
 const INFRASTRUCTURE_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -380,6 +408,9 @@ const INFRASTRUCTURE_TOOLS: &[&str] = &[
 	"source_search",
 	"source_open",
 	"pdf_read",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
 	"shell",
 	"escalate_blocker",
 ];
@@ -530,6 +561,11 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"ioc_check" => server.tool(ioc::IocCheck),
 		"email_headers" => server.tool(mail::EmailHeaders),
 		"sanctions_check" => server.tool(sanctions::SanctionsCheck),
+		"contract_lookup" => server.tool(public_record::ContractLookup),
+		"congress_search" => server.tool(public_record::CongressSearch),
+		"govinfo_search" => server.tool(public_record::GovinfoSearch),
+		"crs_search" => server.tool(public_record::CrsSearch),
+		"attack_lookup" => server.tool(attack::AttackLookup),
 		"skill" => server.tool(crate::loop_v1::skills::SkillTool),
 		"source_search" => server.tool(crate::loop_v1::memory::SourceSearch),
 		"source_open" => server.tool(crate::loop_v1::memory::SourceOpen),
@@ -608,6 +644,62 @@ mod tests {
 		// The rest of the specialists gain theirs in the steps that build them.
 		for role in ["defense", "drone", "missile", "analyst", "quant"] {
 			assert!(!has(role, "sanctions_check"), "{role} has sanctions_check");
+		}
+	}
+
+	#[test]
+	fn the_public_record_reaches_the_packs_that_read_it() {
+		let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);
+		// Every pack built on the defense documents gains the public record.
+		for role in [
+			"defense",
+			"drone",
+			"missile",
+			"aerial",
+			"maritime",
+			"air_supremacy",
+			"land",
+			"surveillance",
+			"loitering",
+			"hunter",
+			"defensive",
+			"radar",
+			"sonar",
+			"stealth",
+			"industry",
+			"logistics",
+		] {
+			for name in [
+				"contract_lookup",
+				"congress_search",
+				"govinfo_search",
+				"crs_search",
+			] {
+				assert!(has(role, name), "{role} lacks {name}");
+			}
+		}
+		for role in ["geopolitics", "legal", "infrastructure"] {
+			for name in ["congress_search", "govinfo_search", "crs_search"] {
+				assert!(has(role, name), "{role} lacks {name}");
+			}
+			assert!(
+				!has(role, "contract_lookup"),
+				"{role} reads awards by another route"
+			);
+		}
+		assert!(has("cyber", "attack_lookup"), "cyber lacks attack_lookup");
+		for role in [
+			"osint",
+			"counterintel",
+			"analyst",
+			"quant",
+			"rust",
+			"python",
+		] {
+			assert!(
+				!has(role, "attack_lookup") && !has(role, "contract_lookup"),
+				"{role} has a public-record tool it was not built for"
+			);
 		}
 	}
 

@@ -19,6 +19,7 @@ description: Who makes what: a defense contractor's product lines, capacity and 
 
 1. The public record of awards: the spending database and the contract announcements, by recipient, agency and code. One award, one line: the instrument, the amount, the date, and what it was for as the announcement says.
 2. A ceiling is not an obligation. An announced potential value is not money spent.
+3. `contract_lookup` reads the awards themselves: by recipient, awarding agency or NAICS code, in a fiscal year, largest first. Contracts and orders only, and the window is by action date.
 
 ## Capacity and the supply chain
 
