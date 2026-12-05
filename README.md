@@ -63,18 +63,21 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## Specialists, skills and memory
 
-- **Seven specialists, one call away.** `delegate_task` takes a role, and seven of them are
-  read-only analysts: `analyst`, `quant`, `osint`, `defense`, `cyber`, `drone` and `manufacturing`.
-  Each comes with its own method and its own tools. The cyber specialist reads a host's DNS,
-  certificate and headers, and runs `nmap`, `nuclei` or `semgrep` when one is on the machine, on a
-  host you named and with every command waiting for your `y`. The defense specialist opens a budget
-  book in the workspace and names the page it is quoting. A specialist works from public sources
-  and puts a source next to every claim.
+- **Eleven specialists, one call away.** `delegate_task` takes a role, and eleven of them are
+  read-only analysts: `analyst`, `quant`, `osint`, `defense`, `cyber`, `drone`, `manufacturing`,
+  `hardware`, `geopolitics`, `legal` and `cfo`. Each comes with its own method and its own tools.
+  The cyber specialist reads a host's DNS, certificate and headers, and runs `nmap`, `nuclei` or
+  `semgrep` when one is on the machine, on a host you named and with every command waiting for
+  your `y`. The defense specialist opens a budget book and names the page; the hardware engineer
+  opens a datasheet and a bill of materials; the CFO strategist ties a ledger out before naming a
+  runway; the legal analyst reads a contract against itself and says at the top when it needs a
+  lawyer. A specialist works from public sources and puts a source next to every claim.
 - **Skills: a method, loaded when a task calls for it.** A skill is a folder with a `SKILL.md`: two
-  lines of front matter, then the method. Seven come compiled in, from data analysis to a
-  production line's OEE, and a folder in `~/.config/refinery/skills/` or `.refinery/skills/` in a
-  project adds your own. The prompt carries only their names and a line each; `skill load` puts the
-  whole method into the instructions, and a delegated task names the skills it starts with.
+  lines of front matter, then the method. Eleven come compiled in, from data analysis to a
+  production line's OEE, a contract's clauses and a company's runway, and a folder in
+  `~/.config/refinery/skills/` or `.refinery/skills/` in a project adds your own. The prompt
+  carries only their names and a line each; `skill load` puts the whole method into the
+  instructions, and a delegated task names the skills it starts with.
   [docs/SKILLS.md](docs/SKILLS.md)
 - **Notes that come back.** `remember` keeps a decision, a how-to, a fact or a preference in one
   SQLite file in your data directory, and `recall` finds it by its words. In a later session the
@@ -112,9 +115,9 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
 - **6 ms to start, 13 MB of memory.** `refinery swarm health` starts, reads its state and exits
   in about six milliseconds (median of 30 warm runs), and peaks at 12.5 MiB. The release binary is
   50 MB.
-- **The harness stays out of a tool call's way.** Mounting all thirty-seven tools takes 87 µs,
-  reading an 83 KB file 0.36 ms, a grep at its cap of 200 matches 0.6 ms, pruning a 400-message
-  history 0.56 ms, and a search over a thousand saved notes 0.57 ms. `refinery bench` times these
+- **The harness stays out of a tool call's way.** Mounting all thirty-seven tools takes 85 µs,
+  reading an 83 KB file 0.33 ms, a grep at its cap of 200 matches 0.6 ms, pruning a 400-message
+  history 0.54 ms, and a search over a thousand saved notes 0.54 ms. `refinery bench` times these
   and six more on your own tree, with no model and no key:
 
   ```bash
@@ -177,11 +180,13 @@ In the works, none of it with a date:
   keep a Convoy going with no TUI open.
 - **More machines.** Engine builds for Intel Macs, and Linux on Arm for pictures, and a stronger
   model for the machines that can run one.
-- **Four tools that are named and not built.** `advisory_lookup` (one CVE, or the known-exploited
+- **Eight tools that are named and not built.** `advisory_lookup` (one CVE, or the known-exploited
   list by a keyword), `contract_lookup` (US federal awards by recipient, agency or NAICS code),
-  `image_read` (what is in an image in the workspace) and `spc_chart` (a control chart for a
-  column of a CSV). Each has its name, description and arguments in the source, and none is
-  mounted until its body is written.
+  `datasheet_lookup` (a part's datasheet by its number), `country_profile` (a country's indicators
+  from the World Bank), `case_lookup` (one US court case by citation or docket), `edgar_filing` (a
+  company's filings from SEC EDGAR), `image_read` (what is in an image in the workspace) and
+  `spc_chart` (a control chart for a column of a CSV). Each has its name, description and
+  arguments in the source, and none is mounted until its body is written.
 
 ## Known gaps
 
