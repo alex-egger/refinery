@@ -227,6 +227,170 @@ fn named(name: QName<'_>) -> &str {
 	name.into_inner()
 }
 
+/// One element of a document with lists inside it, read flat: every run of text under it with
+/// its path from the element, and where each branch that holds text ends.
+///
+/// A sanctions list is not a feed. An entry holds an `akaList` of `aka` elements, each with a
+/// name, and an `addressList` of addresses; [`children`] reads one level, and this one reads
+/// them all: `akaList/aka/lastName` twice, with a mark between the two.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Tree {
+	leaves: Vec<(String, String)>,
+}
+
+impl Tree {
+	fn len(&self) -> usize {
+		self.leaves.len()
+	}
+
+	fn push(&mut self, path: String, text: String) {
+		self.leaves.push((path, text));
+	}
+
+	/// The text at `path`, when there is one.
+	pub(crate) fn get(&self, path: &str) -> Option<&str> {
+		self.leaves
+			.iter()
+			.find(|(found, text)| found == path && !text.is_empty())
+			.map(|(_, text)| text.as_str())
+	}
+
+	/// Every text at `path`, in order.
+	pub(crate) fn all(&self, path: &str) -> Vec<&str> {
+		self.leaves
+			.iter()
+			.filter(|(found, text)| found == path && !text.is_empty())
+			.map(|(_, text)| text.as_str())
+			.collect()
+	}
+
+	/// Each element at `parent`, with its paths read from there.
+	pub(crate) fn groups(&self, parent: &str) -> Vec<Tree> {
+		let under = format!("{parent}/");
+		let mut groups = Vec::new();
+		let mut open: Option<Tree> = None;
+		for (path, text) in &self.leaves {
+			if path == parent {
+				// The mark at the end of one, after its own leaves.
+				if let Some(group) = open.take() {
+					groups.push(group);
+				}
+			} else if let Some(rest) = path.strip_prefix(&under) {
+				open.get_or_insert_with(Tree::default)
+					.push(rest.to_string(), text.clone());
+			}
+		}
+		if let Some(group) = open.take() {
+			groups.push(group);
+		}
+		groups
+	}
+}
+
+/// Every element named `container`, wherever it is, each as a [`Tree`]. A name is compared as
+/// written, without its prefix. A document that ends with an element open is refused: it was cut
+/// short, and what it holds is not known to be whole.
+pub(crate) fn trees(xml: &str, container: &str) -> Result<Vec<Tree>, String> {
+	read(xml, container, true)
+}
+
+/// The first element named `container` in a document that is cut short after it, as a list's
+/// publish date is read from the first few thousand characters of a list thirty megabytes long.
+pub(crate) fn first(xml: &str, container: &str) -> Result<Option<Tree>, String> {
+	Ok(read(xml, container, false)?.into_iter().next())
+}
+
+fn read(xml: &str, container: &str, whole: bool) -> Result<Vec<Tree>, String> {
+	let mut reader = Reader::from_str(xml);
+	let mut found: Vec<Tree> = Vec::new();
+	// The element being read and the depth it is at; under it, the names that are open, how
+	// many leaves there were when each opened, and whether each holds another element.
+	let mut tree: Option<(usize, Tree)> = None;
+	let mut names: Vec<String> = Vec::new();
+	let mut written: Vec<usize> = Vec::new();
+	let mut branches: Vec<bool> = Vec::new();
+	let mut words: Vec<String> = Vec::new();
+	let mut depth = 0usize;
+	loop {
+		let event = match reader.read_event() {
+			Ok(event) => event,
+			// A document that was cut short may be cut inside a tag: what was whole is kept.
+			Err(_) if !whole => break,
+			Err(error) => return Err(format!("the XML could not be read: {error}")),
+		};
+		match event {
+			Event::Start(element) => {
+				let name = element.name().local_name().as_ref().to_string();
+				if tree.is_none() && name == container {
+					tree = Some((depth, Tree::default()));
+				} else if let Some((at, leaves)) = &mut tree
+					&& depth > *at
+				{
+					flush(&names, &mut words, leaves);
+					if let Some(branch) = branches.last_mut() {
+						*branch = true;
+					}
+					names.push(name);
+					written.push(leaves.len());
+					branches.push(false);
+				}
+				depth += 1;
+			}
+			Event::Empty(element) => {
+				if tree.is_none() && element.name().local_name().as_ref() == container {
+					found.push(Tree::default());
+				}
+			}
+			Event::Text(text) => {
+				words.push(text.xml_content(XmlVersion::default()).into_owned())
+			}
+			Event::CData(text) => words.push(text.into_inner().into_owned()),
+			Event::GeneralRef(reference) => words.push(resolved(reference)),
+			Event::End(_) => {
+				depth -= 1;
+				if let Some((_, leaves)) = &mut tree {
+					flush(&names, &mut words, leaves);
+					let Some(closed) = names.pop() else {
+						// The element itself closes.
+						if let Some((_, done)) = tree.take() {
+							found.push(done);
+						}
+						continue;
+					};
+					// The mark carries the whole path, as the leaves do.
+					let mut path = names.join("/");
+					if !path.is_empty() {
+						path.push('/');
+					}
+					path.push_str(&closed);
+					let wrote = written.pop().unwrap_or(0);
+					if branches.pop().unwrap_or(false) && leaves.len() > wrote {
+						leaves.push(path, String::new());
+					}
+				}
+			}
+			Event::Eof => {
+				// A document that ends with an element open is not read as if it were whole.
+				if whole && depth != 0 {
+					return Err("the XML ends with an element left open".to_string());
+				}
+				break;
+			}
+			_ => {}
+		}
+	}
+	Ok(found)
+}
+
+/// The text read since the last element ended is the leaf that is closing.
+fn flush(names: &[String], words: &mut Vec<String>, tree: &mut Tree) {
+	let text = one_line(words);
+	words.clear();
+	if !names.is_empty() && !text.is_empty() {
+		tree.push(names.join("/"), text);
+	}
+}
+
 /// What a reference stands for: one of XML's own names, a character reference, or, for one that
 /// is not defined anywhere, the reference as it was written.
 fn resolved(reference: BytesRef<'_>) -> String {
@@ -346,6 +510,57 @@ mod tests {
 	#[test]
 	fn a_broken_document_is_refused_and_not_looped_on() {
 		assert!(children("<a><b>", "a", &["b"]).is_err());
+		assert!(trees("<a><b>", "a").is_err());
+	}
+
+	/// The start of a long document is read on its own, and what it does not hold is not found.
+	#[test]
+	fn the_first_of_a_cut_document_is_read() {
+		let long = format!("<list>{}</list>", "<e><n>x</n></e>".repeat(500));
+		// The same text, cut short, is not a whole document.
+		assert!(trees(&long[..1_000], "e").is_err());
+		let head = &long[..200];
+		assert_eq!(first(head, "e").unwrap().unwrap().get("n"), Some("x"));
+		// A cut inside a tag ends the reading; what was whole is kept.
+		let cut = first("<list><e><n>x</n></e><e><n", "e").unwrap();
+		assert_eq!(cut.unwrap().get("n"), Some("x"));
+		// A cut inside the element, or before it, finds nothing.
+		assert!(first("<list><e><n>x</n>", "e").unwrap().is_none());
+		assert!(first("<list>", "e").unwrap().is_none());
+	}
+
+	#[test]
+	fn an_entry_with_lists_inside_is_read_flat_with_a_mark_between_repeats() {
+		let list = r#"<sdnList><publshInformation><Publish_Date>12/02/2026</Publish_Date></publshInformation>
+<sdnEntry><uid>36</uid><lastName>AEROCARIBBEAN AIRLINES</lastName><sdnType>Entity</sdnType>
+<programList><program>CUBA</program><program>OTHER</program></programList>
+<akaList><aka><type>a.k.a.</type><lastName>AERO-CARIBBEAN</lastName></aka><aka><lastName>Caribbean &amp; Co</lastName></aka></akaList>
+<addressList><address><city>Havana</city><country>Cuba</country></address></addressList></sdnEntry>
+<sdnEntry><uid>37</uid><lastName>EMPTY LISTS</lastName><akaList/></sdnEntry></sdnList>"#;
+		let entries = trees(list, "sdnEntry").unwrap();
+		assert_eq!(entries.len(), 2);
+		assert_eq!(entries[0].get("lastName"), Some("AEROCARIBBEAN AIRLINES"));
+		assert_eq!(entries[0].get("city"), None, "a path is from the entry");
+		assert_eq!(entries[0].all("programList/program"), ["CUBA", "OTHER"]);
+		let akas = entries[0].groups("akaList/aka");
+		assert_eq!(akas.len(), 2);
+		assert_eq!(akas[0].get("type"), Some("a.k.a."));
+		assert_eq!(akas[0].get("lastName"), Some("AERO-CARIBBEAN"));
+		assert_eq!(akas[1].get("lastName"), Some("Caribbean & Co"));
+		let addresses = entries[0].groups("addressList/address");
+		assert_eq!(addresses.len(), 1);
+		assert_eq!(addresses[0].get("city"), Some("Havana"));
+		assert_eq!(addresses[0].get("country"), Some("Cuba"));
+		assert!(entries[1].groups("akaList/aka").is_empty());
+		assert!(trees("<a/>", "a").unwrap() == [Tree::default()]);
+		// A prefix is left out of the path.
+		let prefixed = trees("<a><c:x>1</c:x><c:y><c:z>2</c:z></c:y></a>", "a").unwrap();
+		assert_eq!(prefixed[0].get("x"), Some("1"));
+		assert_eq!(prefixed[0].get("y/z"), Some("2"));
+		assert_eq!(
+			trees(list, "publshInformation").unwrap()[0].get("Publish_Date"),
+			Some("12/02/2026")
+		);
 	}
 
 	#[test]

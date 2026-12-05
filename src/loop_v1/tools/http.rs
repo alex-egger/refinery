@@ -3,7 +3,12 @@
 //! Every tool that talks to a source goes through here, so that a request cannot hang past
 //! [`TOTAL_TIMEOUT`], cannot read more than it says, and says the same thing about what it is.
 
-use std::{pin::Pin, sync::LazyLock, time::Duration};
+use std::{
+	collections::HashMap,
+	pin::Pin,
+	sync::{Arc, LazyLock, Mutex},
+	time::{Duration, Instant},
+};
 
 use futures::StreamExt;
 use reqwest::{Client, ClientBuilder, redirect::Policy};
@@ -162,6 +167,42 @@ pub(crate) async fn post_json(
 	read(send(request, "application/json, */*;q=0.1").await?, CAP).await
 }
 
+/// What a list looked like when it was last read, for this process.
+type Kept = (Instant, Arc<Vec<u8>>);
+
+static DAILY: LazyLock<Mutex<HashMap<String, Kept>>> =
+	LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// A list that changes by the day: read once, and then as it was read until the process ends.
+/// A read that failed is not kept.
+pub(crate) async fn daily(
+	url: &Url,
+	accept: &str,
+	cap: usize,
+	fresh_for: Duration,
+) -> Result<Arc<Vec<u8>>, ToolExecutionError> {
+	let asked = url.to_string();
+	let kept = DAILY
+		.lock()
+		.unwrap_or_else(|error| error.into_inner())
+		.get(&asked)
+		.filter(|(read_at, _)| read_at.elapsed() < fresh_for)
+		.map(|(_, body)| Arc::clone(body));
+	if let Some(body) = kept {
+		return Ok(body);
+	}
+	let answer = read(send(client()?.get(url.as_str()), accept).await?, cap).await?;
+	if !answer.ok() {
+		return Err(refused(&answer));
+	}
+	let body = Arc::new(answer.body);
+	DAILY
+		.lock()
+		.unwrap_or_else(|error| error.into_inner())
+		.insert(asked, (Instant::now(), Arc::clone(&body)));
+	Ok(body)
+}
+
 /// Why an answer cannot be used: the status, where it came from, and its first words. A key
 /// that is wrong or missing shows as its status and nothing of the key.
 pub(crate) fn refused(answer: &Answer) -> ToolExecutionError {
@@ -243,9 +284,247 @@ pub(crate) fn is_binary(content_type: &str) -> bool {
 		&& !mime.contains("x-www-form-urlencoded")
 }
 
+/// A source on this machine, for a test of a tool that asks one.
+///
+/// What is answered depends on the path. The requests come back as they came, so a test can
+/// read what was asked and with which headers. A test gives its tool this address in place of
+/// the real one's, and nothing is asked of the network.
+#[cfg(test)]
+pub(crate) mod standin {
+	use std::{
+		io::{Read, Write},
+		net::TcpListener,
+		sync::{Arc, Mutex},
+	};
+
+	/// What one path answers. A redirect gives a `location` instead of a body.
+	#[derive(Debug, Clone)]
+	pub(crate) struct Route {
+		pub path: &'static str,
+		pub status: u16,
+		pub content_type: &'static str,
+		pub body: String,
+		pub location: Option<String>,
+	}
+
+	/// A route that answers `body`.
+	pub(crate) fn route(
+		path: &'static str,
+		status: u16,
+		content_type: &'static str,
+		body: &str,
+	) -> Route {
+		Route {
+			path,
+			status,
+			content_type,
+			body: body.to_string(),
+			location: None,
+		}
+	}
+
+	/// The requests as they came: the request line, the headers that say something about the
+	/// call, and the body.
+	pub(crate) type Seen = Arc<Mutex<Vec<String>>>;
+
+	/// Serve `routes` until the test is over. The first route whose path is asked answers; a
+	/// path that no route names is a 404.
+	pub(crate) fn serve(routes: Vec<Route>) -> (String, Seen) {
+		let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+		let base = format!("http://{}", listener.local_addr().unwrap());
+		let seen: Seen = Arc::new(Mutex::new(Vec::new()));
+		let log = Arc::clone(&seen);
+		std::thread::spawn(move || {
+			// Until the test is over: a test asks for as many as it asks for.
+			for stream in listener.incoming() {
+				let Ok(mut stream) = stream else {
+					break;
+				};
+				let Some((line, headers, body)) = read(&mut stream) else {
+					continue;
+				};
+				let path = path_of(&line).to_string();
+				let named: Vec<String> = headers
+					.iter()
+					.filter(|(name, _)| {
+						!matches!(
+							name.as_str(),
+							"host"
+								| "accept"
+								| "accept-encoding"
+								| "content-length"
+								| "connection"
+						)
+					})
+					.map(|(name, value)| format!("{name}: {value}"))
+					.collect();
+				log.lock()
+					.unwrap_or_else(|error| error.into_inner())
+					.push(format!("{line} | {} | {body}", named.join("; ")));
+				let answer = routes
+					.iter()
+					.find(|route| route.path == path)
+					.map(|route| {
+						(
+							route.status,
+							route.content_type.to_string(),
+							route.body.clone(),
+							route.location.clone(),
+						)
+					})
+					.unwrap_or((
+						404,
+						"text/plain".to_string(),
+						"nothing here".to_string(),
+						None,
+					));
+				let location = answer
+					.3
+					.map(|to| format!("Location: {to}\r\n"))
+					.unwrap_or_default();
+				let _ = write!(
+					stream,
+					"HTTP/1.1 {} X\r\nContent-Type: {}\r\n{location}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
+					answer.0,
+					answer.1,
+					answer.2.len(),
+					answer.2
+				);
+			}
+		});
+		(base, seen)
+	}
+
+	/// A request as the stand-in read it: the request line, the headers by lower-case name,
+	/// and the body.
+	type Request = (String, Vec<(String, String)>, String);
+
+	/// One request: its request line, its headers by lower-case name, and its body.
+	fn read(stream: &mut std::net::TcpStream) -> Option<Request> {
+		let mut request = Vec::new();
+		let mut buffer = [0; 8192];
+		let head = loop {
+			if let Some(at) = request.windows(4).position(|part| part == b"\r\n\r\n") {
+				break at + 4;
+			}
+			let got = stream.read(&mut buffer).ok()?;
+			if got == 0 {
+				return None;
+			}
+			request.extend_from_slice(&buffer[..got]);
+		};
+		let text = String::from_utf8_lossy(&request[..head]).into_owned();
+		let mut lines = text.split("\r\n");
+		let line = lines.next().unwrap_or("").to_string();
+		let headers: Vec<(String, String)> = lines
+			.filter_map(|header| header.split_once(':'))
+			.map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_string()))
+			.collect();
+		let wanted: usize = headers
+			.iter()
+			.find(|(name, _)| name == "content-length")
+			.and_then(|(_, value)| value.parse().ok())
+			.unwrap_or(0);
+		while request.len() < head + wanted {
+			let got = stream.read(&mut buffer).ok()?;
+			if got == 0 {
+				break;
+			}
+			request.extend_from_slice(&buffer[..got]);
+		}
+		Some((
+			line,
+			headers,
+			String::from_utf8_lossy(&request[head..]).into_owned(),
+		))
+	}
+
+	/// The path a request line asks for, without its query.
+	fn path_of(line: &str) -> &str {
+		line.split_whitespace()
+			.nth(1)
+			.unwrap_or("")
+			.split('?')
+			.next()
+			.unwrap_or("")
+	}
+
+	#[tokio::test]
+	async fn a_request_comes_back_as_it_came() {
+		use url::Url;
+
+		let (base, seen) = serve(vec![route("/x", 200, "text/plain", "ok")]);
+		let answer = super::get(
+			&Url::parse(&format!("{base}/x?q=1")).unwrap(),
+			"text/plain",
+			&[("x-extra", "1")],
+		)
+		.await
+		.unwrap();
+		assert_eq!(answer.body, b"ok");
+		let asked = seen.lock().unwrap().clone();
+		assert_eq!(
+			asked[0],
+			format!(
+				"GET /x?q=1 HTTP/1.1 | x-extra: 1; user-agent: {} | ",
+				super::USER_AGENT
+			)
+		);
+		// A path that no route names is a 404.
+		let status = super::get(
+			&Url::parse(&format!("{base}/y")).unwrap(),
+			"text/plain",
+			&[],
+		)
+		.await
+		.unwrap()
+		.status;
+		assert_eq!(status, 404);
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[tokio::test]
+	async fn a_daily_list_is_read_once_and_a_failed_read_is_not_kept() {
+		let (base, seen) = standin::serve(vec![
+			standin::route(
+				"/list",
+				200,
+				"application/json",
+				r#"{"vulnerabilities":[]}"#,
+			),
+			standin::route("/list-busy", 503, "text/plain", "later"),
+		]);
+		let list = Url::parse(&format!("{base}/list")).unwrap();
+		let first = daily(&list, "application/json", CAP, Duration::from_secs(60))
+			.await
+			.unwrap();
+		let again = daily(&list, "application/json", CAP, Duration::from_secs(60))
+			.await
+			.unwrap();
+		assert_eq!(first, again);
+		assert_eq!(
+			seen.lock().unwrap().len(),
+			1,
+			"the second read is of the copy"
+		);
+
+		let busy = Url::parse(&format!("{base}/list-busy")).unwrap();
+		for _ in 0..2 {
+			let said = daily(&busy, "application/json", CAP, Duration::from_secs(60))
+				.await
+				.expect_err("a refusal");
+			assert!(said.to_string().contains("answered 503"), "{said}");
+		}
+		assert_eq!(
+			seen.lock().unwrap().len(),
+			3,
+			"a failed read is asked again"
+		);
+	}
 
 	#[test]
 	fn a_type_is_read_without_its_parameters() {

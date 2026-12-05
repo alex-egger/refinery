@@ -14,6 +14,12 @@
 //! - [`image_gen`]: an image drawn into the workspace (`image_gen`), on this machine or in the cloud.
 //! - [`data`]: a profile of a workspace CSV or TSV (`csv_profile`).
 //! - [`osint`]: what a name publishes about itself (`dns_lookup`, `tls_cert`, `http_headers`).
+//! - [`osint_lookup`]: who a name, a network and an address are registered to (`rdap_lookup`,
+//!   `cert_history`, `host_profile`).
+//! - [`ioc`]: the indicators a text names (`ioc_extract`) and what public sources publish about
+//!   one (`ioc_check`).
+//! - [`mail`]: what a mail's headers state (`email_headers`).
+//! - [`sanctions`]: whether a name is on the OFAC or the UN list (`sanctions_check`).
 //! - [`search`]: the web through several sources (`web_search`).
 //! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
 //! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
@@ -44,11 +50,14 @@ mod host_patch;
 mod http;
 pub(crate) mod image_gen;
 mod inspect_crate;
+mod ioc;
 mod library;
+mod mail;
 // Kept as the legacy lead-pack behavior gate exercised by tool_pack tests.
 #[allow(dead_code)]
 mod lead;
 mod osint;
+mod osint_lookup;
 pub(crate) mod outline;
 mod pdf;
 pub(crate) mod permissions;
@@ -59,6 +68,7 @@ mod process_tree;
 pub(crate) mod profiles;
 mod refactor;
 mod rss;
+mod sanctions;
 mod search;
 pub(crate) mod shell;
 #[cfg(test)]
@@ -100,7 +110,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 46;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 53;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -135,6 +145,13 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"dns_lookup",
 	"tls_cert",
 	"http_headers",
+	"rdap_lookup",
+	"cert_history",
+	"host_profile",
+	"ioc_extract",
+	"ioc_check",
+	"email_headers",
+	"sanctions_check",
 	"skill",
 	"recall",
 	"remember",
@@ -351,6 +368,34 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 		m.insert(
 			"http_headers",
 			json_serialized_len(&rig::tool::tool_definition(&osint::HttpHeaders)),
+		);
+		m.insert(
+			"rdap_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&osint_lookup::RdapLookup)),
+		);
+		m.insert(
+			"cert_history",
+			json_serialized_len(&rig::tool::tool_definition(&osint_lookup::CertHistory)),
+		);
+		m.insert(
+			"host_profile",
+			json_serialized_len(&rig::tool::tool_definition(&osint_lookup::HostProfile)),
+		);
+		m.insert(
+			"ioc_extract",
+			json_serialized_len(&rig::tool::tool_definition(&ioc::IocExtract)),
+		);
+		m.insert(
+			"ioc_check",
+			json_serialized_len(&rig::tool::tool_definition(&ioc::IocCheck)),
+		);
+		m.insert(
+			"email_headers",
+			json_serialized_len(&rig::tool::tool_definition(&mail::EmailHeaders)),
+		);
+		m.insert(
+			"sanctions_check",
+			json_serialized_len(&rig::tool::tool_definition(&sanctions::SanctionsCheck)),
 		);
 		m.insert(
 			"skill",
@@ -632,6 +677,13 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(osint::DnsLookup)
 		.tool(osint::TlsCert)
 		.tool(osint::HttpHeaders)
+		.tool(osint_lookup::RdapLookup)
+		.tool(osint_lookup::CertHistory)
+		.tool(osint_lookup::HostProfile)
+		.tool(ioc::IocExtract)
+		.tool(ioc::IocCheck)
+		.tool(mail::EmailHeaders)
+		.tool(sanctions::SanctionsCheck)
 		.tool(crate::loop_v1::skills::SkillTool)
 		.tool(crate::loop_v1::memory::Recall)
 		.tool(crate::loop_v1::memory::Remember)

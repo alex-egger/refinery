@@ -126,6 +126,13 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("wayback_fetch", PermissionClass::Network),
 	("wayback_lookup", PermissionClass::Network),
 	("feed_read", PermissionClass::Network),
+	("rdap_lookup", PermissionClass::Network),
+	("cert_history", PermissionClass::Network),
+	("host_profile", PermissionClass::Network),
+	("ioc_check", PermissionClass::Network),
+	("sanctions_check", PermissionClass::Network),
+	("ioc_extract", PermissionClass::Read),
+	("email_headers", PermissionClass::Read),
 ];
 
 /// The class of a tool of ours. A tool from an MCP server has none here.
@@ -187,6 +194,13 @@ const VERBS: &[(&str, &str)] = &[
 	("wayback_fetch", "fetch an archived page with"),
 	("wayback_lookup", "list the captures of"),
 	("feed_read", "read a feed with"),
+	("rdap_lookup", "look up the registry record of"),
+	("cert_history", "read the certificates logged for"),
+	("host_profile", "read what is published about"),
+	("ioc_extract", "read the indicators in"),
+	("ioc_check", "check"),
+	("email_headers", "read the headers of"),
+	("sanctions_check", "screen"),
 ];
 
 pub(crate) fn verb(tool: &str, class: PermissionClass) -> &'static str {
