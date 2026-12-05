@@ -238,7 +238,7 @@ impl Skill {
 				if let Ok(relative) = path.strip_prefix(root)
 					&& files.len() < MAX_LISTED_FILES
 				{
-					files.push(relative.display().to_string());
+					files.push(slashes(relative));
 				}
 			}
 		}
@@ -281,6 +281,18 @@ impl Skill {
 			)));
 		}
 		read_bounded_utf8(&file, MAX_TOOL_FILE_BYTES)
+	}
+}
+
+/// A path as the model reads it: forward slashes on every platform, the way an anchor is written.
+fn slashes(path: &Path) -> String {
+	#[cfg(windows)]
+	{
+		path.to_string_lossy().replace('\\', "/")
+	}
+	#[cfg(not(windows))]
+	{
+		path.display().to_string()
 	}
 }
 
@@ -366,7 +378,7 @@ pub(crate) fn discover_in(workspace: &Path, user_dir: Option<PathBuf>) -> Discov
 						},
 					);
 				}
-				Err(error) => problems.push(format!("{}: {error}", path.display())),
+				Err(error) => problems.push(format!("{}: {error}", slashes(&path))),
 			}
 		}
 	}
@@ -762,6 +774,16 @@ mod tests {
 			let error = parse_skill(text).expect_err(text);
 			assert!(error.contains(why), "{text:?} gave {error:?}");
 		}
+	}
+
+	#[cfg(windows)]
+	#[test]
+	fn a_path_the_model_reads_is_written_with_forward_slashes() {
+		// The file list and the problem lines name a path the model can hand back to `skill read`.
+		assert_eq!(
+			slashes(Path::new(r"C:\work\.refinery\skills\a\SKILL.md")),
+			"C:/work/.refinery/skills/a/SKILL.md"
+		);
 	}
 
 	#[test]
