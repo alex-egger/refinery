@@ -107,6 +107,21 @@ impl Default for McpConfig {
 	}
 }
 
+/// Whether the memory file is kept. It holds the notes the model chose to save and a ledger of
+/// what each run cost, in one SQLite file; never a prompt or a file's contents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct MemoryConfig {
+	/// On until `enabled = false`. Turning it off leaves the file as it is.
+	pub enabled: bool,
+}
+
+impl Default for MemoryConfig {
+	fn default() -> Self {
+		Self { enabled: true }
+	}
+}
+
 /// Typed configuration & model provider credentials.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Env {
@@ -156,12 +171,21 @@ pub struct Env {
 	/// OpenAI's; on another endpoint, none until one is named.
 	#[serde(default)]
 	pub image_model: Option<String>,
+	/// Memory settings (`[memory]` in a config file).
+	#[serde(default)]
+	pub memory: MemoryConfig,
 }
 
 /// Where this OS keeps the user's refinery configuration: `%APPDATA%\refinery`,
 /// `~/Library/Application Support/refinery`, or `$XDG_CONFIG_HOME/refinery`.
 pub(crate) fn user_config_dir() -> Option<PathBuf> {
 	load::user_config_dir()
+}
+
+/// Where this OS keeps the user's refinery data: `%LOCALAPPDATA%\refinery`,
+/// `~/Library/Application Support/refinery`, or `$XDG_DATA_HOME/refinery`.
+pub(crate) fn user_data_dir() -> Option<PathBuf> {
+	load::user_data_dir()
 }
 
 impl Env {

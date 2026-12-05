@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT model, count(*) AS \"calls: i64\", sum(cost_usd) AS \"cost: f64\"\n\t\t\tFROM model_requests\n\t\t\tGROUP BY model\n\t\t\tORDER BY sum(cost_usd) DESC, model\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "model",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "model_requests",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "name": "calls: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "cost: f64",
+        "ordinal": 2,
+        "type_info": "Float",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6302bd4d71e6b7bd3c15934a39fe264983b279895f304d740b0f6cf1953e1bba"
+}

@@ -161,6 +161,8 @@ impl AgentLoop {
 		progress_tx: Option<mpsc::UnboundedSender<McpBootEvent>>,
 	) -> Result<Self> {
 		GLOBAL_BUDGET.replace_config(env.budget.clone());
+		// Whether the memory file is kept, read once from the configuration.
+		crate::loop_v1::memory::configure(&env);
 		// What an image can be drawn with: read before the model is told which tools it has.
 		crate::loop_v1::image::configure(&env);
 		// With no provider key the model on this machine serves the session. Starting it can take
@@ -383,6 +385,11 @@ impl AgentLoop {
 				Line::from("/permissions answers up front, for one tool or a whole class"),
 			],
 		)?;
+		// The memory file is off when the configuration says so, and this is the one time it
+		// says why. A file that fails to open says so on the first prompt.
+		if let Some(reason) = crate::loop_v1::memory::take_notice() {
+			tui.commit_system_note("memory", vec![Line::from(reason)])?;
+		}
 		if let Some(report) = self.recovery_report.take() {
 			let health_error = persistence::health_error();
 			if report.is_quiet() && health_error.is_none() {
@@ -528,6 +535,18 @@ impl AgentLoop {
 					pending_model_switch.is_some() || pending_mcp.is_some(),
 				)?;
 				sync_tab_metadata(&mut tui, &sessions, &active_turns);
+
+				// Memory stopped recording during a turn. It says so once, when it happens.
+				if let Some(reason) = crate::loop_v1::memory::take_notice() {
+					tui.commit_system_note(
+						"memory",
+						vec![Line::from(Span::styled(
+							reason,
+							Style::default().fg(ACCENT_ERR),
+						))],
+					)?;
+					dirty = true;
+				}
 
 				if dirty {
 					draw_active_session(
@@ -717,6 +736,12 @@ impl AgentLoop {
 														break 'session;
 													}
 												} else {
+													recall_for_first_prompt(
+														&input,
+														&mut tui,
+														&mut sessions,
+													)
+													.await?;
 													submit_prompt(
 														input,
 														&self.agent,
@@ -1201,6 +1226,7 @@ fn submit_prompt<'a>(
 				&mut state.composer,
 				&mut active_turn,
 				&mut state.queued_prompts,
+				&mut state.memory_preamble,
 				false,
 			)
 		})
@@ -1209,6 +1235,22 @@ fn submit_prompt<'a>(
 	};
 	restore_session_turn(turns, active_id, active_scope, &mut active_turn);
 	result
+}
+
+/// A tab's first prompt goes to the model with the notes earlier sessions left that match it.
+async fn recall_for_first_prompt(
+	input: &str,
+	tui: &mut InlineTui,
+	sessions: &mut [session::SessionState],
+) -> Result<()> {
+	let Some(index) = active_session_index(tui, sessions) else {
+		return Ok(());
+	};
+	if !sessions[index].messages.is_empty() {
+		return Ok(());
+	}
+	sessions[index].memory_preamble = commands::first_prompt_notes(input, tui).await?;
+	Ok(())
 }
 
 fn cancel_active_turn(
@@ -1277,19 +1319,25 @@ fn start_queued_turns<'a>(
 		let scope = state.scope.clone();
 		tui.set_output_session(session_id);
 		context::enforce_context_watermarks(&mut state.messages, tui)?;
-		// The `$` runs since the last turn go in front of the prompt, for the model.
+		// What the model reads before the prompt and the screen never shows: the notes earlier
+		// sessions left for a tab's first prompt, then the `$` runs since the last turn.
 		let turn = with_session_scope_sync(scope.clone(), || {
 			ActiveTurn::start(
 				agent,
 				tui,
 				next_prompt,
-				shell_preamble(&state.shell_notes),
+				format!(
+					"{}{}",
+					state.memory_preamble,
+					shell_preamble(&state.shell_notes)
+				),
 				state.verbosity,
 				state.composer.take_attachments(),
 				&state.messages,
 			)
 		})?;
 		state.shell_notes.clear();
+		state.memory_preamble.clear();
 		turns.push(SessionTurn {
 			session_id,
 			scope,

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM memories WHERE id = ?1 AND (scope = 'global' OR workspace = ?2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "572625b1cdc53de87866fd4437fd16eb242860ab0497d51a95247ff69b43eff7"
+}

@@ -1,0 +1,63 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT\n\t\t\t\t(SELECT count(DISTINCT session_id) FROM model_requests) AS \"sessions: i64\",\n\t\t\t\t(SELECT count(*) FROM model_requests) AS \"calls: i64\",\n\t\t\t\t(SELECT coalesce(sum(input_tokens), 0) FROM model_requests) AS \"input: i64\",\n\t\t\t\t(SELECT coalesce(sum(output_tokens), 0) FROM model_requests) AS \"output: i64\",\n\t\t\t\t(SELECT coalesce(sum(cost_usd), 0.0) FROM model_requests) AS \"cost: f64\",\n\t\t\t\t(SELECT count(*) FROM tool_runs) AS \"tools: i64\",\n\t\t\t\t(SELECT count(*) FROM tool_runs WHERE outcome = 'denied') AS \"denied: i64\"\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "sessions: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "calls: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "input: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "output: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "cost: f64",
+        "ordinal": 4,
+        "type_info": "Float",
+        "origin": "Expression"
+      },
+      {
+        "name": "tools: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "denied: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "18b95c39039295d73d04268a0358f38b8be037c4411b7b62d99be345d548137d"
+}

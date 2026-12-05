@@ -14,6 +14,8 @@
 //! - [`image_gen`]: an image drawn into the workspace (`image_gen`), on this machine or in the cloud.
 //! - [`data`]: a profile of a workspace CSV or TSV (`csv_profile`).
 //! - [`osint`]: what a name publishes about itself (`dns_lookup`, `tls_cert`, `http_headers`).
+//! - `memory::tools`: notes kept from earlier sessions (`recall`, `remember`), in
+//!   [`crate::loop_v1::memory`].
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
@@ -27,9 +29,9 @@ pub(crate) mod data_env;
 pub(crate) mod delegate;
 pub(crate) mod diff;
 mod find_symbol;
-mod fs_read;
+pub(crate) mod fs_read;
 mod fs_write;
-mod grep;
+pub(crate) mod grep;
 mod host_patch;
 pub(crate) mod image_gen;
 mod inspect_crate;
@@ -37,7 +39,7 @@ mod inspect_crate;
 #[allow(dead_code)]
 mod lead;
 mod osint;
-mod outline;
+pub(crate) mod outline;
 mod pdf;
 pub(crate) mod permissions;
 mod process_tree;
@@ -49,6 +51,9 @@ mod tests_workflow;
 mod tool_pack;
 mod web;
 pub(crate) mod workspace;
+
+/// The date of a count of days, for the memory file's timestamps.
+pub(crate) use osint::civil_from_days;
 
 use std::{
 	collections::{BTreeMap, BTreeSet},
@@ -78,7 +83,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 35;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 37;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -114,6 +119,8 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"tls_cert",
 	"http_headers",
 	"skill",
+	"recall",
+	"remember",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -146,6 +153,8 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"tls_cert",
 	"http_headers",
 	"skill",
+	"recall",
+	"remember",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -185,6 +194,8 @@ pub(crate) const MAYOR_NATIVE_TOOL_NAMES: &[&str] = &[
 	"tls_cert",
 	"http_headers",
 	"skill",
+	"recall",
+	"remember",
 	"pdf_read",
 ];
 
@@ -317,6 +328,16 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 			"skill",
 			json_serialized_len(&rig::tool::tool_definition(
 				&crate::loop_v1::skills::SkillTool,
+			)),
+		);
+		m.insert(
+			"recall",
+			json_serialized_len(&rig::tool::tool_definition(&crate::loop_v1::memory::Recall)),
+		);
+		m.insert(
+			"remember",
+			json_serialized_len(&rig::tool::tool_definition(
+				&crate::loop_v1::memory::Remember,
 			)),
 		);
 		m.insert(
@@ -544,6 +565,8 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(osint::TlsCert)
 		.tool(osint::HttpHeaders)
 		.tool(crate::loop_v1::skills::SkillTool)
+		.tool(crate::loop_v1::memory::Recall)
+		.tool(crate::loop_v1::memory::Remember)
 		.tool(pdf::PdfRead)
 		.tool(pdf::PdfWrite)
 		.tool(shell::Shell)

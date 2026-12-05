@@ -60,7 +60,7 @@ pub struct PaletteCommand {
 	pub action: WorkbenchAction,
 }
 
-pub fn palette_commands() -> [PaletteCommand; 10] {
+pub fn palette_commands() -> [PaletteCommand; 12] {
 	[
 		PaletteCommand {
 			label: "/help",
@@ -117,6 +117,18 @@ pub fn palette_commands() -> [PaletteCommand; 10] {
 			action: WorkbenchAction::Command("/skills".to_string()),
 		},
 		PaletteCommand {
+			label: "/memory",
+			command: "/memory",
+			hint: "saved notes",
+			action: WorkbenchAction::Command("/memory".to_string()),
+		},
+		PaletteCommand {
+			label: "/usage",
+			command: "/usage",
+			hint: "spend and refusals",
+			action: WorkbenchAction::Command("/usage".to_string()),
+		},
+		PaletteCommand {
 			label: "/v",
 			command: "/v",
 			hint: "cycle verbosity",
@@ -143,6 +155,8 @@ mod tests {
 			"/verify",
 			"/permissions",
 			"/skills",
+			"/memory",
+			"/usage",
 			"/v",
 		] {
 			assert!(labels.contains(&expected), "missing {expected}");

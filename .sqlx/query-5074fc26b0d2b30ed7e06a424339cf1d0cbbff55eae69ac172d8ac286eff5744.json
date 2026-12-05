@@ -1,0 +1,54 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT agent,\n\t\t\t       sum(outcome = 'ok') AS \"ok: i64\",\n\t\t\t       sum(outcome = 'error') AS \"error: i64\",\n\t\t\t       sum(outcome = 'denied') AS \"denied: i64\",\n\t\t\t       sum(asked_user) AS \"asked: i64\"\n\t\t\tFROM tool_runs\n\t\t\tWHERE session_id = ?1\n\t\t\tGROUP BY agent\n\t\t\tORDER BY agent\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "agent",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tool_runs",
+            "name": "agent"
+          }
+        }
+      },
+      {
+        "name": "ok: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "error: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "denied: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "asked: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5074fc26b0d2b30ed7e06a424339cf1d0cbbff55eae69ac172d8ac286eff5744"
+}

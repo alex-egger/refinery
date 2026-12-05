@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tUPDATE memories\n\t\t\tSET kind = ?2, text = ?3, origin = ?4, updated_at = ?5\n\t\t\tWHERE id = ?1 AND (scope = 'global' OR workspace = ?6)\n\t\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "cb413e24072c803a525606a016e7cde725f7fae4863bbfe3ed35e755e5cb2abb"
+}

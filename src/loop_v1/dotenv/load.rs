@@ -378,6 +378,22 @@ pub(crate) fn user_config_dir() -> Option<PathBuf> {
 	Some(dir.join("refinery"))
 }
 
+/// Where this OS keeps a user's data: `%LOCALAPPDATA%\refinery`, `~/Library/Application Support/refinery`,
+/// or `$XDG_DATA_HOME/refinery` (`~/.local/share/refinery`).
+pub(crate) fn user_data_dir() -> Option<PathBuf> {
+	let dir = if cfg!(windows) {
+		env::var_os("LOCALAPPDATA").map(PathBuf::from)
+	} else if cfg!(target_os = "macos") {
+		env::home_dir().map(|home| home.join("Library").join("Application Support"))
+	} else {
+		env::var_os("XDG_DATA_HOME")
+			.filter(|value| !value.is_empty())
+			.map(PathBuf::from)
+			.or_else(|| env::home_dir().map(|home| home.join(".local").join("share")))
+	}?;
+	Some(dir.join("refinery"))
+}
+
 fn read_table(path: PathBuf) -> Result<(PathBuf, toml::Table)> {
 	let text = read_text(&path)?;
 	let table = toml::from_str(&text)

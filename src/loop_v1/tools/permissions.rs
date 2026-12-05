@@ -18,7 +18,10 @@ use rig::{
 };
 use serde_json::Value;
 
-use crate::loop_v1::tools::workspace::{current_interactive_session, current_task_context};
+use crate::loop_v1::{
+	memory::ToolMarks,
+	tools::workspace::{current_interactive_session, current_task_context},
+};
 
 use super::approval::{ApprovalDecision, approve_tool_requests, request_tool_approval};
 
@@ -88,6 +91,8 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("pdf_read", PermissionClass::Read),
 	("csv_profile", PermissionClass::Read),
 	("skill", PermissionClass::Read),
+	("recall", PermissionClass::Read),
+	("remember", PermissionClass::Write),
 	("create_directory", PermissionClass::Write),
 	("write_file", PermissionClass::Write),
 	("append_file", PermissionClass::Write),
@@ -137,6 +142,8 @@ const VERBS: &[(&str, &str)] = &[
 	("pdf_read", "read"),
 	("csv_profile", "profile"),
 	("skill", "load"),
+	("recall", "look up earlier notes with"),
+	("remember", "keep a note"),
 	("create_directory", "create a directory"),
 	("write_file", "write"),
 	("append_file", "append to"),
@@ -322,7 +329,7 @@ pub(crate) fn summary(args: &str) -> String {
 /// The arguments that say what a call is on, the most telling first.
 const LEADS: &[&str] = &[
 	"prompt", "path", "file", "files", "command", "url", "query", "pattern", "task", "tasks",
-	"name",
+	"name", "text",
 ];
 
 /// How much of a call's arguments the prompt shows.
@@ -457,14 +464,24 @@ impl PermissionHook {
 		}
 	}
 
-	/// Put the call to the user and wait for the answer.
-	async fn ask(&self, session: u64, name: &str, args: &str) -> DispatchAction {
+	/// Put the call to the user and wait for the answer. `asked` is set once the question is on
+	/// screen, which the ledger wants to know.
+	async fn ask(
+		&self,
+		session: u64,
+		name: &str,
+		args: &str,
+		asked: &mut bool,
+	) -> DispatchAction {
 		let class = self.class(name);
 		// An image says what draws it and what that costs, which its arguments alone do not.
 		let about =
 			crate::loop_v1::image::approval(name, args).unwrap_or_else(|| summary(args));
 		let wait = match request_tool_approval(session, name, class, about) {
-			Ok(wait) => wait,
+			Ok(wait) => {
+				*asked = true;
+				wait
+			}
 			Err(reason) => return refuse(name, reason, false),
 		};
 		let resolution = match tokio::time::timeout(APPROVAL_WAIT, wait.wait()).await {
@@ -494,25 +511,9 @@ impl PermissionHook {
 			),
 		}
 	}
-}
 
-impl AgentHook for PermissionHook {
-	fn name(&self) -> Option<String> {
-		Some("tool_permissions".to_string())
-	}
-
-	fn observes(&self, kind: StepEventKind) -> bool {
-		matches!(kind, StepEventKind::ToolDispatch)
-	}
-
-	async fn on_dispatch(
-		&self,
-		_ctx: &HookContext,
-		event: DispatchEvent<'_>,
-	) -> DispatchAction {
-		let EffectKind::ToolCall { name, args } = event.kind else {
-			return DispatchAction::proceed();
-		};
+	/// What happens to the call: it goes through, or it is refused.
+	async fn gate(&self, name: &str, args: &str, asked: &mut bool) -> DispatchAction {
 		// A shell command asks inside the tool, with the command on screen.
 		if name == SHELL {
 			return DispatchAction::proceed();
@@ -532,8 +533,41 @@ impl AgentHook for PermissionHook {
 				"it is blocked for this run (/permissions)".into(),
 				false,
 			),
-			Rule::Ask => self.ask(session, name, args).await,
+			Rule::Ask => self.ask(session, name, args, asked).await,
 		}
+	}
+}
+
+impl AgentHook for PermissionHook {
+	fn name(&self) -> Option<String> {
+		Some("tool_permissions".to_string())
+	}
+
+	fn observes(&self, kind: StepEventKind) -> bool {
+		matches!(kind, StepEventKind::ToolDispatch)
+	}
+
+	async fn on_dispatch(
+		&self,
+		ctx: &HookContext,
+		event: DispatchEvent<'_>,
+	) -> DispatchAction {
+		let EffectKind::ToolCall { name, args } = event.kind else {
+			return DispatchAction::proceed();
+		};
+		let mut asked = false;
+		let action = self.gate(name, args, &mut asked).await;
+		// For the ledger: the class of the call, whether the user was asked, and whether it was
+		// refused. A refused call gets no outcome, so this is the last that is seen of it.
+		ToolMarks::permitted(
+			ctx.scratchpad(),
+			event.id,
+			name,
+			self.class(name).label(),
+			asked,
+			matches!(action, DispatchAction::Deny(_)),
+		);
+		action
 	}
 }
 

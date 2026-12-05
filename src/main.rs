@@ -17,12 +17,15 @@ fn main() -> ExitCode {
 			"headless" | "swarm" => {
 				return refinery::loop_v1::headless::run_swarm_cli(&args[2..]);
 			}
+			"memory" => {
+				return refinery::loop_v1::run_memory_cli(&args[2..]);
+			}
 			"proofpatch" => {
 				return refinery::loop_v1::proofpatch::run_proofpatch_cli(&args[2..]);
 			}
 			"--help" | "-h" | "help" => {
 				println!(
-					"refinery\n  refinery headless --help\n  refinery swarm --help\n  refinery proofpatch --help\n  refinery lab --help"
+					"refinery\n  refinery headless --help\n  refinery swarm --help\n  refinery proofpatch --help\n  refinery lab --help\n  refinery memory --help"
 				);
 				return ExitCode::SUCCESS;
 			}

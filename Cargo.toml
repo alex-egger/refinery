@@ -60,3 +60,7 @@ hickory-resolver = { version = "0.26", default-features = false, features = ["to
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
 # Reading the certificate a server presents, so `tls_cert` can describe it without judging it.
 x509-parser = "0.18"
+# Notes the model keeps, and a ledger of what a run cost, in one SQLite file. The database is
+# bundled, so it needs the C compiler `ring` already needs, and the macros check every query
+# against the real schema at compile time. No TLS is built: nothing here leaves the machine.
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-none", "sqlite-bundled", "macros", "migrate"] }

@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT kind AS \"kind: Kind\", count(*) AS \"count: i64\"\n\t\t\tFROM memories\n\t\t\tWHERE scope = 'global' OR workspace = ?1\n\t\t\tGROUP BY kind\n\t\t\tORDER BY kind\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind: Kind",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memories",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "count: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b1f53da30aee8a3b0ffaf1f7e7ad10cc8361046fc1bdc8830de52a153046e222"
+}

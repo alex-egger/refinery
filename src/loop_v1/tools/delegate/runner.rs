@@ -334,6 +334,7 @@ async fn drive_subagent_execution_inner(
 		&system_prompt,
 		tool_server,
 		engine_max_turns,
+		prepared.role,
 		hook,
 	);
 
