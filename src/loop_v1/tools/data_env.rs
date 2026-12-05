@@ -1,5 +1,5 @@
-//! What is on this machine to analyse data with, and to review a system's security with.
-//! Looked up once, never executed.
+//! What is on this machine to analyse data with, to review a system's security with, and to
+//! review Rust and Python with. Looked up once, never executed.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -18,14 +18,22 @@ pub(crate) static DATA_ENV: LazyLock<DataEnv> = LazyLock::new(detect);
 /// The scanners a cyber review can run when the user has them.
 const SCANNERS: &[&str] = &["nmap", "nuclei", "semgrep", "grype", "trufflehog", "whois"];
 
-/// Which of them are on `PATH`.
-static SCANNERS_ON_PATH: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
-	SCANNERS
-		.iter()
-		.copied()
-		.filter(|name| on_path(name))
-		.collect()
-});
+/// What a Rust review can run when the user has it.
+const RUST_TOOLS: &[&str] = &[
+	"rustc",
+	"cargo",
+	"cargo-clippy",
+	"rustfmt",
+	"cargo-miri",
+	"cargo-fuzz",
+	"rust-analyzer",
+	"sccache",
+];
+
+/// What a Python review can run when the user has it.
+const PYTHON_TOOLS: &[&str] = &[
+	"python3", "uv", "ruff", "mypy", "pyright", "pytest", "poetry", "py-spy",
+];
 
 fn on_path(name: &str) -> bool {
 	std::env::var_os("PATH")
@@ -85,29 +93,49 @@ pub(crate) fn summary() -> String {
 	text
 }
 
-/// One sentence for the cyber specialist's prompt: which scanners are installed, and which
-/// are not. Nothing is run to find out.
-pub(crate) fn security_summary() -> String {
-	let on_path = &*SCANNERS_ON_PATH;
-	let missing: Vec<&str> = SCANNERS
+/// One sentence for a prompt: which of the tools are on `PATH`, and which are not. Nothing is
+/// run to find out.
+fn installed(tools: &[&str]) -> String {
+	let found: Vec<&str> = tools.iter().copied().filter(|name| on_path(name)).collect();
+	let missing: Vec<&str> = tools
 		.iter()
 		.copied()
-		.filter(|name| !on_path.contains(name))
+		.filter(|name| !found.contains(name))
 		.collect();
-	if on_path.is_empty() {
+	if found.is_empty() {
 		format!(
 			"none of {} is on PATH. One installed elsewhere can still be run by its full path",
-			SCANNERS.join(", ")
+			tools.join(", ")
 		)
 	} else if missing.is_empty() {
-		format!("{} are on PATH", on_path.join(", "))
+		format!("{} are on PATH", found.join(", "))
 	} else {
 		format!(
 			"{} are on PATH, and {} are not. One installed elsewhere can still be run by its full path",
-			on_path.join(", "),
+			found.join(", "),
 			missing.join(", ")
 		)
 	}
+}
+
+/// Which scanners are installed, for the cyber specialist's prompt.
+pub(crate) fn security_summary() -> String {
+	installed(SCANNERS)
+}
+
+/// Which Rust tools are installed, for the Rust expert's prompt.
+pub(crate) fn rust_summary() -> String {
+	installed(RUST_TOOLS)
+}
+
+/// Which Python tools are installed, for the Python expert's prompt, and under what name Python
+/// itself is reached.
+pub(crate) fn python_summary() -> String {
+	let mut text = installed(PYTHON_TOOLS);
+	if let Some(python) = DATA_ENV.python.filter(|name| *name != "python3") {
+		text.push_str(&format!(" Python is on PATH as `{python}`"));
+	}
+	text
 }
 
 #[cfg(test)]
@@ -122,11 +150,16 @@ mod tests {
 	}
 
 	#[test]
-	fn every_scanner_is_named_whichever_are_installed() {
-		let text = security_summary();
-		assert!(text.contains("PATH"), "{text}");
-		for name in SCANNERS {
-			assert!(text.contains(name), "{name} missing from: {text}");
+	fn every_tool_is_named_whichever_are_installed() {
+		for (text, tools) in [
+			(security_summary(), SCANNERS),
+			(rust_summary(), RUST_TOOLS),
+			(python_summary(), PYTHON_TOOLS),
+		] {
+			assert!(text.contains("PATH"), "{text}");
+			for name in tools {
+				assert!(text.contains(name), "{name} missing from: {text}");
+			}
 		}
 	}
 }

@@ -107,11 +107,11 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"task_id": {
 					"type": "integer",
-					"description": "Target task ID for cancel, steer, result, or land"
+					"description": "Task ID for cancel, steer, result or land"
 				},
 				"directive": {
 					"type": "string",
-					"description": "Steering directive to inject when action is 'steer'"
+					"description": "Directive for action 'steer'"
 				},
 				"background": {
 					"type": "boolean",
@@ -132,7 +132,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"summary_only": {
 					"type": "boolean",
-					"description": "Concise output (default true for status/list and new delegations, false for result)"
+					"description": "Concise (default true except result)"
 				},
 				"task": {
 					"type": "string",
@@ -140,7 +140,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"role": {
 					"type": "string",
-					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics"],
+					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics", "infrastructure", "defensive", "radar", "sonar", "stealth", "rust", "python"],
 					"description": "Specialists read-only; polecat/engineer read/write; leads orchestrate"
 				},
 				"model": {
@@ -172,16 +172,16 @@ impl rig::tool::Tool for DelegateTask {
 				"owns": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "Optional crate-relative file/directory paths this worker owns for write access (exact or descendant; empty/omitted = unrestricted)"
+					"description": "Crate-relative paths this worker owns for write access (exact or descendant; empty = unrestricted)"
 				},
 				"reads": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "Optional crate-relative paths this worker may read (`owns` paths are readable; empty/omitted = unrestricted)"
+					"description": "Crate-relative paths this worker may read (`owns` is readable; empty = unrestricted)"
 				},
 				"tool_policy": {
 					"type": "object",
-					"description": "Optional tool policy narrowing native tools and selecting permitted MCP tools",
+					"description": "Narrows native tools and selects permitted MCP tools",
 					"properties": {
 						"native_tools": { "type": "array", "items": { "type": "string" } },
 						"mcp_tools": { "type": "array", "items": { "type": "string" } }
@@ -190,7 +190,7 @@ impl rig::tool::Tool for DelegateTask {
 				"skills": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "Skills to load into its instructions"
+					"description": "Skills to load"
 				},
 				"tasks": {
 					"type": "array",
@@ -200,7 +200,7 @@ impl rig::tool::Tool for DelegateTask {
 						"required": ["prompt"],
 						"properties": {
 							"prompt": { "type": "string", "description": "Subtask prompt" },
-							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics"] },
+							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics", "infrastructure", "defensive", "radar", "sonar", "stealth", "rust", "python"] },
 							"model": { "type": "string", "description": "Override; blank uses role default" },
 							"max_turns": { "type": "integer", "description": "Max turns (default 120, max 1000)" },
 							"max_tokens": { "type": "integer", "description": "Token budget (overrides default)" },
@@ -543,7 +543,7 @@ mod tests {
 		assert_eq!(
 			params["properties"]["owns"]["description"],
 			json!(
-				"Optional crate-relative file/directory paths this worker owns for write access (exact or descendant; empty/omitted = unrestricted)"
+				"Crate-relative paths this worker owns for write access (exact or descendant; empty = unrestricted)"
 			)
 		);
 		assert!(

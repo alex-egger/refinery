@@ -70,6 +70,13 @@ pub(crate) enum ToolPackKind {
 	Surveillance,
 	Counterintel,
 	Logistics,
+	Infrastructure,
+	Defensive,
+	Radar,
+	Sonar,
+	Stealth,
+	Rust,
+	Python,
 }
 
 /// A compiled, ordered list of native tool names with no server state attached.
@@ -359,6 +366,64 @@ const INDUSTRY_TOOLS: &[&str] = LOGISTICS_TOOLS;
 const LOITERING_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
 /// The other side's decisive point: the scenario, the published history, and a table.
 const HUNTER_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+/// An asset of critical infrastructure: a filing, a register, a table, and an owner
+/// screened against the sanctions lists.
+const INFRASTRUCTURE_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_search",
+	"web_fetch",
+	"docs_search",
+	"sanctions_check",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"shell",
+	"escalate_blocker",
+];
+/// A protective system: doctrine, a fact sheet, the open analysis, and a table.
+const DEFENSIVE_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+/// A radar, a sonar and a signature: published figures, a textbook chapter, and a script.
+const RADAR_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+const SONAR_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+const STEALTH_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+/// A Rust crate read and checked: the code tools, the compiler and the tests, a command,
+/// and the reference.
+const RUST_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"file_outline",
+	"code_context",
+	"grep",
+	"find_symbol",
+	"ast_query",
+	"inspect_crate",
+	"cargo_check",
+	"cargo_test",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"shell",
+	"escalate_blocker",
+];
+/// A Python project read and checked: the files, a command for the linters and the tests,
+/// and the documentation.
+const PYTHON_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"file_outline",
+	"code_context",
+	"grep",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"shell",
+	"escalate_blocker",
+];
 
 /// Compile a request into a deterministic pack.
 ///
@@ -368,39 +433,47 @@ const HUNTER_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
 /// the pack built for it.
 pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 	let role = SwarmRole::parse(&request.role);
-	let (kind, names) =
-		if request.may_delegate && role.can_orchestrate(request.depth, request.max_depth) {
-			(ToolPackKind::Lead, LEAD_TOOLS)
-		} else if role.mutates_workspace() {
-			(ToolPackKind::Polecat, POLECAT_TOOLS)
-		} else {
-			match role {
-				SwarmRole::Analyst => (ToolPackKind::Analyst, ANALYST_TOOLS),
-				SwarmRole::Osint => (ToolPackKind::Osint, OSINT_TOOLS),
-				SwarmRole::Quant => (ToolPackKind::Quant, QUANT_TOOLS),
-				SwarmRole::Defense => (ToolPackKind::Defense, DEFENSE_TOOLS),
-				SwarmRole::Cyber => (ToolPackKind::Cyber, CYBER_TOOLS),
-				SwarmRole::Drone => (ToolPackKind::Drone, DRONE_TOOLS),
-				SwarmRole::Manufacturing => (ToolPackKind::Manufacturing, MANUFACTURING_TOOLS),
-				SwarmRole::Hardware => (ToolPackKind::Hardware, HARDWARE_TOOLS),
-				SwarmRole::Geopolitics => (ToolPackKind::Geopolitics, GEOPOLITICS_TOOLS),
-				SwarmRole::Legal => (ToolPackKind::Legal, LEGAL_TOOLS),
-				SwarmRole::Cfo => (ToolPackKind::Cfo, CFO_TOOLS),
-				SwarmRole::Collector => (ToolPackKind::Collector, COLLECTOR_TOOLS),
-				SwarmRole::Missile => (ToolPackKind::Missile, MISSILE_TOOLS),
-				SwarmRole::Industry => (ToolPackKind::Industry, INDUSTRY_TOOLS),
-				SwarmRole::Loitering => (ToolPackKind::Loitering, LOITERING_TOOLS),
-				SwarmRole::Hunter => (ToolPackKind::Hunter, HUNTER_TOOLS),
-				SwarmRole::Aerial => (ToolPackKind::Aerial, AERIAL_TOOLS),
-				SwarmRole::Maritime => (ToolPackKind::Maritime, MARITIME_TOOLS),
-				SwarmRole::AirSupremacy => (ToolPackKind::AirSupremacy, AIR_SUPREMACY_TOOLS),
-				SwarmRole::Land => (ToolPackKind::Land, LAND_TOOLS),
-				SwarmRole::Surveillance => (ToolPackKind::Surveillance, SURVEILLANCE_TOOLS),
-				SwarmRole::Counterintel => (ToolPackKind::Counterintel, COUNTERINTEL_TOOLS),
-				SwarmRole::Logistics => (ToolPackKind::Logistics, LOGISTICS_TOOLS),
-				_ => (ToolPackKind::Research, RESEARCH_TOOLS),
-			}
-		};
+	let (kind, names) = if request.may_delegate
+		&& role.can_orchestrate(request.depth, request.max_depth)
+	{
+		(ToolPackKind::Lead, LEAD_TOOLS)
+	} else if role.mutates_workspace() {
+		(ToolPackKind::Polecat, POLECAT_TOOLS)
+	} else {
+		match role {
+			SwarmRole::Analyst => (ToolPackKind::Analyst, ANALYST_TOOLS),
+			SwarmRole::Osint => (ToolPackKind::Osint, OSINT_TOOLS),
+			SwarmRole::Quant => (ToolPackKind::Quant, QUANT_TOOLS),
+			SwarmRole::Defense => (ToolPackKind::Defense, DEFENSE_TOOLS),
+			SwarmRole::Cyber => (ToolPackKind::Cyber, CYBER_TOOLS),
+			SwarmRole::Drone => (ToolPackKind::Drone, DRONE_TOOLS),
+			SwarmRole::Manufacturing => (ToolPackKind::Manufacturing, MANUFACTURING_TOOLS),
+			SwarmRole::Hardware => (ToolPackKind::Hardware, HARDWARE_TOOLS),
+			SwarmRole::Geopolitics => (ToolPackKind::Geopolitics, GEOPOLITICS_TOOLS),
+			SwarmRole::Legal => (ToolPackKind::Legal, LEGAL_TOOLS),
+			SwarmRole::Cfo => (ToolPackKind::Cfo, CFO_TOOLS),
+			SwarmRole::Collector => (ToolPackKind::Collector, COLLECTOR_TOOLS),
+			SwarmRole::Missile => (ToolPackKind::Missile, MISSILE_TOOLS),
+			SwarmRole::Industry => (ToolPackKind::Industry, INDUSTRY_TOOLS),
+			SwarmRole::Loitering => (ToolPackKind::Loitering, LOITERING_TOOLS),
+			SwarmRole::Hunter => (ToolPackKind::Hunter, HUNTER_TOOLS),
+			SwarmRole::Aerial => (ToolPackKind::Aerial, AERIAL_TOOLS),
+			SwarmRole::Maritime => (ToolPackKind::Maritime, MARITIME_TOOLS),
+			SwarmRole::AirSupremacy => (ToolPackKind::AirSupremacy, AIR_SUPREMACY_TOOLS),
+			SwarmRole::Land => (ToolPackKind::Land, LAND_TOOLS),
+			SwarmRole::Surveillance => (ToolPackKind::Surveillance, SURVEILLANCE_TOOLS),
+			SwarmRole::Counterintel => (ToolPackKind::Counterintel, COUNTERINTEL_TOOLS),
+			SwarmRole::Logistics => (ToolPackKind::Logistics, LOGISTICS_TOOLS),
+			SwarmRole::Infrastructure => (ToolPackKind::Infrastructure, INFRASTRUCTURE_TOOLS),
+			SwarmRole::Defensive => (ToolPackKind::Defensive, DEFENSIVE_TOOLS),
+			SwarmRole::Radar => (ToolPackKind::Radar, RADAR_TOOLS),
+			SwarmRole::Sonar => (ToolPackKind::Sonar, SONAR_TOOLS),
+			SwarmRole::Stealth => (ToolPackKind::Stealth, STEALTH_TOOLS),
+			SwarmRole::Rust => (ToolPackKind::Rust, RUST_TOOLS),
+			SwarmRole::Python => (ToolPackKind::Python, PYTHON_TOOLS),
+			_ => (ToolPackKind::Research, RESEARCH_TOOLS),
+		}
+	};
 	CompiledToolPack { kind, names }
 }
 
@@ -681,6 +754,13 @@ mod tests {
 			("isr", ToolPackKind::Surveillance),
 			("ci", ToolPackKind::Counterintel),
 			("supply", ToolPackKind::Logistics),
+			("critical_infrastructure", ToolPackKind::Infrastructure),
+			("air_defence", ToolPackKind::Defensive),
+			("radar", ToolPackKind::Radar),
+			("underwater_acoustics", ToolPackKind::Sonar),
+			("low_observables", ToolPackKind::Stealth),
+			("rust", ToolPackKind::Rust),
+			("py", ToolPackKind::Python),
 		] {
 			assert_eq!(pack(alias, 0, 4).kind, kind, "{alias}");
 		}
