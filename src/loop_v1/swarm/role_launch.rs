@@ -50,6 +50,29 @@ pub(crate) const ROLE_ALIASES: &[(&str, SwarmRole)] = &[
 	("manufacturing-specialist", SwarmRole::Manufacturing),
 	("industrial", SwarmRole::Manufacturing),
 	("production", SwarmRole::Manufacturing),
+	("hardware", SwarmRole::Hardware),
+	("hardware_engineer", SwarmRole::Hardware),
+	("electrical", SwarmRole::Hardware),
+	("electrical_engineer", SwarmRole::Hardware),
+	("ee", SwarmRole::Hardware),
+	("product_design", SwarmRole::Hardware),
+	("practical_engineering", SwarmRole::Hardware),
+	("geopolitics", SwarmRole::Geopolitics),
+	("geopolitical", SwarmRole::Geopolitics),
+	("geopolitical_analyst", SwarmRole::Geopolitics),
+	("international_relations", SwarmRole::Geopolitics),
+	("foreign_policy", SwarmRole::Geopolitics),
+	("legal", SwarmRole::Legal),
+	("law", SwarmRole::Legal),
+	("lawyer", SwarmRole::Legal),
+	("attorney", SwarmRole::Legal),
+	("legal_analyst", SwarmRole::Legal),
+	("cfo", SwarmRole::Cfo),
+	("accounting", SwarmRole::Cfo),
+	("accountant", SwarmRole::Cfo),
+	("cfo_strategist", SwarmRole::Cfo),
+	("controller", SwarmRole::Cfo),
+	("corporate_finance", SwarmRole::Cfo),
 ];
 
 /// Canonical role names exposed by the `swarm_orchestrate` schema.
@@ -65,6 +88,10 @@ pub(crate) const CANONICAL_ROLE_NAMES: &[&str] = &[
 	"cyber",
 	"drone",
 	"manufacturing",
+	"hardware",
+	"geopolitics",
+	"legal",
+	"cfo",
 ];
 
 fn canonical_role(raw: &str) -> Option<SwarmRole> {
@@ -91,7 +118,7 @@ pub fn parse(raw: Option<&str>) -> Result<(&'static str, SwarmRole), String> {
 		.map(|role| (role.as_str(), role))
 		.ok_or_else(|| {
 			format!(
-				"unknown subagent role `{raw}`; expected research, polecat/engineer, convoy_lead, rig_lead, or a specialist: analyst, osint, quant, defense, cyber, drone, manufacturing"
+				"unknown subagent role `{raw}`; expected research, polecat/engineer, convoy_lead, rig_lead, or a specialist: analyst, osint, quant, defense, cyber, drone, manufacturing, hardware, geopolitics, legal, cfo"
 			)
 		})
 }
@@ -109,7 +136,7 @@ pub(crate) fn parse_convoy(raw: Option<&str>) -> Result<SwarmRole, String> {
 		return Ok(SwarmRole::Polecat);
 	}
 	canonical_role(raw).ok_or_else(|| {
-		format!("unknown convoy task role `{raw}`; expected research, polecat/engineer, convoy_lead, rig_lead, or a specialist: analyst, osint, quant, defense, cyber, drone, manufacturing")
+		format!("unknown convoy task role `{raw}`; expected research, polecat/engineer, convoy_lead, rig_lead, or a specialist: analyst, osint, quant, defense, cyber, drone, manufacturing, hardware, geopolitics, legal, cfo")
 	})
 }
 
@@ -158,6 +185,10 @@ mod tests {
 			("manufacturing", SwarmRole::Manufacturing),
 			("industrial", SwarmRole::Manufacturing),
 			("production", SwarmRole::Manufacturing),
+			("ee", SwarmRole::Hardware),
+			("geopolitical", SwarmRole::Geopolitics),
+			("attorney", SwarmRole::Legal),
+			("controller", SwarmRole::Cfo),
 		];
 		for (raw, expected) in cases {
 			let (name, role) = parse(Some(raw)).expect("known alias");
@@ -271,6 +302,10 @@ mod tests {
 			SwarmRole::Analyst,
 			SwarmRole::Osint,
 			SwarmRole::Quant,
+			SwarmRole::Hardware,
+			SwarmRole::Geopolitics,
+			SwarmRole::Legal,
+			SwarmRole::Cfo,
 		] {
 			assert!(
 				!role.mutates_workspace(),

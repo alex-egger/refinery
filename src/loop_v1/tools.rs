@@ -905,6 +905,10 @@ mod tests {
 			"cyber",
 			"drone",
 			"manufacturing",
+			"hardware",
+			"geopolitics",
+			"legal",
+			"cfo",
 		] {
 			assert!(
 				!tool_names(role)
@@ -995,6 +999,10 @@ mod tests {
 			"cyber",
 			"drone",
 			"manufacturing",
+			"hardware",
+			"geopolitics",
+			"legal",
+			"cfo",
 		] {
 			let names = tool_names(role);
 			assert!(

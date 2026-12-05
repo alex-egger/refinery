@@ -579,6 +579,10 @@ fn delegate_schema_exposes_canonical_roles() {
 		"cyber",
 		"drone",
 		"manufacturing",
+		"hardware",
+		"geopolitics",
+		"legal",
+		"cfo",
 	] {
 		assert!(roles.contains(&json!(role)), "schema missing {role}");
 	}
@@ -1938,7 +1942,7 @@ mod skills_tests {
 		};
 		assert!(
 			error.starts_with(
-				"unknown skill `no-such-skill`; installed: cyber-review, data-analysis, ",
+				"unknown skill `no-such-skill`; installed: cfo-strategy, cyber-review, ",
 			),
 			"{error}"
 		);

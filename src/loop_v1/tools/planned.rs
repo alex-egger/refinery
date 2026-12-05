@@ -16,6 +16,10 @@ pub(crate) const PLANNED: &[&str] = &[
 	"contract_lookup",
 	"image_read",
 	"spc_chart",
+	"datasheet_lookup",
+	"country_profile",
+	"case_lookup",
+	"edgar_filing",
 ];
 
 #[derive(Debug, Clone, Deserialize)]
@@ -219,6 +223,197 @@ impl Tool for SpcChart {
 	}
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct DatasheetLookupArgs {
+	/// A part number, such as `TPS62840DLCR`.
+	pub part: String,
+	/// The manufacturer, when the part number alone does not say.
+	#[serde(default)]
+	pub manufacturer: Option<String>,
+}
+
+/// For the hardware specialist.
+pub struct DatasheetLookup;
+
+impl Tool for DatasheetLookup {
+	const NAME: &'static str = "datasheet_lookup";
+	type Error = ToolExecutionError;
+	type Args = DatasheetLookupArgs;
+	type Output = String;
+
+	fn description(&self) -> String {
+		"A part's datasheet by part number: who makes it, what it is, the package, the supply and temperature range, and a link to the PDF."
+			.to_string()
+	}
+
+	fn parameters(&self) -> Value {
+		json!({"type":"object","properties":{
+			"part":{"type":"string","description":"A part number, such as TPS62840DLCR"},
+			"manufacturer":{"type":"string","description":"The manufacturer, when the part number alone does not say"}
+		},"required":["part"]})
+	}
+
+	async fn call(
+		&self,
+		_ctx: &mut ToolContext,
+		args: Self::Args,
+	) -> Result<String, Self::Error> {
+		let _ = args;
+		todo!(
+			"datasheet_lookup: find the manufacturer's own page for the part through \
+			 `web::client_builder()` and read the first page of the datasheet for the package, the \
+			 supply range and the temperature range. Never quote a limit that was not read from \
+			 the PDF; a part that cannot be found is said so, and nothing is guessed"
+		)
+	}
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CountryProfileArgs {
+	/// A country's name or ISO 3166-1 alpha-3 code, such as `VNM`.
+	pub country: String,
+	/// World Bank indicators, such as `NY.GDP.MKTP.CD` or `SP.POP.TOTL`. A default set when omitted.
+	#[serde(default)]
+	pub indicators: Option<Vec<String>>,
+	/// The last year wanted. The latest year each indicator has, when omitted.
+	#[serde(default)]
+	pub year: Option<String>,
+}
+
+/// For the geopolitical analyst.
+pub struct CountryProfile;
+
+impl Tool for CountryProfile {
+	const NAME: &'static str = "country_profile";
+	type Error = ToolExecutionError;
+	type Args = CountryProfileArgs;
+	type Output = String;
+
+	fn description(&self) -> String {
+		"Public indicators for a country from the World Bank: population, GDP, GDP per capita, inflation, unemployment, trade, each with the year it was measured."
+			.to_string()
+	}
+
+	fn parameters(&self) -> Value {
+		json!({"type":"object","properties":{
+			"country":{"type":"string","description":"A country's name, or its three-letter code such as VNM"},
+			"indicators":{"type":"array","items":{"type":"string"},"description":"World Bank indicator codes; a default set when omitted"},
+			"year":{"type":"string","description":"The last year wanted; the latest each indicator has when omitted"}
+		},"required":["country"]})
+	}
+
+	async fn call(
+		&self,
+		_ctx: &mut ToolContext,
+		args: Self::Args,
+	) -> Result<String, Self::Error> {
+		let _ = args;
+		todo!(
+			"country_profile: GET https://api.worldbank.org/v2/country/{{code}}/indicator/{{code}}?format=json \
+			 through `web::client_builder()`, with the three-letter code looked up from /country \
+			 first when a name is given. Answer each indicator with its value and the year it was \
+			 measured, and say which indicator had nothing for a recent year"
+		)
+	}
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CaseLookupArgs {
+	/// A citation, such as `347 U.S. 483` or `410 U.S. 113`.
+	#[serde(default)]
+	pub citation: Option<String>,
+	/// A docket number, such as `21-476` or `1:21-cv-04015`.
+	#[serde(default)]
+	pub docket: Option<String>,
+}
+
+/// For the legal analyst.
+pub struct CaseLookup;
+
+impl Tool for CaseLookup {
+	const NAME: &'static str = "case_lookup";
+	type Error = ToolExecutionError;
+	type Args = CaseLookupArgs;
+	type Output = String;
+
+	fn description(&self) -> String {
+		"One US court case by citation or docket, from a public source: the court, the dates, the citation, and where the opinion begins."
+			.to_string()
+	}
+
+	fn parameters(&self) -> Value {
+		json!({"type":"object","properties":{
+			"citation":{"type":"string","description":"A citation, such as 347 U.S. 483"},
+			"docket":{"type":"string","description":"A docket number, such as 21-476"}
+		}})
+	}
+
+	async fn call(
+		&self,
+		_ctx: &mut ToolContext,
+		args: Self::Args,
+	) -> Result<String, Self::Error> {
+		let _ = args;
+		todo!(
+			"case_lookup: GET https://www.courtlistener.com/api/rest/v4/search/?q=… or with `o=` for \
+			 a docket, through `web::client_builder()`. Refuse a call that names neither. Answer \
+			 with the court, the date decided, the citation and the first lines of the opinion. \
+			 Later treatment only from what the answer states, and never a claim that a case is \
+			 still good law"
+		)
+	}
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct EdgarFilingArgs {
+	/// A ticker or a CIK, such as `AAPL` or `0000320193`.
+	pub company: String,
+	/// `10-K`, `10-Q`, `8-K`, `DEF 14A`. Every form when omitted.
+	#[serde(default)]
+	pub form: Option<String>,
+	/// The most filings to return: 20 unless asked, 100 at most.
+	#[serde(default)]
+	pub limit: Option<usize>,
+}
+
+/// For the accounting and CFO strategist.
+pub struct EdgarFiling;
+
+impl Tool for EdgarFiling {
+	const NAME: &'static str = "edgar_filing";
+	type Error = ToolExecutionError;
+	type Args = EdgarFilingArgs;
+	type Output = String;
+
+	fn description(&self) -> String {
+		"A US public company's filings from SEC EDGAR by ticker or CIK: the form, the period, the date filed, and the link to the document."
+			.to_string()
+	}
+
+	fn parameters(&self) -> Value {
+		json!({"type":"object","properties":{
+			"company":{"type":"string","description":"A ticker or a CIK, such as AAPL"},
+			"form":{"type":"string","description":"10-K, 10-Q, 8-K, DEF 14A; every form when omitted"},
+			"limit":{"type":"integer","description":"The most filings to return; 20 unless asked, 100 at most"}
+		},"required":["company"]})
+	}
+
+	async fn call(
+		&self,
+		_ctx: &mut ToolContext,
+		args: Self::Args,
+	) -> Result<String, Self::Error> {
+		let _ = args;
+		todo!(
+			"edgar_filing: map the ticker to a CIK with https://www.sec.gov/files/company_tickers.json, \
+			 then GET https://data.sec.gov/submissions/CIK##########.json, through \
+			 `web::client_builder()` with a User-Agent that names the harness and a contact, which \
+			 is the SEC's condition for using the API. Answer each filing with its form, its \
+			 period, the date it was filed and the URL of its primary document"
+		)
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -236,6 +431,10 @@ mod tests {
 			<ContractLookup as Tool>::NAME,
 			<ImageRead as Tool>::NAME,
 			<SpcChart as Tool>::NAME,
+			<DatasheetLookup as Tool>::NAME,
+			<CountryProfile as Tool>::NAME,
+			<CaseLookup as Tool>::NAME,
+			<EdgarFiling as Tool>::NAME,
 		];
 		assert_eq!(named, PLANNED);
 		let mut mounted: Vec<String> = ToolRegistry::new_lazy(&[])
@@ -269,5 +468,15 @@ mod tests {
 			serde_json::from_value::<ImageReadArgs>(json!({})).is_err(),
 			"`file` is required"
 		);
+		let args: EdgarFilingArgs =
+			serde_json::from_value(json!({ "company": "AAPL" })).unwrap();
+		assert_eq!(args.company, "AAPL");
+		assert!(
+			serde_json::from_value::<CountryProfileArgs>(json!({})).is_err(),
+			"`country` is required"
+		);
+		let args: CaseLookupArgs =
+			serde_json::from_value(json!({ "docket": "21-476" })).unwrap();
+		assert_eq!(args.docket.as_deref(), Some("21-476"));
 	}
 }

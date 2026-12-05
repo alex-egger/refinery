@@ -3,7 +3,8 @@
 use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
 	skills::{
-		self, CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DRONE_ANALYSIS, OSINT_METHOD,
+		self, CFO_STRATEGY, CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DRONE_ANALYSIS,
+		GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, LEGAL_ANALYSIS, OSINT_METHOD,
 		PRODUCTION_ANALYSIS, QUANT_RESEARCH,
 	},
 	swarm::types::{SwarmConfig, SwarmRole},
@@ -118,11 +119,15 @@ pub(crate) fn subagent_role_preamble(
 		| SwarmRole::Defense
 		| SwarmRole::Cyber
 		| SwarmRole::Drone
-		| SwarmRole::Manufacturing => specialist_preamble(role, depth, max_depth),
+		| SwarmRole::Manufacturing
+		| SwarmRole::Hardware
+		| SwarmRole::Geopolitics
+		| SwarmRole::Legal
+		| SwarmRole::Cfo => specialist_preamble(role, depth, max_depth),
 	}
 }
 
-/// What the three specialists share: a read-only leaf that carries its method.
+/// What the specialists share: a read-only leaf that carries its method.
 struct Specialist {
 	title: &'static str,
 	aliases: &'static str,
@@ -196,6 +201,42 @@ const MANUFACTURING: Specialist = Specialist {
 	machine: Some(data_env::summary),
 };
 
+const HARDWARE: Specialist = Specialist {
+	title: "Hardware and Product Design Engineer",
+	aliases: "canonical `hardware`; aliases `hardware_engineer`, `electrical`, `electrical_engineer`, `ee`, `product_design`, `practical_engineering`",
+	brief: "design a product and its electrical engineering: the requirement, a trade study, the parts, the tolerances and the cost",
+	tools: "`read_file` and `grep` read the design documents and the code, `pdf_read` opens a datasheet, `csv_profile` a bill of materials, `web_fetch` and `docs_search` find a part and its price, and `shell` runs a script over the numbers",
+	method: HARDWARE_DESIGN,
+	machine: Some(data_env::summary),
+};
+
+const GEOPOLITICS: Specialist = Specialist {
+	title: "Geopolitical Analyst",
+	aliases: "canonical `geopolitics`; aliases `geopolitical`, `geopolitical_analyst`, `international_relations`, `foreign_policy`",
+	brief: "analyse a region, an actor, a conflict or a decision from the public record",
+	tools: "`pdf_read` opens a report or a white paper, `csv_profile` a table of trade or aid, `web_fetch` and `docs_search` read the news and the think tanks, and `shell` runs a script",
+	method: GEOPOLITICAL_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const LEGAL: Specialist = Specialist {
+	title: "Legal Analyst",
+	aliases: "canonical `legal`; aliases `law`, `lawyer`, `attorney`, `legal_analyst`",
+	brief: "read a contract, a statute, a regulation or a dispute from the primary sources, and say when a lawyer is needed",
+	tools: "`read_file` and `grep` read the contract and the correspondence, `pdf_read` opens a filing or a statute, `web_fetch` and `docs_search` find the case and the regulation, and `shell` runs a script over a document set",
+	method: LEGAL_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const CFO: Specialist = Specialist {
+	title: "Accounting and CFO Strategist",
+	aliases: "canonical `cfo`; aliases `accounting`, `accountant`, `cfo_strategist`, `controller`, `corporate_finance`",
+	brief: "read the books: the statements, the runway, the burn, the unit economics and the covenants, and what a budget implies",
+	tools: "`csv_profile` reads a ledger export, `pdf_read` opens a statement or a filing, `web_fetch` and `docs_search` find a standard or a rate, and `shell` runs a script over the numbers",
+	method: CFO_STRATEGY,
+	machine: Some(data_env::summary),
+};
+
 /// The specialist's own entry; `None` for every other role.
 fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 	match role {
@@ -206,6 +247,10 @@ fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 		SwarmRole::Cyber => Some(&CYBER),
 		SwarmRole::Drone => Some(&DRONE),
 		SwarmRole::Manufacturing => Some(&MANUFACTURING),
+		SwarmRole::Hardware => Some(&HARDWARE),
+		SwarmRole::Geopolitics => Some(&GEOPOLITICS),
+		SwarmRole::Legal => Some(&LEGAL),
+		SwarmRole::Cfo => Some(&CFO),
 		_ => None,
 	}
 }
@@ -249,6 +294,10 @@ mod tests {
 			SwarmRole::Cyber,
 			SwarmRole::Drone,
 			SwarmRole::Manufacturing,
+			SwarmRole::Hardware,
+			SwarmRole::Geopolitics,
+			SwarmRole::Legal,
+			SwarmRole::Cfo,
 		] {
 			prompts.push(subagent_role_preamble(role, 1, 4, true));
 		}
@@ -265,6 +314,10 @@ mod tests {
 			(SwarmRole::Cyber, CYBER_REVIEW, "tls_cert"),
 			(SwarmRole::Drone, DRONE_ANALYSIS, "pdf_read"),
 			(SwarmRole::Manufacturing, PRODUCTION_ANALYSIS, "csv_profile"),
+			(SwarmRole::Hardware, HARDWARE_DESIGN, "pdf_read"),
+			(SwarmRole::Geopolitics, GEOPOLITICAL_ANALYSIS, "pdf_read"),
+			(SwarmRole::Legal, LEGAL_ANALYSIS, "pdf_read"),
+			(SwarmRole::Cfo, CFO_STRATEGY, "pdf_read"),
 		] {
 			let prompt = subagent_role_preamble(role, 2, 4, true);
 			assert!(prompt.contains("Depth 2/4"), "{role:?}");

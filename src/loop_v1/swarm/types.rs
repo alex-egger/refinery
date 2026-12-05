@@ -73,6 +73,18 @@ pub enum SwarmRole {
 	/// Manufacturing and industrial production specialist (leaf tier): a line's data, with the
 	/// analyst's tools.
 	Manufacturing,
+	/// Hardware and product design engineer (leaf tier): a requirement, a trade study, the parts,
+	/// the tolerances and the cost, with the datasheets.
+	Hardware,
+	/// Geopolitical analyst (leaf tier): a region, an actor, a conflict or a decision, from the
+	/// public record.
+	Geopolitics,
+	/// Legal analyst (leaf tier): a contract, a statute, a regulation or a dispute, from the
+	/// primary sources. Never legal advice.
+	Legal,
+	/// Accounting and CFO strategist (leaf tier): the statements, the runway, the unit economics
+	/// and the covenants.
+	Cfo,
 }
 
 impl SwarmRole {
@@ -94,6 +106,21 @@ impl SwarmRole {
 			| "manufacturing-specialist"
 			| "industrial"
 			| "production" => Self::Manufacturing,
+			"hardware"
+			| "hardware_engineer"
+			| "electrical"
+			| "electrical_engineer"
+			| "ee"
+			| "product_design"
+			| "practical_engineering" => Self::Hardware,
+			"geopolitics"
+			| "geopolitical"
+			| "geopolitical_analyst"
+			| "international_relations"
+			| "foreign_policy" => Self::Geopolitics,
+			"legal" | "law" | "lawyer" | "attorney" | "legal_analyst" => Self::Legal,
+			"cfo" | "accounting" | "accountant" | "cfo_strategist" | "controller"
+			| "corporate_finance" => Self::Cfo,
 			_ => Self::Research,
 		}
 	}
@@ -111,6 +138,10 @@ impl SwarmRole {
 			Self::Cyber => "cyber",
 			Self::Drone => "drone",
 			Self::Manufacturing => "manufacturing",
+			Self::Hardware => "hardware",
+			Self::Geopolitics => "geopolitics",
+			Self::Legal => "legal",
+			Self::Cfo => "cfo",
 		}
 	}
 
@@ -136,6 +167,10 @@ impl SwarmRole {
 			| Self::Defense
 			| Self::Cyber
 			| Self::Drone
+			| Self::Hardware
+			| Self::Geopolitics
+			| Self::Legal
+			| Self::Cfo
 			| Self::Manufacturing => cfg.lead_model.clone(),
 		}
 	}
@@ -153,6 +188,10 @@ impl SwarmRole {
 			| Self::Defense
 			| Self::Cyber
 			| Self::Drone
+			| Self::Hardware
+			| Self::Geopolitics
+			| Self::Legal
+			| Self::Cfo
 			| Self::Manufacturing => fallback_subagent_turns.clamp(20, 40),
 		}
 	}
@@ -250,6 +289,13 @@ mod tests {
 		assert_eq!(SwarmRole::parse("security"), SwarmRole::Cyber);
 		assert_eq!(SwarmRole::parse("uas"), SwarmRole::Drone);
 		assert_eq!(SwarmRole::parse("production"), SwarmRole::Manufacturing);
+		assert_eq!(SwarmRole::parse("ee"), SwarmRole::Hardware);
+		assert_eq!(
+			SwarmRole::parse("international_relations"),
+			SwarmRole::Geopolitics
+		);
+		assert_eq!(SwarmRole::parse("attorney"), SwarmRole::Legal);
+		assert_eq!(SwarmRole::parse("controller"), SwarmRole::Cfo);
 		for role in [
 			SwarmRole::Analyst,
 			SwarmRole::Osint,
@@ -258,6 +304,10 @@ mod tests {
 			SwarmRole::Cyber,
 			SwarmRole::Drone,
 			SwarmRole::Manufacturing,
+			SwarmRole::Hardware,
+			SwarmRole::Geopolitics,
+			SwarmRole::Legal,
+			SwarmRole::Cfo,
 		] {
 			assert!(!role.mutates_workspace());
 			assert!(!role.can_orchestrate(0, 4));

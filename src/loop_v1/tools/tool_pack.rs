@@ -53,6 +53,10 @@ pub(crate) enum ToolPackKind {
 	Cyber,
 	Drone,
 	Manufacturing,
+	Hardware,
+	Geopolitics,
+	Legal,
+	Cfo,
 }
 
 /// A compiled, ordered list of native tool names with no server state attached.
@@ -175,6 +179,25 @@ const CYBER_TOOLS: &[&str] = &[
 ];
 /// A line's production data gets what prices get.
 const MANUFACTURING_TOOLS: &[&str] = QUANT_TOOLS;
+/// Hardware and product design reads datasheets and a bill of materials, the code beside the
+/// hardware, and the web for a part and its price.
+const HARDWARE_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"pdf_read",
+	"web_fetch",
+	"docs_search",
+	"shell",
+	"escalate_blocker",
+];
+/// Geopolitical analysis works from the same documents and the same tables as defense.
+const GEOPOLITICS_TOOLS: &[&str] = DEFENSE_TOOLS;
+/// A legal read is a contract, a statute and the cases about it, with the correspondence beside.
+const LEGAL_TOOLS: &[&str] = HARDWARE_TOOLS;
+/// The books get what a datasheet gets: a table, a document, and a script.
+const CFO_TOOLS: &[&str] = HARDWARE_TOOLS;
 
 /// Compile a request into a deterministic pack.
 ///
@@ -198,6 +221,10 @@ pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 				SwarmRole::Cyber => (ToolPackKind::Cyber, CYBER_TOOLS),
 				SwarmRole::Drone => (ToolPackKind::Drone, DRONE_TOOLS),
 				SwarmRole::Manufacturing => (ToolPackKind::Manufacturing, MANUFACTURING_TOOLS),
+				SwarmRole::Hardware => (ToolPackKind::Hardware, HARDWARE_TOOLS),
+				SwarmRole::Geopolitics => (ToolPackKind::Geopolitics, GEOPOLITICS_TOOLS),
+				SwarmRole::Legal => (ToolPackKind::Legal, LEGAL_TOOLS),
+				SwarmRole::Cfo => (ToolPackKind::Cfo, CFO_TOOLS),
 				_ => (ToolPackKind::Research, RESEARCH_TOOLS),
 			}
 		};
@@ -356,6 +383,39 @@ mod tests {
 		] {
 			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Manufacturing, "{role}");
 		}
+		for role in [
+			"hardware",
+			"hardware_engineer",
+			"electrical",
+			"electrical_engineer",
+			"ee",
+			"product_design",
+			"practical_engineering",
+		] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Hardware, "{role}");
+		}
+		for role in [
+			"geopolitics",
+			"geopolitical",
+			"geopolitical_analyst",
+			"international_relations",
+			"foreign_policy",
+		] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Geopolitics, "{role}");
+		}
+		for role in ["legal", "law", "lawyer", "attorney", "legal_analyst"] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Legal, "{role}");
+		}
+		for role in [
+			"cfo",
+			"accounting",
+			"accountant",
+			"cfo_strategist",
+			"controller",
+			"corporate_finance",
+		] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Cfo, "{role}");
+		}
 	}
 
 	#[test]
@@ -378,6 +438,10 @@ mod tests {
 			pack("manufacturing", 5, 4).kind,
 			ToolPackKind::Manufacturing
 		);
+		assert_eq!(pack("hardware", 4, 4).kind, ToolPackKind::Hardware);
+		assert_eq!(pack("geopolitics", 5, 4).kind, ToolPackKind::Geopolitics);
+		assert_eq!(pack("legal", 4, 4).kind, ToolPackKind::Legal);
+		assert_eq!(pack("cfo", 5, 4).kind, ToolPackKind::Cfo);
 	}
 
 	#[test]
@@ -393,6 +457,10 @@ mod tests {
 			(pack("cyber", 1, 4), ToolPackKind::Cyber),
 			(pack("drone", 1, 4), ToolPackKind::Drone),
 			(pack("manufacturing", 1, 4), ToolPackKind::Manufacturing),
+			(pack("hardware", 1, 4), ToolPackKind::Hardware),
+			(pack("geopolitics", 1, 4), ToolPackKind::Geopolitics),
+			(pack("legal", 1, 4), ToolPackKind::Legal),
+			(pack("cfo", 1, 4), ToolPackKind::Cfo),
 		];
 		for (compiled, kind) in cases {
 			assert_eq!(compiled.kind, kind);

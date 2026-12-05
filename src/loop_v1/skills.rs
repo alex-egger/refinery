@@ -44,6 +44,11 @@ pub(crate) const CYBER_REVIEW: &str = include_str!("../../skills/cyber-review/SK
 pub(crate) const DRONE_ANALYSIS: &str = include_str!("../../skills/drone-analysis/SKILL.md");
 pub(crate) const PRODUCTION_ANALYSIS: &str =
 	include_str!("../../skills/production-analysis/SKILL.md");
+pub(crate) const HARDWARE_DESIGN: &str = include_str!("../../skills/hardware-design/SKILL.md");
+pub(crate) const GEOPOLITICAL_ANALYSIS: &str =
+	include_str!("../../skills/geopolitical-analysis/SKILL.md");
+pub(crate) const LEGAL_ANALYSIS: &str = include_str!("../../skills/legal-analysis/SKILL.md");
+pub(crate) const CFO_STRATEGY: &str = include_str!("../../skills/cfo-strategy/SKILL.md");
 
 pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("data-analysis", DATA_ANALYSIS),
@@ -53,6 +58,10 @@ pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("cyber-review", CYBER_REVIEW),
 	("drone-analysis", DRONE_ANALYSIS),
 	("production-analysis", PRODUCTION_ANALYSIS),
+	("hardware-design", HARDWARE_DESIGN),
+	("geopolitical-analysis", GEOPOLITICAL_ANALYSIS),
+	("legal-analysis", LEGAL_ANALYSIS),
+	("cfo-strategy", CFO_STRATEGY),
 ];
 
 /// A built-in skill's `SKILL.md`, by name.
@@ -786,10 +795,14 @@ mod tests {
 		assert_eq!(
 			names,
 			[
+				"cfo-strategy",
 				"cyber-review",
 				"data-analysis",
 				"defense-analysis",
 				"drone-analysis",
+				"geopolitical-analysis",
+				"hardware-design",
+				"legal-analysis",
 				"osint-method",
 				"production-analysis",
 				"quant-research",
