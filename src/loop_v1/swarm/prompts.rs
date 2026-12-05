@@ -2,7 +2,10 @@
 
 use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
-	skills::{self, DATA_ANALYSIS, OSINT_METHOD, QUANT_RESEARCH},
+	skills::{
+		self, CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DRONE_ANALYSIS, OSINT_METHOD,
+		PRODUCTION_ANALYSIS, QUANT_RESEARCH,
+	},
 	swarm::types::{SwarmConfig, SwarmRole},
 	tools::data_env,
 };
@@ -109,9 +112,13 @@ pub(crate) fn subagent_role_preamble(
 			 - Locate symbols, signatures, file outlines, and exact lines. Return a dense report citing paths, `LINE#HASH` spans, and type contracts.\n\
 			 - If reconnaissance cannot proceed, call `escalate_blocker(summary, details)` instead of guessing."
 		),
-		SwarmRole::Analyst | SwarmRole::Osint | SwarmRole::Quant => {
-			specialist_preamble(role, depth, max_depth)
-		}
+		SwarmRole::Analyst
+		| SwarmRole::Osint
+		| SwarmRole::Quant
+		| SwarmRole::Defense
+		| SwarmRole::Cyber
+		| SwarmRole::Drone
+		| SwarmRole::Manufacturing => specialist_preamble(role, depth, max_depth),
 	}
 }
 
@@ -153,12 +160,52 @@ const OSINT: Specialist = Specialist {
 	machine: None,
 };
 
+const DEFENSE: Specialist = Specialist {
+	title: "Defense Specialist",
+	aliases: "canonical `defense`; aliases `defense_specialist`, `defence`, `military`",
+	brief: "answer a question about a defense program, budget, policy or doctrine from the public record",
+	tools: "`pdf_read` opens a budget or a piece of doctrine, `csv_profile` reads a table, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
+	method: DEFENSE_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const CYBER: Specialist = Specialist {
+	title: "Cyber Specialist",
+	aliases: "canonical `cyber`; aliases `cyber_specialist`, `security`",
+	brief: "review a system's security from public advisories, from what its hosts publish about themselves, and with the scanners this machine has",
+	tools: "`read_file` and `grep` read the code under review, `csv_profile` a scan export, `dns_lookup`, `tls_cert` and `http_headers` ask a host about itself, `web_fetch` and `docs_search` find advisories, and `shell` runs a command",
+	method: CYBER_REVIEW,
+	machine: Some(data_env::security_summary),
+};
+
+const DRONE: Specialist = Specialist {
+	title: "Drone Warfare Specialist",
+	aliases: "canonical `drone`; aliases `drone_warfare`, `uas`",
+	brief: "analyse uncrewed systems and their use in conflict from the public record",
+	tools: "`pdf_read` opens a report, `csv_profile` a table of incidents, `web_fetch` and `docs_search` read the web, and `shell` runs a command on the user's own files",
+	method: DRONE_ANALYSIS,
+	machine: None,
+};
+
+const MANUFACTURING: Specialist = Specialist {
+	title: "Manufacturing and Industrial Production Specialist",
+	aliases: "canonical `manufacturing`; aliases `manufacturing_specialist`, `industrial`, `production`",
+	brief: "analyse a line's production data: throughput, yield, downtime and unit cost",
+	tools: "`csv_profile` reads the line's data, `docs_search` finds a standard, and `shell` runs a script",
+	method: PRODUCTION_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
 /// The specialist's own entry; `None` for every other role.
 fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 	match role {
 		SwarmRole::Analyst => Some(&ANALYST),
 		SwarmRole::Quant => Some(&QUANT),
 		SwarmRole::Osint => Some(&OSINT),
+		SwarmRole::Defense => Some(&DEFENSE),
+		SwarmRole::Cyber => Some(&CYBER),
+		SwarmRole::Drone => Some(&DRONE),
+		SwarmRole::Manufacturing => Some(&MANUFACTURING),
 		_ => None,
 	}
 }
@@ -198,6 +245,10 @@ mod tests {
 			SwarmRole::Analyst,
 			SwarmRole::Osint,
 			SwarmRole::Quant,
+			SwarmRole::Defense,
+			SwarmRole::Cyber,
+			SwarmRole::Drone,
+			SwarmRole::Manufacturing,
 		] {
 			prompts.push(subagent_role_preamble(role, 1, 4, true));
 		}
@@ -210,6 +261,10 @@ mod tests {
 			(SwarmRole::Analyst, DATA_ANALYSIS, "csv_profile"),
 			(SwarmRole::Quant, QUANT_RESEARCH, "csv_profile"),
 			(SwarmRole::Osint, OSINT_METHOD, "dns_lookup"),
+			(SwarmRole::Defense, DEFENSE_ANALYSIS, "pdf_read"),
+			(SwarmRole::Cyber, CYBER_REVIEW, "tls_cert"),
+			(SwarmRole::Drone, DRONE_ANALYSIS, "pdf_read"),
+			(SwarmRole::Manufacturing, PRODUCTION_ANALYSIS, "csv_profile"),
 		] {
 			let prompt = subagent_role_preamble(role, 2, 4, true);
 			assert!(prompt.contains("Depth 2/4"), "{role:?}");

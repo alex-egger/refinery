@@ -49,6 +49,10 @@ pub(crate) enum ToolPackKind {
 	Analyst,
 	Osint,
 	Quant,
+	Defense,
+	Cyber,
+	Drone,
+	Manufacturing,
 }
 
 /// A compiled, ordered list of native tool names with no server state attached.
@@ -141,6 +145,36 @@ const OSINT_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
+// Defense analysis reads what is published. A budget book, a piece of doctrine and a report are
+// documents first, so the pack carries `pdf_read`; a table of programs is profiled like any CSV.
+const DEFENSE_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"web_fetch",
+	"docs_search",
+	"pdf_read",
+	"shell",
+	"escalate_blocker",
+];
+/// Drone warfare analysis works from the same documents and the same tables.
+const DRONE_TOOLS: &[&str] = DEFENSE_TOOLS;
+/// A cyber review adds the code under review, and the lookups that show what a host exposes.
+const CYBER_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"dns_lookup",
+	"tls_cert",
+	"http_headers",
+	"web_fetch",
+	"docs_search",
+	"shell",
+	"escalate_blocker",
+];
+/// A line's production data gets what prices get.
+const MANUFACTURING_TOOLS: &[&str] = QUANT_TOOLS;
 
 /// Compile a request into a deterministic pack.
 ///
@@ -160,6 +194,10 @@ pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 				SwarmRole::Analyst => (ToolPackKind::Analyst, ANALYST_TOOLS),
 				SwarmRole::Osint => (ToolPackKind::Osint, OSINT_TOOLS),
 				SwarmRole::Quant => (ToolPackKind::Quant, QUANT_TOOLS),
+				SwarmRole::Defense => (ToolPackKind::Defense, DEFENSE_TOOLS),
+				SwarmRole::Cyber => (ToolPackKind::Cyber, CYBER_TOOLS),
+				SwarmRole::Drone => (ToolPackKind::Drone, DRONE_TOOLS),
+				SwarmRole::Manufacturing => (ToolPackKind::Manufacturing, MANUFACTURING_TOOLS),
 				_ => (ToolPackKind::Research, RESEARCH_TOOLS),
 			}
 		};
@@ -294,6 +332,30 @@ mod tests {
 		] {
 			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Quant, "{role}");
 		}
+		for role in [
+			"defense",
+			"defense_specialist",
+			"defense-specialist",
+			"defence",
+			"military",
+		] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Defense, "{role}");
+		}
+		for role in ["cyber", "cyber_specialist", "cyber-specialist", "security"] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Cyber, "{role}");
+		}
+		for role in ["drone", "drone_warfare", "drone-warfare", "uas"] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Drone, "{role}");
+		}
+		for role in [
+			"manufacturing",
+			"manufacturing_specialist",
+			"manufacturing-specialist",
+			"industrial",
+			"production",
+		] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Manufacturing, "{role}");
+		}
 	}
 
 	#[test]
@@ -309,6 +371,13 @@ mod tests {
 		assert_eq!(pack("analyst", 4, 4).kind, ToolPackKind::Analyst);
 		assert_eq!(pack("osint", 5, 4).kind, ToolPackKind::Osint);
 		assert_eq!(pack("quant", 4, 4).kind, ToolPackKind::Quant);
+		assert_eq!(pack("defense", 4, 4).kind, ToolPackKind::Defense);
+		assert_eq!(pack("cyber", 5, 4).kind, ToolPackKind::Cyber);
+		assert_eq!(pack("drone", 4, 4).kind, ToolPackKind::Drone);
+		assert_eq!(
+			pack("manufacturing", 5, 4).kind,
+			ToolPackKind::Manufacturing
+		);
 	}
 
 	#[test]
@@ -320,6 +389,10 @@ mod tests {
 			(pack("analyst", 1, 4), ToolPackKind::Analyst),
 			(pack("osint", 1, 4), ToolPackKind::Osint),
 			(pack("quant", 1, 4), ToolPackKind::Quant),
+			(pack("defense", 1, 4), ToolPackKind::Defense),
+			(pack("cyber", 1, 4), ToolPackKind::Cyber),
+			(pack("drone", 1, 4), ToolPackKind::Drone),
+			(pack("manufacturing", 1, 4), ToolPackKind::Manufacturing),
 		];
 		for (compiled, kind) in cases {
 			assert_eq!(compiled.kind, kind);
@@ -366,6 +439,10 @@ mod tests {
 		assert_eq!(
 			compile(&ToolPackRequest::new("analyst", 1, 4).with_may_delegate(false)).kind,
 			ToolPackKind::Analyst
+		);
+		assert_eq!(
+			compile(&ToolPackRequest::new("cyber", 1, 4).with_may_delegate(false)).kind,
+			ToolPackKind::Cyber
 		);
 		assert_eq!(
 			pack("lead", 1, 4).kind,

@@ -168,6 +168,10 @@ mod tests {
 			("osint", SwarmRole::Osint),
 			("osint-specialist", SwarmRole::Osint),
 			("quant", SwarmRole::Quant),
+			("defense", SwarmRole::Defense),
+			("cyber", SwarmRole::Cyber),
+			("drone", SwarmRole::Drone),
+			("manufacturing", SwarmRole::Manufacturing),
 			("financial_analyst", SwarmRole::Quant),
 			("finance", SwarmRole::Quant),
 		];

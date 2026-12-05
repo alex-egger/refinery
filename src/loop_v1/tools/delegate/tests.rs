@@ -575,6 +575,10 @@ fn delegate_schema_exposes_canonical_roles() {
 		"analyst",
 		"osint",
 		"quant",
+		"defense",
+		"cyber",
+		"drone",
+		"manufacturing",
 	] {
 		assert!(roles.contains(&json!(role)), "schema missing {role}");
 	}
@@ -1934,7 +1938,7 @@ mod skills_tests {
 		};
 		assert!(
 			error.starts_with(
-				"unknown skill `no-such-skill`; installed: data-analysis, osint-method, ",
+				"unknown skill `no-such-skill`; installed: cyber-review, data-analysis, ",
 			),
 			"{error}"
 		);

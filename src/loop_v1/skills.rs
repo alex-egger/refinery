@@ -38,11 +38,21 @@ const SKILL_FILE: &str = "SKILL.md";
 pub(crate) const DATA_ANALYSIS: &str = include_str!("../../skills/data-analysis/SKILL.md");
 pub(crate) const QUANT_RESEARCH: &str = include_str!("../../skills/quant-research/SKILL.md");
 pub(crate) const OSINT_METHOD: &str = include_str!("../../skills/osint-method/SKILL.md");
+pub(crate) const DEFENSE_ANALYSIS: &str =
+	include_str!("../../skills/defense-analysis/SKILL.md");
+pub(crate) const CYBER_REVIEW: &str = include_str!("../../skills/cyber-review/SKILL.md");
+pub(crate) const DRONE_ANALYSIS: &str = include_str!("../../skills/drone-analysis/SKILL.md");
+pub(crate) const PRODUCTION_ANALYSIS: &str =
+	include_str!("../../skills/production-analysis/SKILL.md");
 
 pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("data-analysis", DATA_ANALYSIS),
 	("quant-research", QUANT_RESEARCH),
 	("osint-method", OSINT_METHOD),
+	("defense-analysis", DEFENSE_ANALYSIS),
+	("cyber-review", CYBER_REVIEW),
+	("drone-analysis", DRONE_ANALYSIS),
+	("production-analysis", PRODUCTION_ANALYSIS),
 ];
 
 /// A built-in skill's `SKILL.md`, by name.
@@ -776,8 +786,12 @@ mod tests {
 		assert_eq!(
 			names,
 			[
+				"cyber-review",
 				"data-analysis",
+				"defense-analysis",
+				"drone-analysis",
 				"osint-method",
+				"production-analysis",
 				"quant-research",
 				"release-checklist"
 			]
