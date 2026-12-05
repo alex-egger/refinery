@@ -3,6 +3,7 @@
 use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
 	swarm::types::{SwarmConfig, SwarmRole},
+	tools::data_env,
 };
 
 /// Dedicated system prompt instructing the Mayor (Depth 0) on Gas Town N-tier swarm orchestration.
@@ -104,7 +105,68 @@ pub(crate) fn subagent_role_preamble(
 			 - Locate symbols, signatures, file outlines, and exact lines. Return a dense report citing paths, `LINE#HASH` spans, and type contracts.\n\
 			 - If reconnaissance cannot proceed, call `escalate_blocker(summary, details)` instead of guessing."
 		),
+		SwarmRole::Analyst | SwarmRole::Osint | SwarmRole::Quant => {
+			specialist_preamble(role, depth, max_depth)
+		}
 	}
+}
+
+/// What the three specialists share: a read-only leaf.
+struct Specialist {
+	title: &'static str,
+	aliases: &'static str,
+	brief: &'static str,
+	tools: &'static str,
+	/// What the prompt says is installed on this machine: the data tools, or the scanners.
+	machine: Option<fn() -> String>,
+}
+
+const ANALYST: Specialist = Specialist {
+	title: "Data Analyst",
+	aliases: "canonical `analyst`; aliases `data_analyst`, `data-analyst`, `analytics`",
+	brief: "profile and analyse the data in this workspace",
+	tools: "`csv_profile` reads a CSV or TSV, and `shell` runs a script",
+	machine: Some(data_env::summary),
+};
+
+const QUANT: Specialist = Specialist {
+	title: "Quantitative Analyst",
+	aliases: "canonical `quant`; aliases `quant_analyst`, `financial_analyst`, `finance`",
+	brief: "research prices, returns, volatility and strategies from the data in this workspace",
+	tools: "`csv_profile` reads a CSV or TSV, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
+	machine: Some(data_env::summary),
+};
+
+const OSINT: Specialist = Specialist {
+	title: "OSINT Specialist",
+	aliases: "canonical `osint`; aliases `osint_specialist`, `osint-specialist`",
+	brief: "research a name from public sources",
+	tools: "`dns_lookup`, `tls_cert` and `http_headers` ask a host about itself, `web_fetch` and `docs_search` read the web, and `shell` runs a command such as `whois`",
+	machine: None,
+};
+
+/// The specialist's own entry; `None` for every other role.
+fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
+	match role {
+		SwarmRole::Analyst => Some(&ANALYST),
+		SwarmRole::Quant => Some(&QUANT),
+		SwarmRole::Osint => Some(&OSINT),
+		_ => None,
+	}
+}
+
+/// A specialist's preamble: one shape, its own tools and method.
+fn specialist_preamble(role: SwarmRole, depth: usize, max_depth: usize) -> String {
+	let spec = specialist(role).expect("only the specialists reach this preamble");
+	let machine = spec.machine.map_or_else(String::new, |summary| {
+		format!("\n - On this machine: {}", summary())
+	});
+	format!(
+		"You are a **{}** ({}), a read-only specialist at Depth {depth}/{max_depth}.\n\
+		 - You {}. You cannot edit files and must not delegate: {}. Every `shell` command waits for the user's approval.\n\
+		 - For a blocking contradiction, call `escalate_blocker(summary, details)` instead of guessing.{machine}",
+		spec.title, spec.aliases, spec.brief, spec.tools
+	)
 }
 
 #[cfg(test)]
@@ -118,10 +180,45 @@ mod tests {
 			SwarmRole::ConvoyLead,
 			SwarmRole::Polecat,
 			SwarmRole::Research,
+			SwarmRole::Analyst,
+			SwarmRole::Osint,
+			SwarmRole::Quant,
 		] {
 			prompts.push(subagent_role_preamble(role, 1, 4, true));
 		}
 		prompts
+	}
+
+	#[test]
+	fn specialists_get_no_write_or_delegation_tools() {
+		for (role, first_tool) in [
+			(SwarmRole::Analyst, "csv_profile"),
+			(SwarmRole::Quant, "csv_profile"),
+			(SwarmRole::Osint, "dns_lookup"),
+		] {
+			let prompt = subagent_role_preamble(role, 2, 4, true);
+			assert!(prompt.contains("Depth 2/4"), "{role:?}");
+			assert!(prompt.contains("escalate_blocker"), "{role:?}");
+			assert!(prompt.contains(first_tool), "{role:?}");
+			assert!(prompt.contains("waits for the user's approval"), "{role:?}");
+			for absent in [
+				"write_file",
+				"delegate_task",
+				"swarm_orchestrate",
+				"---\nname:",
+			] {
+				assert!(
+					!prompt.contains(absent),
+					"{role:?} must not mention `{absent}`"
+				);
+			}
+		}
+		let analyst = subagent_role_preamble(SwarmRole::Analyst, 1, 4, false);
+		assert!(
+			!analyst.contains("docs_search"),
+			"the analyst pack has no docs_search"
+		);
+		assert!(subagent_role_preamble(SwarmRole::Quant, 1, 4, false).contains("docs_search"));
 	}
 
 	#[test]

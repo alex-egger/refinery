@@ -54,6 +54,15 @@ pub enum SwarmRole {
 	ConvoyLead,
 	/// High-tier epic orchestrator: decomposes Rigs into Convoys and manages Convoy Leads.
 	RigLead,
+	/// Data analyst (leaf tier): profiles a workspace's CSV or TSV and runs pandas or polars on
+	/// it through `shell`, every command behind the user's approval.
+	Analyst,
+	/// Open-source intelligence specialist (leaf tier): DNS, certificate and HTTP lookups plus
+	/// the public web.
+	Osint,
+	/// Quantitative / financial analyst (leaf tier): the analyst's tools and method, turned to
+	/// prices, returns, volatility and backtests.
+	Quant,
 }
 
 impl SwarmRole {
@@ -62,6 +71,10 @@ impl SwarmRole {
 			"polecat" | "engineer" | "worker" | "impl" => Self::Polecat,
 			"convoy_lead" | "convoy-lead" | "lead" | "planner" => Self::ConvoyLead,
 			"rig_lead" | "rig-lead" | "epic_lead" | "architect" => Self::RigLead,
+			"analyst" | "data_analyst" | "data-analyst" | "analytics" => Self::Analyst,
+			"osint" | "osint_specialist" | "osint-specialist" => Self::Osint,
+			"quant" | "quant_analyst" | "quant-analyst" | "financial_analyst"
+			| "financial-analyst" | "finance" => Self::Quant,
 			_ => Self::Research,
 		}
 	}
@@ -72,6 +85,9 @@ impl SwarmRole {
 			Self::Polecat => "polecat",
 			Self::ConvoyLead => "convoy_lead",
 			Self::RigLead => "rig_lead",
+			Self::Analyst => "analyst",
+			Self::Osint => "osint",
+			Self::Quant => "quant",
 		}
 	}
 
@@ -91,6 +107,7 @@ impl SwarmRole {
 		match self {
 			Self::RigLead | Self::ConvoyLead => cfg.lead_model.clone(),
 			Self::Polecat | Self::Research => cfg.worker_model.clone(),
+			Self::Analyst | Self::Osint | Self::Quant => cfg.lead_model.clone(),
 		}
 	}
 
@@ -100,7 +117,9 @@ impl SwarmRole {
 			Self::RigLead => fallback_subagent_turns.max(80),
 			Self::ConvoyLead => fallback_subagent_turns.max(60),
 			Self::Polecat => fallback_subagent_turns.clamp(25, 60),
-			Self::Research => fallback_subagent_turns.clamp(20, 40),
+			Self::Research | Self::Analyst | Self::Osint | Self::Quant => {
+				fallback_subagent_turns.clamp(20, 40)
+			}
 		}
 	}
 }
@@ -189,6 +208,17 @@ mod tests {
 		assert_eq!(SwarmRole::parse("convoy_lead"), SwarmRole::ConvoyLead);
 		assert_eq!(SwarmRole::parse("rig_lead"), SwarmRole::RigLead);
 		assert_eq!(SwarmRole::parse("research"), SwarmRole::Research);
+		assert_eq!(SwarmRole::parse("analyst"), SwarmRole::Analyst);
+		assert_eq!(SwarmRole::parse("Data-Analyst"), SwarmRole::Analyst);
+		assert_eq!(SwarmRole::parse("osint_specialist"), SwarmRole::Osint);
+		assert_eq!(SwarmRole::parse("financial-analyst"), SwarmRole::Quant);
+		for role in [SwarmRole::Analyst, SwarmRole::Osint, SwarmRole::Quant] {
+			assert!(!role.mutates_workspace());
+			assert!(!role.can_orchestrate(0, 4));
+			assert_eq!(role.default_model(&SwarmConfig::default()), ModelSpec::Glm);
+			assert_eq!(role.default_max_turns(80), 40);
+			assert_eq!(role.default_max_turns(30), 30);
+		}
 
 		assert!(SwarmRole::ConvoyLead.can_orchestrate(1, 4));
 		assert!(!SwarmRole::ConvoyLead.can_orchestrate(4, 4));

@@ -19,11 +19,31 @@ pub(crate) const ROLE_ALIASES: &[(&str, SwarmRole)] = &[
 	("rig-lead", SwarmRole::RigLead),
 	("epic_lead", SwarmRole::RigLead),
 	("architect", SwarmRole::RigLead),
+	("analyst", SwarmRole::Analyst),
+	("data_analyst", SwarmRole::Analyst),
+	("data-analyst", SwarmRole::Analyst),
+	("analytics", SwarmRole::Analyst),
+	("osint", SwarmRole::Osint),
+	("osint_specialist", SwarmRole::Osint),
+	("osint-specialist", SwarmRole::Osint),
+	("quant", SwarmRole::Quant),
+	("quant_analyst", SwarmRole::Quant),
+	("quant-analyst", SwarmRole::Quant),
+	("financial_analyst", SwarmRole::Quant),
+	("financial-analyst", SwarmRole::Quant),
+	("finance", SwarmRole::Quant),
 ];
 
 /// Canonical role names exposed by the `swarm_orchestrate` schema.
-pub(crate) const CANONICAL_ROLE_NAMES: &[&str] =
-	&["research", "polecat", "convoy_lead", "rig_lead"];
+pub(crate) const CANONICAL_ROLE_NAMES: &[&str] = &[
+	"research",
+	"polecat",
+	"convoy_lead",
+	"rig_lead",
+	"analyst",
+	"osint",
+	"quant",
+];
 
 fn canonical_role(raw: &str) -> Option<SwarmRole> {
 	let normalized = raw.trim().to_ascii_lowercase();
@@ -49,7 +69,7 @@ pub fn parse(raw: Option<&str>) -> Result<(&'static str, SwarmRole), String> {
 		.map(|role| (role.as_str(), role))
 		.ok_or_else(|| {
 			format!(
-				"unknown subagent role `{raw}`; expected research, polecat/engineer, convoy_lead, or rig_lead"
+				"unknown subagent role `{raw}`; expected research, polecat/engineer, convoy_lead, rig_lead, or a specialist: analyst, osint, quant"
 			)
 		})
 }
@@ -67,7 +87,7 @@ pub(crate) fn parse_convoy(raw: Option<&str>) -> Result<SwarmRole, String> {
 		return Ok(SwarmRole::Polecat);
 	}
 	canonical_role(raw).ok_or_else(|| {
-		format!("unknown convoy task role `{raw}`; expected research, polecat/engineer, convoy_lead, or rig_lead")
+		format!("unknown convoy task role `{raw}`; expected research, polecat/engineer, convoy_lead, rig_lead, or a specialist: analyst, osint, quant")
 	})
 }
 
@@ -97,6 +117,14 @@ mod tests {
 			("rig_lead", SwarmRole::RigLead),
 			("architect", SwarmRole::RigLead),
 			("research", SwarmRole::Research),
+			("analyst", SwarmRole::Analyst),
+			("data-analyst", SwarmRole::Analyst),
+			("analytics", SwarmRole::Analyst),
+			("osint", SwarmRole::Osint),
+			("OSINT_SPECIALIST", SwarmRole::Osint),
+			("quant", SwarmRole::Quant),
+			("financial_analyst", SwarmRole::Quant),
+			("finance", SwarmRole::Quant),
 		];
 		for (raw, expected) in cases {
 			let (name, role) = parse(Some(raw)).expect("known alias");
@@ -193,7 +221,7 @@ mod tests {
 		for &(alias, role) in ROLE_ALIASES {
 			assert!(
 				CANONICAL_ROLE_NAMES.contains(&role.as_str()),
-				"alias `{alias}` maps outside the canonical four"
+				"alias `{alias}` maps outside the canonical names"
 			);
 		}
 	}
@@ -207,6 +235,9 @@ mod tests {
 			SwarmRole::Research,
 			SwarmRole::ConvoyLead,
 			SwarmRole::RigLead,
+			SwarmRole::Analyst,
+			SwarmRole::Osint,
+			SwarmRole::Quant,
 		] {
 			assert!(
 				!role.mutates_workspace(),
@@ -214,7 +245,7 @@ mod tests {
 			);
 			assert_eq!(
 				role.can_orchestrate(0, 1),
-				!matches!(role, SwarmRole::Research)
+				matches!(role, SwarmRole::ConvoyLead | SwarmRole::RigLead)
 			);
 		}
 	}

@@ -12,6 +12,8 @@
 //! - [`ast_query`]: AST-aware Rust code query, signature extraction, and validation (`ast_query`).
 //! - [`cargo`]: `serde`-parsed `cargo_check`/`clippy`, `cargo_test`, `cargo_fmt`, and `cargo_verify`.
 //! - [`image_gen`]: an image drawn into the workspace (`image_gen`), on this machine or in the cloud.
+//! - [`data`]: a profile of a workspace CSV or TSV (`csv_profile`).
+//! - [`osint`]: what a name publishes about itself (`dns_lookup`, `tls_cert`, `http_headers`).
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
@@ -20,6 +22,8 @@ mod ast_query;
 pub(crate) mod cargo;
 pub(crate) mod checkpoint;
 mod code_context;
+mod data;
+pub(crate) mod data_env;
 pub(crate) mod delegate;
 pub(crate) mod diff;
 mod find_symbol;
@@ -32,6 +36,7 @@ mod inspect_crate;
 // Kept as the legacy lead-pack behavior gate exercised by tool_pack tests.
 #[allow(dead_code)]
 mod lead;
+mod osint;
 mod outline;
 mod pdf;
 pub(crate) mod permissions;
@@ -73,7 +78,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 30;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 34;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -104,6 +109,10 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"commit_host_patch",
 	"web_fetch",
 	"docs_search",
+	"csv_profile",
+	"dns_lookup",
+	"tls_cert",
+	"http_headers",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -131,6 +140,10 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"commit_host_patch",
 	"web_fetch",
 	"docs_search",
+	"csv_profile",
+	"dns_lookup",
+	"tls_cert",
+	"http_headers",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -165,6 +178,10 @@ pub(crate) const MAYOR_NATIVE_TOOL_NAMES: &[&str] = &[
 	"swarm_orchestrate",
 	"web_fetch",
 	"docs_search",
+	"csv_profile",
+	"dns_lookup",
+	"tls_cert",
+	"http_headers",
 	"pdf_read",
 ];
 
@@ -276,6 +293,22 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 		m.insert(
 			"docs_search",
 			json_serialized_len(&rig::tool::tool_definition(&web::DocsSearch)),
+		);
+		m.insert(
+			"csv_profile",
+			json_serialized_len(&rig::tool::tool_definition(&data::CsvProfile)),
+		);
+		m.insert(
+			"dns_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&osint::DnsLookup)),
+		);
+		m.insert(
+			"tls_cert",
+			json_serialized_len(&rig::tool::tool_definition(&osint::TlsCert)),
+		);
+		m.insert(
+			"http_headers",
+			json_serialized_len(&rig::tool::tool_definition(&osint::HttpHeaders)),
 		);
 		m.insert(
 			"pdf_read",
@@ -497,6 +530,10 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(host_patch::CommitHostPatch)
 		.tool(web::WebFetch)
 		.tool(web::DocsSearch)
+		.tool(data::CsvProfile)
+		.tool(osint::DnsLookup)
+		.tool(osint::TlsCert)
+		.tool(osint::HttpHeaders)
 		.tool(pdf::PdfRead)
 		.tool(pdf::PdfWrite)
 		.tool(shell::Shell)
@@ -819,7 +856,15 @@ mod tests {
 		assert!(!mayor.iter().any(|name| name == "commit_host_patch"));
 		assert!(!MAYOR_NATIVE_TOOL_NAMES.contains(&"commit_host_patch"));
 
-		for role in ["engineer", "polecat", "convoy_lead", "research"] {
+		for role in [
+			"engineer",
+			"polecat",
+			"convoy_lead",
+			"research",
+			"analyst",
+			"osint",
+			"quant",
+		] {
 			assert!(
 				!tool_names(role)
 					.iter()
@@ -896,7 +941,16 @@ mod tests {
 	/// Worker escalation is mounted on every child sandbox, never on the host server.
 	#[test]
 	fn all_swarm_worker_roles_get_escalate_blocker() {
-		for role in ["research", "polecat", "engineer", "convoy_lead", "rig_lead"] {
+		for role in [
+			"research",
+			"polecat",
+			"engineer",
+			"convoy_lead",
+			"rig_lead",
+			"analyst",
+			"osint",
+			"quant",
+		] {
 			let names = tool_names(role);
 			assert!(
 				names.iter().any(|n| n == "escalate_blocker"),

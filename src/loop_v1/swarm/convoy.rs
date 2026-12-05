@@ -162,6 +162,14 @@ mod tests {
 			("rig-lead", SwarmRole::RigLead),
 			("epic_lead", SwarmRole::RigLead),
 			("architect", SwarmRole::RigLead),
+			("analyst", SwarmRole::Analyst),
+			("data-analyst", SwarmRole::Analyst),
+			("analytics", SwarmRole::Analyst),
+			("osint", SwarmRole::Osint),
+			("osint-specialist", SwarmRole::Osint),
+			("quant", SwarmRole::Quant),
+			("financial_analyst", SwarmRole::Quant),
+			("finance", SwarmRole::Quant),
 		];
 		let specs: Vec<ConvoyTaskSpec> = cases
 			.iter()
