@@ -223,7 +223,7 @@ fn truncate_chars(text: String, max: usize) -> (String, bool) {
 	(output, true)
 }
 
-fn render_text_pdf(
+pub(super) fn render_text_pdf(
 	content: &str,
 	title: &str,
 ) -> Result<(Vec<u8>, usize, usize), ToolExecutionError> {

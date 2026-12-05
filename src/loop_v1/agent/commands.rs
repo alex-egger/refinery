@@ -45,6 +45,7 @@ mod parsing;
 mod paste;
 mod permissions;
 mod skills;
+mod sources;
 mod status;
 mod summary;
 mod tasks;
@@ -157,6 +158,7 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Skills => skills::handle_skills_command(tui)?,
 		ParsedCommand::Memory(arg) => memory::handle_memory_command(tui, arg).await?,
 		ParsedCommand::Usage => memory::handle_usage_command(tui).await?,
+		ParsedCommand::Sources(arg) => sources::handle_sources_command(tui, arg).await?,
 		ParsedCommand::Status => status::handle_status_command(tui)?,
 		ParsedCommand::Tools => {
 			let mcp_label = if mcp_connected.is_empty() {

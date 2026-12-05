@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO pages (source_id, unit, label, text) VALUES (?1, ?2, ?3, ?4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "d93e9d2c79ffa1b4e5dd53f566ace3451fc262fc3b3b1b48be8ca11f1a737b9c"
+}

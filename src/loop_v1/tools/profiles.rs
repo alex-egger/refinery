@@ -40,6 +40,8 @@ const FULL: &[&str] = &[
 	"skill",
 	"recall",
 	"remember",
+	"source_search",
+	"source_open",
 	"pdf_read",
 	"image_gen",
 	"pdf_write",
