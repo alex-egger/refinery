@@ -1,0 +1,47 @@
+---
+name: maritime-analysis
+description: A naval platform class, a fleet plan, a shipbuilding budget, a sea lane or a chokepoint, from the public record. Load for "navy", "fleet size", "shipbuilding", "chokepoint", "sea lane", "mine warfare", "submarine force".
+---
+
+# Maritime analysis
+
+## Name what is asked
+
+1. A platform class, a fleet, a shipbuilding plan, a budget line, a sea lane, a chokepoint, or a kind of warfare: surface, submarine, mine, amphibious. Each is answered by a different document.
+2. Say which navy and which date. A class in service, a class on order and a class planned are three different counts.
+
+## Platforms and fleets
+
+1. The published specification for a class: displacement, speed, range, complement, and its fit at the level the fact sheet gives. Conditions and dates with every figure.
+2. The fleet as the service's own document counts it: in commission, laid up, on order. Name the document and its fiscal year.
+3. Shipbuilding: the navy's plan and the budget request's lines, in then-year and constant dollars. A ship appropriated, a ship awarded and a ship delivered are three different things, with three dates.
+
+## Geography
+
+1. Sea lanes, chokepoints and exclusive economic zones as published charts, law of the sea instruments and open analysis describe them. A width, a depth and a traffic figure come with their source and date.
+2. A closure or a hazard is reported as the notice says it: who issued it, when, and what it covers.
+
+## Kinds of warfare
+
+1. Surface, submarine, mine and amphibious warfare from open publications: service doctrine, congressional research, the naval war colleges' presses, think tanks. What a kind of warfare is and what it costs, not how to conduct one.
+
+## Tables
+
+- A shipbuilding table, an inventory or a budget: `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.
+
+## Sources and citations
+
+- `pdf_read` for a document in the workspace, `web_fetch` for one on the web. What `web_fetch` keeps is a source with a number: cite it as `[S12]`.
+- What was fetched before: `source_search` finds it and `source_open` reads it.
+
+## Rules
+
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- It plans no real operation and helps target no one: no track, no transit and no position of a named unit. Nothing here designs or improves a weapon.
+
+## Report
+
+- One claim per line, and its source and date next to it.
+- Every figure with its conditions and its date.
+- Separate what the document says from what you infer from it.
+- Say what could not be found in public sources.

@@ -30,3 +30,4 @@ description: A defense program, budget or doctrine, from the public record. Load
 - One claim per line, and its source and date next to it.
 - Separate what the document says from what you infer from it.
 - Say what could not be found in public sources.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

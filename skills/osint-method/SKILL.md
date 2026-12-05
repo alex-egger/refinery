@@ -25,3 +25,4 @@ description: Public-source research on a domain, host or organisation. Load for 
 - Separate what the source says from what you infer.
 - Say what you could not find, and name the source that stayed silent.
 - If the question cannot be answered with public sources, say so and call `escalate_blocker(summary, details)`.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

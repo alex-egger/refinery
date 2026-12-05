@@ -24,3 +24,4 @@ description: Profile a dataset before touching it, then answer with one whole sc
 - Give every number its file, column and filter, its unit, and the sample it was computed on.
 - Say what would change the answer, and what you could not check.
 - Correlation is not cause. A difference on a small sample is a hint, not a finding.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

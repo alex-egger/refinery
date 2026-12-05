@@ -140,7 +140,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"role": {
 					"type": "string",
-					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector"],
+					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics"],
 					"description": "Specialists read-only; polecat/engineer read/write; leads orchestrate"
 				},
 				"model": {
@@ -200,7 +200,7 @@ impl rig::tool::Tool for DelegateTask {
 						"required": ["prompt"],
 						"properties": {
 							"prompt": { "type": "string", "description": "Subtask prompt" },
-							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector"] },
+							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics"] },
 							"model": { "type": "string", "description": "Override; blank uses role default" },
 							"max_turns": { "type": "integer", "description": "Max turns (default 120, max 1000)" },
 							"max_tokens": { "type": "integer", "description": "Token budget (overrides default)" },
@@ -484,15 +484,19 @@ mod tests {
 	}
 
 	/// `parameters()` encoded byte length before the nested `tasks.items` prose was tersed.
+	/// What the eleven specialist names cost, once, in the two role enums. The ceiling was
+	/// re-based by that and by nothing else.
 	const PRECOMPRESSION_PARAMETERS_BYTES: usize = 4119;
+	const NAMES_BYTES: usize = 254;
 
 	#[test]
 	fn batch_item_schema_is_terse_but_keeps_every_field_and_top_level_guidance() {
 		let params = <DelegateTask as rig::tool::Tool>::parameters(&DelegateTask);
 		let encoded = serde_json::to_string(&params).expect("serializable schema");
+		let ceiling = PRECOMPRESSION_PARAMETERS_BYTES + NAMES_BYTES;
 		assert!(
-			encoded.len() < PRECOMPRESSION_PARAMETERS_BYTES,
-			"schema grew: {} >= {PRECOMPRESSION_PARAMETERS_BYTES}",
+			encoded.len() < ceiling,
+			"schema grew: {} >= {ceiling}",
 			encoded.len()
 		);
 		assert!(
@@ -508,28 +512,10 @@ mod tests {
 		let item = &tasks["items"];
 		assert_eq!(item["type"], "object");
 		assert_eq!(item["required"], json!(["prompt"]));
-		assert_eq!(
-			item["properties"]["role"]["enum"],
-			json!([
-				"research",
-				"polecat",
-				"engineer",
-				"convoy_lead",
-				"rig_lead",
-				"analyst",
-				"osint",
-				"quant",
-				"defense",
-				"cyber",
-				"drone",
-				"manufacturing",
-				"hardware",
-				"geopolitics",
-				"legal",
-				"cfo",
-				"collector",
-			])
-		);
+		let mut roles: Vec<&str> = vec!["research", "polecat", "engineer"];
+		roles
+			.extend_from_slice(&crate::loop_v1::swarm::role_launch::CANONICAL_ROLE_NAMES[2..]);
+		assert_eq!(item["properties"]["role"]["enum"], json!(roles));
 		for field in [
 			"prompt",
 			"role",
@@ -571,10 +557,10 @@ mod tests {
 			])
 		);
 		println!(
-			"delegate_task parameters JSON: {} -> {} bytes (saved {} bytes)",
-			PRECOMPRESSION_PARAMETERS_BYTES,
+			"delegate_task parameters JSON: ceiling {} -> {} bytes ({} to spare)",
+			PRECOMPRESSION_PARAMETERS_BYTES + NAMES_BYTES,
 			encoded.len(),
-			PRECOMPRESSION_PARAMETERS_BYTES - encoded.len()
+			ceiling - encoded.len()
 		);
 	}
 }

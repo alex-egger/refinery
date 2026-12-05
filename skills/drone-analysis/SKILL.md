@@ -34,3 +34,4 @@ description: Uncrewed systems and their use in conflict, from the public record.
 - One claim per line, and a source and date next to each one.
 - Separate what is confirmed from what is assessed, and say on what.
 - Lead with the answer to the question asked, then the caveats.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

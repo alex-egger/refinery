@@ -53,3 +53,4 @@ description: The books, and what they mean for the run. Load for "runway", "burn
 - Every figure with its source: the statement and the line, or the file and the column.
 - The assumptions, one to a line, and what would change the answer.
 - What the books cannot tell you.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

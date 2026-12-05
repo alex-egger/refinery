@@ -51,3 +51,4 @@ description: A contract, a statute, a regulation or a dispute, read from the pri
 - Every authority with its citation.
 - What was assumed about the facts, and what would change the answer.
 - The line at the top, again at the bottom: a lawyer licensed in that jurisdiction should read this before anything is signed or filed.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.
