@@ -87,7 +87,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 37;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 39;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -125,6 +125,8 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"skill",
 	"recall",
 	"remember",
+	"source_search",
+	"source_open",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -159,6 +161,8 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"skill",
 	"recall",
 	"remember",
+	"source_search",
+	"source_open",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -342,6 +346,18 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 			"remember",
 			json_serialized_len(&rig::tool::tool_definition(
 				&crate::loop_v1::memory::Remember,
+			)),
+		);
+		m.insert(
+			"source_search",
+			json_serialized_len(&rig::tool::tool_definition(
+				&crate::loop_v1::memory::SourceSearch,
+			)),
+		);
+		m.insert(
+			"source_open",
+			json_serialized_len(&rig::tool::tool_definition(
+				&crate::loop_v1::memory::SourceOpen,
 			)),
 		);
 		m.insert(
@@ -571,6 +587,8 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(crate::loop_v1::skills::SkillTool)
 		.tool(crate::loop_v1::memory::Recall)
 		.tool(crate::loop_v1::memory::Remember)
+		.tool(crate::loop_v1::memory::SourceSearch)
+		.tool(crate::loop_v1::memory::SourceOpen)
 		.tool(pdf::PdfRead)
 		.tool(pdf::PdfWrite)
 		.tool(shell::Shell)

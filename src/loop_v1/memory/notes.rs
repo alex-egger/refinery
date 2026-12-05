@@ -222,7 +222,7 @@ impl Store {
 }
 
 /// The words of a search that can tell notes apart: lowercased, each once, at most [`MAX_TERMS`].
-fn terms(query: &str) -> Vec<String> {
+pub(super) fn terms(query: &str) -> Vec<String> {
 	let mut kept: Vec<String> = Vec::new();
 	for word in query.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-') {
 		if word.len() < 2 {
@@ -243,7 +243,7 @@ fn terms(query: &str) -> Vec<String> {
 }
 
 /// A word as the index reads it: a phrase, so that nothing in it is taken for index syntax.
-fn phrase(term: &str) -> String {
+pub(super) fn phrase(term: &str) -> String {
 	format!("\"{term}\"")
 }
 

@@ -2,19 +2,22 @@
 
 One SQLite file, `memory.db`, in your data directory: `~/.local/share/refinery` on Linux (or
 `$XDG_DATA_HOME/refinery`), `~/Library/Application Support/refinery` on macOS,
-`%LOCALAPPDATA%\refinery` on Windows. It holds two things.
+`%LOCALAPPDATA%\refinery` on Windows. It holds three things.
 
 - **Notes.** What the model chose to keep for a later session: a decision that was made, how
   something is done here, a fact the files do not state, a preference you expressed. A note is
   text, with its kind, where it came from, and when.
 - **The ledger.** Counts, and only counts: every model call with its tokens, cost and latency, and
   every tool call with how it ended and how long it took, per agent.
+- **The sources.** What the tools fetched: a page, a PDF by page, a feed item, a file added to
+  the library, an API answer. Each is a dated snapshot with a number, so that a report can cite it
+  as `[S12]` and a reader can check it.
 
-Nothing else is in it. No prompt, no reply, no file's contents, no transcript. The system prompt
-tells the model never to save a secret, a key, or a file's contents; that is an instruction, not a
-filter. The file is plain text on disk and never leaves the machine. To be rid of one note,
-`/memory forget <id>` in the TUI or `refinery memory forget <id>` in a shell; to be rid of all of
-it, delete the file.
+Nothing else is in it. No prompt, no reply, no transcript, and no file of yours that a tool did
+not fetch or you did not name for the library. The system prompt tells the model never to save a
+secret or a key; that is an instruction, not a filter. The file is plain text on disk and never
+leaves the machine. To be rid of one note, `/memory forget <id>` in the TUI or `refinery memory
+forget <id>` in a shell; to be rid of all of it, delete the file.
 
 The file is opened on a tab's first prompt, so starting refinery costs nothing here, and is
 brought up to date from `migrations/` as it opens. When it cannot be opened the harness runs as it
@@ -105,6 +108,8 @@ refinery memory stats            # notes by kind, what every run in the file has
 refinery memory search <words>   # the notes that match, the best first (10 at most)
 refinery memory list [N]         # the N latest notes, 50 unless named
 refinery memory forget <id>      # remove one note
+refinery memory sources [N]      # the N latest sources kept, 30 unless named
+refinery memory check <file>     # a report's citations and quotations, against the sources
 ```
 
 A rehearsal of seven specialists, a skill loaded and a note saved, against a scripted stand-in
@@ -131,6 +136,63 @@ and the specialists fifty-five on the lead model they run on; 46 tool calls, non
 dollars because the stand-in reports no cost. The note was saved shortly before seven in the
 evening in Kansas City and carries the next day's date.
 
+## Sources
+
+What a tool fetches is kept, so that a second run does not start from nothing and a claim can be
+traced to what was actually read. `web_fetch` is the first tool that keeps; with `[memory]
+enabled = false` nothing is kept and it reads as it did before.
+
+A source has a number, a URL, where it came from (`web`, `wayback`, `feed`, `library` or `api`),
+when it was fetched, a title and the SHA-256 of the bytes as they came. Its text is kept in units:
+a block of about 4,000 characters for a page, cut where a paragraph ends, and a page for a PDF.
+There is always at least one unit, and together they are the whole of what was fetched.
+
+- **`web_fetch` keeps what it reads.** Its answer names the source and says how to cite it:
+  `[S12] A title · https://… · fetched 2026-12-05T18:03:11Z · cite it as [S12]`. A page is read
+  without its script, navigation, header, footer, asides and forms: the article if there is one,
+  else the main part, else the body. A PDF of up to 16 MiB is read a page at a time and kept that
+  way.
+- **A copy fetched within the day is served again,** unless the call says `refresh: true`. There is
+  no second request to the site, and a second run reads the same text. The answer says it is the
+  copy.
+- **Only what came whole is kept.** An answer that was cut off, or that was not a success, is not a
+  source.
+- **`source_search`** finds stored sources by their words, five at the most unless asked and eight
+  at the very most, each with the unit that matched. **`source_open`** reads one by its number: a
+  unit by its number, the unit that matches words, or the first. Both are reads at the approval
+  gate.
+- **The file keeps at most 256 MiB of text.** Past it, the oldest source goes first.
+
+```text
+$ refinery memory sources
+1 source kept, 1 shown
+ [S1] Collection plans · https://a.test/isr · web · fetched 2026-12-05 · 2 units
+```
+
+### The citation check
+
+`/sources check <file>` in the TUI, or `refinery memory check <file>` in a shell, reads a Markdown
+report with no model in it. Every `[S#]` has to be a stored source. Every passage in quotation
+marks (five words or more), and every line of blockquote, has to be found in a source cited in its
+own paragraph, or, where the paragraph cites none, in every source the report cites. Letter case,
+quotation marks, dashes and emphasis are not held against it, and an ellipsis means words were
+left out. This is the check on a report that does not hold:
+
+```text
+$ refinery memory check report.md
+citations: 6, to 2 source(s) · 1 dangling · 4 of 5 quotations not found in a source cited with them
+  line 9: [S99] is not a stored source
+  line 3: `Russia has deployed additional ground batteries` is in none of the report's sources ([S1] [S2] [S99]); `russia has deployed additional ground batteries` was not found
+  line 5: `Russia has deployed additional batteries` is in none of the sources cited here ([S1]); `russia has deployed additional batteries` was not found
+  line 11: `nothing at all in blockquote form` is in none of the sources cited here ([S1]); `nothing at all in blockquote form` was not found
+fetched within the day and cited nowhere here: 1
+  [S3] uncited · https://a.test/uncited · web · fetched 2026-12-05
+```
+
+The shell command's exit code is nonzero when the report does not hold. The check is on citations,
+not on truth: a quotation that is in its source can still be made to support a claim it does not
+support.
+
 ## What to know
 
 - **Times are UTC.** A note saved in the evening carries the next day's date.
@@ -145,7 +207,7 @@ evening in Kansas City and carries the next day's date.
 - **A write that fails stops the recording for that run,** and the TUI says so once. Nothing of
   the run is lost: the agent goes on.
 - **`.sqlx/` is part of the source.** Every query is a `sqlx` macro, checked against the real
-  schema when the crate is built. The seventeen files under `.sqlx/` are what a build with no
+  schema when the crate is built. The thirty-one files under `.sqlx/` are what a build with no
   database reads, and CI never opens one.
   [docs/DEVELOPMENT.md](DEVELOPMENT.md) says how to regenerate them.
 
@@ -156,10 +218,11 @@ of a prompt, and nothing ages one out. The ledger is a record, with no budget ti
 
 ## For development
 
-The tables are made by `migrations/0001_notes_and_ledger.sql`, applied when the file opens. The
-notes are in `src/loop_v1/memory/notes.rs`, the ledger in `ledger.rs`, the two tools in `tools.rs`,
-`refinery memory` in `cli.rs`, and `/memory` with `/usage` in
-`src/loop_v1/agent/commands/memory.rs`.
+The tables are made by the two files under `migrations/`, applied when the file opens. The notes
+are in `src/loop_v1/memory/notes.rs`, the ledger in `ledger.rs`, the sources in `sources.rs`, the
+citation check in `cite.rs`, the tools for notes in `tools.rs` and for sources in
+`source_tools.rs`, `refinery memory` in `cli.rs`, and `/memory` with `/usage` in
+`src/loop_v1/agent/commands/memory.rs` and `/sources` beside it.
 
 No test opens the user's file. One that needs a store writes through `#[sqlx::test]` into its own
 database under `target/sqlx/`, or installs a store of its own; with none installed, `open()`

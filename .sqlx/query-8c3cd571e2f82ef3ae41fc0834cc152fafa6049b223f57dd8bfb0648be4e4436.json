@@ -1,0 +1,153 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\t\tSELECT id, url, final_url, origin AS \"origin: Origin\", fetched_at, published_at,\n\t\t\t\t       path, title, content_type, status, bytes,\n\t\t\t\t       (SELECT count(*) FROM pages p WHERE p.source_id = sources.id) AS \"units: i64\"\n\t\t\t\tFROM sources\n\t\t\t\tWHERE id = ?1\n\t\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "url",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "name": "final_url",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "final_url"
+          }
+        }
+      },
+      {
+        "name": "origin: Origin",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "name": "fetched_at",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "fetched_at"
+          }
+        }
+      },
+      {
+        "name": "published_at",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "content_type",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "bytes",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "bytes"
+          }
+        }
+      },
+      {
+        "name": "units: i64",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8c3cd571e2f82ef3ae41fc0834cc152fafa6049b223f57dd8bfb0648be4e4436"
+}

@@ -297,6 +297,11 @@ mod parsing_tests {
 			ParsedCommand::Steer("prioritize tests")
 		);
 		assert_eq!(parse_slash_command("/tasks"), ParsedCommand::Tasks(""));
+		assert_eq!(parse_slash_command("/sources"), ParsedCommand::Sources(""));
+		assert_eq!(
+			parse_slash_command("/sources check report.md"),
+			ParsedCommand::Sources("check report.md")
+		);
 		assert_eq!(
 			parse_slash_command("/tasks cancel 3"),
 			ParsedCommand::Tasks("cancel 3")

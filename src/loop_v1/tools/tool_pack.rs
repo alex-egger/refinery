@@ -278,6 +278,8 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"tls_cert" => server.tool(osint::TlsCert),
 		"http_headers" => server.tool(osint::HttpHeaders),
 		"skill" => server.tool(crate::loop_v1::skills::SkillTool),
+		"source_search" => server.tool(crate::loop_v1::memory::SourceSearch),
+		"source_open" => server.tool(crate::loop_v1::memory::SourceOpen),
 		"pdf_read" => server.tool(pdf::PdfRead),
 		"pdf_write" => server.tool(pdf::PdfWrite),
 		"shell" => server.tool(shell::Shell),

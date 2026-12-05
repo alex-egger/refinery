@@ -37,8 +37,8 @@ see [docs/BENCHMARKS.md](BENCHMARKS.md) for what each number means and a recorde
 
 ## The SQL query cache
 
-The notes and the ledger ([docs/MEMORY.md](MEMORY.md)) are read through `sqlx` macros, and every
-query is checked against the real schema when the crate is built. What the macros check against is
+The notes, the ledger and the sources ([docs/MEMORY.md](MEMORY.md)) are read through `sqlx`
+macros, and every query is checked against the real schema when the crate is built. What the macros check against is
 the cache under `.sqlx/`. It is part of the source: a build with no `DATABASE_URL` (CI, a plain
 `cargo build`) reads it and never opens a database.
 
@@ -47,9 +47,12 @@ CLI is not needed: the macros write the cache themselves when they can reach a d
 the migrations applied.
 
 ```bash
-# Once: a scratch database with the migrations applied
-mkdir -p target/sqlx-scratch
-sqlite3 target/sqlx-scratch/memory.db < migrations/0001_notes_and_ledger.sql
+# A scratch database with every migration applied. Make it again after one is added.
+mkdir -p target/sqlx-scratch && rm -f target/sqlx-scratch/memory.db
+for migration in migrations/*.sql; do sqlite3 target/sqlx-scratch/memory.db < "$migration"; done
+
+# Only the tracked cache stays, so a query that changed or went away leaves no file behind.
+git clean -f .sqlx
 
 # From the repo root. `touch` a file that holds a query first: cargo does not re-expand a macro
 # for a change to the environment alone.

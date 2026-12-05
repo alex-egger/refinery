@@ -60,6 +60,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("/sources [check <file>]  ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — what the tools fetched and kept; check a report's citations",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("/usage                   ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — what this run's model calls took, and what was refused",

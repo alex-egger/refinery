@@ -1,28 +1,33 @@
-//! `refinery memory`: the notes and the ledger, from a shell.
+//! `refinery memory`: the notes, the ledger and the sources, from a shell.
 //!
 //! It opens the same file a run does, for the workspace it is called from. A note is removed
-//! here, and nowhere else by a person: the model can save and change one, never remove one.
+//! here, and nowhere else by a person: the model can save and change one, never remove one. The
+//! citation check reads a report against the sources, with no model in it.
 
 use std::process::ExitCode;
 
 use crate::{
 	Result,
 	loop_v1::{
-		memory::{Note, Store, counted, memory_file},
+		memory::{Note, Store, cite::check, counted, memory_file},
 		tools::workspace::WORKSPACE_ROOT,
 		tui::theme::format_tokens,
 	},
 };
 
-const HELP: &str = "refinery memory: the notes kept for later sessions, and the ledger\n  \
+const HELP: &str = "refinery memory: the notes kept for later sessions, the ledger and the sources\n  \
 	refinery memory stats            notes by kind, and what every run in the file has taken\n  \
 	refinery memory search <words>   the notes that match, the best first (10 at most)\n  \
 	refinery memory list [N]         the N latest notes, 50 unless named\n  \
-	refinery memory forget <id>      remove one note\n\n\
+	refinery memory forget <id>      remove one note\n  \
+	refinery memory sources [N]      the N latest sources kept, 30 unless named\n  \
+	refinery memory check <file>    a report's [S#] citations and quotations, against them\n\n\
 	The file is the one a run keeps for this workspace, the current directory.";
 
 /// The most `search` and `list` show. `list` shows them all unless told fewer.
 const SHOWN: usize = 50;
+/// The most `sources` shows unless told fewer.
+const SOURCE_SHOWN: usize = 30;
 
 /// Run the command. The code is the process's.
 pub fn run(args: &[String]) -> ExitCode {
@@ -74,6 +79,31 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 				.filter(|limit| (1..=SHOWN).contains(limit))
 				.unwrap_or(SHOWN);
 			print!("{}", list_text(&store, limit).await);
+		}
+		"sources" => {
+			let limit = args
+				.get(1)
+				.and_then(|arg| arg.parse::<usize>().ok())
+				.filter(|limit| (1..=SHOWN).contains(limit))
+				.unwrap_or(SOURCE_SHOWN);
+			let text = sources_text(&store, limit).await;
+			if text.is_empty() {
+				println!("no source is kept yet");
+			} else {
+				print!("{text}");
+			}
+		}
+		"check" if args.len() == 2 => {
+			let text = std::fs::read_to_string(&args[1])
+				.map_err(|error| format!("cannot read '{}': {error}", args[1]))?;
+			let found = check(&store, &text).await;
+			for line in found.lines() {
+				println!("{line}");
+			}
+			// The code says whether the report holds, for a script.
+			if !found.is_clean() {
+				return Ok(ExitCode::FAILURE);
+			}
 		}
 		"forget" if args.len() == 2 => {
 			let id = args[1]
@@ -142,6 +172,27 @@ pub(crate) async fn search_text(store: &Store, words: &str) -> String {
 	lines(&notes)
 }
 
+/// The sources kept, newest first: each with where it came from, when, and its units.
+pub(crate) async fn sources_text(store: &Store, limit: usize) -> String {
+	let sources = store.recent_sources(limit).await.unwrap_or_default();
+	if sources.is_empty() {
+		return String::new();
+	}
+	let mut out = format!(
+		"{} kept, {} shown\n",
+		counted(store.count().await.unwrap_or(0), "source"),
+		sources.len()
+	);
+	for source in &sources {
+		out.push_str(&format!(
+			" {} · {}\n",
+			source.line(),
+			counted(source.units, "unit")
+		));
+	}
+	out
+}
+
 /// The latest notes, newest first.
 pub(crate) async fn list_text(store: &Store, limit: usize) -> String {
 	let notes = store.recent(limit).await.unwrap_or_default();
@@ -162,7 +213,7 @@ mod tests {
 	use sqlx::SqlitePool;
 
 	use super::*;
-	use crate::loop_v1::memory::{Kind, Scope};
+	use crate::loop_v1::memory::{Kind, NewSource, Origin, Scope, Unit, date_of, now};
 	use crate::loop_v1::model::TurnUsageSummary;
 
 	fn app(pool: SqlitePool) -> Store {
@@ -231,6 +282,44 @@ mod tests {
 		assert!(
 			text.contains("0 tool calls, 0 refused by model: z-ai/glm-5.3 1 call $0.0123"),
 			"{text}"
+		);
+	}
+
+	#[sqlx::test]
+	async fn sources_are_listed_with_their_units_and_nothing_else(pool: SqlitePool) {
+		let store = app(pool);
+		assert_eq!(sources_text(&store, 5).await, "");
+		store
+			.put(&NewSource {
+				url: "https://a.test/isr",
+				final_url: "https://a.test/isr",
+				origin: Origin::Web,
+				published_at: "",
+				path: "",
+				title: "Collection plans",
+				content_type: "text/html",
+				sha256: "0000",
+				status: 200,
+				bytes: 100,
+				units: vec![
+					Unit {
+						label: "block 1".to_string(),
+						text: "One.".to_string(),
+					},
+					Unit {
+						label: "block 2".to_string(),
+						text: "Two.".to_string(),
+					},
+				],
+			})
+			.await
+			.unwrap();
+		let today = date_of(&now()).unwrap().to_string();
+		assert_eq!(
+			sources_text(&store, 5).await,
+			format!(
+				"1 source kept, 1 shown\n [S1] Collection plans · https://a.test/isr · web · fetched {today} · 2 units\n"
+			)
 		);
 	}
 

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT coalesce(sum(length(CAST(text AS BLOB))), 0) AS \"used: i64\" FROM pages",
+  "describe": {
+    "columns": [
+      {
+        "name": "used: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dc40193ddea8b78a834d14b6f654ea547bd736eed0f391deaea6f2e8347f31ef"
+}

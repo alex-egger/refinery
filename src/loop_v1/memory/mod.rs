@@ -1,20 +1,28 @@
-//! Notes the model keeps between sessions, and a ledger of what each run cost and did.
+//! Notes the model keeps between sessions, a ledger of what each run cost and did, and the
+//! sources: what a tool fetched, kept so that a report can cite it.
 //!
-//! Both are in one SQLite file, `memory.db`, under the user's data directory. Nothing in it is a
-//! prompt, a reply, or a file's contents: a note is text the model chose to save, and the ledger
-//! holds counts. Every query is checked against the real schema when the crate is built, from the
-//! metadata in `.sqlx/`, so a column that moves is a compile error and not a surprise at runtime.
+//! All are in one SQLite file, `memory.db`, under the user's data directory. Nothing in it is
+//! a prompt or a reply: a note is text the model chose to save, the ledger holds counts, and a
+//! source is what a tool fetched, a dated snapshot with a number. Every query is checked against
+//! the real schema when the crate is built, from the metadata in `.sqlx/`, so a column that
+//! moves is a compile error and not a surprise at runtime.
 //!
 //! The file is opened on the first prompt of a run, so starting the harness costs nothing here.
 //! When it cannot be opened the harness runs as it did before and says so once. `[memory]
 //! enabled = false` in a config file keeps it closed.
 
+mod cite;
 mod cli;
 mod ledger;
 mod notes;
+mod source_tools;
+mod sources;
 mod tools;
 
+pub(crate) use cite::{Checked, check as check_citations};
 pub(crate) use ledger::{LedgerHook, ToolMarks};
+pub(crate) use source_tools::{SourceOpen, SourceSearch};
+pub(crate) use sources::{NewSource, Origin, Source, Stored, Unit, blocks};
 pub(crate) use tools::{Recall, RecallArgs, Remember, recall_in};
 
 use std::{
@@ -156,11 +164,24 @@ pub(crate) fn date_of(stamp: &str) -> Option<&str> {
 }
 
 /// Now, as `2026-12-04T18:03:11Z`.
-fn now() -> String {
-	let unix = SystemTime::now()
+pub(crate) fn now() -> String {
+	stamp(unix_now())
+}
+
+/// Now, that many seconds earlier, in the same form.
+fn stamp_before(seconds: i64) -> String {
+	stamp(unix_now().saturating_sub(seconds))
+}
+
+fn unix_now() -> i64 {
+	SystemTime::now()
 		.duration_since(UNIX_EPOCH)
 		.map(|passed| passed.as_secs() as i64)
-		.unwrap_or(0);
+		.unwrap_or(0)
+}
+
+/// A Unix time in seconds, as `2026-12-04T18:03:11Z`.
+fn stamp(unix: i64) -> String {
 	let (year, month, day) = civil_from_days(unix.div_euclid(86_400));
 	let clock = unix.rem_euclid(86_400);
 	format!(
@@ -206,7 +227,7 @@ impl Store {
 	}
 
 	/// A store over a pool whose tables are already in place.
-	fn on(pool: SqlitePool, workspace: &str) -> Self {
+	pub(crate) fn on(pool: SqlitePool, workspace: &str) -> Self {
 		Self {
 			pool,
 			workspace: workspace.to_string(),

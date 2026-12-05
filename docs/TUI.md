@@ -205,6 +205,7 @@ Prices, configuration and the engine's platform builds are in
 | `/tasks [cancel <id>]` (`:tasks`) | — | List or cancel delegated subagents |
 | `/skills` | — | The skills installed, by source, and which of them are loaded ([docs/SKILLS.md](SKILLS.md)) |
 | `/memory [forget <id>]` | — | The notes kept for later sessions, and where the file is; `forget <id>` removes one ([docs/MEMORY.md](MEMORY.md)) |
+| `/sources [check <file>]` | — | What the tools fetched and kept, each with its number; `check <file>` reads a report's citations and quotations against them ([docs/MEMORY.md](MEMORY.md)) |
 | `/usage` | — | What this run's model calls took, how each agent's tool calls ended, and what was refused |
 | `/q` (`/quit`, `/exit`) | `:q`, `ZQ` | Exit the harness and print session token/cost summary |
 
