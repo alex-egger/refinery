@@ -20,6 +20,16 @@
 //!   one (`ioc_check`).
 //! - [`mail`]: what a mail's headers state (`email_headers`).
 //! - [`sanctions`]: whether a name is on the OFAC or the UN list (`sanctions_check`).
+//! - [`kept`]: a published file kept for a day under the cache, read whole before it is kept.
+//! - [`public_record`]: the public record: federal awards, bills, the Government Publishing Office's
+//!   documents and CRS reports (`contract_lookup`, `congress_search`, `govinfo_search`, `crs_search`).
+//! - [`attack`]: MITRE ATT&CK for Enterprise, by ID or by words (`attack_lookup`).
+//! - [`public_record`]: the public record: federal awards, bills, the Government Publishing Office's
+//!   documents and CRS reports (`contract_lookup`, `congress_search`, `govinfo_search`, `crs_search`).
+//! - [`attack`]: MITRE ATT&CK for Enterprise, by ID or by words (`attack_lookup`).
+//! - [`public_record`]: the public record: federal awards, bills, the Government Publishing Office's
+//!   documents and CRS reports (`contract_lookup`, `congress_search`, `govinfo_search`, `crs_search`).
+//! - [`attack`]: MITRE ATT&CK for Enterprise, by ID or by words (`attack_lookup`).
 //! - [`search`]: the web through several sources (`web_search`).
 //! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
 //! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
@@ -34,6 +44,7 @@
 
 pub(crate) mod approval;
 mod ast_query;
+mod attack;
 pub(crate) mod cargo;
 pub(crate) mod checkpoint;
 mod code_context;
@@ -51,6 +62,7 @@ mod http;
 pub(crate) mod image_gen;
 mod inspect_crate;
 mod ioc;
+mod kept;
 mod library;
 mod mail;
 // Kept as the legacy lead-pack behavior gate exercised by tool_pack tests.
@@ -66,6 +78,7 @@ pub(crate) mod permissions;
 mod planned;
 mod process_tree;
 pub(crate) mod profiles;
+mod public_record;
 mod refactor;
 mod rss;
 mod sanctions;
@@ -110,7 +123,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 53;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 58;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -152,6 +165,11 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"ioc_check",
 	"email_headers",
 	"sanctions_check",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"attack_lookup",
 	"skill",
 	"recall",
 	"remember",
@@ -396,6 +414,46 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 		m.insert(
 			"sanctions_check",
 			json_serialized_len(&rig::tool::tool_definition(&sanctions::SanctionsCheck)),
+		);
+		m.insert(
+			"contract_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::ContractLookup)),
+		);
+		m.insert(
+			"congress_search",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::CongressSearch)),
+		);
+		m.insert(
+			"govinfo_search",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::GovinfoSearch)),
+		);
+		m.insert(
+			"crs_search",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::CrsSearch)),
+		);
+		m.insert(
+			"attack_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&attack::AttackLookup)),
+		);
+		m.insert(
+			"contract_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::ContractLookup)),
+		);
+		m.insert(
+			"congress_search",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::CongressSearch)),
+		);
+		m.insert(
+			"govinfo_search",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::GovinfoSearch)),
+		);
+		m.insert(
+			"crs_search",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::CrsSearch)),
+		);
+		m.insert(
+			"attack_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&attack::AttackLookup)),
 		);
 		m.insert(
 			"skill",
@@ -684,6 +742,21 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(ioc::IocCheck)
 		.tool(mail::EmailHeaders)
 		.tool(sanctions::SanctionsCheck)
+		.tool(public_record::ContractLookup)
+		.tool(public_record::CongressSearch)
+		.tool(public_record::GovinfoSearch)
+		.tool(public_record::CrsSearch)
+		.tool(attack::AttackLookup)
+		.tool(public_record::ContractLookup)
+		.tool(public_record::CongressSearch)
+		.tool(public_record::GovinfoSearch)
+		.tool(public_record::CrsSearch)
+		.tool(attack::AttackLookup)
+		.tool(public_record::ContractLookup)
+		.tool(public_record::CongressSearch)
+		.tool(public_record::GovinfoSearch)
+		.tool(public_record::CrsSearch)
+		.tool(attack::AttackLookup)
 		.tool(crate::loop_v1::skills::SkillTool)
 		.tool(crate::loop_v1::memory::Recall)
 		.tool(crate::loop_v1::memory::Remember)

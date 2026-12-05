@@ -11,6 +11,13 @@ description: A defense program, budget or doctrine, from the public record. Load
 2. `pdf_read` for it. Name the document, its fiscal year and its page.
 3. `docs_search` and `web_fetch` for what is written about it, and give each a date.
 
+## The public record
+
+1. `crs_search` for what the Congressional Research Service has written on a question, by title or by number. Its answer gives the page to fetch, and what a report says is cited like any other source.
+2. `congress_search` for bills. It matches titles among the 250 most recently updated of a Congress, not the whole of them: for a bill's text, `web_fetch` the page it gives.
+3. `govinfo_search` for public laws, the Federal Register and hearings, and `contract_lookup` for the awards behind a program: contracts and orders only, as agencies reported them, and the window's dates are in the answer.
+4. A law, a bill that has not passed and a report's summary are three different things. Say which one a sentence rests on.
+
 ## Four things that get mixed
 
 - The requirement, the program of record, the budget line and the press story are four different things. Say which one a claim is about.

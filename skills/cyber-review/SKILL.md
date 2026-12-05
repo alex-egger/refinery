@@ -16,6 +16,7 @@ description: Whether a system is vulnerable, and what it exposes. Load for "CVE"
 - `ioc_check` on a CVE ID gives the NVD record (when it was published and last modified, the CVSS vector as its source rated it, the weaknesses), whether CISA's known-exploited list names it and since when, and the versions that fix it. On an address or a hash it gives what the scanners published. It reports; whether the system is exposed is yours to say.
 - Find the vendor advisory as well. Record the ID, the date it was published, whether it is known to be exploited, and the version that fixes it.
 - A lookup's answer is not kept as a source. To cite one, `web_fetch` the URL at the end of its answer, and cite the number it is given.
+- `attack_lookup` gives a technique's tactics, platforms, summary and mitigations by its ID (`T1059.001`), or every technique whose name holds the words asked. ATT&CK describes behaviour; which behaviour occurred on this system is yours to evidence.
 - "Vulnerable" means the version matches. "Exploitable" means the configuration lets the weakness be reached. Report the two apart, and say why for the second.
 - A severity is the source's rating. Name it as such; do not rate it again.
 

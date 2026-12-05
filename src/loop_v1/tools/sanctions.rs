@@ -4,27 +4,20 @@
 //! kept for a day under the cache, so a check does not download it each time. The answer says
 //! which lists it read, as of which day, and which lists it did not.
 
-use std::{
-	collections::HashMap,
-	path::{Path, PathBuf},
-	sync::{Arc, LazyLock, Mutex},
-	time::Duration,
-};
+use std::{path::Path, time::Duration};
 
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-	http,
+	kept::{Kept, Spec, cache_dir},
 	osint::cut,
 	osint::edits,
 	xml::{Tree, first, trees},
 };
 use crate::loop_v1::memory::now;
 
-/// How long a copy of a list is used before it is downloaded again.
-const FRESH_FOR: Duration = Duration::from_secs(86_400);
 /// The most one list is read to. The SDN list is 30 MB.
 const MAX_LIST_BYTES: usize = 64 * 1024 * 1024;
 /// A download of that size may take its time.
@@ -46,13 +39,6 @@ impl Endpoints {
 			un: "https://scsanctions.un.org/resources/xml/en/consolidated.xml".to_string(),
 		}
 	}
-}
-
-/// `~/.cache/refinery/sanctions`: where the lists are kept for a day.
-fn cache_dir() -> PathBuf {
-	crate::loop_v1::local::cache_dir()
-		.unwrap_or_else(|| std::env::temp_dir().join("refinery"))
-		.join("sanctions")
 }
 
 // ---------------------------------------------------------------------------------------
@@ -460,111 +446,15 @@ fn un_entry(tree: &Tree, kind: &'static str) -> Option<Entry> {
 // Keeping a list for a day
 // ---------------------------------------------------------------------------------------
 
-/// The list as it was last read, by its file and the moment the file was written, so that a
-/// list is parsed once for this process.
-type Parsed = (u64, Arc<List>);
+/// Both lists, kept for a day under the cache and parsed once for this process.
+static LISTS: Kept<List> = Kept::new();
 
-static PARSED: LazyLock<Mutex<HashMap<PathBuf, Parsed>>> =
-	LazyLock::new(|| Mutex::new(HashMap::new()));
-
-/// What a list's file holds at `path`: the moment it was written, mixed with its length.
-fn stamp_of(path: &Path) -> u64 {
-	std::fs::metadata(path)
-		.ok()
-		.and_then(|meta| {
-			let secs = meta
-				.modified()
-				.ok()?
-				.duration_since(std::time::UNIX_EPOCH)
-				.ok()?
-				.as_secs();
-			Some(secs ^ (meta.len() << 20))
-		})
-		.unwrap_or(0)
-}
-
-/// The list's bytes: the copy under the cache while it is a day old at most, else a fresh
-/// download. The second says when the copy is older than a day, because today's download
-/// failed; the third, that the bytes are a copy's and not a download's.
-async fn download(
-	url: &str,
-	path: &Path,
-) -> Result<(Arc<Vec<u8>>, bool, bool), ToolExecutionError> {
-	let age = std::fs::metadata(path)
-		.ok()
-		.and_then(|meta| meta.modified().ok())
-		.and_then(|written| written.elapsed().ok());
-	if age.is_some_and(|age| age < FRESH_FOR)
-		&& let Ok(bytes) = std::fs::read(path)
-	{
-		return Ok((Arc::new(bytes), false, true));
-	}
-	let client = http::builder()?
-		.timeout(PATIENCE)
-		.build()
-		.map_err(|e| ToolExecutionError::other(format!("HTTP client setup failed: {e}")))?;
-	let answer = http::read(
-		http::send(client.get(url), "application/xml, text/xml, */*;q=0.5").await?,
-		MAX_LIST_BYTES,
-	)
-	.await?;
-	if !answer.ok() || answer.truncated {
-		// An older copy still answers, and the answer says how old it is.
-		if let Ok(bytes) = std::fs::read(path) {
-			return Ok((Arc::new(bytes), true, true));
-		}
-		return Err(if answer.truncated {
-			ToolExecutionError::other(format!(
-				"the list was longer than the {} MiB this tool reads",
-				MAX_LIST_BYTES / (1024 * 1024)
-			))
-		} else {
-			http::refused(&answer)
-		});
-	}
-	Ok((Arc::new(answer.body), false, false))
-}
-
-/// A list as it was last published, kept for a day under `dir`. A download is kept only once it
-/// has been read whole, so a copy under the cache is always a list.
-async fn kept(
-	url: &str,
-	path: &Path,
-	parse: fn(&str) -> Result<List, String>,
-) -> Result<(Arc<List>, bool), ToolExecutionError> {
-	let (bytes, stale, copy) = download(url, path).await?;
-	let key = path.to_path_buf();
-	if copy {
-		let read = PARSED
-			.lock()
-			.unwrap_or_else(|error| error.into_inner())
-			.get(&key)
-			.filter(|(written, _)| *written == stamp_of(path))
-			.map(|(_, list)| Arc::clone(list));
-		if let Some(list) = read {
-			return Ok((list, stale));
-		}
-	}
-	let text = std::str::from_utf8(&bytes)
-		.map_err(|_| ToolExecutionError::other("the list is not text as it was published"))?;
-	let list = Arc::new(parse(text).map_err(ToolExecutionError::other)?);
-	if !copy {
-		// Written whole before it replaces the old copy: a half file is no list.
-		if let Some(dir) = path.parent()
-			&& std::fs::create_dir_all(dir).is_ok()
-		{
-			let part = path.with_extension("part");
-			if std::fs::write(&part, bytes.as_slice()).is_ok() {
-				let _ = std::fs::rename(&part, path);
-			}
-		}
-	}
-	PARSED
-		.lock()
-		.unwrap_or_else(|error| error.into_inner())
-		.insert(key, (stamp_of(path), Arc::clone(&list)));
-	Ok((list, stale))
-}
+/// How a list is read: a large file that may take its time.
+const READ: Spec = Spec {
+	patience: PATIENCE,
+	max: MAX_LIST_BYTES,
+	accept: "application/xml, text/xml, */*;q=0.5",
+};
 
 // ---------------------------------------------------------------------------------------
 // The tool
@@ -621,9 +511,13 @@ pub(crate) async fn sanctions_check_in(
 			"a name has a letter or a digit in it",
 		));
 	}
-	let dir = dir.map_or_else(cache_dir, Path::to_path_buf);
-	let (ofac, ofac_stale) = kept(&endpoints.sdn, &dir.join("sdn.xml"), sdn).await?;
-	let (un, un_stale) = kept(&endpoints.un, &dir.join("un.xml"), un).await?;
+	let dir = dir.map_or_else(|| cache_dir("sanctions"), Path::to_path_buf);
+	let (ofac, ofac_stale) = LISTS
+		.get(&endpoints.sdn, &dir.join("sdn.xml"), READ, sdn)
+		.await?;
+	let (un, un_stale) = LISTS
+		.get(&endpoints.un, &dir.join("un.xml"), READ, un)
+		.await?;
 	let mut out = format!(
 		"sanctions_check: {name:?} · {} and the {} · asked {}\n",
 		ofac.said(ofac_stale),
@@ -676,6 +570,8 @@ pub(crate) async fn sanctions_check_in(
 
 #[cfg(test)]
 mod tests {
+	use std::path::PathBuf;
+
 	use super::*;
 	use crate::loop_v1::tools::http::standin::{self, Seen};
 
