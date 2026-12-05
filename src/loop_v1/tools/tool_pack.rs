@@ -59,6 +59,17 @@ pub(crate) enum ToolPackKind {
 	Legal,
 	Cfo,
 	Collector,
+	Missile,
+	Industry,
+	Loitering,
+	Hunter,
+	Aerial,
+	Maritime,
+	AirSupremacy,
+	Land,
+	Surveillance,
+	Counterintel,
+	Logistics,
 }
 
 /// A compiled, ordered list of native tool names with no server state attached.
@@ -231,6 +242,86 @@ const COLLECTOR_TOOLS: &[&str] = &[
 	"escalate_blocker",
 ];
 
+/// Defense analysis with a spreadsheet beside it: a budget table, an inventory, a readiness
+/// sheet, a table of organization.
+const DEFENSE_SHEET_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"shell",
+	"escalate_blocker",
+];
+/// The same, with the web searched.
+const DEFENSE_SEARCH_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_search",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"shell",
+	"escalate_blocker",
+];
+/// A counterintelligence read is an OSINT read with the web searched.
+const COUNTERINTEL_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"web_search",
+	"web_fetch",
+	"docs_search",
+	"dns_lookup",
+	"tls_cert",
+	"http_headers",
+	"pdf_read",
+	"source_search",
+	"source_open",
+	"shell",
+	"escalate_blocker",
+];
+/// An aircraft is read like a part: its fact sheet, its budget line, a table of hours and costs.
+const AERIAL_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"xlsx_read",
+	"pdf_read",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"shell",
+	"escalate_blocker",
+];
+/// A naval platform class, a fleet and a shipbuilding budget: documents, tables and a script.
+const MARITIME_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// The counter-air problem works from the same documents and the same arithmetic.
+const AIR_SUPREMACY_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// A formation, its doctrine and its supply: the same.
+const LAND_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// A collection plan is built from doctrine, fact sheets and a table.
+const SURVEILLANCE_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// Lift and throughput: published rates, an inventory in the workspace, and a script.
+const LOGISTICS_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// A program of record: the budget line, the fact sheet, and the buys by year.
+const MISSILE_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// A company: its filings, its backlog, and the public record of its awards.
+const INDUSTRY_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// A loitering munition: the published analysis, found and then read.
+const LOITERING_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+/// The other side's decisive point: the scenario, the published history, and a table.
+const HUNTER_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+
 /// Compile a request into a deterministic pack.
 ///
 /// `SwarmRole::parse` keeps every canonical name and alias on the same path;
@@ -258,6 +349,17 @@ pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 				SwarmRole::Legal => (ToolPackKind::Legal, LEGAL_TOOLS),
 				SwarmRole::Cfo => (ToolPackKind::Cfo, CFO_TOOLS),
 				SwarmRole::Collector => (ToolPackKind::Collector, COLLECTOR_TOOLS),
+				SwarmRole::Missile => (ToolPackKind::Missile, MISSILE_TOOLS),
+				SwarmRole::Industry => (ToolPackKind::Industry, INDUSTRY_TOOLS),
+				SwarmRole::Loitering => (ToolPackKind::Loitering, LOITERING_TOOLS),
+				SwarmRole::Hunter => (ToolPackKind::Hunter, HUNTER_TOOLS),
+				SwarmRole::Aerial => (ToolPackKind::Aerial, AERIAL_TOOLS),
+				SwarmRole::Maritime => (ToolPackKind::Maritime, MARITIME_TOOLS),
+				SwarmRole::AirSupremacy => (ToolPackKind::AirSupremacy, AIR_SUPREMACY_TOOLS),
+				SwarmRole::Land => (ToolPackKind::Land, LAND_TOOLS),
+				SwarmRole::Surveillance => (ToolPackKind::Surveillance, SURVEILLANCE_TOOLS),
+				SwarmRole::Counterintel => (ToolPackKind::Counterintel, COUNTERINTEL_TOOLS),
+				SwarmRole::Logistics => (ToolPackKind::Logistics, LOGISTICS_TOOLS),
 				_ => (ToolPackKind::Research, RESEARCH_TOOLS),
 			}
 		};
@@ -486,8 +588,24 @@ mod tests {
 		] {
 			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Cfo, "{role}");
 		}
-		for role in ["collector", "collection", " COLLECTION "] {
+		for role in ["collector", " COLLECTOR "] {
 			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Collector, "{role}");
+		}
+		// Every specialist since, by one alias each.
+		for (alias, kind) in [
+			("cruise", ToolPackKind::Missile),
+			("weapons_manufacturer", ToolPackKind::Industry),
+			("loitering_munitions", ToolPackKind::Loitering),
+			("hunter_seeker", ToolPackKind::Hunter),
+			("aviation", ToolPackKind::Aerial),
+			("naval", ToolPackKind::Maritime),
+			("air_superiority", ToolPackKind::AirSupremacy),
+			("ground", ToolPackKind::Land),
+			("isr", ToolPackKind::Surveillance),
+			("ci", ToolPackKind::Counterintel),
+			("supply", ToolPackKind::Logistics),
+		] {
+			assert_eq!(pack(alias, 0, 4).kind, kind, "{alias}");
 		}
 	}
 

@@ -966,24 +966,11 @@ mod tests {
 		assert!(!mayor.iter().any(|name| name == "commit_host_patch"));
 		assert!(!MAYOR_NATIVE_TOOL_NAMES.contains(&"commit_host_patch"));
 
-		for role in [
-			"engineer",
-			"polecat",
-			"convoy_lead",
-			"research",
-			"analyst",
-			"osint",
-			"quant",
-			"defense",
-			"cyber",
-			"drone",
-			"manufacturing",
-			"hardware",
-			"geopolitics",
-			"legal",
-			"cfo",
-			"collector",
-		] {
+		for role in std::iter::once("engineer").chain(
+			crate::loop_v1::swarm::role_launch::CANONICAL_ROLE_NAMES
+				.iter()
+				.copied(),
+		) {
 			assert!(
 				!tool_names(role)
 					.iter()
@@ -1060,25 +1047,11 @@ mod tests {
 	/// Worker escalation is mounted on every child sandbox, never on the host server.
 	#[test]
 	fn all_swarm_worker_roles_get_escalate_blocker() {
-		for role in [
-			"research",
-			"polecat",
-			"engineer",
-			"convoy_lead",
-			"rig_lead",
-			"analyst",
-			"osint",
-			"quant",
-			"defense",
-			"cyber",
-			"drone",
-			"manufacturing",
-			"hardware",
-			"geopolitics",
-			"legal",
-			"cfo",
-			"collector",
-		] {
+		for role in std::iter::once("engineer").chain(
+			crate::loop_v1::swarm::role_launch::CANONICAL_ROLE_NAMES
+				.iter()
+				.copied(),
+		) {
 			let names = tool_names(role);
 			assert!(
 				names.iter().any(|n| n == "escalate_blocker"),

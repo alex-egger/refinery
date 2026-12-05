@@ -88,6 +88,39 @@ pub enum SwarmRole {
 	/// Collector (leaf tier): a question researched across the web, the Wayback Machine and feeds,
 	/// handed back as sources to cite.
 	Collector,
+	/// Cruise missile analyst (leaf tier): standoff munitions as the public record has them,
+	/// the program of record, the budget line, inventory and use in open reporting.
+	Missile,
+	/// Defense industry analyst (leaf tier): who makes what, from the filings, the releases
+	/// and the public record of awards. Nothing it says is investment advice.
+	Industry,
+	/// Loitering munitions analyst (leaf tier): the families as published, a cost against
+	/// the cost of stopping it, and counter-UAS as doctrine describes it.
+	Loitering,
+	/// Hunter-seeker advisor (leaf tier): the other side's decisive point in a game scenario
+	/// or a historical case, and the indicators that would show it.
+	Hunter,
+	/// Aviation specialist (leaf tier): a crewed aircraft's published performance, missions,
+	/// availability and cost per flight hour.
+	Aerial,
+	/// Maritime warfare specialist (leaf tier): platform classes, fleets, shipbuilding budgets,
+	/// sea lanes and chokepoints, from the public record.
+	Maritime,
+	/// Air supremacy analyst (leaf tier): the counter-air problem, air defence layers, and
+	/// the arithmetic of sorties and refuelling.
+	AirSupremacy,
+	/// Land warfare specialist (leaf tier): formations from public tables of organization,
+	/// doctrine, logistics arithmetic and historical cases.
+	Land,
+	/// Surveillance and reconnaissance specialist (leaf tier): collection plans, a sensor's
+	/// published coverage, and the indicators a collection watches.
+	Surveillance,
+	/// Counterintelligence analyst (leaf tier): the threat as the public record documents it.
+	/// It profiles no one and runs no operation.
+	Counterintel,
+	/// Supply chain and logistics specialist (leaf tier): lift, throughput and days of supply
+	/// from published rates, and the industrial base through public awards.
+	Logistics,
 }
 
 impl SwarmRole {
@@ -162,7 +195,42 @@ impl SwarmRole {
 		("controller", Self::Cfo),
 		("corporate_finance", Self::Cfo),
 		("collector", Self::Collector),
-		("collection", Self::Collector),
+		("missile", Self::Missile),
+		("cruise", Self::Missile),
+		("cruise_missile", Self::Missile),
+		("industry", Self::Industry),
+		("weapons_manufacturer", Self::Industry),
+		("contractor", Self::Industry),
+		("loitering", Self::Loitering),
+		("loitering_munitions", Self::Loitering),
+		("hunter", Self::Hunter),
+		("hunter_seeker", Self::Hunter),
+		("aerial", Self::Aerial),
+		("aviation", Self::Aerial),
+		("aircraft", Self::Aerial),
+		("air", Self::Aerial),
+		("maritime", Self::Maritime),
+		("naval", Self::Maritime),
+		("navy", Self::Maritime),
+		("sea", Self::Maritime),
+		("air_supremacy", Self::AirSupremacy),
+		("air_superiority", Self::AirSupremacy),
+		("counterair", Self::AirSupremacy),
+		("sead", Self::AirSupremacy),
+		("land", Self::Land),
+		("ground", Self::Land),
+		("ground_warfare", Self::Land),
+		("tactician", Self::Land),
+		("surveillance", Self::Surveillance),
+		("isr", Self::Surveillance),
+		("reconnaissance", Self::Surveillance),
+		("collection", Self::Surveillance),
+		("counterintel", Self::Counterintel),
+		("ci", Self::Counterintel),
+		("counterintelligence", Self::Counterintel),
+		("logistics", Self::Logistics),
+		("supply", Self::Logistics),
+		("supply_chain", Self::Logistics),
 	];
 
 	/// Every role, in the order the schemas list them. For the tests that walk them all.
@@ -184,6 +252,17 @@ impl SwarmRole {
 		Self::Legal,
 		Self::Cfo,
 		Self::Collector,
+		Self::Missile,
+		Self::Industry,
+		Self::Loitering,
+		Self::Hunter,
+		Self::Aerial,
+		Self::Maritime,
+		Self::AirSupremacy,
+		Self::Land,
+		Self::Surveillance,
+		Self::Counterintel,
+		Self::Logistics,
 	];
 
 	/// The role a name answers to. A name that is not a table's is the Scout's.
@@ -213,6 +292,17 @@ impl SwarmRole {
 				| Self::Legal
 				| Self::Cfo
 				| Self::Collector
+				| Self::Missile
+				| Self::Industry
+				| Self::Loitering
+				| Self::Hunter
+				| Self::Aerial
+				| Self::Maritime
+				| Self::AirSupremacy
+				| Self::Land
+				| Self::Surveillance
+				| Self::Counterintel
+				| Self::Logistics
 		)
 	}
 
@@ -234,6 +324,17 @@ impl SwarmRole {
 			Self::Legal => "legal",
 			Self::Cfo => "cfo",
 			Self::Collector => "collector",
+			Self::Missile => "missile",
+			Self::Industry => "industry",
+			Self::Loitering => "loitering",
+			Self::Hunter => "hunter",
+			Self::Aerial => "aerial",
+			Self::Maritime => "maritime",
+			Self::AirSupremacy => "air_supremacy",
+			Self::Land => "land",
+			Self::Surveillance => "surveillance",
+			Self::Counterintel => "counterintel",
+			Self::Logistics => "logistics",
 		}
 	}
 
@@ -264,6 +365,17 @@ impl SwarmRole {
 			| Self::Legal
 			| Self::Cfo
 			| Self::Collector
+			| Self::Missile
+			| Self::Industry
+			| Self::Loitering
+			| Self::Hunter
+			| Self::Aerial
+			| Self::Maritime
+			| Self::AirSupremacy
+			| Self::Land
+			| Self::Surveillance
+			| Self::Counterintel
+			| Self::Logistics
 			| Self::Manufacturing => cfg.lead_model.clone(),
 		}
 	}
@@ -286,6 +398,17 @@ impl SwarmRole {
 			| Self::Legal
 			| Self::Cfo
 			| Self::Collector
+			| Self::Missile
+			| Self::Industry
+			| Self::Loitering
+			| Self::Hunter
+			| Self::Aerial
+			| Self::Maritime
+			| Self::AirSupremacy
+			| Self::Land
+			| Self::Surveillance
+			| Self::Counterintel
+			| Self::Logistics
 			| Self::Manufacturing => fallback_subagent_turns.clamp(20, 40),
 		}
 	}
@@ -421,7 +544,24 @@ mod tests {
 		);
 		assert_eq!(SwarmRole::parse("attorney"), SwarmRole::Legal);
 		assert_eq!(SwarmRole::parse("controller"), SwarmRole::Cfo);
-		assert_eq!(SwarmRole::parse("collection"), SwarmRole::Collector);
+		assert_eq!(SwarmRole::parse("collector"), SwarmRole::Collector);
+		assert_eq!(SwarmRole::parse("cruise"), SwarmRole::Missile);
+		assert_eq!(
+			SwarmRole::parse("weapons_manufacturer"),
+			SwarmRole::Industry
+		);
+		assert_eq!(
+			SwarmRole::parse("loitering_munitions"),
+			SwarmRole::Loitering
+		);
+		assert_eq!(SwarmRole::parse("hunter_seeker"), SwarmRole::Hunter);
+		assert_eq!(SwarmRole::parse("aviation"), SwarmRole::Aerial);
+		assert_eq!(SwarmRole::parse("naval"), SwarmRole::Maritime);
+		assert_eq!(SwarmRole::parse("air_superiority"), SwarmRole::AirSupremacy);
+		assert_eq!(SwarmRole::parse("ground"), SwarmRole::Land);
+		assert_eq!(SwarmRole::parse("isr"), SwarmRole::Surveillance);
+		assert_eq!(SwarmRole::parse("ci"), SwarmRole::Counterintel);
+		assert_eq!(SwarmRole::parse("supply"), SwarmRole::Logistics);
 		for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
 			assert!(!role.mutates_workspace());
 			assert!(!role.can_orchestrate(0, 4));

@@ -25,6 +25,17 @@ pub(crate) const CANONICAL_ROLE_NAMES: &[&str] = &[
 	"legal",
 	"cfo",
 	"collector",
+	"missile",
+	"industry",
+	"loitering",
+	"hunter",
+	"aerial",
+	"maritime",
+	"air_supremacy",
+	"land",
+	"surveillance",
+	"counterintel",
+	"logistics",
 ];
 
 fn canonical_role(raw: &str) -> Option<SwarmRole> {
@@ -134,7 +145,18 @@ mod tests {
 			("geopolitical", SwarmRole::Geopolitics),
 			("attorney", SwarmRole::Legal),
 			("controller", SwarmRole::Cfo),
-			("collection", SwarmRole::Collector),
+			("collector", SwarmRole::Collector),
+			("cruise", SwarmRole::Missile),
+			("weapons_manufacturer", SwarmRole::Industry),
+			("loitering_munitions", SwarmRole::Loitering),
+			("hunter_seeker", SwarmRole::Hunter),
+			("aviation", SwarmRole::Aerial),
+			("naval", SwarmRole::Maritime),
+			("air_superiority", SwarmRole::AirSupremacy),
+			("ground", SwarmRole::Land),
+			("isr", SwarmRole::Surveillance),
+			("ci", SwarmRole::Counterintel),
+			("supply", SwarmRole::Logistics),
 		];
 		for (raw, expected) in cases {
 			let (name, role) = parse(Some(raw)).expect("known alias");
@@ -241,19 +263,12 @@ mod tests {
 		assert!(SwarmRole::Polecat.mutates_workspace());
 		assert!(!SwarmRole::Polecat.can_orchestrate(0, 1));
 
-		for role in [
-			SwarmRole::Research,
-			SwarmRole::ConvoyLead,
-			SwarmRole::RigLead,
-			SwarmRole::Analyst,
-			SwarmRole::Osint,
-			SwarmRole::Quant,
-			SwarmRole::Hardware,
-			SwarmRole::Geopolitics,
-			SwarmRole::Legal,
-			SwarmRole::Cfo,
-			SwarmRole::Collector,
-		] {
+		// Every role but the Polecat, which mutates and is asserted above.
+		for role in SwarmRole::EVERY
+			.iter()
+			.filter(|role| **role != SwarmRole::Polecat)
+		{
+			let role = *role;
 			assert!(
 				!role.mutates_workspace(),
 				"{role:?} must not get write tools/worktree"

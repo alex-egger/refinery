@@ -47,3 +47,4 @@ description: A region, an actor, a conflict or a sanctions question, from the pu
 - Every claim with its source and date; what is confirmed kept apart from what is assessed, and on what.
 - Confidence in defined words: high, moderate or low, with what each means for this question.
 - What would change the read.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

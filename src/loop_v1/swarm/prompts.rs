@@ -3,9 +3,12 @@
 use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
 	skills::{
-		self, CFO_STRATEGY, COLLECTION, CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS,
-		DRONE_ANALYSIS, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, LEGAL_ANALYSIS, OSINT_METHOD,
-		PRODUCTION_ANALYSIS, QUANT_RESEARCH,
+		self, AERIAL_PLATFORMS, CFO_STRATEGY, CI_ANALYSIS, COLLECTION, COUNTERAIR_ANALYSIS,
+		CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DEFENSE_INDUSTRY, DRONE_ANALYSIS,
+		GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, HUNTER_SEEKER, ISR_ANALYSIS,
+		LAND_WARFARE_ANALYSIS, LEGAL_ANALYSIS, LOGISTICS_ANALYSIS, LOITERING_MUNITIONS,
+		MARITIME_ANALYSIS, MISSILE_ANALYSIS, OSINT_METHOD, PRODUCTION_ANALYSIS,
+		QUANT_RESEARCH,
 	},
 	swarm::types::{SwarmConfig, SwarmRole},
 	tools::data_env,
@@ -124,7 +127,18 @@ pub(crate) fn subagent_role_preamble(
 		| SwarmRole::Geopolitics
 		| SwarmRole::Legal
 		| SwarmRole::Cfo
-		| SwarmRole::Collector => specialist_preamble(role, depth, max_depth),
+		| SwarmRole::Collector
+		| SwarmRole::Missile
+		| SwarmRole::Industry
+		| SwarmRole::Loitering
+		| SwarmRole::Hunter
+		| SwarmRole::Aerial
+		| SwarmRole::Maritime
+		| SwarmRole::AirSupremacy
+		| SwarmRole::Land
+		| SwarmRole::Surveillance
+		| SwarmRole::Counterintel
+		| SwarmRole::Logistics => specialist_preamble(role, depth, max_depth),
 	}
 }
 
@@ -234,6 +248,94 @@ const COLLECTOR: Specialist = Specialist {
 	machine: Some(data_env::summary),
 };
 
+const MISSILE: Specialist = Specialist {
+	title: "Cruise Missile Analyst",
+	brief: "analyse a standoff munition as the public record has it: the program of record, published figures with their conditions, inventory and production from the budget documents, and proliferation",
+	tools: "`pdf_read` opens a budget book or a fact sheet, `csv_profile` reads a table and `xlsx_read` a range of one, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the numbers",
+	method: MISSILE_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const INDUSTRY: Specialist = Specialist {
+	title: "Defense Industry Analyst",
+	brief: "analyse who makes what: a defense contractor's product lines, capacity and rates as its filings and releases state them, its backlog, its awards and its suppliers",
+	tools: "`pdf_read` opens a filing or a release, `xlsx_read` a range of a backlog or awards sheet and `csv_profile` a CSV, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the numbers",
+	method: DEFENSE_INDUSTRY,
+	machine: Some(data_env::summary),
+};
+
+const LOITERING: Specialist = Specialist {
+	title: "Loitering Munitions Analyst",
+	brief: "analyse a loitering munition family as published, what a munition costs against what stopping it costs, and counter-UAS as public doctrine describes it",
+	tools: "`pdf_read` opens a report, `csv_profile` a table and `xlsx_read` a range of a sheet, `web_search` finds the open analysis, `web_fetch` keeps it, and `shell` runs a script over the numbers",
+	method: LOITERING_MUNITIONS,
+	machine: Some(data_env::summary),
+};
+
+const HUNTER: Specialist = Specialist {
+	title: "Hunter-Seeker Advisor",
+	brief: "advise a side in a game scenario or a historical case: where the other side is weak, the indicators that would show it, and lines of approach ranked, each with what would prove it wrong",
+	tools: "`read_file` and `pdf_read` open the scenario and the account, `web_search` finds the published history, `web_fetch` keeps it, `csv_profile` a table and `xlsx_read` a range of a sheet, and `shell` runs a script",
+	method: HUNTER_SEEKER,
+	machine: Some(data_env::summary),
+};
+
+const AERIAL: Specialist = Specialist {
+	title: "Aviation Specialist",
+	brief: "analyse a crewed aircraft type: its published performance and limits, its missions, its availability and its cost per flight hour",
+	tools: "`pdf_read` opens a fact sheet or a budget document, `csv_profile` reads a table and `xlsx_read` a range of a spreadsheet, `read_file` and `grep` read the documents in the workspace, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the numbers",
+	method: AERIAL_PLATFORMS,
+	machine: Some(data_env::summary),
+};
+
+const MARITIME: Specialist = Specialist {
+	title: "Maritime Warfare Specialist",
+	brief: "analyse a naval platform class, a fleet plan, a shipbuilding budget, a sea lane or a chokepoint from the public record",
+	tools: "`pdf_read` opens a budget book, a fleet plan or a publication, `csv_profile` reads a table and `xlsx_read` a range of one, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the numbers",
+	method: MARITIME_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const AIRSUPREMACY: Specialist = Specialist {
+	title: "Air Supremacy Analyst",
+	brief: "analyse the counter-air problem: air defence layers, SEAD as public doctrine describes it, the arithmetic of refuelling and sorties, and an exchange-rate claim with its assumptions",
+	tools: "`pdf_read` opens a piece of doctrine or an open analysis, `csv_profile` reads a table and `xlsx_read` a range of one, `web_fetch` and `docs_search` read the web, and `shell` runs the script that redoes the arithmetic",
+	method: COUNTERAIR_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const LAND: Specialist = Specialist {
+	title: "Land Warfare Specialist",
+	brief: "analyse a formation from its published table of organization, a doctrine from the open publications, the logistics arithmetic of a force, or a historical case",
+	tools: "`pdf_read` opens a publication or a history, `csv_profile` reads a table and `xlsx_read` a range of one, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the arithmetic",
+	method: LAND_WARFARE_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const SURVEILLANCE: Specialist = Specialist {
+	title: "Surveillance and Reconnaissance Specialist",
+	brief: "analyse ISR: what each collection discipline gives and costs, a sensor's coverage from published specifications, a collection plan, and the indicators a collection watches",
+	tools: "`pdf_read` opens a piece of doctrine or a fact sheet, `csv_profile` reads a table and `xlsx_read` a range of one, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
+	method: ISR_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const COUNTERINTEL: Specialist = Specialist {
+	title: "Counterintelligence Analyst",
+	brief: "read the threat as the public record documents it: indictments, advisory warnings, how targeting is described in open reporting, insider-risk patterns and the published rules",
+	tools: "`read_file` and `pdf_read` open a record in the workspace, `web_search` finds where a case or an advisory is written about, `web_fetch` keeps it, `dns_lookup`, `tls_cert` and `http_headers` ask a host about itself, and `shell` runs a command",
+	method: CI_ANALYSIS,
+	machine: None,
+};
+
+const LOGISTICS: Specialist = Specialist {
+	title: "Supply Chain and Logistics Specialist",
+	brief: "analyse lift, throughput and days of supply from published rates, the industrial base through public awards, routes and ports, and inventory arithmetic over the workspace's data",
+	tools: "`csv_profile` reads an inventory or a shipment log, `xlsx_read` a range of a sheet, `pdf_read` opens a publication, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the arithmetic",
+	method: LOGISTICS_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
 /// The specialist's own entry; `None` for every other role.
 fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 	match role {
@@ -249,6 +351,17 @@ fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 		SwarmRole::Legal => Some(&LEGAL),
 		SwarmRole::Cfo => Some(&CFO),
 		SwarmRole::Collector => Some(&COLLECTOR),
+		SwarmRole::Missile => Some(&MISSILE),
+		SwarmRole::Industry => Some(&INDUSTRY),
+		SwarmRole::Loitering => Some(&LOITERING),
+		SwarmRole::Hunter => Some(&HUNTER),
+		SwarmRole::Aerial => Some(&AERIAL),
+		SwarmRole::Maritime => Some(&MARITIME),
+		SwarmRole::AirSupremacy => Some(&AIRSUPREMACY),
+		SwarmRole::Land => Some(&LAND),
+		SwarmRole::Surveillance => Some(&SURVEILLANCE),
+		SwarmRole::Counterintel => Some(&COUNTERINTEL),
+		SwarmRole::Logistics => Some(&LOGISTICS),
 		_ => None,
 	}
 }
@@ -320,6 +433,17 @@ mod tests {
 			(SwarmRole::Legal, LEGAL_ANALYSIS, "pdf_read"),
 			(SwarmRole::Cfo, CFO_STRATEGY, "pdf_read"),
 			(SwarmRole::Collector, COLLECTION, "web_search"),
+			(SwarmRole::Missile, MISSILE_ANALYSIS, "pdf_read"),
+			(SwarmRole::Industry, DEFENSE_INDUSTRY, "pdf_read"),
+			(SwarmRole::Loitering, LOITERING_MUNITIONS, "web_search"),
+			(SwarmRole::Hunter, HUNTER_SEEKER, "web_search"),
+			(SwarmRole::Aerial, AERIAL_PLATFORMS, "pdf_read"),
+			(SwarmRole::Maritime, MARITIME_ANALYSIS, "pdf_read"),
+			(SwarmRole::AirSupremacy, COUNTERAIR_ANALYSIS, "pdf_read"),
+			(SwarmRole::Land, LAND_WARFARE_ANALYSIS, "pdf_read"),
+			(SwarmRole::Surveillance, ISR_ANALYSIS, "pdf_read"),
+			(SwarmRole::Counterintel, CI_ANALYSIS, "web_search"),
+			(SwarmRole::Logistics, LOGISTICS_ANALYSIS, "csv_profile"),
 		] {
 			let prompt = subagent_role_preamble(role, 2, 4, true);
 			assert!(prompt.contains("Depth 2/4"), "{role:?}");
@@ -439,12 +563,22 @@ mod tests {
 
 	#[test]
 	fn compressed_mayor_contract_keeps_mandatory_semantics_and_byte_budget() {
+		/// The contract's size before its prose was made terse.
 		const PRECOMPRESSION_BYTES: usize = 4774;
+		/// What the terse prose came to, with twelve specialists in its roster: the ceiling it held.
+		const TERSE_BYTES: usize = 2912;
+		/// What the eleven names added to the roster cost, by which the ceiling was re-based once.
+		const ROSTER_BYTES: usize = 128;
 		let contract = MAYOR_SYSTEM_PROMPT;
 		let ratio = contract.len() * 100 / PRECOMPRESSION_BYTES;
 		assert!(
-			(45..=60).contains(&ratio),
-			"Mayor contract is {ratio}% of its original size ({} bytes)",
+			ratio >= 45,
+			"Mayor contract is only {ratio}% of its original size"
+		);
+		let ceiling = TERSE_BYTES + ROSTER_BYTES;
+		assert!(
+			contract.len() <= ceiling,
+			"Mayor contract is {} bytes; the ceiling is {ceiling}",
 			contract.len()
 		);
 		let lowered = contract.to_ascii_lowercase();
@@ -496,9 +630,8 @@ mod tests {
 		}
 		assert!(lowered.contains("`config`/`prune` mayor-only"));
 		println!(
-			"Mayor contract: {PRECOMPRESSION_BYTES} -> {} bytes (saved {} bytes, {ratio}%)",
-			contract.len(),
-			PRECOMPRESSION_BYTES - contract.len()
+			"Mayor contract: {PRECOMPRESSION_BYTES} -> {} bytes ({ratio}%), ceiling {ceiling}",
+			contract.len()
 		);
 	}
 }

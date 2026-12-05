@@ -31,3 +31,4 @@ description: A line's production data: throughput, yield, OEE, downtime, unit co
 - Lead with the constraint and what it costs, in units and in money.
 - Give every number its file, column and filter, with its unit.
 - Say what the data cannot tell you: the measurement system, the missing shift, the cause code nobody uses.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

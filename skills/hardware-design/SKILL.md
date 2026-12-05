@@ -51,3 +51,4 @@ description: A product's design and its electrical engineering. Load for "schema
 - Every figure with its source: the datasheet page, the clause of the standard, the file and column.
 - The worst case, not the typical.
 - What was not checked, and the part of the design that is still an open question.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

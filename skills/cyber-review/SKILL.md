@@ -39,3 +39,4 @@ description: Whether a system is vulnerable, and what it exposes. Load for "CVE"
 - Lead with what is reachable, not with the longest list.
 - Each finding: its ID, the evidence, the severity as rated, and the fix.
 - Say what could not be checked, and the scanner or the access that was missing.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

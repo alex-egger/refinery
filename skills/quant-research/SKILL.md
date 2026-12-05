@@ -30,3 +30,4 @@ description: Prices, returns, volatility, options and backtests. Load for "backt
 - Lead with the finding and its size, in the units a trader uses.
 - Give every number its file, column and filter.
 - Say what the result assumes and what would break it.
+- A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

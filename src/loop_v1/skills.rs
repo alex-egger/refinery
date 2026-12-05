@@ -50,6 +50,25 @@ pub(crate) const GEOPOLITICAL_ANALYSIS: &str =
 pub(crate) const LEGAL_ANALYSIS: &str = include_str!("../../skills/legal-analysis/SKILL.md");
 pub(crate) const CFO_STRATEGY: &str = include_str!("../../skills/cfo-strategy/SKILL.md");
 pub(crate) const COLLECTION: &str = include_str!("../../skills/collection/SKILL.md");
+pub(crate) const MISSILE_ANALYSIS: &str =
+	include_str!("../../skills/missile-analysis/SKILL.md");
+pub(crate) const DEFENSE_INDUSTRY: &str =
+	include_str!("../../skills/defense-industry/SKILL.md");
+pub(crate) const LOITERING_MUNITIONS: &str =
+	include_str!("../../skills/loitering-munitions/SKILL.md");
+pub(crate) const HUNTER_SEEKER: &str = include_str!("../../skills/hunter-seeker/SKILL.md");
+pub(crate) const AERIAL_PLATFORMS: &str =
+	include_str!("../../skills/aerial-platforms/SKILL.md");
+pub(crate) const MARITIME_ANALYSIS: &str =
+	include_str!("../../skills/maritime-analysis/SKILL.md");
+pub(crate) const COUNTERAIR_ANALYSIS: &str =
+	include_str!("../../skills/counterair-analysis/SKILL.md");
+pub(crate) const LAND_WARFARE_ANALYSIS: &str =
+	include_str!("../../skills/land-warfare-analysis/SKILL.md");
+pub(crate) const ISR_ANALYSIS: &str = include_str!("../../skills/isr-analysis/SKILL.md");
+pub(crate) const CI_ANALYSIS: &str = include_str!("../../skills/ci-analysis/SKILL.md");
+pub(crate) const LOGISTICS_ANALYSIS: &str =
+	include_str!("../../skills/logistics-analysis/SKILL.md");
 
 pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("data-analysis", DATA_ANALYSIS),
@@ -64,6 +83,17 @@ pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("legal-analysis", LEGAL_ANALYSIS),
 	("cfo-strategy", CFO_STRATEGY),
 	("collection", COLLECTION),
+	("missile-analysis", MISSILE_ANALYSIS),
+	("defense-industry", DEFENSE_INDUSTRY),
+	("loitering-munitions", LOITERING_MUNITIONS),
+	("hunter-seeker", HUNTER_SEEKER),
+	("aerial-platforms", AERIAL_PLATFORMS),
+	("maritime-analysis", MARITIME_ANALYSIS),
+	("counterair-analysis", COUNTERAIR_ANALYSIS),
+	("land-warfare-analysis", LAND_WARFARE_ANALYSIS),
+	("isr-analysis", ISR_ANALYSIS),
+	("ci-analysis", CI_ANALYSIS),
+	("logistics-analysis", LOGISTICS_ANALYSIS),
 ];
 
 /// A built-in skill's `SKILL.md`, by name.
