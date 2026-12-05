@@ -364,7 +364,7 @@ fn user_config_path() -> Option<PathBuf> {
 
 /// Where this OS keeps a user's config: `%APPDATA%\refinery`, `~/Library/Application Support/refinery`,
 /// or `$XDG_CONFIG_HOME/refinery` (`~/.config/refinery`).
-fn user_config_dir() -> Option<PathBuf> {
+pub(crate) fn user_config_dir() -> Option<PathBuf> {
 	let dir = if cfg!(windows) {
 		env::var_os("APPDATA").map(PathBuf::from)
 	} else if cfg!(target_os = "macos") {

@@ -39,6 +39,7 @@ pub(crate) mod model;
 pub(crate) mod paths;
 pub mod proofpatch;
 pub(crate) mod session;
+pub(crate) mod skills;
 
 pub(crate) mod swarm;
 pub(crate) mod tools;

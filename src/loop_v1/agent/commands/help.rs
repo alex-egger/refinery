@@ -46,6 +46,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("/skills                 ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — the skills installed, and which are loaded",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("/mcp [on|off <id|*>]", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — list MCP servers, or turn them on or off at a safe turn boundary",

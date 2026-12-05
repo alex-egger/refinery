@@ -97,6 +97,8 @@ fn session_prompt_for(env: &Env, git: bool) -> String {
 		return LOCAL_SYSTEM_PROMPT.to_string();
 	}
 	let mut prompt = live_orchestrator_prompt();
+	// The skills installed for this workspace, and the ones loaded this run.
+	prompt.push_str(&crate::loop_v1::skills::prompt_section(&workspace_root()));
 	if !git {
 		prompt.push_str(NO_GIT_SECTION);
 	}
@@ -472,6 +474,14 @@ impl AgentLoop {
 				dirty = true;
 			}
 
+			// A skill was loaded while a turn ran. Once no turn is active the agent is built again,
+			// and the skill is in the instructions from then on.
+			if crate::loop_v1::skills::take_rebuild_request() {
+				self.agent =
+					build_with_live_prompt(&self.env, &self.active_model, &self.registry);
+				dirty = true;
+			}
+
 			if let Some(new_model) = pending_model_switch.take() {
 				// The previous iteration's SessionTurn vector is empty and dropped before this
 				// mutable rebuild. No stream can retain a borrow of the old agent.
@@ -502,7 +512,9 @@ impl AgentLoop {
 			loop {
 				// A model is global. Stop starting work under the old model and wait for every
 				// tab, not merely the visible one, before rebuilding the agent.
-				if (pending_model_switch.is_some() || pending_mcp.is_some())
+				if (pending_model_switch.is_some()
+					|| pending_mcp.is_some()
+					|| crate::loop_v1::skills::rebuild_requested())
 					&& active_turns.is_empty()
 				{
 					break;

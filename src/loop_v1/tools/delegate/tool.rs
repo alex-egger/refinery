@@ -76,6 +76,9 @@ pub struct DelegateTaskArgs {
 	/// Optional tool policy narrowing native tools and selecting permitted MCP tools for single task
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub tool_policy: Option<crate::loop_v1::swarm::types::tool_exposure::TaskToolPolicy>,
+	/// Skills to load into a single subagent's instructions, by name
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub skills: Option<Vec<String>>,
 	/// Optional array of subtasks to execute concurrently
 	#[serde(default)]
 	pub tasks: Option<Vec<SubagentSpec>>,
@@ -184,6 +187,11 @@ impl rig::tool::Tool for DelegateTask {
 						"mcp_tools": { "type": "array", "items": { "type": "string" } }
 					}
 				},
+				"skills": {
+					"type": "array",
+					"items": { "type": "string" },
+					"description": "Skills to load into its instructions"
+				},
 				"tasks": {
 					"type": "array",
 					"description": "Batch of concurrent subtasks to execute",
@@ -221,6 +229,7 @@ impl rig::tool::Tool for DelegateTask {
 									"mcp_tools": { "type": "array", "items": { "type": "string" } }
 								}
 							},
+							"skills": { "type": "array", "items": { "type": "string" }, "description": "Skills to load" }
 						}
 					}
 				}
@@ -423,6 +432,7 @@ pub(super) async fn delegate_task_exec(
 		autonomy: None,
 		tool_policy: args.tool_policy,
 		required_tools: args.required_tools,
+		skills: args.skills.unwrap_or_default(),
 	};
 
 	let is_background = args.background.unwrap_or(false);
@@ -523,6 +533,7 @@ mod tests {
 			"owns",
 			"reads",
 			"tool_policy",
+			"skills",
 		] {
 			assert!(item["properties"].get(field).is_some(), "missing `{field}`");
 			if field != "role" {
@@ -539,6 +550,10 @@ mod tests {
 			json!(
 				"Optional crate-relative file/directory paths this worker owns for write access (exact or descendant; empty/omitted = unrestricted)"
 			)
+		);
+		assert!(
+			params["properties"]["skills"]["type"] == json!("array"),
+			"a single task names skills too"
 		);
 		assert_eq!(
 			params["properties"]["action"]["enum"],
