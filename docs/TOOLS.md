@@ -22,7 +22,7 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
    - **Automatic Verification Gate**: Mutations to `.rs` / `Cargo.toml` files mark the workspace unverified (surfaced in tool outputs and as `▲ N unverified` on the TUI status line) and automatically trigger a verification pass if a turn concludes with unverified build edits.
 5. **Context Window & Token Optimization**:
    - **Intelligent Tombstoning (`agent/prune.rs`)**: Automatically prunes stale/superseded `read_file` outputs when files are read or modified again, tombstones failed edit traces once resolved by a subsequent successful edit, and compacts stale `grep` searches to prevent dead-weight context.
-   - **Minimized Tool Schemas**: Stripped redundant prompt boilerplate from all 30 native tools to save thousands of tokens on every LLM turn.
+   - **Minimized Tool Schemas**: Stripped redundant prompt boilerplate from all 37 native tools to save thousands of tokens on every LLM turn.
    - **MCP starts off**: No MCP process is spawned at launch. `/mcp` lists the configured servers and which are on; `/mcp on [server|*]` connects them at a safe turn boundary (an alias, `/mcp discover`, still works), reusing their real schemas, merging them deterministically, and rebuilding the active agent; `/mcp off [server|*]` stops them again. To connect servers during boot instead, set `[mcp] lazy = false`. The servers themselves come from `mcp_servers` in the config, or the built-in set when it is omitted.
    - **Bounded model I/O**: `read_file` and `file_outline` cap batches at 12 targets, `grep(compact=true)` returns reusable `LINE#HASH` anchors, narrow `code_context` defaults to definitions, and patch previews return only fresh changed-line anchors.
    - **Revision-aware edits**: `read_file` exposes a full-content `rev`; `patch_lines(expected_rev=...)` rejects stale source before writing and reports old→new revisions, including rollback identity. Successful full verification records `source_rev`; integration status compares it with current source and reports `current`, `stale`, `pending`, or `unrecorded`.
@@ -36,3 +36,18 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
    - **Pinned downloads**: the first local draw fetches the engine from one stable-diffusion.cpp release and the three files of SD-Turbo from one commit of its repository, each checked against a SHA-256 recorded in the source, resuming an interrupted download by range. The archive is unpacked by a zip reader of our own (`image/zip.rs`, on `flate2`) that writes plain files only.
    - **A text result, for a model that cannot see**: the call returns a small JSON record (`engine`, `note`, `path`, `price`, `size`, `took`) and never the image, so the text-only model on this machine uses the tool as well as any other. An image service that will not take the shape asked for is asked for a square, once.
    - `image_gen` is a write to the approval gate: nothing is fetched or billed before your `y`.
+7. **Data and documents**:
+   - `csv_profile`: Profiles a workspace CSV or TSV before anything else is done with it: the rows, the delimiter (sniffed, or named), and per column the type, the nulls, the distinct count, the range, the mean and the top values. A file is 8 MiB at most; 200,000 rows and 24,000 characters of output unless raised, 1,000,000 rows and 60,000 characters at the most.
+   - `pdf_read`: Bounded text from chosen pages of a workspace PDF (`pages: "1-3,7"`), 24,000 characters unless raised and 60,000 at the most.
+8. **Lookups**: three tools that go to the network for one answer each. Each is a `network` call at the approval gate.
+   - `dns_lookup`: A domain's A, AAAA, MX, TXT, NS, SOA, CAA or SRV records (a summary of six by default), or the name behind an IP (`PTR`). `resolver` names one in place of the system's.
+   - `tls_cert`: The certificate a host presents over TLS: subject, issuer, validity and days left, alternative names, key and signature algorithm, and the chain. Every chain is accepted on purpose, so an expired or self-signed certificate can be read; nothing is sent over the connection but the handshake.
+   - `http_headers`: The status line and headers a URL answers with, for every hop of its redirect chain (8 by default, 10 at the most). The body is never read; a server that refuses `HEAD` is asked again with `GET`.
+9. **Skills and notes**:
+   - `skill`: `list` names the skills installed, `load <name>` puts a whole method into the instructions from the next turn, and `read <name> <path>` opens one file from inside the skill's folder. [docs/SKILLS.md](SKILLS.md)
+   - `recall`, `remember`: The model's side of the notes kept in one SQLite file between sessions. [docs/MEMORY.md](MEMORY.md)
+10. **Planned**: four tools with their name, description and arguments in `tools/planned.rs`, and mounted nowhere until their body is written. A test keeps them unmounted: their `call` is a `todo!()`, which in a tool a model could reach would end a run.
+   - `advisory_lookup`: One public advisory by CVE ID, or the known-exploited list by a keyword (NVD, CISA KEV).
+   - `contract_lookup`: US federal awards by recipient, agency or NAICS code, from USASpending's public API.
+   - `image_read`: What is in an image file in the workspace. It needs a model that sees.
+   - `spc_chart`: A control chart for one numeric column of a workspace CSV: the centre line, the three-sigma limits, the points beyond them, and the runs on one side.

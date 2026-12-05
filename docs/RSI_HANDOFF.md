@@ -33,7 +33,9 @@ src/
     ├── mcp.rs                  # stdio MCP process bootstrap and shutdown
     ├── model.rs                # Model presets and rig agent builder
     ├── headless.rs / headless/ # Short-lived CLI facade (`refinery swarm`) and split test suite (offline status, config, creation)
-    ├── tools.rs                # ToolRegistry: 24 native tools + dynamic MCP tools
+    ├── skills.rs              # Skills: built-in, user, workspace; the index in the prompt and the `skill` tool
+    ├── memory/                # Notes and the ledger in one SQLite file: `recall`, `remember`, `refinery memory`
+    ├── tools.rs                # ToolRegistry: 37 native tools + dynamic MCP tools
     ├── tools/
     │   ├── workspace.rs        # Canonical path sandbox, LINE#HASH, secret guard, verify flag
     │   ├── fs_read.rs / outline.rs / grep.rs / diff.rs / find_symbol.rs / inspect_crate.rs
@@ -42,6 +44,9 @@ src/
     │   ├── cargo.rs            # cargo_check/clippy/test/fmt/verify with anchored diagnostics
     │   ├── delegate.rs + delegate/  # Background subagent pool, control, outcome, shutdown
     │   ├── lead.rs             # Lead-role tool sandbox
+    │   ├── tool_pack.rs        # Which native tools each role is given, by pack
+    │   ├── osint.rs / data.rs / pdf.rs  # dns_lookup, tls_cert, http_headers; csv_profile; pdf_read
+    │   ├── planned.rs          # Four tools named and not built, mounted nowhere
     │   └── tests_workflow.rs   # RAII integration tests across the tool suite
     ├── swarm.rs                # Public swarm surface
     ├── swarm/
@@ -78,8 +83,8 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
    keep the JSON schema minimal, resolve every path via
    `tools::workspace::resolve_workspace_path`, and never read/write real credential files
    (`.env`, `.env.toml`, `config.json`, keys) through tools. Register it in
-   `ToolRegistry::new_with_progress` and update `NATIVE_TOOL_COUNT` (currently **24**) and
-   the role-scoped servers (`build_subagent_tool_server`, `lead::build`) if workers need it.
+   `ToolRegistry::new_with_progress` and update `NATIVE_TOOL_COUNT` (currently **37**), then add
+   its name to a pack in `tools/tool_pack.rs` if a role should have it.
 4. **Add focused tests** in a local `#[cfg(test)] mod tests` (or `tests_workflow.rs` for
    cross-tool behavior). Prefer temp directories with RAII cleanup over mutating the host.
    Offline unit tests must not require a live API key.
@@ -123,13 +128,15 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
   leaves the task `pending` with an inspection note; it never triggers commit, Refinery,
   escalation or next-wave dispatch.
 - **Delegate roles:** `delegate_task` accepts canonical `research`, `polecat`, `convoy_lead`,
-  `rig_lead` plus aliases `engineer`, `worker`, `impl`, `convoy-lead`, `lead`, `planner`,
-  `rig-lead`, `epic_lead`, `architect`. `role_launch::parse` rejects unknown non-empty names
-  instead of downgrading to `research` (blank/absent → research).
+  `rig_lead` plus the seven specialists `analyst`, `osint`, `quant`, `defense`, `cyber`, `drone`,
+  `manufacturing`, and their aliases (the
+  [role matrix](SWARM_RUNBOOK.md#3-role-matrix-canonical-names-and-aliases) has all of them).
+  `role_launch::parse` rejects unknown non-empty names instead of downgrading to `research`
+  (blank/absent → research). A specialist is a read-only leaf on the lead model that starts with
+  its own method; a task's `skills` list does the same for any role ([docs/SKILLS.md](SKILLS.md)).
 - **Convoy task roles are strictly validated at creation:** `tasks[].role` is optional and the
-  `swarm_orchestrate` schema lists canonical `research`, `polecat`, `convoy_lead`, `rig_lead` plus
-  aliases `engineer`, `worker`, `impl`, `convoy-lead`, `lead`, `planner`, `rig-lead`, `epic_lead`,
-  `architect`. `role_launch::parse_convoy` defaults omitted/blank to `polecat`, canonicalizes all
+  `swarm_orchestrate` schema lists every canonical name and alias, specialists included.
+  `role_launch::parse_convoy` defaults omitted/blank to `polecat`, canonicalizes all
   listed names, and rejects unknown non-empty values before any Convoy state is persisted.
 
 ---
@@ -157,8 +164,8 @@ Preconditions:
 Smoke sequence:
 
 1. Launch with `cargo r --release` (or `just run`). Confirm the boot banner reports
-   `.env.toml verified` and shows the expected native tool count (24).
-2. In the TUI, run `/tools` (native + MCP list), `/model cheap`, `/c`.
+   `.env.toml verified` and shows the expected native tool count (37).
+2. In the TUI, run `/tools` (native + MCP list), `/model cheap`, `/c`, `/skills`, `/memory`.
 3. Send a **read-only** prompt, e.g. “Use `read_directory` and `read_file` to report the
    `package.name` in `Cargo.toml`; do not edit anything.” Verify a tool call, a cited answer
    and no workspace changes.

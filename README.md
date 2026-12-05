@@ -2,9 +2,10 @@
 
 [![CI](https://github.com/alex-egger/refinery/actions/workflows/ci.yml/badge.svg)](https://github.com/alex-egger/refinery/actions/workflows/ci.yml)
 
-A coding-agent harness written in Rust: a Ratatui terminal UI over a streaming multi-turn agent, a set of
-workspace-sandboxed native tools, and git-worktree-native swarms whose work lands on the host branch only
-after passing a verified merge queue.
+A coding-agent harness in Rust, built to run on your own machine first: a Ratatui terminal UI over
+a streaming multi-turn agent, thirty-seven workspace-sandboxed native tools, and git-worktree-native
+swarms whose work lands on your branch only after passing a verified merge queue. An API key is
+optional. With none, the model runs on your hardware and nothing leaves the machine.
 
 ![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
 
@@ -13,70 +14,141 @@ a question answered with tool calls, a prompt fanned out to three research subag
 one table, and a `shell` call that waits for a `y` before it runs. [The same cut in full quality
 (MP4).](assets/refinery-demo.mp4)
 
-## At a glance
+## Local first
 
-- **One Rust crate**, edition 2024, on tokio. No `unsafe`. 746 unit tests plus integration tests.
-- **A TUI that stays out of the way** — a plain scrolling transcript, one accent colour, and a live
-  table while subagents run.
-- **A real agent loop** — streaming turns, typed tool arguments, bounded turns, and recovery from
+- **No key, no problem.** refinery looks for an API key on its own: the environment, a `.env`, the
+  project's `.env.toml`, your config file. If there is none anywhere, it carries on. It downloads
+  [mistral.rs](https://github.com/EricLBuehler/mistral.rs) (36 MB) and Liquid's LFM2.5-1.2B-Instruct
+  (0.8 GB), each checked against a pinned checksum, starts the server under the splash, and stops it
+  with the session. After the first time it is ready in about a second. `provider = "local"` in a
+  config file, or `REFINERY_PROVIDER=local`, picks it even when a key is set.
+- **Pictures on your own CPU.** Ask for a picture and `image_gen` draws it with SD-Turbo through
+  [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp): 512 px in about thirteen
+  seconds, nothing to pay, nothing leaves the machine. The engine (25 MB) and the model (2.6 GB) are
+  fetched once, each file checked against a SHA-256 pinned in the source, and an interrupted download
+  resumes where it stopped.
+- **Nothing leaves the machine.** With no key, the prompt and the files the model reads go to a
+  server on `127.0.0.1`, and the picture goes to an engine in a process of its own. The model has
+  seven tools, and the only one of them that could reach the network is `shell`, which asks every
+  time. `@` will not put a credential file into a prompt, and the file tools cannot leave the
+  workspace.
+- **A key when you want one.** OpenAI, Anthropic, or any endpoint that speaks the OpenAI API. With
+  one, `image_gen` can draw with the provider's image model instead (1024 px, about a cent an
+  image). Whichever engine draws, the call asks first and says which one, and what it costs, before
+  anything is fetched or billed.
+- **Outside git too.** In a plain folder the file and shell tools work as usual; convoys, worktrees
+  and the Refinery are switched off, and the tools behind them are not offered to the model.
+
+## The terminal
+
+- **A TUI that stays out of the way.** A plain scrolling transcript, one accent colour, and a live
+  table while subagents run. Ember, the salamander on the rule at the top of the window, carries the
+  status in her crest.
+- **Tabs, by vim's names.** Sessions sit side by side, each named after the first prompt typed into
+  it: `:tabnew`, `gt`, `gT`, `2gt`. The tab line says what is happening in the ones you are not
+  looking at: `▶` while a turn runs or a call waits there for you, `+3` once three turns have finished
+  there since you looked, `•` for an unsent draft.
+- **`@` a file, `$ ` a command, `/paste` an image.** `@` in the composer brings a file into the
+  prompt from a list of the workspace's paths. `$ ` runs a command of your own with nothing to
+  approve, and the model reads what it printed. `/paste` sends the image in the clipboard with the
+  next prompt.
+- **Every tool asks first.** A read, a write, a build, a subagent: the call waits above the input box
+  until you answer. `y` allows it once, `a` allows that tool for the rest of the run, `n` or `Esc`
+  refuses it, and the model is told that you did. A `shell` command asks every time, runs in its own
+  process group, and is killed on timeout. `/permissions` answers up front for one tool or a whole
+  class: `/permissions allow reads` stops the asking for every read. An answer lasts for the run and
+  is never written to disk.
+- **MCP servers start off.** Nothing is spawned at launch. `/mcp on` connects the configured servers
+  at the next turn boundary, and `/mcp off` stops them again.
+
+## Specialists, skills and memory
+
+- **Seven specialists, one call away.** `delegate_task` takes a role, and seven of them are
+  read-only analysts: `analyst`, `quant`, `osint`, `defense`, `cyber`, `drone` and `manufacturing`.
+  Each comes with its own method and its own tools. The cyber specialist reads a host's DNS,
+  certificate and headers, and runs `nmap`, `nuclei` or `semgrep` when one is on the machine, on a
+  host you named and with every command waiting for your `y`. The defense specialist opens a budget
+  book in the workspace and names the page it is quoting. A specialist works from public sources
+  and puts a source next to every claim.
+- **Skills: a method, loaded when a task calls for it.** A skill is a folder with a `SKILL.md`: two
+  lines of front matter, then the method. Seven come compiled in, from data analysis to a
+  production line's OEE, and a folder in `~/.config/refinery/skills/` or `.refinery/skills/` in a
+  project adds your own. The prompt carries only their names and a line each; `skill load` puts the
+  whole method into the instructions, and a delegated task names the skills it starts with.
+  [docs/SKILLS.md](docs/SKILLS.md)
+- **Notes that come back.** `remember` keeps a decision, a how-to, a fact or a preference in one
+  SQLite file in your data directory, and `recall` finds it by its words. In a later session the
+  notes that match a tab's first prompt go in front of it, marked as possibly stale. `/memory`
+  lists them and removes one; the model can save and change a note, and only you can remove one.
+  Every query is checked against the real schema at compile time. [docs/MEMORY.md](docs/MEMORY.md)
+- **A ledger of what a run took.** Every model call and every tool call is counted per agent:
+  tokens, cost, latency, how the call ended, and how many times you were asked. `/usage` shows this
+  tab's; `refinery memory stats` shows the whole file's.
+
+## Under the hood
+
+- **A real agent loop.** Streaming turns, typed tool arguments, bounded turns, and recovery from
   provider rate limits that resumes from the last completed tool result instead of redoing work.
-- **Context treated as a budget** — reads return `line#hash` anchors, patches are checked against
+- **Context treated as a budget.** Reads return `line#hash` anchors, patches are checked against
   them, stale tool output is tombstoned, and history is compacted.
-- **Every tool asks first** — a read, a write, a build, a subagent: the call waits above the input
-  box until you answer it. `y` allows it once, `a` allows that tool for the rest of the run, `n` or
-  `Esc` refuses it, and the model is told that you did. A `shell` command asks every time, runs in
-  its own process group, and is killed on timeout. Subagents and headless runs never get the tool.
-- **`@` a file, `$ ` a command, `/paste` an image** — `@` in the composer brings a file into
-  the prompt from a list of the workspace's paths; `$ ` runs a command of your own with nothing
-  to approve, and the model reads what it printed; `/paste` sends the image in the clipboard
-  with the next prompt.
-- **A local model with no key** — no API key anywhere means Liquid's LFM2.5-1.2B-Instruct through a
-  mistral.rs server that refinery starts and stops itself, on chat completions, with seven tools.
-- **An image, drawn either way** — `image_gen` writes a PNG into the workspace with SD-Turbo on
-  your own CPU (about fifteen seconds at 512 px, nothing to pay, nothing leaves the machine) or
-  with the provider's image model over the Images API (`gpt-image-1` at low quality, about a cent
-  an image). The approval prompt says which one draws and what it costs before anything runs.
-- **Swarms** — a Convoy is a DAG of tasks; dependency-ready, path-disjoint waves run in separate
-  git worktrees, and stale worker callbacks are rejected by attempt fences.
-- **The Refinery** — finished task branches are merged into a staging worktree, verified with
+- **Budgets that stop a run.** Caps on turns, tokens and dollars, for the session and for each
+  subagent, with output caps and a process-group kill on `shell`.
+- **Swarms.** A Convoy is a DAG of tasks; dependency-ready, path-disjoint waves run in separate git
+  worktrees, and stale worker callbacks are rejected by attempt fences.
+- **The Refinery.** Finished task branches are merged into a staging worktree, verified with
   `fmt`/`check`/`test`, bisected on failure, journaled, and fast-forwarded only from a clean host.
+- **One Rust crate, no `unsafe`.** Edition 2024, on tokio, 96k lines. The only C in the build is
+  `ring` and the copy of SQLite that comes with sqlx. 807 tests, and CI runs the gate on Linux,
+  macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
 [Gas Town](https://github.com/gastownhall/gastown) model.
 
+## Performance
+
+Measured on one laptop: AMD Ryzen AI 9 HX 370, 12 cores / 24 threads, Linux, and the CPU alone for
+every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a recorded run.
+
+- **6 ms to start, 13 MB of memory.** `refinery swarm health` starts, reads its state and exits
+  in about six milliseconds (median of 30 warm runs), and peaks at 12.5 MiB. The release binary is
+  50 MB.
+- **The harness stays out of a tool call's way.** Mounting all thirty-seven tools takes 87 µs,
+  reading an 83 KB file 0.36 ms, a grep at its cap of 200 matches 0.6 ms, pruning a 400-message
+  history 0.56 ms, and a search over a thousand saved notes 0.57 ms. `refinery bench` times these
+  and six more on your own tree, with no model and no key:
+
+  ```bash
+  cargo run --release --locked -- bench
+  ```
+
+- **A model with no key and no GPU.** LFM2.5-1.2B on the CPU writes at 44–59 tokens a second. The
+  first answer of a session waits about four and a half seconds while a 2,900-token prompt is read,
+  and in a conversation the engine's prefix cache spares most of that on later turns.
+- **A picture with no key and no GPU.** SD-Turbo draws 512×512 in about 13 seconds.
+
 ## Quick start
 
-You need a Rust toolchain that supports edition 2024. The only C in the build is `ring`, which uses
-the compiler a standard Rust install already brings, so there is nothing else to install on Linux,
-macOS, or Windows.
+You need a Rust toolchain that supports edition 2024. The only C in the build is `ring` and the
+SQLite that sqlx brings, both built by the compiler a standard Rust install already comes with, so
+there is nothing else to install on Linux, macOS, or Windows.
 
 ```bash
-export OPENAI_API_KEY=...        # or ANTHROPIC_API_KEY; see docs/CONFIGURATION.md
-cargo run --release --locked     # opens the TUI
+cargo run --release --locked     # opens the TUI: on a provider's model if it finds a key, else on the model on this machine
 cargo test --locked              # offline; no credentials needed
 ```
 
-**No key? It still runs.** With no API key anywhere, refinery falls back to a model on your own
-machine: Liquid's LFM2.5-1.2B-Instruct (0.8 GB), served by [mistral.rs](https://github.com/EricLBuehler/mistral.rs),
-which refinery downloads on first use, starts, and stops with the session. The first start fetches
-the engine and the model; after that it is ready in about a second. Nothing leaves the machine.
-It is a small model: it lists, reads, writes and patches files and draws an image through seven
-tools, and a prompt takes a few seconds. With no key at all, asking for a picture pulls SD-Turbo
-(2.6 GB, once) and draws it on the CPU. `provider = "local"` in a config file, or
-`REFINERY_PROVIDER=local`, picks it even when a key is set.
+To use a provider, give it a key: `export OPENAI_API_KEY=...` or `ANTHROPIC_API_KEY`, or put one in a
+`.env.toml`. It finds keys on its own, in the order listed in
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
-It also runs outside a git repository. There, convoys, worktrees and the Refinery are switched off
-and the tools that need them are not offered; the file and shell tools work as usual.
-
-Nothing runs on the model's word. Each call waits above the input box with what it is about, a
-file it wants to read or write, a command, a URL, and nothing else is typed until you answer:
-`y` once, `a` for the rest of the run, `n` or `Esc` to refuse. `/permissions` answers up front for
-one tool or a whole class, so `/permissions allow reads` stops the asking for every read. An
-answer lasts for the run and is never written to disk.
+The model on this machine is small. It lists, reads, writes and patches files, runs a shell command
+and draws an image. It loses the thread on anything that needs arithmetic or counting, the first
+answer of a session waits a few seconds while the prompt is read, and a long session gets slower as
+its prompt grows.
 
 `cargo run --release --locked -- --help` lists the subcommands: the TUI (default), `swarm` (a JSON
-control facade for scripting), `proofpatch`, and `lab`. Configuration lives in
-[docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+control facade for scripting), `proofpatch`, `lab`, `bench`, and `memory` (the saved notes and the
+ledger, from a shell).
 
 ## How it is checked
 
@@ -89,28 +161,51 @@ cargo test --locked
 
 CI runs these on every push. Together they are `just verify`.
 
+## What's next
+
+In the works, none of it with a date:
+
+- **Voice.** Push-to-talk in the terminal, with speech in and speech out through engines on the
+  machine, and the transcript landing in the input box so the same approvals apply.
+- **The gate under a swarm.** A subagent's own tool calls asking too, not only the launch that was
+  approved when it was delegated.
+- **Images that count and can be seen.** An image's price in the session's spend and under the
+  dollar budget, and a picture drawn locally shown in a terminal that can show it.
+- **The Refinery beyond Cargo.** A repository verified by its own test command, not only
+  `cargo test`, and scope checks on by default.
+- **Swarms that outlive the terminal.** Supervisor state that survives a restart, and a daemon to
+  keep a Convoy going with no TUI open.
+- **More machines.** Engine builds for Intel Macs, and Linux on Arm for pictures, and a stronger
+  model for the machines that can run one.
+- **Four tools that are named and not built.** `advisory_lookup` (one CVE, or the known-exploited
+  list by a keyword), `contract_lookup` (US federal awards by recipient, agency or NAICS code),
+  `image_read` (what is in an image in the workspace) and `spc_chart` (a control chart for a
+  column of a CSV). Each has its name, description and arguments in the source, and none is
+  mounted until its body is written.
+
 ## Known gaps
 
-This is an early project and these are real. Roughly in the order they are being fixed:
+This is an early project and these are real:
 
 - **The gate covers the session you are talking to, and nothing under it.** Every tool a terminal
   session calls asks first. A subagent's own calls do not: they run under the launch you approved
   when it was delegated, inside its worktree and tool policy. A run with no one to ask, such as the
   headless swarm CLI, goes as it did before.
-- `web_fetch` validates only the URL scheme. MCP servers are off at launch now, but the built-in set
-  still includes an unpinned `npx …@latest` if you turn it on.
+- `web_fetch` validates only the URL scheme, and `dns_lookup`, `tls_cert` and `http_headers` go to
+  whatever host the model names. Each of the three reads one answer and nothing else: records, the
+  certificate presented, or the status line and headers. MCP servers are off at launch now, but
+  the built-in set still includes an unpinned `npx …@latest` if you turn it on.
+- A saved note is the model's word for it. Nothing checks a note before it goes in front of a later
+  prompt beyond the warning that it may be stale, and the file holds the notes in plain text.
 - The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.
 - Subagent prompts and the HTTP client have no timeout, and the stream watchdog pauses while a tool runs.
 - The Refinery verifies by running the workspace's own `cargo test`. It cannot verify a non-Cargo
   repository, and scope checks are off by default.
-- The model on this machine is small. It handles listing, reading, creating and patching files, and
-  loses the thread on questions that need arithmetic or counting. The engine re-reads the whole
-  prompt on every turn on a CPU, so long sessions get slower, and there is no engine build for Intel
-  Macs.
-- The image engine has builds for Linux on x86_64 (glibc 2.38 or newer), Apple silicon, and
-  Windows on x86_64. Only the Linux build has been run; the other two come from the same pinned
-  release, unchecked here. An image's price is on its result line but not in the session's spend,
-  and the cloud path was rehearsed against a stand-in rather than a paid API.
+- The image engine has builds for Linux on x86_64 (glibc 2.38 or newer), Apple silicon, and Windows
+  on x86_64, with none for an Intel Mac or for Linux on Arm; the model engine has none for an Intel
+  Mac. Only the Linux builds have been run here; the others come from the same pinned releases,
+  unchecked. An image's price is on its result line but not in the session's spend, and the cloud
+  path was rehearsed against a stand-in rather than a paid API.
 - Errors are mostly stringly typed.
 
 ## Documentation
@@ -120,7 +215,10 @@ This is an early project and these are real. Roughly in the order they are being
 - [Swarms, ProofPatch, Loop Lab, and the headless JSON facade](docs/SWARM.md)
 - [TUI: keybindings, commands, and request resilience](docs/TUI.md)
 - [Configuration](docs/CONFIGURATION.md)
+- [Skills: the built-in methods, and your own](docs/SKILLS.md)
+- [Memory: saved notes, the ledger, and `refinery memory`](docs/MEMORY.md)
 - [Development and the verification gate](docs/DEVELOPMENT.md)
+- [Benchmarks: what is timed, and a recorded run](docs/BENCHMARKS.md)
 
 Deep dives: [Swarm Operator Runbook](docs/SWARM_RUNBOOK.md) ·
 [One Swarm foundation](docs/ONE_SWARM_FOUNDATION.md) · [ProofPatch](docs/PROOFPATCH.md) ·

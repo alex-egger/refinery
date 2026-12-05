@@ -13,7 +13,7 @@ src/
     ├── build_info/               # Std-only deterministic FNV-1a collector shared with build.rs
     ├── agent/
     │   ├── commands.rs        # Slash/:ex dispatcher (help, status, model, budget, tasks, swarm, …)
-    │   ├── commands/          # Command handlers: budget, compaction, help, parsing, status, summary, tasks
+    │   ├── commands/          # Command handlers: budget, compaction, help, memory, parsing, permissions, skills, status, summary, tasks
     │   ├── turn.rs            # Streaming multi-turn state machine with `429` backoff & step recovery
     │   ├── turn/              # Stream, rate-limit and tool-step recovery helpers
     │   ├── prune.rs           # Tombstoning/compaction of stale tool output and context budgets
@@ -46,7 +46,9 @@ src/
     │   ├── escalate.rs        # Worker `escalate_blocker` tool & structured escalation records
     │   ├── formulas.rs        # Built-in Convoy templates (`recon-plan-execute`, …)
     │   └── witness.rs         # Deterministic stall/loop detection for subagents
-    ├── tools.rs               # `ToolRegistry` mounting 30 native workspace tools + dynamic MCP tools
+    ├── skills.rs              # Skills: the built-ins, the user's and a workspace's; the index in the prompt, and the `skill` tool
+    ├── memory/                # Notes and the ledger in one SQLite file: `notes.rs`, `ledger.rs`, `tools.rs` (`recall`, `remember`), `cli.rs` (`refinery memory`)
+    ├── tools.rs               # `ToolRegistry` mounting 37 native workspace tools + dynamic MCP tools
     ├── tools/
     │   ├── workspace.rs       # Canonical sandboxing, `LineAnchor`/`LineHash`, & `VerificationTracker`
     │   ├── fs_read.rs         # `read_directory` and `read_file` (`ranges`, `tail`, `symbol`)
@@ -56,6 +58,13 @@ src/
     │   ├── fs_write.rs        # `patch_lines` (`sub`/`append`/`compact`), `append_file`, `write_file`, `move_file`, `delete_file`
     │   ├── cargo.rs           # `cargo_verify`, `serde`-parsed `cargo_check`/`clippy`, `cargo_test`, `cargo_fmt`
     │   ├── image_gen.rs       # `image_gen`: a PNG drawn into the workspace, on this machine or in the cloud
+    │   ├── osint.rs           # `dns_lookup`, `tls_cert`, `http_headers`: one answer each from a host
+    │   ├── data.rs            # `csv_profile`, over a workspace CSV or TSV
+    │   ├── data_env.rs        # What data tools and scanners are on PATH; a sentence for a prompt, nothing run
+    │   ├── pdf.rs             # `pdf_read`: bounded text from chosen pages
+    │   ├── tool_pack.rs       # The tool packs: which native tools each role is given
+    │   ├── delegate/          # `delegate_task`: the background subagent pool, its roles and their skills
+    │   ├── planned.rs         # Four tools named and not built, mounted nowhere
     │   └── tests_workflow.rs  # End-to-end RAII sandbox integration tests across the tool suite
     ├── tui.rs                 # `InlineTui`: fixed inline viewport, bottom-anchored window, `insert_before` scrollback
     └── tui/

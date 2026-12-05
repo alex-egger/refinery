@@ -27,3 +27,38 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 cargo build --release --locked
 ```
+
+## Benchmarks
+
+`cargo run --release --locked -- bench` times the harness's own hot paths (tool mounting, grep,
+`read_file`, outlines, diffs, line anchors, pruning, convoy validation, TUI rendering, token
+estimation, a note recall) against the current workspace. `--json` and `--quick` narrow the output;
+see [docs/BENCHMARKS.md](BENCHMARKS.md) for what each number means and a recorded run.
+
+## The SQL query cache
+
+The notes and the ledger ([docs/MEMORY.md](MEMORY.md)) are read through `sqlx` macros, and every
+query is checked against the real schema when the crate is built. What the macros check against is
+the cache under `.sqlx/`. It is part of the source: a build with no `DATABASE_URL` (CI, a plain
+`cargo build`) reads it and never opens a database.
+
+To change a query, or to add a migration under `migrations/`, regenerate the cache. The `sqlx`
+CLI is not needed: the macros write the cache themselves when they can reach a database that has
+the migrations applied.
+
+```bash
+# Once: a scratch database with the migrations applied
+mkdir -p target/sqlx-scratch
+sqlite3 target/sqlx-scratch/memory.db < migrations/0001_notes_and_ledger.sql
+
+# From the repo root. `touch` a file that holds a query first: cargo does not re-expand a macro
+# for a change to the environment alone.
+DATABASE_URL=sqlite://$PWD/target/sqlx-scratch/memory.db SQLX_OFFLINE_DIR=.sqlx cargo test --lib --no-run
+
+git status --short .sqlx    # a new query is a new file; a changed one, a changed file
+```
+
+`cargo test --lib --no-run` and not `cargo check`, because a query that only a test runs is
+expanded only when the tests are compiled. A `#[sqlx::test]` gets a database of its own under
+`target/sqlx/test-dbs/`, which `target/` already ignores. No test opens the file in your data
+directory.

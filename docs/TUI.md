@@ -43,16 +43,17 @@ or `/permissions reset`. A tool's own answer wins over the one for its class.
 
 | Class | Asks before | Tools |
 | :--- | :--- | :--- |
-| `read` | reading the workspace | `read_directory`, `read_file`, `file_outline`, `code_context`, `grep`, `inspect_crate`, `find_symbol`, `ast_query`, `workspace_diff`, `pdf_read` |
-| `write` | changing a file | `create_directory`, `write_file`, `append_file`, `patch_lines`, `move_file`, `delete_file`, `refactor_rename`, `checkpoint_workspace`, `pdf_write`, `image_gen`, `cargo_fmt`, `commit_host_patch` |
+| `read` | reading the workspace | `read_directory`, `read_file`, `file_outline`, `code_context`, `grep`, `inspect_crate`, `find_symbol`, `ast_query`, `workspace_diff`, `pdf_read`, `csv_profile`, `skill`, `recall` |
+| `write` | changing a file | `create_directory`, `write_file`, `append_file`, `patch_lines`, `move_file`, `delete_file`, `refactor_rename`, `checkpoint_workspace`, `pdf_write`, `image_gen`, `cargo_fmt`, `commit_host_patch`, `remember` |
 | `run` | running a command, a build, tests, or another agent | `shell`, `cargo_check`, `cargo_test`, `cargo_verify`, `delegate_task`, `swarm_orchestrate` |
-| `network` | reaching the network | `web_fetch`, `docs_search` |
+| `network` | reaching the network | `web_fetch`, `docs_search`, `dns_lookup`, `tls_cert`, `http_headers` |
 
 A tool from an MCP server is a write unless its server declares it read-only, and shares that
 class's answers. An answer holds for the rest of the run and is never written to disk.
 
 The gate rides on the session you are talking to. A subagent's own calls run under the launch you
-approved when it was delegated, and anything with no one to ask goes as it did before.
+approved when it was delegated, and anything with no one to ask goes as it did before. `shell` is
+the one that asks every time, under a subagent too, with the command on screen.
 
 ## Startup
 
@@ -202,6 +203,9 @@ Prices, configuration and the engine's platform builds are in
 | `/swarm` · `/convoy` · `/refinery` | — | Configure swarms, inspect/pause/resume per-Convoy supervisor, create/inspect/dispatch Convoys, run the Refinery |
 | `/escalations` · `/worktrees` | — | Review blockers and managed Git worktrees (`/worktrees prune` is Mayor-only) |
 | `/tasks [cancel <id>]` (`:tasks`) | — | List or cancel delegated subagents |
+| `/skills` | — | The skills installed, by source, and which of them are loaded ([docs/SKILLS.md](SKILLS.md)) |
+| `/memory [forget <id>]` | — | The notes kept for later sessions, and where the file is; `forget <id>` removes one ([docs/MEMORY.md](MEMORY.md)) |
+| `/usage` | — | What this run's model calls took, how each agent's tool calls ended, and what was refused |
 | `/q` (`/quit`, `/exit`) | `:q`, `ZQ` | Exit the harness and print session token/cost summary |
 
 ## LLM request resilience

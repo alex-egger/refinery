@@ -88,6 +88,22 @@ It is a small model, and the session is set up for one unless the config says ot
 A `max_turns` or a compaction setting in a file is respected as written. To try the model with a
 key in place: `REFINERY_PROVIDER=local cargo run --release --locked`.
 
+## Notes and the ledger
+
+refinery keeps the notes the model saves, and a count of what each run took, in one SQLite file
+under your data directory: `~/.local/share/refinery/memory.db` on Linux (or
+`$XDG_DATA_HOME/refinery`), `~/Library/Application Support/refinery` on macOS,
+`%LOCALAPPDATA%\refinery` on Windows. It is opened on a tab's first prompt, and nothing is sent
+anywhere with it. One setting covers it:
+
+```toml
+[memory]
+enabled = true
+```
+
+`enabled = false` keeps the file closed: no note is saved, and the run is not recorded.
+[docs/MEMORY.md](MEMORY.md) says what is in the file, and how to read it from a shell.
+
 ## Drawing an image
 
 `image_gen` writes a PNG into the workspace, and can go one of two ways:
