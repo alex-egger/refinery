@@ -49,6 +49,7 @@ pub(crate) const GEOPOLITICAL_ANALYSIS: &str =
 	include_str!("../../skills/geopolitical-analysis/SKILL.md");
 pub(crate) const LEGAL_ANALYSIS: &str = include_str!("../../skills/legal-analysis/SKILL.md");
 pub(crate) const CFO_STRATEGY: &str = include_str!("../../skills/cfo-strategy/SKILL.md");
+pub(crate) const COLLECTION: &str = include_str!("../../skills/collection/SKILL.md");
 
 pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("data-analysis", DATA_ANALYSIS),
@@ -62,6 +63,7 @@ pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("geopolitical-analysis", GEOPOLITICAL_ANALYSIS),
 	("legal-analysis", LEGAL_ANALYSIS),
 	("cfo-strategy", CFO_STRATEGY),
+	("collection", COLLECTION),
 ];
 
 /// A built-in skill's `SKILL.md`, by name.
@@ -814,23 +816,11 @@ mod tests {
 			.iter()
 			.map(|skill| skill.name.as_str())
 			.collect();
-		assert_eq!(
-			names,
-			[
-				"cfo-strategy",
-				"cyber-review",
-				"data-analysis",
-				"defense-analysis",
-				"drone-analysis",
-				"geopolitical-analysis",
-				"hardware-design",
-				"legal-analysis",
-				"osint-method",
-				"production-analysis",
-				"quant-research",
-				"release-checklist"
-			]
-		);
+		// Every built-in by name, and the workspace's beside them.
+		let mut expected: Vec<&str> = BUILTINS.iter().map(|(name, _)| *name).collect();
+		expected.push("release-checklist");
+		expected.sort_unstable();
+		assert_eq!(names, expected);
 		let quant = find(&found.skills, "quant-research").unwrap();
 		assert_eq!(quant.source, Source::Workspace);
 		assert_eq!(quant.body().unwrap(), "Ours.\n");

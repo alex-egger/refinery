@@ -58,6 +58,7 @@ pub(crate) enum ToolPackKind {
 	Geopolitics,
 	Legal,
 	Cfo,
+	Collector,
 }
 
 /// A compiled, ordered list of native tool names with no server state attached.
@@ -125,6 +126,8 @@ const ANALYST_TOOLS: &[&str] = &[
 	"grep",
 	"csv_profile",
 	"web_fetch",
+	"source_search",
+	"source_open",
 	"shell",
 	"escalate_blocker",
 ];
@@ -135,6 +138,8 @@ const QUANT_TOOLS: &[&str] = &[
 	"csv_profile",
 	"web_fetch",
 	"docs_search",
+	"source_search",
+	"source_open",
 	"shell",
 	"escalate_blocker",
 ];
@@ -147,6 +152,8 @@ const OSINT_TOOLS: &[&str] = &[
 	"tls_cert",
 	"http_headers",
 	"pdf_read",
+	"source_search",
+	"source_open",
 	"shell",
 	"escalate_blocker",
 ];
@@ -159,6 +166,8 @@ const DEFENSE_TOOLS: &[&str] = &[
 	"web_fetch",
 	"docs_search",
 	"pdf_read",
+	"source_search",
+	"source_open",
 	"shell",
 	"escalate_blocker",
 ];
@@ -175,6 +184,8 @@ const CYBER_TOOLS: &[&str] = &[
 	"http_headers",
 	"web_fetch",
 	"docs_search",
+	"source_search",
+	"source_open",
 	"shell",
 	"escalate_blocker",
 ];
@@ -190,6 +201,8 @@ const HARDWARE_TOOLS: &[&str] = &[
 	"pdf_read",
 	"web_fetch",
 	"docs_search",
+	"source_search",
+	"source_open",
 	"shell",
 	"escalate_blocker",
 ];
@@ -199,6 +212,24 @@ const GEOPOLITICS_TOOLS: &[&str] = DEFENSE_TOOLS;
 const LEGAL_TOOLS: &[&str] = HARDWARE_TOOLS;
 /// The books get what a datasheet gets: a table, a document, and a script.
 const CFO_TOOLS: &[&str] = HARDWARE_TOOLS;
+
+/// A collector searches, reads and keeps. Nothing here writes to the workspace.
+const COLLECTOR_TOOLS: &[&str] = &[
+	"read_directory",
+	"web_search",
+	"web_fetch",
+	"wayback_fetch",
+	"wayback_lookup",
+	"feed_read",
+	"source_search",
+	"source_open",
+	"library_search",
+	"pdf_read",
+	"csv_profile",
+	"xlsx_read",
+	"shell",
+	"escalate_blocker",
+];
 
 /// Compile a request into a deterministic pack.
 ///
@@ -226,6 +257,7 @@ pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 				SwarmRole::Geopolitics => (ToolPackKind::Geopolitics, GEOPOLITICS_TOOLS),
 				SwarmRole::Legal => (ToolPackKind::Legal, LEGAL_TOOLS),
 				SwarmRole::Cfo => (ToolPackKind::Cfo, CFO_TOOLS),
+				SwarmRole::Collector => (ToolPackKind::Collector, COLLECTOR_TOOLS),
 				_ => (ToolPackKind::Research, RESEARCH_TOOLS),
 			}
 		};
@@ -298,6 +330,34 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn every_specialist_reads_the_kept_sources_and_none_writes() {
+		for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
+			let names = compiled_names(&pack(role.as_str(), 1, 4));
+			for wanted in ["source_search", "source_open", "escalate_blocker"] {
+				assert!(
+					names.iter().any(|name| name == wanted),
+					"{role:?} lacks {wanted}"
+				);
+			}
+			for forbidden in [
+				"write_file",
+				"patch_lines",
+				"delegate_task",
+				"swarm_orchestrate",
+			] {
+				assert!(
+					!names.iter().any(|name| name == forbidden),
+					"{role:?} has {forbidden}"
+				);
+			}
+		}
+		// The collector searches and reads; adding to the library is not its call.
+		let collector = compiled_names(&pack("collector", 1, 4));
+		assert!(collector.iter().any(|name| name == "web_search"));
+		assert!(!collector.iter().any(|name| name == "library_add"));
+	}
 
 	fn pack(role: &str, depth: usize, max_depth: usize) -> CompiledToolPack {
 		compile(&ToolPackRequest::new(role, depth, max_depth))
@@ -426,6 +486,9 @@ mod tests {
 		] {
 			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Cfo, "{role}");
 		}
+		for role in ["collector", "collection", " COLLECTION "] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Collector, "{role}");
+		}
 	}
 
 	#[test]
@@ -438,42 +501,16 @@ mod tests {
 		assert_eq!(pack("polecat", 4, 4).kind, ToolPackKind::Polecat);
 		assert_eq!(pack("research", 4, 4).kind, ToolPackKind::Research);
 		// A specialist at the depth ceiling keeps its own pack: it never orchestrates anyway.
-		assert_eq!(pack("analyst", 4, 4).kind, ToolPackKind::Analyst);
-		assert_eq!(pack("osint", 5, 4).kind, ToolPackKind::Osint);
-		assert_eq!(pack("quant", 4, 4).kind, ToolPackKind::Quant);
-		assert_eq!(pack("defense", 4, 4).kind, ToolPackKind::Defense);
-		assert_eq!(pack("cyber", 5, 4).kind, ToolPackKind::Cyber);
-		assert_eq!(pack("drone", 4, 4).kind, ToolPackKind::Drone);
-		assert_eq!(
-			pack("manufacturing", 5, 4).kind,
-			ToolPackKind::Manufacturing
-		);
-		assert_eq!(pack("hardware", 4, 4).kind, ToolPackKind::Hardware);
-		assert_eq!(pack("geopolitics", 5, 4).kind, ToolPackKind::Geopolitics);
-		assert_eq!(pack("legal", 4, 4).kind, ToolPackKind::Legal);
-		assert_eq!(pack("cfo", 5, 4).kind, ToolPackKind::Cfo);
+		for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
+			let name = role.as_str();
+			assert_eq!(pack(name, 5, 4).kind, pack(name, 1, 4).kind, "{name}");
+		}
 	}
 
 	#[test]
 	fn compiled_names_match_server_snapshot_for_each_kind() {
-		let cases = [
-			(pack("rig_lead", 3, 4), ToolPackKind::Lead),
-			(pack("polecat", 4, 4), ToolPackKind::Polecat),
-			(pack("research", 4, 4), ToolPackKind::Research),
-			(pack("analyst", 1, 4), ToolPackKind::Analyst),
-			(pack("osint", 1, 4), ToolPackKind::Osint),
-			(pack("quant", 1, 4), ToolPackKind::Quant),
-			(pack("defense", 1, 4), ToolPackKind::Defense),
-			(pack("cyber", 1, 4), ToolPackKind::Cyber),
-			(pack("drone", 1, 4), ToolPackKind::Drone),
-			(pack("manufacturing", 1, 4), ToolPackKind::Manufacturing),
-			(pack("hardware", 1, 4), ToolPackKind::Hardware),
-			(pack("geopolitics", 1, 4), ToolPackKind::Geopolitics),
-			(pack("legal", 1, 4), ToolPackKind::Legal),
-			(pack("cfo", 1, 4), ToolPackKind::Cfo),
-		];
-		for (compiled, kind) in cases {
-			assert_eq!(compiled.kind, kind);
+		for role in SwarmRole::EVERY {
+			let compiled = pack(role.as_str(), 1, 4);
 			assert_eq!(compiled_names(&compiled), snapshot_names(&compiled));
 		}
 		// The legacy lead builder is the behavior gate for the lead ordering.

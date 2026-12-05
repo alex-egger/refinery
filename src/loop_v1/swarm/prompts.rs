@@ -3,8 +3,8 @@
 use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
 	skills::{
-		self, CFO_STRATEGY, CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DRONE_ANALYSIS,
-		GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, LEGAL_ANALYSIS, OSINT_METHOD,
+		self, CFO_STRATEGY, COLLECTION, CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS,
+		DRONE_ANALYSIS, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, LEGAL_ANALYSIS, OSINT_METHOD,
 		PRODUCTION_ANALYSIS, QUANT_RESEARCH,
 	},
 	swarm::types::{SwarmConfig, SwarmRole},
@@ -123,14 +123,14 @@ pub(crate) fn subagent_role_preamble(
 		| SwarmRole::Hardware
 		| SwarmRole::Geopolitics
 		| SwarmRole::Legal
-		| SwarmRole::Cfo => specialist_preamble(role, depth, max_depth),
+		| SwarmRole::Cfo
+		| SwarmRole::Collector => specialist_preamble(role, depth, max_depth),
 	}
 }
 
 /// What the specialists share: a read-only leaf that carries its method.
 struct Specialist {
 	title: &'static str,
-	aliases: &'static str,
 	brief: &'static str,
 	tools: &'static str,
 	method: &'static str,
@@ -140,7 +140,6 @@ struct Specialist {
 
 const ANALYST: Specialist = Specialist {
 	title: "Data Analyst",
-	aliases: "canonical `analyst`; aliases `data_analyst`, `data-analyst`, `analytics`",
 	brief: "profile and analyse the data in this workspace",
 	tools: "`csv_profile` reads a CSV or TSV, and `shell` runs a script",
 	method: DATA_ANALYSIS,
@@ -149,7 +148,6 @@ const ANALYST: Specialist = Specialist {
 
 const QUANT: Specialist = Specialist {
 	title: "Quantitative Analyst",
-	aliases: "canonical `quant`; aliases `quant_analyst`, `financial_analyst`, `finance`",
 	brief: "research prices, returns, volatility and strategies from the data in this workspace",
 	tools: "`csv_profile` reads a CSV or TSV, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
 	method: QUANT_RESEARCH,
@@ -158,7 +156,6 @@ const QUANT: Specialist = Specialist {
 
 const OSINT: Specialist = Specialist {
 	title: "OSINT Specialist",
-	aliases: "canonical `osint`; aliases `osint_specialist`, `osint-specialist`",
 	brief: "research a name from public sources",
 	tools: "`dns_lookup`, `tls_cert` and `http_headers` ask a host about itself, `web_fetch` and `docs_search` read the web, and `shell` runs a command such as `whois`",
 	method: OSINT_METHOD,
@@ -167,7 +164,6 @@ const OSINT: Specialist = Specialist {
 
 const DEFENSE: Specialist = Specialist {
 	title: "Defense Specialist",
-	aliases: "canonical `defense`; aliases `defense_specialist`, `defence`, `military`",
 	brief: "answer a question about a defense program, budget, policy or doctrine from the public record",
 	tools: "`pdf_read` opens a budget or a piece of doctrine, `csv_profile` reads a table, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
 	method: DEFENSE_ANALYSIS,
@@ -176,7 +172,6 @@ const DEFENSE: Specialist = Specialist {
 
 const CYBER: Specialist = Specialist {
 	title: "Cyber Specialist",
-	aliases: "canonical `cyber`; aliases `cyber_specialist`, `security`",
 	brief: "review a system's security from public advisories, from what its hosts publish about themselves, and with the scanners this machine has",
 	tools: "`read_file` and `grep` read the code under review, `csv_profile` a scan export, `dns_lookup`, `tls_cert` and `http_headers` ask a host about itself, `web_fetch` and `docs_search` find advisories, and `shell` runs a command",
 	method: CYBER_REVIEW,
@@ -185,7 +180,6 @@ const CYBER: Specialist = Specialist {
 
 const DRONE: Specialist = Specialist {
 	title: "Drone Warfare Specialist",
-	aliases: "canonical `drone`; aliases `drone_warfare`, `uas`",
 	brief: "analyse uncrewed systems and their use in conflict from the public record",
 	tools: "`pdf_read` opens a report, `csv_profile` a table of incidents, `web_fetch` and `docs_search` read the web, and `shell` runs a command on the user's own files",
 	method: DRONE_ANALYSIS,
@@ -194,7 +188,6 @@ const DRONE: Specialist = Specialist {
 
 const MANUFACTURING: Specialist = Specialist {
 	title: "Manufacturing and Industrial Production Specialist",
-	aliases: "canonical `manufacturing`; aliases `manufacturing_specialist`, `industrial`, `production`",
 	brief: "analyse a line's production data: throughput, yield, downtime and unit cost",
 	tools: "`csv_profile` reads the line's data, `docs_search` finds a standard, and `shell` runs a script",
 	method: PRODUCTION_ANALYSIS,
@@ -203,7 +196,6 @@ const MANUFACTURING: Specialist = Specialist {
 
 const HARDWARE: Specialist = Specialist {
 	title: "Hardware and Product Design Engineer",
-	aliases: "canonical `hardware`; aliases `hardware_engineer`, `electrical`, `electrical_engineer`, `ee`, `product_design`, `practical_engineering`",
 	brief: "design a product and its electrical engineering: the requirement, a trade study, the parts, the tolerances and the cost",
 	tools: "`read_file` and `grep` read the design documents and the code, `pdf_read` opens a datasheet, `csv_profile` a bill of materials, `web_fetch` and `docs_search` find a part and its price, and `shell` runs a script over the numbers",
 	method: HARDWARE_DESIGN,
@@ -212,7 +204,6 @@ const HARDWARE: Specialist = Specialist {
 
 const GEOPOLITICS: Specialist = Specialist {
 	title: "Geopolitical Analyst",
-	aliases: "canonical `geopolitics`; aliases `geopolitical`, `geopolitical_analyst`, `international_relations`, `foreign_policy`",
 	brief: "analyse a region, an actor, a conflict or a decision from the public record",
 	tools: "`pdf_read` opens a report or a white paper, `csv_profile` a table of trade or aid, `web_fetch` and `docs_search` read the news and the think tanks, and `shell` runs a script",
 	method: GEOPOLITICAL_ANALYSIS,
@@ -221,7 +212,6 @@ const GEOPOLITICS: Specialist = Specialist {
 
 const LEGAL: Specialist = Specialist {
 	title: "Legal Analyst",
-	aliases: "canonical `legal`; aliases `law`, `lawyer`, `attorney`, `legal_analyst`",
 	brief: "read a contract, a statute, a regulation or a dispute from the primary sources, and say when a lawyer is needed",
 	tools: "`read_file` and `grep` read the contract and the correspondence, `pdf_read` opens a filing or a statute, `web_fetch` and `docs_search` find the case and the regulation, and `shell` runs a script over a document set",
 	method: LEGAL_ANALYSIS,
@@ -230,10 +220,17 @@ const LEGAL: Specialist = Specialist {
 
 const CFO: Specialist = Specialist {
 	title: "Accounting and CFO Strategist",
-	aliases: "canonical `cfo`; aliases `accounting`, `accountant`, `cfo_strategist`, `controller`, `corporate_finance`",
 	brief: "read the books: the statements, the runway, the burn, the unit economics and the covenants, and what a budget implies",
 	tools: "`csv_profile` reads a ledger export, `pdf_read` opens a statement or a filing, `web_fetch` and `docs_search` find a standard or a rate, and `shell` runs a script over the numbers",
 	method: CFO_STRATEGY,
+	machine: Some(data_env::summary),
+};
+
+const COLLECTOR: Specialist = Specialist {
+	title: "Collector",
+	brief: "research a question across the web, the Wayback Machine and feeds, and hand back sources to cite",
+	tools: "`web_search` finds and `web_fetch` reads and keeps a page, `wayback_fetch` and `wayback_lookup` read the Wayback Machine, `feed_read` a feed, `library_search` and `source_search` what is kept already and `source_open` one of them, `pdf_read` a PDF of the workspace, `csv_profile` a table, `xlsx_read` a range of a spreadsheet, and `shell` runs a script",
+	method: COLLECTION,
 	machine: Some(data_env::summary),
 };
 
@@ -251,7 +248,26 @@ fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 		SwarmRole::Geopolitics => Some(&GEOPOLITICS),
 		SwarmRole::Legal => Some(&LEGAL),
 		SwarmRole::Cfo => Some(&CFO),
+		SwarmRole::Collector => Some(&COLLECTOR),
 		_ => None,
+	}
+}
+
+/// How a specialist is named: its canonical name, then its aliases, from the one table.
+fn named(role: SwarmRole) -> String {
+	let canonical = role.as_str();
+	let aliases: Vec<&str> = SwarmRole::ALIASES
+		.iter()
+		.filter(|(name, to)| *to == role && *name != canonical)
+		.map(|(name, _)| *name)
+		.collect();
+	if aliases.is_empty() {
+		format!("canonical `{canonical}`")
+	} else {
+		format!(
+			"canonical `{canonical}`; aliases `{}`",
+			aliases.join("`, `")
+		)
 	}
 }
 
@@ -263,11 +279,12 @@ fn specialist_preamble(role: SwarmRole, depth: usize, max_depth: usize) -> Strin
 	});
 	format!(
 		"You are a **{}** ({}), a read-only specialist at Depth {depth}/{max_depth}.\n\
-		 - You {}. You cannot edit files and must not delegate: {}. Every `shell` command waits for the user's approval.\n\
-		 - For a blocking contradiction, call `escalate_blocker(summary, details)` instead of guessing.{machine}\n\
-		 \n# Method\n{}",
+			 - You {}. You cannot edit files and must not delegate: {}. Every `shell` command waits for the user's approval.\n\
+			 - What a fetch keeps is a source with a number: `source_search` finds it and `source_open` reads it. Cite one as `[S12]`.\n\
+			 - For a blocking contradiction, call `escalate_blocker(summary, details)` instead of guessing.{machine}\n\
+			 \n# Method\n{}",
 		spec.title,
-		spec.aliases,
+		named(role),
 		spec.brief,
 		spec.tools,
 		skills::parse_skill(spec.method)
@@ -282,24 +299,8 @@ mod tests {
 
 	fn all_contracts() -> Vec<String> {
 		let mut prompts = vec![orchestrator_system_prompt("base", &SwarmConfig::default())];
-		for role in [
-			SwarmRole::RigLead,
-			SwarmRole::ConvoyLead,
-			SwarmRole::Polecat,
-			SwarmRole::Research,
-			SwarmRole::Analyst,
-			SwarmRole::Osint,
-			SwarmRole::Quant,
-			SwarmRole::Defense,
-			SwarmRole::Cyber,
-			SwarmRole::Drone,
-			SwarmRole::Manufacturing,
-			SwarmRole::Hardware,
-			SwarmRole::Geopolitics,
-			SwarmRole::Legal,
-			SwarmRole::Cfo,
-		] {
-			prompts.push(subagent_role_preamble(role, 1, 4, true));
+		for role in SwarmRole::EVERY {
+			prompts.push(subagent_role_preamble(*role, 1, 4, true));
 		}
 		prompts
 	}
@@ -318,6 +319,7 @@ mod tests {
 			(SwarmRole::Geopolitics, GEOPOLITICAL_ANALYSIS, "pdf_read"),
 			(SwarmRole::Legal, LEGAL_ANALYSIS, "pdf_read"),
 			(SwarmRole::Cfo, CFO_STRATEGY, "pdf_read"),
+			(SwarmRole::Collector, COLLECTION, "web_search"),
 		] {
 			let prompt = subagent_role_preamble(role, 2, 4, true);
 			assert!(prompt.contains("Depth 2/4"), "{role:?}");
@@ -328,6 +330,10 @@ mod tests {
 				"{role:?} carries its method"
 			);
 			assert!(prompt.contains("waits for the user's approval"), "{role:?}");
+			assert!(
+				prompt.contains("`source_open`"),
+				"{role:?} reads a stored source"
+			);
 			for absent in [
 				"write_file",
 				"delegate_task",

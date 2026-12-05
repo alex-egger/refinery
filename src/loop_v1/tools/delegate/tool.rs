@@ -140,7 +140,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"role": {
 					"type": "string",
-					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo"],
+					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector"],
 					"description": "Specialists read-only; polecat/engineer read/write; leads orchestrate"
 				},
 				"model": {
@@ -200,7 +200,7 @@ impl rig::tool::Tool for DelegateTask {
 						"required": ["prompt"],
 						"properties": {
 							"prompt": { "type": "string", "description": "Subtask prompt" },
-							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo"] },
+							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector"] },
 							"model": { "type": "string", "description": "Override; blank uses role default" },
 							"max_turns": { "type": "integer", "description": "Max turns (default 120, max 1000)" },
 							"max_tokens": { "type": "integer", "description": "Token budget (overrides default)" },
@@ -527,6 +527,7 @@ mod tests {
 				"geopolitics",
 				"legal",
 				"cfo",
+				"collector",
 			])
 		);
 		for field in [

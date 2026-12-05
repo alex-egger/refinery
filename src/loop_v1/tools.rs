@@ -982,6 +982,7 @@ mod tests {
 			"geopolitics",
 			"legal",
 			"cfo",
+			"collector",
 		] {
 			assert!(
 				!tool_names(role)
@@ -1076,6 +1077,7 @@ mod tests {
 			"geopolitics",
 			"legal",
 			"cfo",
+			"collector",
 		] {
 			let names = tool_names(role);
 			assert!(

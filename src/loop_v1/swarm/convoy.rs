@@ -148,37 +148,7 @@ mod tests {
 
 	#[test]
 	fn create_accepts_canonical_roles_and_all_aliases() {
-		let cases = [
-			("research", SwarmRole::Research),
-			("polecat", SwarmRole::Polecat),
-			("engineer", SwarmRole::Polecat),
-			("worker", SwarmRole::Polecat),
-			("impl", SwarmRole::Polecat),
-			("convoy_lead", SwarmRole::ConvoyLead),
-			("convoy-lead", SwarmRole::ConvoyLead),
-			("lead", SwarmRole::ConvoyLead),
-			("planner", SwarmRole::ConvoyLead),
-			("rig_lead", SwarmRole::RigLead),
-			("rig-lead", SwarmRole::RigLead),
-			("epic_lead", SwarmRole::RigLead),
-			("architect", SwarmRole::RigLead),
-			("analyst", SwarmRole::Analyst),
-			("data-analyst", SwarmRole::Analyst),
-			("analytics", SwarmRole::Analyst),
-			("osint", SwarmRole::Osint),
-			("osint-specialist", SwarmRole::Osint),
-			("quant", SwarmRole::Quant),
-			("defense", SwarmRole::Defense),
-			("cyber", SwarmRole::Cyber),
-			("drone", SwarmRole::Drone),
-			("manufacturing", SwarmRole::Manufacturing),
-			("ee", SwarmRole::Hardware),
-			("geopolitical", SwarmRole::Geopolitics),
-			("attorney", SwarmRole::Legal),
-			("controller", SwarmRole::Cfo),
-			("financial_analyst", SwarmRole::Quant),
-			("finance", SwarmRole::Quant),
-		];
+		let cases = crate::loop_v1::swarm::role_launch::ROLE_ALIASES.to_vec();
 		let specs: Vec<ConvoyTaskSpec> = cases
 			.iter()
 			.copied()
