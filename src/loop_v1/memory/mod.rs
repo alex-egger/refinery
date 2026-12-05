@@ -15,7 +15,7 @@ mod notes;
 mod tools;
 
 pub(crate) use ledger::{LedgerHook, ToolMarks};
-pub(crate) use tools::{Recall, Remember};
+pub(crate) use tools::{Recall, RecallArgs, Remember, recall_in};
 
 use std::{
 	collections::HashMap,

@@ -23,9 +23,13 @@ fn main() -> ExitCode {
 			"proofpatch" => {
 				return refinery::loop_v1::proofpatch::run_proofpatch_cli(&args[2..]);
 			}
+			"bench" => {
+				let code = refinery::loop_v1::bench::run_bench_cli(&args[2..]);
+				return ExitCode::from(code as u8);
+			}
 			"--help" | "-h" | "help" => {
 				println!(
-					"refinery\n  refinery headless --help\n  refinery swarm --help\n  refinery proofpatch --help\n  refinery lab --help\n  refinery memory --help"
+					"refinery\n  refinery headless --help\n  refinery swarm --help\n  refinery proofpatch --help\n  refinery lab --help\n  refinery bench --help\n  refinery memory --help"
 				);
 				return ExitCode::SUCCESS;
 			}

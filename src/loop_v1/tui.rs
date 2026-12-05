@@ -28,7 +28,7 @@ mod chrome;
 mod composer;
 mod deck;
 mod mascot;
-mod render;
+pub(crate) mod render;
 mod scrollback;
 mod state;
 pub(crate) mod theme;
