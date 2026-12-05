@@ -36,6 +36,13 @@ pub(crate) const CANONICAL_ROLE_NAMES: &[&str] = &[
 	"surveillance",
 	"counterintel",
 	"logistics",
+	"infrastructure",
+	"defensive",
+	"radar",
+	"sonar",
+	"stealth",
+	"rust",
+	"python",
 ];
 
 fn canonical_role(raw: &str) -> Option<SwarmRole> {
@@ -157,6 +164,13 @@ mod tests {
 			("isr", SwarmRole::Surveillance),
 			("ci", SwarmRole::Counterintel),
 			("supply", SwarmRole::Logistics),
+			("critical_infrastructure", SwarmRole::Infrastructure),
+			("air_defence", SwarmRole::Defensive),
+			("radar", SwarmRole::Radar),
+			("underwater_acoustics", SwarmRole::Sonar),
+			("low_observables", SwarmRole::Stealth),
+			("rust", SwarmRole::Rust),
+			("py", SwarmRole::Python),
 		];
 		for (raw, expected) in cases {
 			let (name, role) = parse(Some(raw)).expect("known alias");

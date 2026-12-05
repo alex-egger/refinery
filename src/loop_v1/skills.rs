@@ -69,6 +69,15 @@ pub(crate) const ISR_ANALYSIS: &str = include_str!("../../skills/isr-analysis/SK
 pub(crate) const CI_ANALYSIS: &str = include_str!("../../skills/ci-analysis/SKILL.md");
 pub(crate) const LOGISTICS_ANALYSIS: &str =
 	include_str!("../../skills/logistics-analysis/SKILL.md");
+pub(crate) const INFRASTRUCTURE_ANALYSIS: &str =
+	include_str!("../../skills/infrastructure-analysis/SKILL.md");
+pub(crate) const DEFENSIVE_SYSTEMS: &str =
+	include_str!("../../skills/defensive-systems/SKILL.md");
+pub(crate) const RADAR_ANALYSIS: &str = include_str!("../../skills/radar-analysis/SKILL.md");
+pub(crate) const SONAR_ANALYSIS: &str = include_str!("../../skills/sonar-analysis/SKILL.md");
+pub(crate) const LOW_OBSERVABLES: &str = include_str!("../../skills/low-observables/SKILL.md");
+pub(crate) const RUST_REVIEW: &str = include_str!("../../skills/rust-review/SKILL.md");
+pub(crate) const PYTHON_REVIEW: &str = include_str!("../../skills/python-review/SKILL.md");
 
 pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("data-analysis", DATA_ANALYSIS),
@@ -94,6 +103,13 @@ pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("isr-analysis", ISR_ANALYSIS),
 	("ci-analysis", CI_ANALYSIS),
 	("logistics-analysis", LOGISTICS_ANALYSIS),
+	("infrastructure-analysis", INFRASTRUCTURE_ANALYSIS),
+	("defensive-systems", DEFENSIVE_SYSTEMS),
+	("radar-analysis", RADAR_ANALYSIS),
+	("sonar-analysis", SONAR_ANALYSIS),
+	("low-observables", LOW_OBSERVABLES),
+	("rust-review", RUST_REVIEW),
+	("python-review", PYTHON_REVIEW),
 ];
 
 /// A built-in skill's `SKILL.md`, by name.

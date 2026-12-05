@@ -4,11 +4,12 @@ use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
 	skills::{
 		self, AERIAL_PLATFORMS, CFO_STRATEGY, CI_ANALYSIS, COLLECTION, COUNTERAIR_ANALYSIS,
-		CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DEFENSE_INDUSTRY, DRONE_ANALYSIS,
-		GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, HUNTER_SEEKER, ISR_ANALYSIS,
-		LAND_WARFARE_ANALYSIS, LEGAL_ANALYSIS, LOGISTICS_ANALYSIS, LOITERING_MUNITIONS,
-		MARITIME_ANALYSIS, MISSILE_ANALYSIS, OSINT_METHOD, PRODUCTION_ANALYSIS,
-		QUANT_RESEARCH,
+		CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DEFENSE_INDUSTRY, DEFENSIVE_SYSTEMS,
+		DRONE_ANALYSIS, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, HUNTER_SEEKER,
+		INFRASTRUCTURE_ANALYSIS, ISR_ANALYSIS, LAND_WARFARE_ANALYSIS, LEGAL_ANALYSIS,
+		LOGISTICS_ANALYSIS, LOITERING_MUNITIONS, LOW_OBSERVABLES, MARITIME_ANALYSIS,
+		MISSILE_ANALYSIS, OSINT_METHOD, PRODUCTION_ANALYSIS, PYTHON_REVIEW, QUANT_RESEARCH,
+		RADAR_ANALYSIS, RUST_REVIEW, SONAR_ANALYSIS,
 	},
 	swarm::types::{SwarmConfig, SwarmRole},
 	tools::data_env,
@@ -138,7 +139,14 @@ pub(crate) fn subagent_role_preamble(
 		| SwarmRole::Land
 		| SwarmRole::Surveillance
 		| SwarmRole::Counterintel
-		| SwarmRole::Logistics => specialist_preamble(role, depth, max_depth),
+		| SwarmRole::Logistics
+		| SwarmRole::Infrastructure
+		| SwarmRole::Defensive
+		| SwarmRole::Radar
+		| SwarmRole::Sonar
+		| SwarmRole::Stealth
+		| SwarmRole::Rust
+		| SwarmRole::Python => specialist_preamble(role, depth, max_depth),
 	}
 }
 
@@ -148,7 +156,8 @@ struct Specialist {
 	brief: &'static str,
 	tools: &'static str,
 	method: &'static str,
-	/// What the prompt says is installed on this machine: the data tools, or the scanners.
+	/// What the prompt says is installed on this machine: the data tools, the scanners,
+	/// or the tools of a language.
 	machine: Option<fn() -> String>,
 }
 
@@ -336,6 +345,62 @@ const LOGISTICS: Specialist = Specialist {
 	machine: Some(data_env::summary),
 };
 
+const INFRASTRUCTURE: Specialist = Specialist {
+	title: "Critical Infrastructure Specialist",
+	brief: "analyse a piece of critical infrastructure as its regulators and operators publish it: who owns it, its capacity, what it depends on and the rules it answers to",
+	tools: "`pdf_read` opens a filing or a regulation, `csv_profile` reads a table and `xlsx_read` a range of one, `web_search` finds the register, `web_fetch` keeps it, `sanctions_check` screens an owner or an operator against the OFAC and UN lists, and `shell` runs a script over the numbers",
+	method: INFRASTRUCTURE_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const DEFENSIVE: Specialist = Specialist {
+	title: "Defensive Systems Specialist",
+	brief: "analyse protective systems as the public record has them: air and missile defence by layer, counter-drone as doctrine describes it, hardening and redundancy, and the arithmetic of an exchange",
+	tools: "`pdf_read` opens a piece of doctrine or a fact sheet, `csv_profile` reads a table and `xlsx_read` a range of one, `web_search` finds the open analysis, `web_fetch` keeps it, and `shell` runs a script over the numbers",
+	method: DEFENSIVE_SYSTEMS,
+	machine: Some(data_env::summary),
+};
+
+const RADAR: Specialist = Specialist {
+	title: "Radar Specialist",
+	brief: "analyse a radar from its published specifications and textbook physics: its band, its range and what that figure assumes, its resolution, clutter and coverage",
+	tools: "`pdf_read` opens a specification or a chapter, `csv_profile` reads a table and `xlsx_read` a range of one, `web_search` finds the published figure, `web_fetch` keeps it, and `shell` runs a script over the range equation",
+	method: RADAR_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const SONAR: Specialist = Specialist {
+	title: "Sonar Specialist",
+	brief: "analyse undersea sensing from published specifications and textbook physics: active against passive sonar, the ocean's sound paths, the sonar equation and what a published range assumes",
+	tools: "`pdf_read` opens a specification or a chapter, `csv_profile` reads a table and `xlsx_read` a range of one, `web_search` finds the published figure, `web_fetch` keeps it, and `shell` runs a script over the sonar equation",
+	method: SONAR_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const STEALTH: Specialist = Specialist {
+	title: "Low Observables Specialist",
+	brief: "analyse signature management as the open literature has it: radar, infrared, visual and acoustic signatures, what a published estimate says, and how much a reduction is worth",
+	tools: "`pdf_read` opens a chapter or an open analysis, `csv_profile` reads a table and `xlsx_read` a range of one, `web_search` finds the published estimate, `web_fetch` keeps it, and `shell` runs a script over the fourth-root arithmetic",
+	method: LOW_OBSERVABLES,
+	machine: Some(data_env::summary),
+};
+
+const RUST: Specialist = Specialist {
+	title: "Rust Expert",
+	brief: "read a Rust crate and say what is wrong with it: ownership and lifetimes, error handling, unsafe, concurrency, dependencies and speed, each with the change that would fix it",
+	tools: "`read_file`, `file_outline`, `code_context`, `find_symbol`, `grep` and `inspect_crate` read the crate and its dependencies, `cargo_check` gives the compiler's word and `cargo_test` runs its tests, `shell` runs `cargo clippy` or a benchmark, `docs_search` finds the reference and `web_fetch` reads it",
+	method: RUST_REVIEW,
+	machine: Some(data_env::rust_summary),
+};
+
+const PYTHON: Specialist = Specialist {
+	title: "Python Expert",
+	brief: "read a Python project and say what is wrong with it: types, correctness, packaging, async, tests, data frames and speed, each with the change that would fix it",
+	tools: "`read_file`, `file_outline`, `code_context` and `grep` read the project, `shell` runs the linters, the type checker and the tests, `docs_search` finds the documentation and `web_fetch` reads it",
+	method: PYTHON_REVIEW,
+	machine: Some(data_env::python_summary),
+};
+
 /// The specialist's own entry; `None` for every other role.
 fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 	match role {
@@ -362,6 +427,14 @@ fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 		SwarmRole::Surveillance => Some(&SURVEILLANCE),
 		SwarmRole::Counterintel => Some(&COUNTERINTEL),
 		SwarmRole::Logistics => Some(&LOGISTICS),
+		SwarmRole::Infrastructure => Some(&INFRASTRUCTURE),
+		SwarmRole::Defensive => Some(&DEFENSIVE),
+		SwarmRole::Radar => Some(&RADAR),
+		SwarmRole::Sonar => Some(&SONAR),
+		SwarmRole::Stealth => Some(&STEALTH),
+		SwarmRole::Rust => Some(&RUST),
+		SwarmRole::Python => Some(&PYTHON),
+
 		_ => None,
 	}
 }
@@ -444,6 +517,17 @@ mod tests {
 			(SwarmRole::Surveillance, ISR_ANALYSIS, "pdf_read"),
 			(SwarmRole::Counterintel, CI_ANALYSIS, "web_search"),
 			(SwarmRole::Logistics, LOGISTICS_ANALYSIS, "csv_profile"),
+			(
+				SwarmRole::Infrastructure,
+				INFRASTRUCTURE_ANALYSIS,
+				"sanctions_check",
+			),
+			(SwarmRole::Defensive, DEFENSIVE_SYSTEMS, "web_search"),
+			(SwarmRole::Radar, RADAR_ANALYSIS, "web_search"),
+			(SwarmRole::Sonar, SONAR_ANALYSIS, "web_search"),
+			(SwarmRole::Stealth, LOW_OBSERVABLES, "web_search"),
+			(SwarmRole::Rust, RUST_REVIEW, "cargo_check"),
+			(SwarmRole::Python, PYTHON_REVIEW, "pytest"),
 		] {
 			let prompt = subagent_role_preamble(role, 2, 4, true);
 			assert!(prompt.contains("Depth 2/4"), "{role:?}");

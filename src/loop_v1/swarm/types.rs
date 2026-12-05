@@ -121,6 +121,26 @@ pub enum SwarmRole {
 	/// Supply chain and logistics specialist (leaf tier): lift, throughput and days of supply
 	/// from published rates, and the industrial base through public awards.
 	Logistics,
+	/// Critical infrastructure specialist (leaf tier): an asset as its regulators and
+	/// operators publish it: its capacity, its dependencies and the rules it answers to.
+	Infrastructure,
+	/// Defensive systems specialist (leaf tier): air and missile defence, counter-drone and
+	/// hardening, as the public record has them.
+	Defensive,
+	/// Radar specialist (leaf tier): a radar from published specifications and textbook physics.
+	Radar,
+	/// Sonar specialist (leaf tier): undersea sensing from published specifications and
+	/// textbook physics.
+	Sonar,
+	/// Low observables specialist (leaf tier): signatures as the open literature has them, and
+	/// what a reduction is worth.
+	Stealth,
+	/// Rust expert (leaf tier): a crate read and its faults named, each with the change that
+	/// would fix it. No edit is made.
+	Rust,
+	/// Python expert (leaf tier): a project read and its faults named, each with the change
+	/// that would fix it. No edit is made.
+	Python,
 }
 
 impl SwarmRole {
@@ -231,6 +251,27 @@ impl SwarmRole {
 		("logistics", Self::Logistics),
 		("supply", Self::Logistics),
 		("supply_chain", Self::Logistics),
+		("infrastructure", Self::Infrastructure),
+		("critical_infrastructure", Self::Infrastructure),
+		("infra", Self::Infrastructure),
+		("defensive", Self::Defensive),
+		("defensive_systems", Self::Defensive),
+		("air_defense", Self::Defensive),
+		("air_defence", Self::Defensive),
+		("c_uas", Self::Defensive),
+		("radar", Self::Radar),
+		("radar_systems", Self::Radar),
+		("sonar", Self::Sonar),
+		("sonar_systems", Self::Sonar),
+		("underwater_acoustics", Self::Sonar),
+		("stealth", Self::Stealth),
+		("low_observables", Self::Stealth),
+		("signature_management", Self::Stealth),
+		("rust", Self::Rust),
+		("rust_engineer", Self::Rust),
+		("python", Self::Python),
+		("python_engineer", Self::Python),
+		("py", Self::Python),
 	];
 
 	/// Every role, in the order the schemas list them. For the tests that walk them all.
@@ -263,6 +304,13 @@ impl SwarmRole {
 		Self::Surveillance,
 		Self::Counterintel,
 		Self::Logistics,
+		Self::Infrastructure,
+		Self::Defensive,
+		Self::Radar,
+		Self::Sonar,
+		Self::Stealth,
+		Self::Rust,
+		Self::Python,
 	];
 
 	/// The role a name answers to. A name that is not a table's is the Scout's.
@@ -303,6 +351,13 @@ impl SwarmRole {
 				| Self::Surveillance
 				| Self::Counterintel
 				| Self::Logistics
+				| Self::Infrastructure
+				| Self::Defensive
+				| Self::Radar
+				| Self::Sonar
+				| Self::Stealth
+				| Self::Rust
+				| Self::Python
 		)
 	}
 
@@ -335,6 +390,13 @@ impl SwarmRole {
 			Self::Surveillance => "surveillance",
 			Self::Counterintel => "counterintel",
 			Self::Logistics => "logistics",
+			Self::Infrastructure => "infrastructure",
+			Self::Defensive => "defensive",
+			Self::Radar => "radar",
+			Self::Sonar => "sonar",
+			Self::Stealth => "stealth",
+			Self::Rust => "rust",
+			Self::Python => "python",
 		}
 	}
 
@@ -376,6 +438,13 @@ impl SwarmRole {
 			| Self::Surveillance
 			| Self::Counterintel
 			| Self::Logistics
+			| Self::Infrastructure
+			| Self::Defensive
+			| Self::Radar
+			| Self::Sonar
+			| Self::Stealth
+			| Self::Rust
+			| Self::Python
 			| Self::Manufacturing => cfg.lead_model.clone(),
 		}
 	}
@@ -409,6 +478,13 @@ impl SwarmRole {
 			| Self::Surveillance
 			| Self::Counterintel
 			| Self::Logistics
+			| Self::Infrastructure
+			| Self::Defensive
+			| Self::Radar
+			| Self::Sonar
+			| Self::Stealth
+			| Self::Rust
+			| Self::Python
 			| Self::Manufacturing => fallback_subagent_turns.clamp(20, 40),
 		}
 	}
@@ -562,6 +638,17 @@ mod tests {
 		assert_eq!(SwarmRole::parse("isr"), SwarmRole::Surveillance);
 		assert_eq!(SwarmRole::parse("ci"), SwarmRole::Counterintel);
 		assert_eq!(SwarmRole::parse("supply"), SwarmRole::Logistics);
+		assert_eq!(
+			SwarmRole::parse("critical_infrastructure"),
+			SwarmRole::Infrastructure
+		);
+		assert_eq!(SwarmRole::parse("air_defence"), SwarmRole::Defensive);
+		assert_eq!(SwarmRole::parse("radar"), SwarmRole::Radar);
+		assert_eq!(SwarmRole::parse("underwater_acoustics"), SwarmRole::Sonar);
+		assert_eq!(SwarmRole::parse("low_observables"), SwarmRole::Stealth);
+		assert_eq!(SwarmRole::parse("rust"), SwarmRole::Rust);
+		assert_eq!(SwarmRole::parse("py"), SwarmRole::Python);
+
 		for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
 			assert!(!role.mutates_workspace());
 			assert!(!role.can_orchestrate(0, 4));
