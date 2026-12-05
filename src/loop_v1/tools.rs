@@ -30,9 +30,9 @@ pub(crate) mod data_env;
 pub(crate) mod delegate;
 pub(crate) mod diff;
 mod find_symbol;
-mod fs_read;
+pub(crate) mod fs_read;
 mod fs_write;
-mod grep;
+pub(crate) mod grep;
 mod host_patch;
 pub(crate) mod image_gen;
 mod inspect_crate;
@@ -40,7 +40,7 @@ mod inspect_crate;
 #[allow(dead_code)]
 mod lead;
 mod osint;
-mod outline;
+pub(crate) mod outline;
 mod pdf;
 pub(crate) mod permissions;
 /// Tools that are named and not built. Each one's body is a `todo!()`, so none is mounted.

@@ -26,6 +26,7 @@ pub mod build_info;
 
 pub(crate) mod agent;
 pub(crate) mod base64;
+pub mod bench;
 pub(crate) mod budget;
 pub(crate) mod clipboard;
 pub(crate) mod dotenv;
