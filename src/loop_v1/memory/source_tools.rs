@@ -70,7 +70,7 @@ pub(crate) async fn source_search_in(
 	};
 	let limit = args.limit.unwrap_or(5).clamp(1, MOST_FOUND);
 	let hits = store
-		.find_sources(&words, None, None, limit)
+		.find_sources(&words, None, None, limit, None)
 		.await
 		.map_err(|error| {
 			ToolExecutionError::other(format!("the sources could not be searched: {error}"))
@@ -297,7 +297,7 @@ mod tests {
 				path: "",
 				title: "Collection plans",
 				content_type: "text/html",
-				sha256: "0000",
+				sha256: "0000".to_string(),
 				status: 200,
 				bytes: 100,
 				units: units

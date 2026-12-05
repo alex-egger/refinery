@@ -16,6 +16,10 @@
 //! `REFINERY_IMAGE_MODEL` names the image model `image_gen` draws with in the cloud, for one
 //! shell, over the `image_model` of a config file.
 //!
+//! The keys for the lookups are in a `[keys]` table, which layers like any other setting. One
+//! the files leave out can be exported under its own name, `BRAVE_API_KEY` for `brave`, or
+//! stand in the project's `.env`. A key is named in output and never printed.
+//!
 //! The exported keys come last on purpose: they sit in a shell for every tool to share, and
 //! should not quietly replace a provider this one was pointed at. `REFINERY_API_KEY` and a
 //! project's files are this tool's own, so they win.
@@ -170,6 +174,16 @@ fn assemble(
 	let compaction_named =
 		table.contains_key("compaction") || table.contains_key("compaction_mode");
 	let mut env = Env::from_table(table)?;
+	// A key the files do not name can be exported, or stand in the project's `.env`.
+	for (name, variable) in crate::loop_v1::dotenv::Keys::VARIABLES {
+		if env.keys.get(name).is_none()
+			&& let Some(value) = exported
+				.get(variable)
+				.or_else(|| dotenv.and_then(|(_, vars)| vars.get(variable).cloned()))
+		{
+			env.keys.set(name, value);
+		}
+	}
 	// The image model can be named for one shell.
 	if let Some(model) = exported.get("REFINERY_IMAGE_MODEL") {
 		env.image_model = Some(model);

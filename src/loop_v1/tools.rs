@@ -14,6 +14,12 @@
 //! - [`image_gen`]: an image drawn into the workspace (`image_gen`), on this machine or in the cloud.
 //! - [`data`]: a profile of a workspace CSV or TSV (`csv_profile`).
 //! - [`osint`]: what a name publishes about itself (`dns_lookup`, `tls_cert`, `http_headers`).
+//! - [`search`]: the web through several sources (`web_search`).
+//! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
+//! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
+//! - [`library`]: files of the workspace kept as sources (`library_add`, `library_search`) and a
+//!   window of a spreadsheet (`xlsx_read`).
+//! - [`http`], [`xml`] and [`dates`]: what the tools that reach the web share.
 //! - `memory::tools`: notes kept from earlier sessions (`recall`, `remember`), in
 //!   [`crate::loop_v1::memory`].
 //! - [`planned`]: tools that are named and not built, mounted nowhere until they are.
@@ -27,6 +33,7 @@ pub(crate) mod checkpoint;
 mod code_context;
 mod data;
 pub(crate) mod data_env;
+mod dates;
 pub(crate) mod delegate;
 pub(crate) mod diff;
 mod find_symbol;
@@ -34,8 +41,10 @@ pub(crate) mod fs_read;
 mod fs_write;
 pub(crate) mod grep;
 mod host_patch;
+mod http;
 pub(crate) mod image_gen;
 mod inspect_crate;
+mod library;
 // Kept as the legacy lead-pack behavior gate exercised by tool_pack tests.
 #[allow(dead_code)]
 mod lead;
@@ -49,12 +58,16 @@ mod planned;
 mod process_tree;
 pub(crate) mod profiles;
 mod refactor;
+mod rss;
+mod search;
 pub(crate) mod shell;
 #[cfg(test)]
 mod tests_workflow;
 mod tool_pack;
+mod wayback;
 mod web;
 pub(crate) mod workspace;
+mod xml;
 
 /// The date of a count of days, for the memory file's timestamps.
 pub(crate) use osint::civil_from_days;
@@ -87,7 +100,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 39;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 46;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -127,6 +140,13 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"remember",
 	"source_search",
 	"source_open",
+	"web_search",
+	"wayback_fetch",
+	"wayback_lookup",
+	"feed_read",
+	"library_search",
+	"library_add",
+	"xlsx_read",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -361,6 +381,34 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 			)),
 		);
 		m.insert(
+			"web_search",
+			json_serialized_len(&rig::tool::tool_definition(&search::WebSearch)),
+		);
+		m.insert(
+			"wayback_fetch",
+			json_serialized_len(&rig::tool::tool_definition(&wayback::WaybackFetch)),
+		);
+		m.insert(
+			"wayback_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&wayback::WaybackLookup)),
+		);
+		m.insert(
+			"feed_read",
+			json_serialized_len(&rig::tool::tool_definition(&rss::FeedRead)),
+		);
+		m.insert(
+			"library_search",
+			json_serialized_len(&rig::tool::tool_definition(&library::LibrarySearch)),
+		);
+		m.insert(
+			"library_add",
+			json_serialized_len(&rig::tool::tool_definition(&library::LibraryAdd)),
+		);
+		m.insert(
+			"xlsx_read",
+			json_serialized_len(&rig::tool::tool_definition(&library::XlsxRead)),
+		);
+		m.insert(
 			"pdf_read",
 			json_serialized_len(&rig::tool::tool_definition(&pdf::PdfRead)),
 		);
@@ -589,6 +637,13 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(crate::loop_v1::memory::Remember)
 		.tool(crate::loop_v1::memory::SourceSearch)
 		.tool(crate::loop_v1::memory::SourceOpen)
+		.tool(search::WebSearch)
+		.tool(wayback::WaybackFetch)
+		.tool(wayback::WaybackLookup)
+		.tool(rss::FeedRead)
+		.tool(library::LibrarySearch)
+		.tool(library::LibraryAdd)
+		.tool(library::XlsxRead)
 		.tool(pdf::PdfRead)
 		.tool(pdf::PdfWrite)
 		.tool(shell::Shell)

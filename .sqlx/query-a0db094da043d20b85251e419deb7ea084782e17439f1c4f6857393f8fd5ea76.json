@@ -1,0 +1,177 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT s.id, s.url, s.final_url, s.origin AS \"origin: Origin\", s.fetched_at,\n\t\t\t       s.published_at, s.path, s.title, s.content_type, s.status, s.bytes,\n\t\t\t       p.unit AS \"unit: i64\", p.label,\n\t\t\t       snippet(pages_fts, 1, '', '', '…', 24) AS \"excerpt: String\"\n\t\t\tFROM pages_fts\n\t\t\tJOIN pages p ON p.id = pages_fts.rowid\n\t\t\tJOIN sources s ON s.id = p.source_id\n\t\t\tWHERE pages_fts MATCH ?1\n\t\t\t\tAND (?2 IS NULL OR s.id = ?2)\n\t\t\t\tAND (?3 IS NULL OR s.path LIKE ?3 ESCAPE '\\')\n\t\t\t\tAND (?5 IS NULL OR s.origin = ?5)\n\t\t\tORDER BY bm25(pages_fts)\n\t\t\tLIMIT ?4\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "url",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "name": "final_url",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "final_url"
+          }
+        }
+      },
+      {
+        "name": "origin: Origin",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "name": "fetched_at",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "fetched_at"
+          }
+        }
+      },
+      {
+        "name": "published_at",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "content_type",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "bytes",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "bytes"
+          }
+        }
+      },
+      {
+        "name": "unit: i64",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "unit"
+          }
+        }
+      },
+      {
+        "name": "label",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "label"
+          }
+        }
+      },
+      {
+        "name": "excerpt: String",
+        "ordinal": 13,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "a0db094da043d20b85251e419deb7ea084782e17439f1c4f6857393f8fd5ea76"
+}

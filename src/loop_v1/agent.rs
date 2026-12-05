@@ -165,6 +165,8 @@ impl AgentLoop {
 		crate::loop_v1::memory::configure(&env);
 		// What an image can be drawn with: read before the model is told which tools it has.
 		crate::loop_v1::image::configure(&env);
+		// The keys the lookups can use, named and never printed.
+		crate::loop_v1::keys::configure(&env);
 		// With no provider key the model on this machine serves the session. Starting it can take
 		// a while the first time, so it happens under the splash.
 		let local_server = match env.provider {

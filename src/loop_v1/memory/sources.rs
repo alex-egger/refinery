@@ -11,6 +11,8 @@ use super::{
 
 /// The most the units of every source take up together. Past it the oldest source goes first.
 const CAP_BYTES: i64 = 256 * 1024 * 1024;
+/// The most files the library holds. Past it, its own oldest file goes first.
+const LIBRARY_FILES: i64 = 500;
 /// The most units one pass of making room removes.
 const REMOVED_AT_ONCE: usize = 2_000;
 /// About how many characters a block of a page holds.
@@ -58,7 +60,7 @@ pub(crate) struct NewSource<'a> {
 	pub title: &'a str,
 	pub content_type: &'a str,
 	/// The SHA-256 of the bytes as they came.
-	pub sha256: &'a str,
+	pub sha256: String,
 	/// How the call that fetched it ended.
 	pub status: u16,
 	pub bytes: u64,
@@ -265,13 +267,15 @@ impl Store {
 	}
 
 	/// The sources with a unit that matches `pattern`, the best first and once each, named by that
-	/// unit. `within` keeps it to one source, `under` to the library files under a path.
+	/// unit. `within` keeps it to one source, `under` to the library files under a path, `of` to
+	/// one origin.
 	pub(crate) async fn find_sources(
 		&self,
 		pattern: &str,
 		within: Option<i64>,
 		under: Option<&str>,
 		limit: usize,
+		of: Option<Origin>,
 	) -> sqlx::Result<Vec<Hit>> {
 		if pattern.is_empty() {
 			return Ok(Vec::new());
@@ -289,13 +293,15 @@ impl Store {
 			WHERE pages_fts MATCH ?1
 				AND (?2 IS NULL OR s.id = ?2)
 				AND (?3 IS NULL OR s.path LIKE ?3 ESCAPE '\')
+				AND (?5 IS NULL OR s.origin = ?5)
 			ORDER BY bm25(pages_fts)
 			LIMIT ?4
 			"#,
 			pattern,
 			within,
 			under,
-			(limit * 8).min(400) as i64
+			(limit * 8).min(400) as i64,
+			of
 		)
 		.fetch_all(&self.pool)
 		.await?;
@@ -329,6 +335,39 @@ impl Store {
 			}
 		}
 		Ok(hits)
+	}
+
+	/// A library file kept as it is, by its path and the digest of its bytes.
+	pub(crate) async fn library_file(
+		&self,
+		path: &str,
+		sha256: &str,
+	) -> sqlx::Result<Option<Source>> {
+		sqlx::query_as!(
+			Source,
+			r#"
+			SELECT id, url, final_url, origin AS "origin: Origin", fetched_at, published_at,
+			       path, title, content_type, status, bytes,
+			       (SELECT count(*) FROM pages p WHERE p.source_id = sources.id) AS "units: i64"
+			FROM sources
+			WHERE path = ?1 AND sha256 = ?2
+			ORDER BY id DESC
+			LIMIT 1
+			"#,
+			path,
+			sha256
+		)
+		.fetch_optional(&self.pool)
+		.await
+	}
+
+	/// How many files the library holds.
+	async fn library_count(&self) -> sqlx::Result<i64> {
+		sqlx::query_scalar!(
+			r#"SELECT count(*) AS "count: i64" FROM sources WHERE origin = 'library'"#
+		)
+		.fetch_one(&self.pool)
+		.await
 	}
 
 	/// The unit of the source `id` that matches `pattern` best.
@@ -365,7 +404,9 @@ impl Store {
 		Ok(Some(Stored { source, units }))
 	}
 
-	/// Remove the oldest sources until the units take up no more than [`CAP_BYTES`].
+	/// Remove the oldest sources until the units take up no more than [`CAP_BYTES`] and the
+	/// library no more than [`LIBRARY_FILES`] files: for the count a library file goes, whoever
+	/// fetched the rest.
 	async fn make_room(&self) -> sqlx::Result<()> {
 		for _ in 0..REMOVED_AT_ONCE {
 			let used = sqlx::query_scalar!(
@@ -373,22 +414,25 @@ impl Store {
 			)
 			.fetch_one(&self.pool)
 			.await?;
-			if used <= CAP_BYTES {
+			let over_bytes = used > CAP_BYTES;
+			if !over_bytes && self.library_count().await? <= LIBRARY_FILES {
 				return Ok(());
 			}
-			let oldest =
-				sqlx::query!(r#"SELECT id FROM sources ORDER BY fetched_at, id LIMIT 1"#)
-					.fetch_optional(&self.pool)
-					.await?;
+			let oldest = sqlx::query_scalar!(
+				r#"SELECT id FROM sources WHERE (?1 IS NULL OR origin = ?1) ORDER BY fetched_at, id LIMIT 1"#,
+				if over_bytes { None } else { Some("library") }
+			)
+			.fetch_optional(&self.pool)
+			.await?;
 			let Some(oldest) = oldest else {
 				return Ok(());
 			};
 			// The units go first, in a transaction: a test's file may not enforce the reference.
 			let mut tx = self.pool.begin().await?;
-			sqlx::query!(r#"DELETE FROM pages WHERE source_id = ?1"#, oldest.id)
+			sqlx::query!(r#"DELETE FROM pages WHERE source_id = ?1"#, oldest)
 				.execute(&mut *tx)
 				.await?;
-			sqlx::query!(r#"DELETE FROM sources WHERE id = ?1"#, oldest.id)
+			sqlx::query!(r#"DELETE FROM sources WHERE id = ?1"#, oldest)
 				.execute(&mut *tx)
 				.await?;
 			tx.commit().await?;
@@ -476,7 +520,7 @@ mod tests {
 			path: "",
 			title,
 			content_type: "text/html",
-			sha256: "0000",
+			sha256: "0000".to_string(),
 			status: 200,
 			bytes: 1_000,
 			units: units
@@ -549,7 +593,7 @@ mod tests {
 
 		// A source is listed once, by its best unit.
 		let hits = store
-			.find_sources(&pattern("hulls budget").unwrap(), None, None, 5)
+			.find_sources(&pattern("hulls budget").unwrap(), None, None, 5, None)
 			.await
 			.unwrap();
 		assert_eq!(hits.len(), 1);
@@ -558,7 +602,7 @@ mod tests {
 		assert!(hits[0].excerpt.contains("hulls"), "{}", hits[0].excerpt);
 		assert_eq!(
 			store
-				.find_sources(&pattern("indicator plan").unwrap(), None, None, 5)
+				.find_sources(&pattern("indicator plan").unwrap(), None, None, 5, None)
 				.await
 				.unwrap()
 				.len(),
@@ -566,13 +610,13 @@ mod tests {
 		);
 		// Within one source, the unit that matches.
 		let hits = store
-			.find_sources(&pattern("indicator").unwrap(), Some(first), None, 5)
+			.find_sources(&pattern("indicator").unwrap(), Some(first), None, 5, None)
 			.await
 			.unwrap();
 		assert_eq!((hits[0].source.id, hits[0].unit), (first, 2));
 		assert!(
 			store
-				.find_sources(&pattern("hulls").unwrap(), Some(first), None, 5)
+				.find_sources(&pattern("hulls").unwrap(), Some(first), None, 5, None)
 				.await
 				.unwrap()
 				.is_empty()
@@ -600,7 +644,7 @@ mod tests {
 			.unwrap();
 		assert_eq!(
 			store
-				.find_sources(&pattern("hulls").unwrap(), None, Some("docs/"), 5)
+				.find_sources(&pattern("hulls").unwrap(), None, Some("docs/"), 5, None)
 				.await
 				.unwrap()
 				.len(),
@@ -608,10 +652,56 @@ mod tests {
 		);
 		assert!(
 			store
-				.find_sources(&pattern("hulls").unwrap(), None, Some("nope/"), 5)
+				.find_sources(&pattern("hulls").unwrap(), None, Some("nope/"), 5, None)
 				.await
 				.unwrap()
 				.is_empty()
+		);
+		// The library alone, when asked.
+		let found = store
+			.find_sources(
+				&pattern("hulls").unwrap(),
+				None,
+				None,
+				5,
+				Some(Origin::Library),
+			)
+			.await
+			.unwrap();
+		assert_eq!(found.len(), 1);
+		assert_eq!(
+			(found[0].source.id, found[0].label.as_str()),
+			(book, "page 1")
+		);
+		assert!(
+			store
+				.find_sources(
+					&pattern("indicator").unwrap(),
+					None,
+					None,
+					5,
+					Some(Origin::Library)
+				)
+				.await
+				.unwrap()
+				.is_empty()
+		);
+		// A library file is found again by its path and the digest of its bytes.
+		let again = store
+			.library_file("docs/budget.pdf", "0000")
+			.await
+			.unwrap()
+			.unwrap();
+		assert_eq!(
+			(again.id, again.units, again.origin),
+			(book, 1, Origin::Library)
+		);
+		assert!(
+			store
+				.library_file("docs/budget.pdf", "1111")
+				.await
+				.unwrap()
+				.is_none()
 		);
 		assert_eq!(
 			store
@@ -636,6 +726,47 @@ mod tests {
 				.unwrap()
 				.is_none()
 		);
+	}
+
+	#[sqlx::test]
+	async fn past_five_hundred_files_the_oldest_library_file_goes(pool: SqlitePool) {
+		let store = app(pool);
+		fn file(path: &str) -> NewSource<'_> {
+			NewSource {
+				path,
+				origin: Origin::Library,
+				..page("", "", &[("whole", "A file of the library.")])
+			}
+		}
+		let paths: Vec<String> = (0..=LIBRARY_FILES)
+			.map(|n| format!("docs/file{n}.txt"))
+			.collect();
+		let mut kept = Vec::new();
+		for path in &paths[..LIBRARY_FILES as usize] {
+			kept.push(store.put(&file(path)).await.unwrap());
+		}
+		let web = store
+			.put(&page(
+				"https://a.test/one",
+				"One",
+				&[("block 1", "A page of the web.")],
+			))
+			.await
+			.unwrap();
+		// Full, and nothing is removed.
+		assert_eq!(store.library_count().await.unwrap(), LIBRARY_FILES);
+		store.make_room().await.unwrap();
+		assert_eq!(store.count().await.unwrap() as i64, LIBRARY_FILES + 1);
+
+		// The next file makes room for itself: the library's oldest, and no page of the web.
+		store
+			.put(&file(&paths[LIBRARY_FILES as usize]))
+			.await
+			.unwrap();
+		assert_eq!(store.library_count().await.unwrap(), LIBRARY_FILES);
+		assert!(store.by_id(kept[0]).await.unwrap().is_none());
+		assert!(store.by_id(kept[1]).await.unwrap().is_some());
+		assert!(store.by_id(web).await.unwrap().is_some());
 	}
 
 	#[test]

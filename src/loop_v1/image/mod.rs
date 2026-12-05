@@ -7,7 +7,7 @@
 pub(crate) mod cloud;
 mod fetch;
 pub(crate) mod local;
-mod zip;
+pub(crate) mod zip;
 
 use std::{
 	sync::{Mutex, RwLock},

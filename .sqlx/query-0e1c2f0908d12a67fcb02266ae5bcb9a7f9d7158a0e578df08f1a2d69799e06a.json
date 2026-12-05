@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id FROM sources ORDER BY fetched_at, id LIMIT 1",
+  "query": "SELECT id FROM sources WHERE (?1 IS NULL OR origin = ?1) ORDER BY fetched_at, id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false
     ]
   },
-  "hash": "72c1f764878f473d992730daa67bbd777f49fae655d8c86c09ac034a5440cfa7"
+  "hash": "0e1c2f0908d12a67fcb02266ae5bcb9a7f9d7158a0e578df08f1a2d69799e06a"
 }

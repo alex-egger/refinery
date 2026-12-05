@@ -184,84 +184,148 @@ pub(crate) fn unpack(
 	Ok(())
 }
 
+/// The bytes of `entry`, read whole and checked against the archive's sum.
+pub(crate) fn read(
+	archive: &mut (impl Read + Seek),
+	entry: &Entry,
+	cap: u64,
+) -> Result<Vec<u8>, String> {
+	if entry.size > cap {
+		return Err(format!(
+			"{} is {} bytes; the most read at once is {cap}",
+			entry.name, entry.size
+		));
+	}
+	let mut head = [0; 30];
+	archive
+		.seek(SeekFrom::Start(entry.data_at))
+		.map_err(|e| format!("could not read the archive: {e}"))?;
+	archive
+		.read_exact(&mut head)
+		.map_err(|e| format!("could not read the archive: {e}"))?;
+	if head[..4] != FILE {
+		return Err(format!("{} is not where the archive says", entry.name));
+	}
+	let data_at =
+		entry.data_at + 30 + u64::from(u16_at(&head, 26)) + u64::from(u16_at(&head, 28));
+	archive
+		.seek(SeekFrom::Start(data_at))
+		.map_err(|e| format!("could not read the archive: {e}"))?;
+	// The archive's sum is of the file as it is written, not of the bytes as they are kept.
+	let compressed = (&mut *archive).take(entry.compressed);
+	let mut source = CrcReader::new(if entry.deflated {
+		Box::new(DeflateDecoder::new(compressed)) as Box<dyn Read>
+	} else {
+		Box::new(compressed) as Box<dyn Read>
+	});
+	// No more than the size the directory names is inflated: a small archive cannot say a
+	// huge file.
+	let mut bytes = Vec::with_capacity(entry.size.min(1 << 20) as usize);
+	(&mut source)
+		.take(entry.size + 1)
+		.read_to_end(&mut bytes)
+		.map_err(|e| format!("could not read {}: {e}", entry.name))?;
+	if bytes.len() as u64 != entry.size || source.crc().sum() != entry.crc32 {
+		return Err(format!(
+			"{} did not come out of the archive whole",
+			entry.name
+		));
+	}
+	Ok(bytes)
+}
+
+/// An archive holding `files` as `(name, contents, executable)`, written the way the format
+/// says rather than the way the reader expects: for a test that needs an Office file.
+#[cfg(test)]
+pub(crate) fn pack(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
+	fn pair(out: &mut Vec<u8>, n: u16) {
+		out.extend_from_slice(&n.to_le_bytes());
+	}
+	fn quad(out: &mut Vec<u8>, n: u32) {
+		out.extend_from_slice(&n.to_le_bytes());
+	}
+	let mut out = Vec::new();
+	let mut directory = Vec::new();
+	for (name, contents, executable) in files {
+		let mut encoder =
+			flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+		encoder.write_all(contents).unwrap();
+		let compressed = encoder.finish().unwrap();
+		let mut crc = flate2::Crc::new();
+		crc.update(contents);
+		let data_at = out.len() as u32;
+		out.extend_from_slice(&FILE);
+		pair(&mut out, 20);
+		pair(&mut out, 0);
+		pair(&mut out, 8);
+		pair(&mut out, 0);
+		pair(&mut out, 0);
+		quad(&mut out, crc.sum());
+		quad(&mut out, compressed.len() as u32);
+		quad(&mut out, contents.len() as u32);
+		pair(&mut out, name.len() as u16);
+		pair(&mut out, 0);
+		out.extend_from_slice(name.as_bytes());
+		out.extend_from_slice(&compressed);
+
+		directory.extend_from_slice(&DIRECTORY);
+		pair(&mut directory, 0x031E);
+		pair(&mut directory, 20);
+		pair(&mut directory, 0);
+		pair(&mut directory, 8);
+		pair(&mut directory, 0);
+		pair(&mut directory, 0);
+		quad(&mut directory, crc.sum());
+		quad(&mut directory, compressed.len() as u32);
+		quad(&mut directory, contents.len() as u32);
+		pair(&mut directory, name.len() as u16);
+		// No extra field, no comment, the first disk, no internal attributes.
+		pair(&mut directory, 0);
+		pair(&mut directory, 0);
+		pair(&mut directory, 0);
+		pair(&mut directory, 0);
+		// The file's mode, the way a Unix-made archive keeps it.
+		let mode = if *executable { 0o100_755 } else { 0o100_644 };
+		quad(&mut directory, mode << 16);
+		quad(&mut directory, data_at);
+		directory.extend_from_slice(name.as_bytes());
+	}
+	let directory_at = out.len() as u32;
+	out.extend_from_slice(&directory);
+	out.extend_from_slice(&END);
+	quad(&mut out, 0);
+	pair(&mut out, files.len() as u16);
+	pair(&mut out, files.len() as u16);
+	quad(&mut out, directory.len() as u32);
+	quad(&mut out, directory_at);
+	pair(&mut out, 0);
+	out
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
 
 	use std::io::Cursor;
 
-	/// An archive holding `files` as `(name, contents, executable)`, written the way the format
-	/// says rather than the way the reader expects.
-	fn archive(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
-		fn pair(out: &mut Vec<u8>, n: u16) {
-			out.extend_from_slice(&n.to_le_bytes());
-		}
-		fn quad(out: &mut Vec<u8>, n: u32) {
-			out.extend_from_slice(&n.to_le_bytes());
-		}
-		let mut out = Vec::new();
-		let mut directory = Vec::new();
-		for (name, contents, executable) in files {
-			let mut encoder =
-				flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-			encoder.write_all(contents).unwrap();
-			let compressed = encoder.finish().unwrap();
-			let mut crc = flate2::Crc::new();
-			crc.update(contents);
-			let data_at = out.len() as u32;
-			out.extend_from_slice(&FILE);
-			pair(&mut out, 20);
-			pair(&mut out, 0);
-			pair(&mut out, 8);
-			pair(&mut out, 0);
-			pair(&mut out, 0);
-			quad(&mut out, crc.sum());
-			quad(&mut out, compressed.len() as u32);
-			quad(&mut out, contents.len() as u32);
-			pair(&mut out, name.len() as u16);
-			pair(&mut out, 0);
-			out.extend_from_slice(name.as_bytes());
-			out.extend_from_slice(&compressed);
-
-			directory.extend_from_slice(&DIRECTORY);
-			pair(&mut directory, 0x031E);
-			pair(&mut directory, 20);
-			pair(&mut directory, 0);
-			pair(&mut directory, 8);
-			pair(&mut directory, 0);
-			pair(&mut directory, 0);
-			quad(&mut directory, crc.sum());
-			quad(&mut directory, compressed.len() as u32);
-			quad(&mut directory, contents.len() as u32);
-			pair(&mut directory, name.len() as u16);
-			// No extra field, no comment, the first disk, no internal attributes.
-			pair(&mut directory, 0);
-			pair(&mut directory, 0);
-			pair(&mut directory, 0);
-			pair(&mut directory, 0);
-			// The file's mode, the way a Unix-made archive keeps it.
-			let mode = if *executable { 0o100_755 } else { 0o100_644 };
-			quad(&mut directory, mode << 16);
-			quad(&mut directory, data_at);
-			directory.extend_from_slice(name.as_bytes());
-		}
-		let directory_at = out.len() as u32;
-		out.extend_from_slice(&directory);
-		out.extend_from_slice(&END);
-		quad(&mut out, 0);
-		pair(&mut out, files.len() as u16);
-		pair(&mut out, files.len() as u16);
-		quad(&mut out, directory.len() as u32);
-		quad(&mut out, directory_at);
-		pair(&mut out, 0);
-		out
+	#[test]
+	fn an_entry_is_read_whole_within_a_cap() {
+		let bytes = pack(&[("word/document.xml", b"<document/>", false)]);
+		let mut cursor = Cursor::new(&bytes);
+		let entry = directory(&mut cursor).unwrap().remove(0);
+		assert_eq!(read(&mut cursor, &entry, 1_000).unwrap(), b"<document/>");
+		assert!(
+			read(&mut cursor, &entry, 3)
+				.unwrap_err()
+				.contains("is 11 bytes; the most read at once is 3")
+		);
 	}
 
 	#[test]
 	fn the_files_of_an_archive_come_out_whole() {
 		let text: &[u8] = b"made in a moment, for a test";
 		let long: Vec<u8> = (0..200_000u32).map(|n| (n % 251) as u8).collect();
-		let bytes = archive(&[("sd-cli", &long, true), ("notes/readme.txt", text, false)]);
+		let bytes = pack(&[("sd-cli", &long, true), ("notes/readme.txt", text, false)]);
 		let mut cursor = Cursor::new(&bytes);
 		let entries = directory(&mut cursor).unwrap();
 		assert_eq!(

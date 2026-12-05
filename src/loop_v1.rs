@@ -31,6 +31,7 @@ pub(crate) mod budget;
 pub(crate) mod clipboard;
 pub(crate) mod dotenv;
 pub(crate) mod image;
+pub(crate) mod keys;
 pub(crate) mod llm_retry;
 pub(crate) mod local;
 pub(crate) mod loop_lab;

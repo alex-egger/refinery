@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n\t\t\tSELECT s.id, s.url, s.final_url, s.origin AS \"origin: Origin\", s.fetched_at,\n\t\t\t       s.published_at, s.path, s.title, s.content_type, s.status, s.bytes,\n\t\t\t       p.unit AS \"unit: i64\", p.label,\n\t\t\t       snippet(pages_fts, 1, '', '', '…', 24) AS \"excerpt: String\"\n\t\t\tFROM pages_fts\n\t\t\tJOIN pages p ON p.id = pages_fts.rowid\n\t\t\tJOIN sources s ON s.id = p.source_id\n\t\t\tWHERE pages_fts MATCH ?1\n\t\t\t\tAND (?2 IS NULL OR s.id = ?2)\n\t\t\t\tAND (?3 IS NULL OR s.path LIKE ?3 ESCAPE '\\')\n\t\t\tORDER BY bm25(pages_fts)\n\t\t\tLIMIT ?4\n\t\t\t",
+  "query": "\n\t\t\tSELECT id, url, final_url, origin AS \"origin: Origin\", fetched_at, published_at,\n\t\t\t       path, title, content_type, status, bytes,\n\t\t\t       (SELECT count(*) FROM pages p WHERE p.source_id = sources.id) AS \"units: i64\"\n\t\t\tFROM sources\n\t\t\tWHERE path = ?1 AND sha256 = ?2\n\t\t\tORDER BY id DESC\n\t\t\tLIMIT 1\n\t\t\t",
   "describe": {
     "columns": [
       {
@@ -125,36 +125,14 @@
         }
       },
       {
-        "name": "unit: i64",
+        "name": "units: i64",
         "ordinal": 11,
         "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "pages",
-            "name": "unit"
-          }
-        }
-      },
-      {
-        "name": "label",
-        "ordinal": 12,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "pages",
-            "name": "label"
-          }
-        }
-      },
-      {
-        "name": "excerpt: String",
-        "ordinal": 13,
-        "type_info": "Null",
         "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 4
+      "Right": 2
     },
     "nullable": [
       false,
@@ -168,10 +146,8 @@
       false,
       false,
       false,
-      false,
-      false,
-      null
+      false
     ]
   },
-  "hash": "235d897f47e3d7d212fe9686c9b1fd86954e2a198bd6538ded3325c409147e56"
+  "hash": "e14f5f59731963fd72097648d367e2d807ae58c9da6061de4b5478a354b8031d"
 }

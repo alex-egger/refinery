@@ -93,8 +93,11 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("skill", PermissionClass::Read),
 	("recall", PermissionClass::Read),
 	("remember", PermissionClass::Write),
+	("library_add", PermissionClass::Write),
 	("source_search", PermissionClass::Read),
 	("source_open", PermissionClass::Read),
+	("library_search", PermissionClass::Read),
+	("xlsx_read", PermissionClass::Read),
 	("create_directory", PermissionClass::Write),
 	("write_file", PermissionClass::Write),
 	("append_file", PermissionClass::Write),
@@ -119,6 +122,10 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("dns_lookup", PermissionClass::Network),
 	("tls_cert", PermissionClass::Network),
 	("http_headers", PermissionClass::Network),
+	("web_search", PermissionClass::Network),
+	("wayback_fetch", PermissionClass::Network),
+	("wayback_lookup", PermissionClass::Network),
+	("feed_read", PermissionClass::Network),
 ];
 
 /// The class of a tool of ours. A tool from an MCP server has none here.
@@ -146,8 +153,14 @@ const VERBS: &[(&str, &str)] = &[
 	("skill", "load"),
 	("recall", "look up earlier notes with"),
 	("remember", "keep a note"),
+	(
+		"library_add",
+		"add a file of the workspace to the library with",
+	),
 	("source_search", "search the stored sources with"),
 	("source_open", "read a stored source with"),
+	("library_search", "search the library with"),
+	("xlsx_read", "read a range of a spreadsheet with"),
 	("create_directory", "create a directory"),
 	("write_file", "write"),
 	("append_file", "append to"),
@@ -170,6 +183,10 @@ const VERBS: &[(&str, &str)] = &[
 	("dns_lookup", "look up DNS records for"),
 	("tls_cert", "read the certificate of"),
 	("http_headers", "ask for the headers of"),
+	("web_search", "search the web with"),
+	("wayback_fetch", "fetch an archived page with"),
+	("wayback_lookup", "list the captures of"),
+	("feed_read", "read a feed with"),
 ];
 
 pub(crate) fn verb(tool: &str, class: PermissionClass) -> &'static str {

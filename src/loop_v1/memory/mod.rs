@@ -22,7 +22,7 @@ mod tools;
 pub(crate) use cite::{Checked, check as check_citations};
 pub(crate) use ledger::{LedgerHook, ToolMarks};
 pub(crate) use source_tools::{SourceOpen, SourceSearch};
-pub(crate) use sources::{NewSource, Origin, Source, Stored, Unit, blocks};
+pub(crate) use sources::{NewSource, Origin, Source, Stored, Unit, blocks, pattern};
 pub(crate) use tools::{Recall, RecallArgs, Remember, recall_in};
 
 use std::{
