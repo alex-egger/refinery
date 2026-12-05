@@ -86,6 +86,7 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("ast_query", PermissionClass::Read),
 	("workspace_diff", PermissionClass::Read),
 	("pdf_read", PermissionClass::Read),
+	("csv_profile", PermissionClass::Read),
 	("create_directory", PermissionClass::Write),
 	("write_file", PermissionClass::Write),
 	("append_file", PermissionClass::Write),
@@ -107,6 +108,9 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("escalate_blocker", PermissionClass::Run),
 	("web_fetch", PermissionClass::Network),
 	("docs_search", PermissionClass::Network),
+	("dns_lookup", PermissionClass::Network),
+	("tls_cert", PermissionClass::Network),
+	("http_headers", PermissionClass::Network),
 ];
 
 /// The class of a tool of ours. A tool from an MCP server has none here.
@@ -130,6 +134,7 @@ const VERBS: &[(&str, &str)] = &[
 	("ast_query", "query"),
 	("workspace_diff", "diff the workspace"),
 	("pdf_read", "read"),
+	("csv_profile", "profile"),
 	("create_directory", "create a directory"),
 	("write_file", "write"),
 	("append_file", "append to"),
@@ -149,6 +154,9 @@ const VERBS: &[(&str, &str)] = &[
 	("swarm_orchestrate", "start a swarm"),
 	("web_fetch", "fetch"),
 	("docs_search", "search the web for"),
+	("dns_lookup", "look up DNS records for"),
+	("tls_cert", "read the certificate of"),
+	("http_headers", "ask for the headers of"),
 ];
 
 pub(crate) fn verb(tool: &str, class: PermissionClass) -> &'static str {

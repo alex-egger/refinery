@@ -112,7 +112,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"background": {
 					"type": "boolean",
-					"description": "Run without blocking (default false; recommended for large fan-outs)"
+					"description": "Run without blocking (default false)"
 				},
 				"status_filter": {
 					"type": "string",
@@ -125,11 +125,11 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"json_output": {
 					"type": "boolean",
-					"description": "Return compact structured JSON (default false)"
+					"description": "Structured JSON (default false)"
 				},
 				"summary_only": {
 					"type": "boolean",
-					"description": "Concise bounded output (default true for status/list and new delegations, false for result; explicit values preserve the requested detail)"
+					"description": "Concise output (default true for status/list and new delegations, false for result)"
 				},
 				"task": {
 					"type": "string",
@@ -137,25 +137,25 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"role": {
 					"type": "string",
-					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead"],
-					"description": "Sandbox: research=read-only, polecat/engineer=read/write, leads=orchestration"
+					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant"],
+					"description": "Specialists read-only; polecat/engineer read/write; leads orchestrate"
 				},
 				"model": {
 					"type": "string",
-					"description": "Model override; omitted/blank uses configured role default (normally cheap workers, glm leads)"
+					"description": "Model override; blank uses the role default (cheap workers, glm leads and specialists)"
 				},
 				"max_turns": {
 					"type": "integer",
-					"description": "Maximum tool-calling turns before graceful synthesis (default: 120, max: 1000)"
+					"description": "Max tool-calling turns; 120 by default, 1000 at most"
 				},
 				"max_tokens": {
 					"type": "integer",
-					"description": "Optional token budget before graceful synthesis; overrides the configured subagent default for this task"
+					"description": "Token budget before the final synthesis (overrides the default)"
 				},
 				"max_cost_usd": {
 					"type": "number",
 					"type": "number",
-					"description": "Optional USD spend budget before graceful synthesis; overrides the configured subagent default for this task"
+					"description": "USD budget before the final synthesis (overrides the default)"
 				},
 				"required_tools": {
 					"type": "array",
@@ -164,7 +164,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"worktree": {
 					"type": "boolean",
-					"description": "Isolate implementation roles in a fresh Git worktree and commit changes on completion (default: true; explicit false acquires an exclusive host write lease)"
+					"description": "Isolate implementation roles in a fresh Git worktree and commit on completion (default true)"
 				},
 				"owns": {
 					"type": "array",
@@ -174,7 +174,7 @@ impl rig::tool::Tool for DelegateTask {
 				"reads": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "Optional crate-relative file/directory paths this worker may read (`owns` paths are implicitly readable; empty/omitted = unrestricted)"
+					"description": "Optional crate-relative paths this worker may read (`owns` paths are readable; empty/omitted = unrestricted)"
 				},
 				"tool_policy": {
 					"type": "object",
@@ -192,7 +192,7 @@ impl rig::tool::Tool for DelegateTask {
 						"required": ["prompt"],
 						"properties": {
 							"prompt": { "type": "string", "description": "Subtask prompt" },
-							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead"] },
+							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant"] },
 							"model": { "type": "string", "description": "Override; blank uses role default" },
 							"max_turns": { "type": "integer", "description": "Max turns (default 120, max 1000)" },
 							"max_tokens": { "type": "integer", "description": "Token budget (overrides default)" },
@@ -500,7 +500,16 @@ mod tests {
 		assert_eq!(item["required"], json!(["prompt"]));
 		assert_eq!(
 			item["properties"]["role"]["enum"],
-			json!(["research", "polecat", "engineer", "convoy_lead", "rig_lead"])
+			json!([
+				"research",
+				"polecat",
+				"engineer",
+				"convoy_lead",
+				"rig_lead",
+				"analyst",
+				"osint",
+				"quant",
+			])
 		);
 		for field in [
 			"prompt",

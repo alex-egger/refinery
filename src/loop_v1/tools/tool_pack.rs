@@ -7,8 +7,8 @@
 use rig::tool::server::{ToolServer, ToolServerHandle};
 
 use super::{
-	ast_query, cargo, checkpoint, code_context, delegate, diff, find_symbol, fs_read,
-	fs_write, grep, inspect_crate, outline, pdf, refactor, shell, web,
+	ast_query, cargo, checkpoint, code_context, data, delegate, diff, find_symbol, fs_read,
+	fs_write, grep, inspect_crate, osint, outline, pdf, refactor, shell, web,
 };
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
@@ -39,12 +39,16 @@ impl ToolPackRequest {
 	}
 }
 
-/// The three mutually exclusive sandboxes used by child subagents.
+/// The mutually exclusive sandboxes used by child subagents: three by tier, and one for each
+/// specialist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ToolPackKind {
 	Lead,
 	Polecat,
 	Research,
+	Analyst,
+	Osint,
+	Quant,
 }
 
 /// A compiled, ordered list of native tool names with no server state attached.
@@ -104,12 +108,46 @@ const RESEARCH_TOOLS: &[&str] = &[
 	"pdf_read",
 	"escalate_blocker",
 ];
+// The specialists are read-only leaves that run a script or look a host up, so each carries
+// `shell`: a subagent's command waits for the user's approval in the same way the root's does.
+const ANALYST_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"web_fetch",
+	"shell",
+	"escalate_blocker",
+];
+const QUANT_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"web_fetch",
+	"docs_search",
+	"shell",
+	"escalate_blocker",
+];
+const OSINT_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"web_fetch",
+	"docs_search",
+	"dns_lookup",
+	"tls_cert",
+	"http_headers",
+	"pdf_read",
+	"shell",
+	"escalate_blocker",
+];
 
 /// Compile a request into a deterministic pack.
 ///
 /// `SwarmRole::parse` keeps every canonical name and alias on the same path;
 /// the depth ceiling demotes orchestration roles to the research sandbox while
-/// mutation-capable workers keep their write tools.
+/// mutation-capable workers keep their write tools, and each specialist gets
+/// the pack built for it.
 pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 	let role = SwarmRole::parse(&request.role);
 	let (kind, names) =
@@ -118,7 +156,12 @@ pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 		} else if role.mutates_workspace() {
 			(ToolPackKind::Polecat, POLECAT_TOOLS)
 		} else {
-			(ToolPackKind::Research, RESEARCH_TOOLS)
+			match role {
+				SwarmRole::Analyst => (ToolPackKind::Analyst, ANALYST_TOOLS),
+				SwarmRole::Osint => (ToolPackKind::Osint, OSINT_TOOLS),
+				SwarmRole::Quant => (ToolPackKind::Quant, QUANT_TOOLS),
+				_ => (ToolPackKind::Research, RESEARCH_TOOLS),
+			}
 		};
 	CompiledToolPack { kind, names }
 }
@@ -165,6 +208,10 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"escalate_blocker" => server.tool(EscalateBlocker),
 		"web_fetch" => server.tool(web::WebFetch),
 		"docs_search" => server.tool(web::DocsSearch),
+		"csv_profile" => server.tool(data::CsvProfile),
+		"dns_lookup" => server.tool(osint::DnsLookup),
+		"tls_cert" => server.tool(osint::TlsCert),
+		"http_headers" => server.tool(osint::HttpHeaders),
 		"pdf_read" => server.tool(pdf::PdfRead),
 		"pdf_write" => server.tool(pdf::PdfWrite),
 		"shell" => server.tool(shell::Shell),
@@ -224,6 +271,28 @@ mod tests {
 		for role in ["research", "scout", "unknown", ""] {
 			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Research, "{role}");
 		}
+		for role in [
+			"analyst",
+			"data_analyst",
+			"data-analyst",
+			"analytics",
+			" ANALYST ",
+		] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Analyst, "{role}");
+		}
+		for role in ["osint", "osint_specialist", "osint-specialist"] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Osint, "{role}");
+		}
+		for role in [
+			"quant",
+			"quant_analyst",
+			"quant-analyst",
+			"financial_analyst",
+			"financial-analyst",
+			"finance",
+		] {
+			assert_eq!(pack(role, 0, 4).kind, ToolPackKind::Quant, "{role}");
+		}
 	}
 
 	#[test]
@@ -235,6 +304,10 @@ mod tests {
 		}
 		assert_eq!(pack("polecat", 4, 4).kind, ToolPackKind::Polecat);
 		assert_eq!(pack("research", 4, 4).kind, ToolPackKind::Research);
+		// A specialist at the depth ceiling keeps its own pack: it never orchestrates anyway.
+		assert_eq!(pack("analyst", 4, 4).kind, ToolPackKind::Analyst);
+		assert_eq!(pack("osint", 5, 4).kind, ToolPackKind::Osint);
+		assert_eq!(pack("quant", 4, 4).kind, ToolPackKind::Quant);
 	}
 
 	#[test]
@@ -243,6 +316,9 @@ mod tests {
 			(pack("rig_lead", 3, 4), ToolPackKind::Lead),
 			(pack("polecat", 4, 4), ToolPackKind::Polecat),
 			(pack("research", 4, 4), ToolPackKind::Research),
+			(pack("analyst", 1, 4), ToolPackKind::Analyst),
+			(pack("osint", 1, 4), ToolPackKind::Osint),
+			(pack("quant", 1, 4), ToolPackKind::Quant),
 		];
 		for (compiled, kind) in cases {
 			assert_eq!(compiled.kind, kind);
@@ -285,6 +361,10 @@ mod tests {
 		assert_eq!(
 			compile(&ToolPackRequest::new("research", 1, 4).with_may_delegate(true)).kind,
 			ToolPackKind::Research
+		);
+		assert_eq!(
+			compile(&ToolPackRequest::new("analyst", 1, 4).with_may_delegate(false)).kind,
+			ToolPackKind::Analyst
 		);
 		assert_eq!(
 			pack("lead", 1, 4).kind,

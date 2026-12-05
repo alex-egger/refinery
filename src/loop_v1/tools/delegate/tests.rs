@@ -565,7 +565,16 @@ fn delegate_schema_exposes_canonical_roles() {
 	let roles = schema["properties"]["role"]["enum"]
 		.as_array()
 		.expect("role enum");
-	for role in ["research", "polecat", "engineer", "convoy_lead", "rig_lead"] {
+	for role in [
+		"research",
+		"polecat",
+		"engineer",
+		"convoy_lead",
+		"rig_lead",
+		"analyst",
+		"osint",
+		"quant",
+	] {
 		assert!(roles.contains(&json!(role)), "schema missing {role}");
 	}
 }

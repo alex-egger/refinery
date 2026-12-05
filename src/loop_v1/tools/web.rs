@@ -4,7 +4,7 @@ use std::{sync::LazyLock, time::Duration};
 
 use futures::StreamExt;
 
-use reqwest::{Client, redirect::Policy};
+use reqwest::{Client, ClientBuilder, redirect::Policy};
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use scraper::{Html, Selector};
 use serde::Deserialize;
@@ -14,7 +14,9 @@ use url::Url;
 const DEFAULT_MAX_CHARS: usize = 24_000;
 const MAX_CHARS: usize = 60_000;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
-const USER_AGENT: &str = "refinery/1 (+https://github.com/)";
+pub(super) const USER_AGENT: &str = "refinery/1 (+https://github.com/)";
+/// The whole of one request: connecting, sending and reading the body.
+pub(super) const TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct WebFetchArgs {
@@ -102,16 +104,21 @@ struct Fetched {
 	byte_truncated: bool,
 }
 
-fn client() -> Result<Client, ToolExecutionError> {
+/// An HTTP client as the web tools build it, before it is told where it may go.
+pub(super) fn client_builder() -> Result<ClientBuilder, ToolExecutionError> {
 	crate::install_tls_provider();
-	Client::builder()
+	Ok(Client::builder()
 		.user_agent(USER_AGENT)
 		.connect_timeout(Duration::from_secs(10))
-		.timeout(Duration::from_secs(30))
-		.redirect(Policy::limited(5))
+		.timeout(TOTAL_TIMEOUT)
 		.gzip(true)
 		.brotli(true)
-		.deflate(true)
+		.deflate(true))
+}
+
+fn client() -> Result<Client, ToolExecutionError> {
+	client_builder()?
+		.redirect(Policy::limited(5))
 		.build()
 		.map_err(|e| ToolExecutionError::other(format!("HTTP client setup failed: {e}")))
 }
@@ -301,18 +308,19 @@ fn resolve_result_url(href: &str) -> Option<String> {
 	{
 		return None;
 	}
-	validate_url(&url).ok()?;
+	validate_http_url(&url).ok()?;
 	Some(url.to_string())
 }
 
-fn parse_http_url(raw: &str) -> Result<Url, ToolExecutionError> {
+/// An http/https URL a web tool will open: with a host and without credentials.
+pub(super) fn parse_http_url(raw: &str) -> Result<Url, ToolExecutionError> {
 	let url = Url::parse(raw.trim())
 		.map_err(|e| ToolExecutionError::other(format!("invalid URL: {e}")))?;
-	validate_url(&url)?;
+	validate_http_url(&url)?;
 	Ok(url)
 }
 
-fn validate_url(url: &Url) -> Result<(), ToolExecutionError> {
+pub(super) fn validate_http_url(url: &Url) -> Result<(), ToolExecutionError> {
 	if !matches!(url.scheme(), "http" | "https") {
 		return Err(ToolExecutionError::other(
 			"only http/https URLs are allowed",
