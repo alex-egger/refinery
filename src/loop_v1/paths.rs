@@ -18,23 +18,17 @@ use std::{
 /// [`std::fs::canonicalize`], without the verbatim prefix on Windows.
 pub(crate) fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
 	let path = path.as_ref();
-	let resolved = match std::fs::canonicalize(path) {
-		Ok(resolved) => resolved,
-		Err(error) => {
-			return match step_through(path) {
-				Some(resolved) => Ok(plain(resolved)),
-				None => Err(error),
-			};
-		}
-	};
-	Ok(plain(resolved))
+	match std::fs::canonicalize(path) {
+		Ok(resolved) => Ok(plain(resolved)),
+		Err(error) => step_through(path).ok_or(error),
+	}
 }
 
 /// Resolve a path one component at a time. Each part that exists is canonicalised before the next
 /// one is added, so `..` takes away a real parent and a symlink is followed exactly where the OS
 /// would have gone. A missing component is kept as written, which lets `a/missing/..` come back
 /// out as `a`. The result only counts if it is there in the end; otherwise the path is missing
-/// like the OS said.
+/// like the OS said. It is a plain path, without the verbatim prefix, like [`canonicalize`]'s.
 fn step_through(path: &Path) -> Option<PathBuf> {
 	let absolute = std::path::absolute(path).ok()?;
 	let mut resolved = PathBuf::new();
@@ -53,7 +47,7 @@ fn step_through(path: &Path) -> Option<PathBuf> {
 			}
 		}
 	}
-	std::fs::canonicalize(&resolved).ok()
+	std::fs::canonicalize(&resolved).ok().map(plain)
 }
 
 /// The same, as a method, for chains that already end in a path.
@@ -126,9 +120,10 @@ mod tests {
 		let root = scratch("walk");
 		std::fs::create_dir_all(root.join("a").join("b")).unwrap();
 		let plain_path = root.join("a").join("b");
+		// Both without the verbatim prefix, whichever way the OS writes a canonical path.
 		assert_eq!(
 			step_through(&plain_path),
-			std::fs::canonicalize(&plain_path).ok()
+			std::fs::canonicalize(&plain_path).ok().map(plain)
 		);
 		assert_eq!(
 			root.join("a")
