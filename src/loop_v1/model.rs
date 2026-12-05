@@ -18,6 +18,7 @@ use crate::loop_v1::{
 	budget::{BudgetEnforcementHook, ENGINE_HARD_MAX_TURNS},
 	dotenv::{Env, Provider},
 	local,
+	memory::LedgerHook,
 	tools::permissions::PermissionHook,
 };
 
@@ -173,6 +174,7 @@ pub fn build_agent(
 			BudgetEnforcementHook::orchestrator_active_session_for_model(model_spec.clone()),
 		)
 		.add_hook(PermissionHook::new(tool_server))
+		.add_hook(LedgerHook::new("root", model_spec))
 		.build()
 }
 
@@ -195,12 +197,14 @@ fn builder(
 }
 
 /// Construct a configured subagent [`rig::Agent`] with an explicit turn limit and lifecycle hook.
+/// `agent` is its role, which is what the ledger records its calls under.
 pub fn build_agent_with_hook<H>(
 	env: &Env,
 	model_spec: &ModelSpec,
 	system_prompt: &str,
 	tool_server: ToolServerHandle,
 	engine_max_turns: usize,
+	agent: &'static str,
 	hook: H,
 ) -> Agent
 where
@@ -211,6 +215,7 @@ where
 	builder(env, model, system_prompt, tool_server)
 		.default_max_turns(engine_max_turns)
 		.add_hook(hook)
+		.add_hook(LedgerHook::new(agent, model_spec))
 		.build()
 }
 

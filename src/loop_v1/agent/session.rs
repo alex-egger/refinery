@@ -50,6 +50,9 @@ pub(super) struct SessionState {
 	/// `$` commands the user ran with nothing asked of the model. They go in front of the next
 	/// prompt, where the model reads them.
 	pub shell_notes: Vec<String>,
+	/// Notes from earlier sessions that match a tab's first prompt. Like `shell_notes`, the model
+	/// reads them in front of the prompt and the screen shows nothing of them.
+	pub memory_preamble: String,
 	pub session_cost: f64,
 	pub session_tokens: u64,
 	pub session_cached_tokens: u64,
@@ -71,6 +74,7 @@ impl SessionState {
 			queued_prompts: VecDeque::new(),
 			verbosity,
 			shell_notes: Vec::new(),
+			memory_preamble: String::new(),
 			session_cost: 0.0,
 			session_tokens: 0,
 			session_cached_tokens: 0,
@@ -319,6 +323,7 @@ pub(super) async fn handle_command_input<'a>(
 					&mut Composer::default(),
 					active_turn,
 					queued_prompts,
+					&mut String::new(),
 					true,
 				)?;
 			}
@@ -356,6 +361,7 @@ pub(super) fn enqueue_or_start<'a>(
 	composer: &mut Composer,
 	active_turn: &mut Option<ActiveTurn<'a>>,
 	queued_prompts: &mut VecDeque<String>,
+	memory: &mut String,
 	front: bool,
 ) -> Result<()> {
 	if active_turn.is_some() {
@@ -365,17 +371,19 @@ pub(super) fn enqueue_or_start<'a>(
 			queued_prompts.push_back(prompt);
 		}
 	} else {
-		// The `$` runs since the last turn go in front of the prompt, for the model.
+		// What the model reads before the prompt and the screen never shows: the notes earlier
+		// sessions left for a tab's first prompt, then the `$` runs since the last turn.
 		let turn = ActiveTurn::start(
 			agent,
 			tui,
 			prompt,
-			shell_preamble(shell_notes),
+			format!("{memory}{}", shell_preamble(shell_notes)),
 			verbosity,
 			composer.take_attachments(),
 			messages,
 		)?;
 		shell_notes.clear();
+		memory.clear();
 		*active_turn = Some(turn);
 	}
 

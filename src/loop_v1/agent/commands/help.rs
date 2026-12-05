@@ -53,6 +53,20 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("/memory [forget <id>]   ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — the notes kept for later sessions; remove one",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/usage                   ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — what this run's model calls took, and what was refused",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("/mcp [on|off <id|*>]", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — list MCP servers, or turn them on or off at a safe turn boundary",

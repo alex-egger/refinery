@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT tool, count(*) AS \"count: i64\"\n\t\t\tFROM tool_runs\n\t\t\tWHERE session_id = ?1 AND outcome = 'denied'\n\t\t\tGROUP BY tool\n\t\t\tORDER BY count(*) DESC, tool\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "tool",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tool_runs",
+            "name": "tool"
+          }
+        }
+      },
+      {
+        "name": "count: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f225e06dc5998ab53969c09b0d97ff8678ccb4621874816ec0dfd9862eb516e5"
+}

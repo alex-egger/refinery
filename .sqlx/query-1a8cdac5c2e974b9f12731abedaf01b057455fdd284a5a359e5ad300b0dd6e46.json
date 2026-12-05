@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE memories SET recalled = recalled + 1 WHERE id = ?1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "1a8cdac5c2e974b9f12731abedaf01b057455fdd284a5a359e5ad300b0dd6e46"
+}

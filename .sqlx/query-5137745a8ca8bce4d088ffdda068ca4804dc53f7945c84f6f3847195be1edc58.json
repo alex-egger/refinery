@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT m.id, m.scope AS \"scope: Scope\", m.kind AS \"kind: Kind\", m.text, m.origin,\n\t\t\t       m.updated_at, m.recalled\n\t\t\tFROM memories_fts\n\t\t\tJOIN memories m ON m.id = memories_fts.rowid\n\t\t\tWHERE memories_fts MATCH ?1\n\t\t\t\tAND (m.scope = 'global' OR m.workspace = ?2)\n\t\t\t\tAND (?3 IS NULL OR m.kind = ?3)\n\t\t\tORDER BY bm25(memories_fts)\n\t\t\tLIMIT ?4\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "memories",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "scope: Scope",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memories",
+            "name": "scope"
+          }
+        }
+      },
+      {
+        "name": "kind: Kind",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memories",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "text",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memories",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "origin",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memories",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memories",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "recalled",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "memories",
+            "name": "recalled"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5137745a8ca8bce4d088ffdda068ca4804dc53f7945c84f6f3847195be1edc58"
+}

@@ -13,6 +13,9 @@ This harness is built to evolve incrementally into a highly effective codegen en
   - Pass `verify: true` to `patch_lines` to run instant pre-flight `cargo check` validation and automatically roll back on compiler errors. Pass `dry_run: true` to preview changes and diffs without modifying files on disk.
   - Use `workspace_diff` (with optional `stat: true` or `target`) to inspect precise unified diffs of workspace changes before verification.
   - Use `swarm_orchestrate(action: 'status')` to distinguish present-but-uncommitted work from landed commits. Only on an explicit user request in standard root mode, use `commit_host_patch` to verify, checkpoint, and commit the active host workspace; worker branches continue through Refinery.
+- **Memory across sessions**:
+  - `recall` finds the notes saved in earlier sessions by their words. They may be stale, so check one against what you see before relying on it. Notes that match a first prompt come in front of it.
+  - `remember` keeps what the next session cannot learn from the repo: a decision that was made, how something is done here, a fact the files do not state, a preference the user expressed. Name its kind and where it came from. Never save a secret, a key, or a file's contents.
 - **Continuous verification (non-negotiable)**:
   - Run `cargo_check` incrementally after non-trivial edits—diagnostics include live `LINE#HASH|code` anchors so compiler errors can be fixed directly with `patch_lines` without re-reading the file.
   - Before concluding any turn that modifies Rust or Cargo files, ALWAYS run `cargo_verify` (which runs `cargo fmt` + `cargo check --all-targets` + `cargo test` in one call, or run `cargo_check` + `cargo_test` explicitly) and add/update unit tests for new behavior so `[workspace verified ✓]` is achieved.

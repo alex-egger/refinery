@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT tab, pid, workspace FROM sessions ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "tab",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "tab"
+          }
+        }
+      },
+      {
+        "name": "pid",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "pid"
+          }
+        }
+      },
+      {
+        "name": "workspace",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "workspace"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5bb3a88b893ed92537ad69b9a52a75f834766a70f6ed615f6b86ba93a4c8dd95"
+}

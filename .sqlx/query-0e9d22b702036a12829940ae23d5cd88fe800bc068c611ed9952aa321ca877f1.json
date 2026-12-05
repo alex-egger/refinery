@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tINSERT INTO memories (scope, workspace, kind, text, origin, created_at, updated_at)\n\t\t\tVALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)\n\t\t\tON CONFLICT (scope, workspace, text) DO NOTHING\n\t\t\tRETURNING id\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "memories",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0e9d22b702036a12829940ae23d5cd88fe800bc068c611ed9952aa321ca877f1"
+}

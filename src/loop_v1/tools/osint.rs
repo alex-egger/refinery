@@ -459,8 +459,9 @@ fn date(unix: i64) -> String {
 	format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// Days since 1970-01-01 as a civil date (Howard Hinnant's algorithm).
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
+/// Days since 1970-01-01 as a civil date (Howard Hinnant's algorithm). The memory file's
+/// timestamps are made from it too.
+pub(crate) fn civil_from_days(days: i64) -> (i64, u32, u32) {
 	let z = days + 719_468;
 	let era = z.div_euclid(146_097);
 	let doe = z.rem_euclid(146_097);

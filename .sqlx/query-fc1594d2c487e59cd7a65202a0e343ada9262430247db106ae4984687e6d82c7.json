@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tINSERT INTO tool_runs\n\t\t\t\t(session_id, agent, tool, class, outcome, asked_user, duration_ms, recorded_at)\n\t\t\tVALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)\n\t\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "fc1594d2c487e59cd7a65202a0e343ada9262430247db106ae4984687e6d82c7"
+}

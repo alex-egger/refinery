@@ -40,6 +40,7 @@ fn switchable(provider: Provider) -> String {
 mod budget;
 mod compaction;
 mod help;
+mod memory;
 mod parsing;
 mod paste;
 mod permissions;
@@ -59,6 +60,7 @@ pub(super) use self::{
 		compact_messages_with_rollup_style, compact_to_token_target, handle_compact_command,
 		handle_prune_command,
 	},
+	memory::first_prompt_notes,
 	parsing::{ParsedCommand, SlashOutcome, parse_slash_command},
 	paste::handle_paste_command,
 };
@@ -153,6 +155,8 @@ pub(super) async fn handle_slash_command(
 			)?;
 		}
 		ParsedCommand::Skills => skills::handle_skills_command(tui)?,
+		ParsedCommand::Memory(arg) => memory::handle_memory_command(tui, arg).await?,
+		ParsedCommand::Usage => memory::handle_usage_command(tui).await?,
 		ParsedCommand::Status => status::handle_status_command(tui)?,
 		ParsedCommand::Tools => {
 			let mcp_label = if mcp_connected.is_empty() {
