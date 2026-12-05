@@ -63,6 +63,16 @@ pub enum SwarmRole {
 	/// Quantitative / financial analyst (leaf tier): the analyst's tools and method, turned to
 	/// prices, returns, volatility and backtests.
 	Quant,
+	/// Defense specialist (leaf tier): programs, budgets and doctrine from public documents.
+	Defense,
+	/// Cyber specialist (leaf tier): public advisories, what a host exposes, and the scanners
+	/// the user has installed, each command behind the user's approval.
+	Cyber,
+	/// Drone warfare specialist (leaf tier): uncrewed systems in conflict, from open sources.
+	Drone,
+	/// Manufacturing and industrial production specialist (leaf tier): a line's data, with the
+	/// analyst's tools.
+	Manufacturing,
 }
 
 impl SwarmRole {
@@ -75,6 +85,15 @@ impl SwarmRole {
 			"osint" | "osint_specialist" | "osint-specialist" => Self::Osint,
 			"quant" | "quant_analyst" | "quant-analyst" | "financial_analyst"
 			| "financial-analyst" | "finance" => Self::Quant,
+			"defense" | "defense_specialist" | "defense-specialist" | "defence"
+			| "military" => Self::Defense,
+			"cyber" | "cyber_specialist" | "cyber-specialist" | "security" => Self::Cyber,
+			"drone" | "drone_warfare" | "drone-warfare" | "uas" => Self::Drone,
+			"manufacturing"
+			| "manufacturing_specialist"
+			| "manufacturing-specialist"
+			| "industrial"
+			| "production" => Self::Manufacturing,
 			_ => Self::Research,
 		}
 	}
@@ -88,6 +107,10 @@ impl SwarmRole {
 			Self::Analyst => "analyst",
 			Self::Osint => "osint",
 			Self::Quant => "quant",
+			Self::Defense => "defense",
+			Self::Cyber => "cyber",
+			Self::Drone => "drone",
+			Self::Manufacturing => "manufacturing",
 		}
 	}
 
@@ -107,7 +130,13 @@ impl SwarmRole {
 		match self {
 			Self::RigLead | Self::ConvoyLead => cfg.lead_model.clone(),
 			Self::Polecat | Self::Research => cfg.worker_model.clone(),
-			Self::Analyst | Self::Osint | Self::Quant => cfg.lead_model.clone(),
+			Self::Analyst
+			| Self::Osint
+			| Self::Quant
+			| Self::Defense
+			| Self::Cyber
+			| Self::Drone
+			| Self::Manufacturing => cfg.lead_model.clone(),
 		}
 	}
 
@@ -117,9 +146,14 @@ impl SwarmRole {
 			Self::RigLead => fallback_subagent_turns.max(80),
 			Self::ConvoyLead => fallback_subagent_turns.max(60),
 			Self::Polecat => fallback_subagent_turns.clamp(25, 60),
-			Self::Research | Self::Analyst | Self::Osint | Self::Quant => {
-				fallback_subagent_turns.clamp(20, 40)
-			}
+			Self::Research
+			| Self::Analyst
+			| Self::Osint
+			| Self::Quant
+			| Self::Defense
+			| Self::Cyber
+			| Self::Drone
+			| Self::Manufacturing => fallback_subagent_turns.clamp(20, 40),
 		}
 	}
 }
@@ -212,7 +246,19 @@ mod tests {
 		assert_eq!(SwarmRole::parse("Data-Analyst"), SwarmRole::Analyst);
 		assert_eq!(SwarmRole::parse("osint_specialist"), SwarmRole::Osint);
 		assert_eq!(SwarmRole::parse("financial-analyst"), SwarmRole::Quant);
-		for role in [SwarmRole::Analyst, SwarmRole::Osint, SwarmRole::Quant] {
+		assert_eq!(SwarmRole::parse("military"), SwarmRole::Defense);
+		assert_eq!(SwarmRole::parse("security"), SwarmRole::Cyber);
+		assert_eq!(SwarmRole::parse("uas"), SwarmRole::Drone);
+		assert_eq!(SwarmRole::parse("production"), SwarmRole::Manufacturing);
+		for role in [
+			SwarmRole::Analyst,
+			SwarmRole::Osint,
+			SwarmRole::Quant,
+			SwarmRole::Defense,
+			SwarmRole::Cyber,
+			SwarmRole::Drone,
+			SwarmRole::Manufacturing,
+		] {
 			assert!(!role.mutates_workspace());
 			assert!(!role.can_orchestrate(0, 4));
 			assert_eq!(role.default_model(&SwarmConfig::default()), ModelSpec::Glm);

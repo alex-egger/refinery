@@ -16,6 +16,7 @@
 //! - [`osint`]: what a name publishes about itself (`dns_lookup`, `tls_cert`, `http_headers`).
 //! - `memory::tools`: notes kept from earlier sessions (`recall`, `remember`), in
 //!   [`crate::loop_v1::memory`].
+//! - [`planned`]: tools that are named and not built, mounted nowhere until they are.
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
@@ -29,9 +30,9 @@ pub(crate) mod data_env;
 pub(crate) mod delegate;
 pub(crate) mod diff;
 mod find_symbol;
-pub(crate) mod fs_read;
+mod fs_read;
 mod fs_write;
-pub(crate) mod grep;
+mod grep;
 mod host_patch;
 pub(crate) mod image_gen;
 mod inspect_crate;
@@ -39,9 +40,12 @@ mod inspect_crate;
 #[allow(dead_code)]
 mod lead;
 mod osint;
-pub(crate) mod outline;
+mod outline;
 mod pdf;
 pub(crate) mod permissions;
+/// Tools that are named and not built. Each one's body is a `todo!()`, so none is mounted.
+#[allow(dead_code)]
+mod planned;
 mod process_tree;
 pub(crate) mod profiles;
 mod refactor;
@@ -897,6 +901,10 @@ mod tests {
 			"analyst",
 			"osint",
 			"quant",
+			"defense",
+			"cyber",
+			"drone",
+			"manufacturing",
 		] {
 			assert!(
 				!tool_names(role)
@@ -983,6 +991,10 @@ mod tests {
 			"analyst",
 			"osint",
 			"quant",
+			"defense",
+			"cyber",
+			"drone",
+			"manufacturing",
 		] {
 			let names = tool_names(role);
 			assert!(

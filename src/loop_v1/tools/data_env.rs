@@ -1,4 +1,4 @@
-//! What is on this machine to analyse data with.
+//! What is on this machine to analyse data with, and to review a system's security with.
 //! Looked up once, never executed.
 
 use std::path::Path;
@@ -14,6 +14,18 @@ pub(crate) struct DataEnv {
 }
 
 pub(crate) static DATA_ENV: LazyLock<DataEnv> = LazyLock::new(detect);
+
+/// The scanners a cyber review can run when the user has them.
+const SCANNERS: &[&str] = &["nmap", "nuclei", "semgrep", "grype", "trufflehog", "whois"];
+
+/// Which of them are on `PATH`.
+static SCANNERS_ON_PATH: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+	SCANNERS
+		.iter()
+		.copied()
+		.filter(|name| on_path(name))
+		.collect()
+});
 
 fn on_path(name: &str) -> bool {
 	std::env::var_os("PATH")
@@ -73,6 +85,31 @@ pub(crate) fn summary() -> String {
 	text
 }
 
+/// One sentence for the cyber specialist's prompt: which scanners are installed, and which
+/// are not. Nothing is run to find out.
+pub(crate) fn security_summary() -> String {
+	let on_path = &*SCANNERS_ON_PATH;
+	let missing: Vec<&str> = SCANNERS
+		.iter()
+		.copied()
+		.filter(|name| !on_path.contains(name))
+		.collect();
+	if on_path.is_empty() {
+		format!(
+			"none of {} is on PATH. One installed elsewhere can still be run by its full path",
+			SCANNERS.join(", ")
+		)
+	} else if missing.is_empty() {
+		format!("{} are on PATH", on_path.join(", "))
+	} else {
+		format!(
+			"{} are on PATH, and {} are not. One installed elsewhere can still be run by its full path",
+			on_path.join(", "),
+			missing.join(", ")
+		)
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -82,5 +119,14 @@ mod tests {
 		let text = summary();
 		assert!(!text.is_empty());
 		assert!(text.contains("PATH"));
+	}
+
+	#[test]
+	fn every_scanner_is_named_whichever_are_installed() {
+		let text = security_summary();
+		assert!(text.contains("PATH"), "{text}");
+		for name in SCANNERS {
+			assert!(text.contains(name), "{name} missing from: {text}");
+		}
 	}
 }
