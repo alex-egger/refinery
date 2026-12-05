@@ -298,7 +298,7 @@ mod tests {
 				path: "",
 				title: "Collection plans",
 				content_type: "text/html",
-				sha256: "0000",
+				sha256: "0000".to_string(),
 				status: 200,
 				bytes: 100,
 				units: vec![

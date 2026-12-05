@@ -122,6 +122,118 @@ impl Default for MemoryConfig {
 	}
 }
 
+/// A key for each lookup that can use one. Every lookup works without its key and says which
+/// source answered; a key adds one, or lifts a limit.
+///
+/// `Debug` names the keys that are set. It never prints one, so that the configuration can be
+/// shown.
+#[derive(Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Keys {
+	pub brave: Option<String>,
+	pub tavily: Option<String>,
+	pub api_data_gov: Option<String>,
+	pub virustotal: Option<String>,
+	pub sam_gov: Option<String>,
+	pub courtlistener: Option<String>,
+}
+
+impl Keys {
+	/// Each key with the variable a shell can set it in.
+	pub(crate) const VARIABLES: [(&'static str, &'static str); 6] = [
+		("brave", "BRAVE_API_KEY"),
+		("tavily", "TAVILY_API_KEY"),
+		("api_data_gov", "API_DATA_GOV_KEY"),
+		("virustotal", "VIRUSTOTAL_API_KEY"),
+		("sam_gov", "SAM_GOV_API_KEY"),
+		("courtlistener", "COURTLISTENER_API_KEY"),
+	];
+
+	/// The names of the keys that are set.
+	pub(crate) fn named(&self) -> Vec<&'static str> {
+		Self::VARIABLES
+			.iter()
+			.filter(|(name, _)| self.get(name).is_some())
+			.map(|(name, _)| *name)
+			.collect()
+	}
+
+	/// A key by its name in the table, when it is set.
+	pub(crate) fn get(&self, name: &str) -> Option<&str> {
+		match name {
+			"brave" => self.brave.as_deref(),
+			"tavily" => self.tavily.as_deref(),
+			"api_data_gov" => self.api_data_gov.as_deref(),
+			"virustotal" => self.virustotal.as_deref(),
+			"sam_gov" => self.sam_gov.as_deref(),
+			"courtlistener" => self.courtlistener.as_deref(),
+			_ => None,
+		}
+	}
+
+	/// The keys that are set, to take them out of what a source says back.
+	pub(crate) fn values(&self) -> Vec<&str> {
+		Self::VARIABLES
+			.iter()
+			.filter_map(|(name, _)| self.get(name))
+			.collect()
+	}
+
+	fn set(&mut self, name: &str, value: String) {
+		match name {
+			"brave" => self.brave = Some(value),
+			"tavily" => self.tavily = Some(value),
+			"api_data_gov" => self.api_data_gov = Some(value),
+			"virustotal" => self.virustotal = Some(value),
+			"sam_gov" => self.sam_gov = Some(value),
+			"courtlistener" => self.courtlistener = Some(value),
+			_ => {}
+		}
+	}
+
+	/// `text` with every key of this set that is in it taken out. A source that refuses a
+	/// request sometimes says the key back.
+	pub(crate) fn redact(&self, text: &str) -> String {
+		let mut out = text.to_string();
+		for key in self.values() {
+			// A few characters could be anything; a key worth hiding is longer.
+			if key.len() >= 8 {
+				out = out.replace(key, "[key]");
+			}
+		}
+		out
+	}
+
+	/// A key with nothing in it is none.
+	fn sanitized(mut self) -> Self {
+		for name in self.named() {
+			// Only a key that is set comes back, and set in its turn.
+			let trimmed = self.get(name).unwrap_or_default().trim().to_string();
+			self.set(name, trimmed);
+		}
+		for key in [
+			&mut self.brave,
+			&mut self.tavily,
+			&mut self.api_data_gov,
+			&mut self.virustotal,
+			&mut self.sam_gov,
+			&mut self.courtlistener,
+		] {
+			if key.as_deref().is_some_and(str::is_empty) {
+				*key = None;
+			}
+		}
+		self
+	}
+}
+
+impl fmt::Debug for Keys {
+	/// The keys that are set, by name. A key is never printed.
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		f.debug_struct("Keys").field("set", &self.named()).finish()
+	}
+}
+
 /// Typed configuration & model provider credentials.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Env {
@@ -174,6 +286,9 @@ pub struct Env {
 	/// Memory settings (`[memory]` in a config file).
 	#[serde(default)]
 	pub memory: MemoryConfig,
+	/// Keys for the lookups that can use one (`[keys]` in a config file).
+	#[serde(default)]
+	pub keys: Keys,
 }
 
 /// Where this OS keeps the user's refinery configuration: `%APPDATA%\refinery`,
@@ -252,6 +367,7 @@ impl Env {
 		}
 		env.compaction = env.compaction.sanitized();
 		env.swarm = env.swarm.sanitized();
+		env.keys = env.keys.sanitized();
 
 		Ok(env)
 	}
@@ -510,6 +626,31 @@ mod tests {
 		.unwrap();
 		assert_eq!(custom_env.effective_mcp_servers().len(), 1);
 		assert_eq!(custom_env.effective_mcp_servers()[0].name, "git");
+	}
+
+	#[test]
+	fn keys_are_named_and_never_printed() {
+		let base = "personal = \"sk-ok\"\nor_url = \"https://example.com/v1\"";
+		assert_eq!(
+			Env::from_toml_str(base).unwrap().keys,
+			Keys::default(),
+			"none is set unless the file names one"
+		);
+		let env = Env::from_toml_str(&format!(
+			"{base}\n\n[keys]\nbrave = \"  BSAsecret0123456789  \"\ntavily = \"   \"\nsam_gov = \"GSsecret9876543210\""
+		))
+		.unwrap();
+		assert_eq!(env.keys.get("brave"), Some("BSAsecret0123456789"));
+		assert_eq!(env.keys.get("tavily"), None, "nothing in it is none");
+		assert_eq!(env.keys.named(), vec!["brave", "sam_gov"]);
+		let shown = format!("{env:?}");
+		for secret in ["BSAsecret0123456789", "GSsecret9876543210"] {
+			assert!(!shown.contains(secret), "{secret} was printed: {shown}");
+		}
+		assert!(
+			shown.contains("Keys { set: [\"brave\", \"sam_gov\"] }"),
+			"{shown}"
+		);
 	}
 
 	#[test]

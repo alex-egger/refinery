@@ -65,7 +65,7 @@ impl Tool for AdvisoryLookup {
 		let _ = args;
 		todo!(
 			"advisory_lookup: fetch https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=… and \
-			 the CISA known-exploited JSON feed through `web::client_builder()`; wait 600 ms \
+			 the CISA known-exploited JSON feed through `http::get()`; wait 600 ms \
 			 between NVD requests, which is its term without a key; cut each description to \
 			 its first paragraph; say which source answered"
 		)
@@ -119,7 +119,7 @@ impl Tool for ContractLookup {
 		let _ = args;
 		todo!(
 			"contract_lookup: POST https://api.usaspending.gov/api/v2/search/spending_by_award/ \
-			 with one of recipient, agency or NAICS set, through `web::client_builder()`; refuse a \
+			 with one of recipient, agency or NAICS set, through `http::get()`; refuse a \
 			 call that names none of the three; answer each award with its recipient, its agency, \
 			 its description cut to one line, its amount and its period"
 		)
@@ -261,7 +261,7 @@ impl Tool for DatasheetLookup {
 		let _ = args;
 		todo!(
 			"datasheet_lookup: find the manufacturer's own page for the part through \
-			 `web::client_builder()` and read the first page of the datasheet for the package, the \
+			 `http::get()` and read the first page of the datasheet for the package, the \
 			 supply range and the temperature range. Never quote a limit that was not read from \
 			 the PDF; a part that cannot be found is said so, and nothing is guessed"
 		)
@@ -310,7 +310,7 @@ impl Tool for CountryProfile {
 		let _ = args;
 		todo!(
 			"country_profile: GET https://api.worldbank.org/v2/country/{{code}}/indicator/{{code}}?format=json \
-			 through `web::client_builder()`, with the three-letter code looked up from /country \
+			 through `http::get()`, with the three-letter code looked up from /country \
 			 first when a name is given. Answer each indicator with its value and the year it was \
 			 measured, and say which indicator had nothing for a recent year"
 		)
@@ -356,7 +356,7 @@ impl Tool for CaseLookup {
 		let _ = args;
 		todo!(
 			"case_lookup: GET https://www.courtlistener.com/api/rest/v4/search/?q=… or with `o=` for \
-			 a docket, through `web::client_builder()`. Refuse a call that names neither. Answer \
+			 a docket, through `http::get()`. Refuse a call that names neither. Answer \
 			 with the court, the date decided, the citation and the first lines of the opinion. \
 			 Later treatment only from what the answer states, and never a claim that a case is \
 			 still good law"
@@ -407,7 +407,7 @@ impl Tool for EdgarFiling {
 		todo!(
 			"edgar_filing: map the ticker to a CIK with https://www.sec.gov/files/company_tickers.json, \
 			 then GET https://data.sec.gov/submissions/CIK##########.json, through \
-			 `web::client_builder()` with a User-Agent that names the harness and a contact, which \
+			 `http::get()` with a User-Agent that names the harness and a contact, which \
 			 is the SEC's condition for using the API. Answer each filing with its form, its \
 			 period, the date it was filed and the URL of its primary document"
 		)

@@ -32,7 +32,7 @@ use x509_parser::{
 	prelude::*,
 };
 
-use super::web;
+use super::{http, web};
 
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(5);
 const DNS_TIMEOUT: Duration = Duration::from_secs(5);
@@ -917,7 +917,7 @@ pub(super) async fn http_headers_exec(
 		.unwrap_or(DEFAULT_MAX_CHARS)
 		.clamp(1, MAX_CHARS);
 	let pinned = Arc::new(Pinned::default());
-	let client = web::client_builder()?
+	let client = http::builder()?
 		.redirect(reqwest::redirect::Policy::none())
 		.dns_resolver(Arc::clone(&pinned))
 		.build()
@@ -1010,10 +1010,10 @@ async fn send(
 	method: reqwest::Method,
 	url: &Url,
 ) -> Result<reqwest::Response, ToolExecutionError> {
-	tokio::time::timeout(web::TOTAL_TIMEOUT, async {
+	tokio::time::timeout(http::TOTAL_TIMEOUT, async {
 		client
 			.request(method, url.clone())
-			.header("user-agent", web::USER_AGENT)
+			.header("user-agent", http::USER_AGENT)
 			.send()
 			.await
 	})
@@ -1032,7 +1032,7 @@ mod tests {
 	use std::net::{Ipv4Addr, Ipv6Addr};
 
 	fn response(status: u16, headers: &[(&str, &str)]) -> reqwest::Response {
-		let mut builder = http::Response::builder().status(status);
+		let mut builder = ::http::Response::builder().status(status);
 		for (name, value) in headers {
 			builder = builder.header(*name, *value);
 		}

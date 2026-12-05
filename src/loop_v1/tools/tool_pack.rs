@@ -8,7 +8,8 @@ use rig::tool::server::{ToolServer, ToolServerHandle};
 
 use super::{
 	ast_query, cargo, checkpoint, code_context, data, delegate, diff, find_symbol, fs_read,
-	fs_write, grep, inspect_crate, osint, outline, pdf, refactor, shell, web,
+	fs_write, grep, inspect_crate, library, osint, outline, pdf, refactor, rss, search, shell,
+	wayback, web,
 };
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
@@ -280,6 +281,13 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"skill" => server.tool(crate::loop_v1::skills::SkillTool),
 		"source_search" => server.tool(crate::loop_v1::memory::SourceSearch),
 		"source_open" => server.tool(crate::loop_v1::memory::SourceOpen),
+		"web_search" => server.tool(search::WebSearch),
+		"wayback_fetch" => server.tool(wayback::WaybackFetch),
+		"wayback_lookup" => server.tool(wayback::WaybackLookup),
+		"feed_read" => server.tool(rss::FeedRead),
+		"library_search" => server.tool(library::LibrarySearch),
+		"library_add" => server.tool(library::LibraryAdd),
+		"xlsx_read" => server.tool(library::XlsxRead),
 		"pdf_read" => server.tool(pdf::PdfRead),
 		"pdf_write" => server.tool(pdf::PdfWrite),
 		"shell" => server.tool(shell::Shell),

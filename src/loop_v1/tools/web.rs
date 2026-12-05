@@ -2,31 +2,25 @@
 
 use std::{sync::LazyLock, time::Duration};
 
-use futures::StreamExt;
-
-use reqwest::{Client, ClientBuilder, redirect::Policy};
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use scraper::{Html, Selector};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use url::Url;
 
-use crate::loop_v1::memory::{
-	NewSource, Origin, Store, Stored, Unit, blocks, now, open_store,
-};
+use super::http::{self, CAP, is_binary, mime};
+use crate::loop_v1::memory::{NewSource, Origin, Stored, Unit, blocks, now, open_store};
 
 const DEFAULT_MAX_CHARS: usize = 24_000;
 const MAX_CHARS: usize = 60_000;
-const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 /// A PDF is read whole up to this size, a page at a time.
 const MAX_PDF_BYTES: usize = 16 * 1024 * 1024;
 /// How long a fetched copy is served again before the site is asked anew.
-const FRESH_FOR: Duration = Duration::from_secs(86_400);
-pub(super) const USER_AGENT: &str = "refinery/1 (+https://github.com/)";
-/// The whole of one request: connecting, sending and reading the body.
-pub(super) const TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const FRESH_FOR: Duration = Duration::from_secs(86_400);
 /// How long a title is kept.
 const TITLE_CHARS: usize = 300;
+/// What a page is asked for.
+const ACCEPT: &str = "text/html,application/xhtml+xml,application/pdf,application/json,text/plain;q=0.9,*/*;q=0.2";
 
 /// What a page is read without.
 const CHROME: &[&str] = &[
@@ -116,91 +110,170 @@ impl Tool for DocsSearch {
 	}
 }
 
-struct Fetched {
-	final_url: String,
-	status: u16,
-	content_type: String,
-	body: Vec<u8>,
-	byte_truncated: bool,
+/// What came back, before it is read.
+pub(super) struct Fetched {
+	pub final_url: String,
+	pub status: u16,
+	pub content_type: String,
+	pub body: Vec<u8>,
+	pub byte_truncated: bool,
 	/// It came as a PDF, and is read a page at a time.
 	pdf: bool,
 }
 
-/// An HTTP client as the web tools build it, before it is told where it may go.
-pub(super) fn client_builder() -> Result<ClientBuilder, ToolExecutionError> {
-	crate::install_tls_provider();
-	Ok(Client::builder()
-		.user_agent(USER_AGENT)
-		.connect_timeout(Duration::from_secs(10))
-		.timeout(TOTAL_TIMEOUT)
-		.gzip(true)
-		.brotli(true)
-		.deflate(true))
+/// A page as the tools read it.
+pub(super) enum Read {
+	/// A page's title and its text.
+	Text { title: String, text: String },
+	/// A PDF, a page at a time.
+	Pdf(Vec<Unit>),
 }
 
-fn client() -> Result<Client, ToolExecutionError> {
-	client_builder()?
-		.redirect(Policy::limited(5))
-		.build()
-		.map_err(|e| ToolExecutionError::other(format!("HTTP client setup failed: {e}")))
+impl Read {
+	/// Its units.
+	pub(super) fn units(&self) -> Vec<Unit> {
+		match self {
+			Self::Text { text, .. } => blocks(text),
+			Self::Pdf(pages) => pages.clone(),
+		}
+	}
+
+	/// What an answer shows of it, cut to `max` characters.
+	pub(super) fn shown(&self, max: usize) -> (String, bool) {
+		match self {
+			Self::Text { text, .. } => truncate(text.clone(), max),
+			Self::Pdf(pages) => truncate(
+				with_page_marks(pages.iter().map(|page| page.text.as_str())),
+				max,
+			),
+		}
+	}
+
+	/// What it is called: its title, or for a PDF what the URL says of it.
+	pub(super) fn title<'a>(&'a self, url: &'a str) -> &'a str {
+		match self {
+			Self::Text { title, .. } => shown_title(title, url),
+			Self::Pdf(_) => shown_title("", url),
+		}
+	}
+
+	/// Whether there is anything in it.
+	pub(super) fn is_empty(&self) -> bool {
+		match self {
+			Self::Text { text, .. } => text.is_empty(),
+			Self::Pdf(pages) => pages.iter().all(|page| page.text.is_empty()),
+		}
+	}
+
+	/// How many units it has, each after its kind.
+	pub(super) fn counted(&self) -> String {
+		match self {
+			Self::Text { .. } => String::new(),
+			Self::Pdf(pages) => {
+				format!("a PDF of {} page(s), kept a page at a time", pages.len())
+			}
+		}
+	}
 }
 
+/// Fetch a URL. A PDF is the one binary that is read, whole.
 async fn fetch(url: &Url) -> Result<Fetched, ToolExecutionError> {
-	let response = client()?
-		.get(url.as_str())
-		.header(
-			"accept",
-			"text/html,application/xhtml+xml,application/pdf,application/json,text/plain;q=0.9,*/*;q=0.2",
-		)
-		.send()
-		.await
-		.map_err(|e| ToolExecutionError::other(format!("request failed: {e}")))?;
-	let final_url = response.url().to_string();
-	let status = response.status().as_u16();
-	let content_type = response
-		.headers()
-		.get("content-type")
-		.and_then(|v| v.to_str().ok())
-		.unwrap_or("")
-		.chars()
-		.take(120)
-		.collect::<String>();
-	// A PDF is the one binary that is read here, whole.
+	let sent = http::send(http::client()?.get(url.as_str()), ACCEPT).await?;
+	let final_url = sent.final_url.clone();
+	let status = sent.status;
+	let content_type = sent.content_type.clone();
+	// A PDF comes whole, and can be larger.
 	let pdf = may_be_pdf(&content_type, url.path());
 	if is_binary(&content_type) && !pdf {
 		return Err(refused_binary(&content_type));
 	}
-	let cap = if pdf {
-		MAX_PDF_BYTES
-	} else {
-		MAX_RESPONSE_BYTES
-	};
-	let mut body = Vec::new();
-	let mut byte_truncated = false;
-	let mut stream = response.bytes_stream();
-	while let Some(chunk) = stream.next().await {
-		let chunk = chunk
-			.map_err(|e| ToolExecutionError::other(format!("response read failed: {e}")))?;
-		let remaining = cap.saturating_sub(body.len());
-		let take = remaining.min(chunk.len());
-		body.extend_from_slice(&chunk[..take]);
-		if take < chunk.len() || body.len() == cap {
-			byte_truncated = true;
-			break;
-		}
-	}
+	let cap = if pdf { MAX_PDF_BYTES } else { CAP };
+	let answer = http::read(sent, cap).await?;
 	// What was called a PDF and is not one is still not read.
-	if pdf && !body.starts_with(b"%PDF-") {
+	if pdf && !answer.body.starts_with(b"%PDF-") {
 		return Err(refused_binary(&content_type));
 	}
 	Ok(Fetched {
 		final_url,
 		status,
 		content_type,
-		body,
-		byte_truncated,
+		byte_truncated: answer.truncated,
+		body: answer.body,
 		pdf,
 	})
+}
+
+/// Fetch a URL and read it: a page's title and text, or a PDF by page. Nothing is kept here.
+pub(super) async fn read(url: &Url) -> Result<(Fetched, Read), ToolExecutionError> {
+	let page = fetch(url).await?;
+	if page.pdf {
+		let extracted = pdf_extract::extract_text_from_mem_by_pages(&page.body)
+			.map_err(|e| ToolExecutionError::other(format!("PDF extraction failed: {e}")))?;
+		let pages = extracted
+			.iter()
+			.enumerate()
+			.map(|(at, text)| Unit {
+				label: format!("page {}", at + 1),
+				text: normalize_text(text),
+			})
+			.collect();
+		return Ok((page, Read::Pdf(pages)));
+	}
+	let decoded = String::from_utf8_lossy(&page.body);
+	let is_html = page.content_type.to_ascii_lowercase().contains("html")
+		|| (page.content_type.is_empty() && page.body.starts_with(b"<"));
+	let read = if is_html {
+		let (title, html) = article(&decoded);
+		let text = html2text::from_read(html.as_bytes(), 100)
+			.map_err(|e| ToolExecutionError::other(format!("HTML conversion failed: {e}")))?;
+		Read::Text {
+			title,
+			text: normalize_text(&text),
+		}
+	} else {
+		Read::Text {
+			title: String::new(),
+			text: normalize_text(&decoded),
+		}
+	};
+	Ok((page, read))
+}
+
+/// Whether what came is whole, and is an answer: a source is a snapshot, and one that was cut
+/// short, or was not a success, would read as whole.
+pub(super) fn whole(page: &Fetched) -> bool {
+	(200..300).contains(&page.status) && !page.byte_truncated
+}
+
+/// Keep what was read as a source, when a file is open. `None` when none is, or when it could
+/// not be written: the answer goes on either way.
+pub(super) async fn keep(source: &NewSource<'_>) -> Option<i64> {
+	open_store()?.put(source).await.ok()
+}
+
+/// The source a page makes, ready to keep.
+pub(super) fn source<'a>(
+	requested: &'a str,
+	page: &'a Fetched,
+	origin: Origin,
+	published_at: &'a str,
+	path: &'a str,
+	title: &'a str,
+	units: Vec<Unit>,
+) -> NewSource<'a> {
+	NewSource {
+		url: requested,
+		final_url: &page.final_url,
+		origin,
+		published_at,
+		path,
+		title,
+		content_type: &page.content_type,
+		sha256: hex(&page.body),
+		status: page.status,
+		bytes: page.body.len() as u64,
+		units,
+	}
 }
 
 pub(super) async fn web_fetch_exec(args: WebFetchArgs) -> Result<String, ToolExecutionError> {
@@ -224,135 +297,73 @@ pub(super) async fn web_fetch_exec(args: WebFetchArgs) -> Result<String, ToolExe
 		return Ok(stored_answer(&stored, max_chars));
 	}
 
-	let page = fetch(&url).await?;
-	if page.pdf {
-		return pdf_answer(&url, page, max_chars, store.as_deref()).await;
-	}
-	let decoded = String::from_utf8_lossy(&page.body);
-	let is_html = page.content_type.to_ascii_lowercase().contains("html")
-		|| (page.content_type.is_empty() && page.body.starts_with(b"<"));
-	let (title, rendered) = if raw == "text" && is_html {
-		let (title, html) = article(&decoded);
-		let text = html2text::from_read(html.as_bytes(), 100)
-			.map_err(|e| ToolExecutionError::other(format!("HTML conversion failed: {e}")))?;
-		(title, normalize_text(&text))
-	} else {
-		(String::new(), normalize_text(&decoded))
-	};
-	// What came whole, and as an answer, is kept: a source is a snapshot, and one that was cut
-	// short would read as whole.
-	let kept = match store.as_deref() {
-		Some(store)
-			if raw == "text"
-				&& (200..300).contains(&page.status)
-				&& !page.byte_truncated
-				&& !rendered.is_empty() =>
-		{
-			store
-				.put(&NewSource {
-					url: url.as_str(),
-					final_url: &page.final_url,
-					origin: Origin::Web,
-					published_at: "",
-					path: "",
-					title: &title,
-					content_type: &page.content_type,
-					sha256: &hex(&page.body),
-					status: page.status,
-					bytes: page.body.len() as u64,
-					units: blocks(&rendered),
-				})
-				.await
-				.ok()
+	if raw == "raw" {
+		// The source as it came is shown, and is not a source: nothing cites markup.
+		let page = fetch(&url).await?;
+		let (body, cut) = truncate(
+			normalize_text(&String::from_utf8_lossy(&page.body)),
+			max_chars,
+		);
+		let mut out = head(
+			page.status,
+			&page.final_url,
+			&page.content_type,
+			page.body.len(),
+			cut || page.byte_truncated,
+		);
+		if let Some(refusal) = not_to_a_script(page.status) {
+			out.push_str(refusal);
+			out.push('\n');
 		}
-		_ => None,
+		out.push_str(&body);
+		return Ok(out);
+	}
+
+	let (page, read) = read(&url).await?;
+	let mut out = String::new();
+	let kept = if whole(&page) && !read.is_empty() {
+		let title = read.title(&page.final_url).to_string();
+		keep(&source(
+			url.as_str(),
+			&page,
+			Origin::Web,
+			"",
+			"",
+			&title,
+			read.units(),
+		))
+		.await
+	} else {
+		None
 	};
-	let (body, cut) = truncate(rendered, max_chars);
-	let mut out = head(
-		page.status,
-		&page.final_url,
-		&page.content_type,
-		page.body.len(),
-		cut || page.byte_truncated,
-	);
 	if let Some(id) = kept {
+		let what = read.counted();
 		out.push_str(&format!(
-			"[S{id}] {} · fetched {} · cite it as [S{id}]\n",
-			shown_title(&title, &page.final_url),
-			now()
+			"[S{id}] {} · fetched {}{} · cite it as [S{id}]\n",
+			read.title(&page.final_url),
+			now(),
+			if what.is_empty() {
+				String::new()
+			} else {
+				format!(" · {what}; source_open({id}, n) reads page n of it")
+			}
 		));
 	}
 	if let Some(refusal) = not_to_a_script(page.status) {
 		out.push_str(refusal);
 		out.push('\n');
 	}
-	out.push_str(&body);
-	Ok(out)
-}
-
-/// A PDF, read a page at a time and kept a page at a time.
-async fn pdf_answer(
-	url: &Url,
-	page: Fetched,
-	max_chars: usize,
-	store: Option<&Store>,
-) -> Result<String, ToolExecutionError> {
-	let extracted = pdf_extract::extract_text_from_mem_by_pages(&page.body)
-		.map_err(|e| ToolExecutionError::other(format!("PDF extraction failed: {e}")))?;
-	let pages: Vec<Unit> = extracted
-		.iter()
-		.enumerate()
-		.map(|(at, text)| Unit {
-			label: format!("page {}", at + 1),
-			text: normalize_text(text),
-		})
-		.collect();
-	let count = pages.len();
-	let (body, cut) = truncate(
-		with_page_marks(pages.iter().map(|page| page.text.as_str())),
-		max_chars,
+	let (body, cut) = read.shown(max_chars);
+	out.insert_str(
+		0,
+		&head(
+			page.status,
+			&page.final_url,
+			&page.content_type,
+			page.body.len(),
+			cut || page.byte_truncated,
+		),
 	);
-	let truncated = cut || page.byte_truncated;
-	let kept = match store {
-		Some(store)
-			if (200..300).contains(&page.status)
-				&& !page.byte_truncated
-				&& pages.iter().any(|page| !page.text.is_empty()) =>
-		{
-			store
-				.put(&NewSource {
-					url: url.as_str(),
-					final_url: &page.final_url,
-					origin: Origin::Web,
-					published_at: "",
-					path: "",
-					title: "",
-					content_type: &page.content_type,
-					sha256: &hex(&page.body),
-					status: page.status,
-					bytes: page.body.len() as u64,
-					units: pages,
-				})
-				.await
-				.ok()
-		}
-		_ => None,
-	};
-	let mut out = head(
-		page.status,
-		&page.final_url,
-		&page.content_type,
-		page.body.len(),
-		truncated,
-	);
-	if let Some(id) = kept {
-		out.push_str(&format!(
-			"[S{id}] {} · fetched {} · a PDF of {count} page(s), kept a page at a time · cite it as [S{id}]; \
-			 source_open({id}, n) reads page n\n",
-			shown_title("", &page.final_url),
-			now()
-		));
-	}
 	out.push_str(&body);
 	Ok(out)
 }
@@ -360,13 +371,24 @@ async fn pdf_answer(
 /// The answer from the copy of an earlier call: the same first line, then what was kept then.
 fn stored_answer(stored: &Stored, max_chars: usize) -> String {
 	let source = &stored.source;
-	let pdf = mime(&source.content_type).contains("pdf");
-	let whole = if pdf {
-		with_page_marks(stored.units.iter().map(|unit| unit.text.as_str()))
+	let read = if mime(&source.content_type).contains("pdf") {
+		Read::Pdf(
+			stored
+				.units
+				.iter()
+				.map(|unit| Unit {
+					label: unit.label.clone(),
+					text: unit.text.clone(),
+				})
+				.collect(),
+		)
 	} else {
-		stored.whole()
+		Read::Text {
+			title: source.title.clone(),
+			text: stored.whole(),
+		}
 	};
-	let (body, truncated) = truncate(whole, max_chars);
+	let (body, truncated) = read.shown(max_chars);
 	let mut out = head(
 		source.status as u16,
 		&source.final_url,
@@ -375,10 +397,15 @@ fn stored_answer(stored: &Stored, max_chars: usize) -> String {
 		truncated,
 	);
 	out.push_str(&format!(
-		"[S{}] {} · fetched {} · the copy fetched then, served again · cite it as [S{}]\n",
+		"[S{}] {} · fetched {} · the copy fetched then, served again{} · cite it as [S{}]\n",
 		source.id,
-		shown_title(&source.title, &source.final_url),
+		read.title(&source.final_url),
 		source.fetched_at,
+		if read.counted().is_empty() {
+			String::new()
+		} else {
+			format!(" · {}", read.counted())
+		},
 		source.id
 	));
 	out.push_str(&body);
@@ -386,7 +413,7 @@ fn stored_answer(stored: &Stored, max_chars: usize) -> String {
 }
 
 /// The first line of an answer.
-fn head(
+pub(super) fn head(
 	status: u16,
 	final_url: &str,
 	content_type: &str,
@@ -405,7 +432,7 @@ fn head(
 
 /// The page without its chrome. Script, style, navigation, the header and footer, asides and
 /// forms go first; then the article if there is one, else the main part, else the body.
-fn article(html: &str) -> (String, String) {
+pub(super) fn article(html: &str) -> (String, String) {
 	static TITLE: LazyLock<Selector> = LazyLock::new(|| Selector::parse("title").unwrap());
 	static HEADING: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h1").unwrap());
 	static ARTICLE: LazyLock<Selector> = LazyLock::new(|| Selector::parse("article").unwrap());
@@ -449,7 +476,7 @@ fn article(html: &str) -> (String, String) {
 }
 
 /// A PDF's pages, each with its number, as `pdf_read` writes them.
-fn with_page_marks<'a>(pages: impl Iterator<Item = &'a str>) -> String {
+pub(super) fn with_page_marks<'a>(pages: impl Iterator<Item = &'a str>) -> String {
 	let mut out = String::new();
 	for (at, text) in pages.enumerate() {
 		out.push_str(&format!("\n\n--- Page {} ---\n{}", at + 1, text.trim()));
@@ -458,7 +485,7 @@ fn with_page_marks<'a>(pages: impl Iterator<Item = &'a str>) -> String {
 }
 
 /// What a source is called when its page gave no title: the last of its path, else the URL.
-fn shown_title<'a>(title: &'a str, url: &'a str) -> &'a str {
+pub(super) fn shown_title<'a>(title: &'a str, url: &'a str) -> &'a str {
 	if !title.is_empty() {
 		return title;
 	}
@@ -471,10 +498,10 @@ fn shown_title<'a>(title: &'a str, url: &'a str) -> &'a str {
 }
 
 /// A status that means the site answers a browser and not a script.
-fn not_to_a_script(status: u16) -> Option<&'static str> {
+pub(super) fn not_to_a_script(status: u16) -> Option<&'static str> {
 	match status {
 		401 | 403 | 406 | 429 | 999 => Some(
-			"[The site answers a browser and not a script. Save the page from a browser into the workspace, and add it to the library.]",
+			"[The site answers a browser and not a script. Save the page from a browser into the workspace, and add it to the library with library_add.]",
 		),
 		_ => None,
 	}
@@ -494,7 +521,7 @@ fn may_be_pdf(content_type: &str, path: &str) -> bool {
 			&& path.to_ascii_lowercase().ends_with(".pdf"))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
 	ring::digest::digest(&ring::digest::SHA256, bytes)
 		.as_ref()
 		.iter()
@@ -540,10 +567,10 @@ pub(super) async fn docs_search_exec(
 }
 
 #[derive(Debug, serde::Serialize, PartialEq, Eq)]
-struct SearchResult {
-	title: String,
-	url: String,
-	snippet: String,
+pub(super) struct SearchResult {
+	pub(super) title: String,
+	pub(super) url: String,
+	pub(super) snippet: String,
 }
 
 static RESULT: LazyLock<Selector> = LazyLock::new(|| Selector::parse("div.result").unwrap());
@@ -551,7 +578,7 @@ static LINK: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a.result__a"
 static SNIPPET: LazyLock<Selector> =
 	LazyLock::new(|| Selector::parse(".result__snippet").unwrap());
 
-fn parse_search_results(html: &str, limit: usize) -> Vec<SearchResult> {
+pub(super) fn parse_search_results(html: &str, limit: usize) -> Vec<SearchResult> {
 	let document = Html::parse_document(html);
 	let mut results = Vec::new();
 	for result in document.select(&RESULT) {
@@ -631,32 +658,11 @@ pub(super) fn validate_http_url(url: &Url) -> Result<(), ToolExecutionError> {
 	Ok(())
 }
 
-/// The type of a content type without its parameters: `text/html` for `text/html; charset=utf-8`.
-fn mime(content_type: &str) -> String {
-	content_type
-		.split(';')
-		.next()
-		.unwrap_or("")
-		.trim()
-		.to_ascii_lowercase()
-}
-
-fn is_binary(content_type: &str) -> bool {
-	let mime = mime(content_type);
-	!mime.is_empty()
-		&& !mime.starts_with("text/")
-		&& !mime.contains("json")
-		&& !mime.contains("xml")
-		&& !mime.contains("javascript")
-		&& !mime.contains("html")
-		&& !mime.contains("x-www-form-urlencoded")
-}
-
-fn collapse(input: &str) -> String {
+pub(super) fn collapse(input: &str) -> String {
 	input.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn normalize_text(input: &str) -> String {
+pub(super) fn normalize_text(input: &str) -> String {
 	let mut output = String::new();
 	let mut blank = false;
 	for line in input.lines() {
@@ -679,7 +685,7 @@ fn normalize_text(input: &str) -> String {
 	output.trim().to_string()
 }
 
-fn truncate(text: String, max: usize) -> (String, bool) {
+pub(super) fn truncate(text: String, max: usize) -> (String, bool) {
 	if text.chars().count() <= max {
 		return (text, false);
 	}
@@ -693,7 +699,7 @@ mod tests {
 	use std::sync::Arc;
 
 	use super::*;
-	use crate::loop_v1::memory::{TAKEN, install_for_tests, reset_for_tests};
+	use crate::loop_v1::memory::{Store, TAKEN, install_for_tests, reset_for_tests};
 
 	#[test]
 	fn validates_urls_and_credentials() {
@@ -841,7 +847,9 @@ mod tests {
 		let _pool = kept_store().await;
 		let read = web_fetch_exec(ask(&url, false)).await.unwrap();
 		assert!(
-			read.contains("a PDF of 2 page(s), kept a page at a time · cite it as [S1]"),
+			read.contains(
+				"a PDF of 2 page(s), kept a page at a time; source_open(1, n) reads page n of it · cite it as [S1]",
+			),
 			"{read}"
 		);
 		assert!(read.contains("--- Page 1 ---\nHello PDF"), "{read}");
