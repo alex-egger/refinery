@@ -566,24 +566,7 @@ fn delegate_schema_exposes_canonical_roles() {
 	let roles = schema["properties"]["role"]["enum"]
 		.as_array()
 		.expect("role enum");
-	for role in [
-		"research",
-		"polecat",
-		"engineer",
-		"convoy_lead",
-		"rig_lead",
-		"analyst",
-		"osint",
-		"quant",
-		"defense",
-		"cyber",
-		"drone",
-		"manufacturing",
-		"hardware",
-		"geopolitics",
-		"legal",
-		"cfo",
-	] {
+	for role in crate::loop_v1::swarm::role_launch::CANONICAL_ROLE_NAMES {
 		assert!(roles.contains(&json!(role)), "schema missing {role}");
 	}
 }
@@ -1940,10 +1923,16 @@ mod skills_tests {
 			Err(error) => error.to_string(),
 			Ok(_) => panic!("an unknown skill cannot launch a worker"),
 		};
+		let mut installed: Vec<&str> = crate::loop_v1::skills::BUILTINS
+			.iter()
+			.map(|(name, _)| *name)
+			.collect();
+		installed.sort_unstable();
 		assert!(
-			error.starts_with(
-				"unknown skill `no-such-skill`; installed: cfo-strategy, cyber-review, ",
-			),
+			error.starts_with(&format!(
+				"unknown skill `no-such-skill`; installed: {}",
+				installed.join(", ")
+			)),
 			"{error}"
 		);
 

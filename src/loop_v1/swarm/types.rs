@@ -85,44 +85,135 @@ pub enum SwarmRole {
 	/// Accounting and CFO strategist (leaf tier): the statements, the runway, the unit economics
 	/// and the covenants.
 	Cfo,
+	/// Collector (leaf tier): a question researched across the web, the Wayback Machine and feeds,
+	/// handed back as sources to cite.
+	Collector,
 }
 
 impl SwarmRole {
+	/// Every name a role answers to, in the order the schemas list them: a canonical name,
+	/// then its aliases. One table, so that a parser, a schema and a refusal cannot disagree.
+	pub const ALIASES: &'static [(&'static str, Self)] = &[
+		("research", Self::Research),
+		("polecat", Self::Polecat),
+		("engineer", Self::Polecat),
+		("worker", Self::Polecat),
+		("impl", Self::Polecat),
+		("convoy_lead", Self::ConvoyLead),
+		("convoy-lead", Self::ConvoyLead),
+		("lead", Self::ConvoyLead),
+		("planner", Self::ConvoyLead),
+		("rig_lead", Self::RigLead),
+		("rig-lead", Self::RigLead),
+		("epic_lead", Self::RigLead),
+		("architect", Self::RigLead),
+		("analyst", Self::Analyst),
+		("data_analyst", Self::Analyst),
+		("data-analyst", Self::Analyst),
+		("analytics", Self::Analyst),
+		("osint", Self::Osint),
+		("osint_specialist", Self::Osint),
+		("osint-specialist", Self::Osint),
+		("quant", Self::Quant),
+		("quant_analyst", Self::Quant),
+		("quant-analyst", Self::Quant),
+		("financial_analyst", Self::Quant),
+		("financial-analyst", Self::Quant),
+		("finance", Self::Quant),
+		("defense", Self::Defense),
+		("defense_specialist", Self::Defense),
+		("defense-specialist", Self::Defense),
+		("defence", Self::Defense),
+		("military", Self::Defense),
+		("cyber", Self::Cyber),
+		("cyber_specialist", Self::Cyber),
+		("cyber-specialist", Self::Cyber),
+		("security", Self::Cyber),
+		("drone", Self::Drone),
+		("drone_warfare", Self::Drone),
+		("drone-warfare", Self::Drone),
+		("uas", Self::Drone),
+		("manufacturing", Self::Manufacturing),
+		("manufacturing_specialist", Self::Manufacturing),
+		("manufacturing-specialist", Self::Manufacturing),
+		("industrial", Self::Manufacturing),
+		("production", Self::Manufacturing),
+		("hardware", Self::Hardware),
+		("hardware_engineer", Self::Hardware),
+		("electrical", Self::Hardware),
+		("electrical_engineer", Self::Hardware),
+		("ee", Self::Hardware),
+		("product_design", Self::Hardware),
+		("practical_engineering", Self::Hardware),
+		("geopolitics", Self::Geopolitics),
+		("geopolitical", Self::Geopolitics),
+		("geopolitical_analyst", Self::Geopolitics),
+		("international_relations", Self::Geopolitics),
+		("foreign_policy", Self::Geopolitics),
+		("legal", Self::Legal),
+		("law", Self::Legal),
+		("lawyer", Self::Legal),
+		("attorney", Self::Legal),
+		("legal_analyst", Self::Legal),
+		("cfo", Self::Cfo),
+		("accounting", Self::Cfo),
+		("accountant", Self::Cfo),
+		("cfo_strategist", Self::Cfo),
+		("controller", Self::Cfo),
+		("corporate_finance", Self::Cfo),
+		("collector", Self::Collector),
+		("collection", Self::Collector),
+	];
+
+	/// Every role, in the order the schemas list them. For the tests that walk them all.
+	#[cfg(test)]
+	pub const EVERY: &'static [Self] = &[
+		Self::Research,
+		Self::Polecat,
+		Self::ConvoyLead,
+		Self::RigLead,
+		Self::Analyst,
+		Self::Osint,
+		Self::Quant,
+		Self::Defense,
+		Self::Cyber,
+		Self::Drone,
+		Self::Manufacturing,
+		Self::Hardware,
+		Self::Geopolitics,
+		Self::Legal,
+		Self::Cfo,
+		Self::Collector,
+	];
+
+	/// The role a name answers to. A name that is not a table's is the Scout's.
 	pub fn parse(raw: &str) -> Self {
-		match raw.trim().to_ascii_lowercase().as_str() {
-			"polecat" | "engineer" | "worker" | "impl" => Self::Polecat,
-			"convoy_lead" | "convoy-lead" | "lead" | "planner" => Self::ConvoyLead,
-			"rig_lead" | "rig-lead" | "epic_lead" | "architect" => Self::RigLead,
-			"analyst" | "data_analyst" | "data-analyst" | "analytics" => Self::Analyst,
-			"osint" | "osint_specialist" | "osint-specialist" => Self::Osint,
-			"quant" | "quant_analyst" | "quant-analyst" | "financial_analyst"
-			| "financial-analyst" | "finance" => Self::Quant,
-			"defense" | "defense_specialist" | "defense-specialist" | "defence"
-			| "military" => Self::Defense,
-			"cyber" | "cyber_specialist" | "cyber-specialist" | "security" => Self::Cyber,
-			"drone" | "drone_warfare" | "drone-warfare" | "uas" => Self::Drone,
-			"manufacturing"
-			| "manufacturing_specialist"
-			| "manufacturing-specialist"
-			| "industrial"
-			| "production" => Self::Manufacturing,
-			"hardware"
-			| "hardware_engineer"
-			| "electrical"
-			| "electrical_engineer"
-			| "ee"
-			| "product_design"
-			| "practical_engineering" => Self::Hardware,
-			"geopolitics"
-			| "geopolitical"
-			| "geopolitical_analyst"
-			| "international_relations"
-			| "foreign_policy" => Self::Geopolitics,
-			"legal" | "law" | "lawyer" | "attorney" | "legal_analyst" => Self::Legal,
-			"cfo" | "accounting" | "accountant" | "cfo_strategist" | "controller"
-			| "corporate_finance" => Self::Cfo,
-			_ => Self::Research,
-		}
+		let name = raw.trim().to_ascii_lowercase();
+		Self::ALIASES
+			.iter()
+			.find(|(known, _)| *known == name)
+			.map_or(Self::Research, |(_, role)| *role)
+	}
+
+	/// `true` for the read-only specialists, each of which carries a method. For the tests that
+	/// walk them all.
+	#[cfg(test)]
+	pub fn is_specialist(self) -> bool {
+		matches!(
+			self,
+			Self::Analyst
+				| Self::Osint
+				| Self::Quant
+				| Self::Defense
+				| Self::Cyber
+				| Self::Drone
+				| Self::Manufacturing
+				| Self::Hardware
+				| Self::Geopolitics
+				| Self::Legal
+				| Self::Cfo
+				| Self::Collector
+		)
 	}
 
 	pub fn as_str(self) -> &'static str {
@@ -142,6 +233,7 @@ impl SwarmRole {
 			Self::Geopolitics => "geopolitics",
 			Self::Legal => "legal",
 			Self::Cfo => "cfo",
+			Self::Collector => "collector",
 		}
 	}
 
@@ -171,6 +263,7 @@ impl SwarmRole {
 			| Self::Geopolitics
 			| Self::Legal
 			| Self::Cfo
+			| Self::Collector
 			| Self::Manufacturing => cfg.lead_model.clone(),
 		}
 	}
@@ -192,6 +285,7 @@ impl SwarmRole {
 			| Self::Geopolitics
 			| Self::Legal
 			| Self::Cfo
+			| Self::Collector
 			| Self::Manufacturing => fallback_subagent_turns.clamp(20, 40),
 		}
 	}
@@ -261,6 +355,37 @@ mod tests {
 	use super::*;
 
 	#[test]
+	fn the_tables_agree_and_no_name_is_listed_twice() {
+		for role in SwarmRole::EVERY {
+			let canonical = role.as_str();
+			assert_eq!(SwarmRole::parse(canonical), *role, "{canonical}");
+			assert!(
+				crate::loop_v1::swarm::role_launch::CANONICAL_ROLE_NAMES.contains(&canonical),
+				"{canonical} is missing from the canonical names"
+			);
+			assert_eq!(
+				role.is_specialist(),
+				!matches!(
+					role,
+					SwarmRole::Research
+						| SwarmRole::Polecat
+						| SwarmRole::ConvoyLead
+						| SwarmRole::RigLead
+				),
+				"{canonical}"
+			);
+		}
+		let names: Vec<&str> = SwarmRole::ALIASES.iter().map(|(name, _)| *name).collect();
+		let mut sorted = names.clone();
+		sorted.sort_unstable();
+		sorted.dedup();
+		assert_eq!(names.len(), sorted.len(), "{names:?}");
+		for (name, role) in SwarmRole::ALIASES {
+			assert!(SwarmRole::EVERY.contains(role), "alias {name}");
+		}
+	}
+
+	#[test]
 	fn orchestrator_mode_and_role_parsing_cover_aliases() {
 		assert_eq!(
 			OrchestratorMode::parse("mayor"),
@@ -296,19 +421,8 @@ mod tests {
 		);
 		assert_eq!(SwarmRole::parse("attorney"), SwarmRole::Legal);
 		assert_eq!(SwarmRole::parse("controller"), SwarmRole::Cfo);
-		for role in [
-			SwarmRole::Analyst,
-			SwarmRole::Osint,
-			SwarmRole::Quant,
-			SwarmRole::Defense,
-			SwarmRole::Cyber,
-			SwarmRole::Drone,
-			SwarmRole::Manufacturing,
-			SwarmRole::Hardware,
-			SwarmRole::Geopolitics,
-			SwarmRole::Legal,
-			SwarmRole::Cfo,
-		] {
+		assert_eq!(SwarmRole::parse("collection"), SwarmRole::Collector);
+		for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
 			assert!(!role.mutates_workspace());
 			assert!(!role.can_orchestrate(0, 4));
 			assert_eq!(role.default_model(&SwarmConfig::default()), ModelSpec::Glm);
