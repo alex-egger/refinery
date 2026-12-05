@@ -64,7 +64,7 @@ src/
     │   ├── pdf.rs             # `pdf_read`: bounded text from chosen pages
     │   ├── tool_pack.rs       # The tool packs: which native tools each role is given
     │   ├── delegate/          # `delegate_task`: the background subagent pool, its roles and their skills
-    │   ├── planned.rs         # Four tools named and not built, mounted nowhere
+    │   ├── planned.rs         # Eight tools named and not built, mounted nowhere
     │   └── tests_workflow.rs  # End-to-end RAII sandbox integration tests across the tool suite
     ├── tui.rs                 # `InlineTui`: fixed inline viewport, bottom-anchored window, `insert_before` scrollback
     └── tui/

@@ -58,12 +58,18 @@ The Tool-Pack Compiler is a pure mapping from `(role, depth, max_depth, may_dele
 | Polecat | Mutation-capable roles |
 | Research | Read-only roles and orchestration roles at/above their ceiling or denied delegation |
 | Analyst | `analyst` |
-| Quant | `quant`, `manufacturing` |
 | OSINT | `osint` |
-| Defense | `defense`, `drone` |
+| Quant | `quant` |
+| Defense | `defense` |
 | Cyber | `cyber` |
+| Drone | `drone` |
+| Manufacturing | `manufacturing` |
+| Geopolitics | `geopolitics` |
+| Hardware | `hardware` |
+| Legal | `legal` |
+| CFO | `cfo` |
 
-The seven specialists are read-only leaves, each with its own pack and its own method
+The eleven specialists are read-only leaves, each with its own pack and its own method
 ([docs/SKILLS.md](SKILLS.md)). Every one carries `shell`, for a script over the workspace's data or
 a scanner that is already installed, and a `shell` command asks the user every time: a
 specialist's no less than the root's.
@@ -71,10 +77,16 @@ specialist's no less than the root's.
 | Pack | Native tools |
 | :--- | :--- |
 | Analyst | `read_directory`, `read_file`, `grep`, `csv_profile`, `web_fetch`, `shell`, `escalate_blocker` |
-| Quant (as `manufacturing` has it) | `read_directory`, `read_file`, `grep`, `csv_profile`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
+| Quant | `read_directory`, `read_file`, `grep`, `csv_profile`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
+| Manufacturing | The `Quant` tools |
 | OSINT | `read_directory`, `read_file`, `web_fetch`, `docs_search`, `dns_lookup`, `tls_cert`, `http_headers`, `pdf_read`, `shell`, `escalate_blocker` |
-| Defense (as `drone` has it) | `read_directory`, `read_file`, `pdf_read`, `csv_profile`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
+| Defense | `read_directory`, `read_file`, `pdf_read`, `csv_profile`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
+| Drone | The `Defense` tools |
+| Geopolitics | The `Defense` tools |
 | Cyber | `read_directory`, `read_file`, `grep`, `csv_profile`, `dns_lookup`, `tls_cert`, `http_headers`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
+| Hardware | `read_directory`, `read_file`, `grep`, `csv_profile`, `pdf_read`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
+| Legal | The `Hardware` tools |
+| CFO | The `Hardware` tools |
 
 The existing subagent builders preserve their public signatures. MCP server behavior and per-request model overrides are unchanged; lazy MCP schema loading is not yet implemented.
 

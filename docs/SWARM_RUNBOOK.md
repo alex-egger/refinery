@@ -224,10 +224,11 @@ second task until the first leaves `running`/`ready_for_refinery`). `dispatch` d
 `tasks[].role` is optional and strictly parsed at `create`: omitted/blank → `polecat`. The
 `swarm_orchestrate` schema advertises the canonical names (`research`, `polecat`, `convoy_lead`,
 `rig_lead`, and the specialists `analyst`, `osint`, `quant`, `defense`, `cyber`, `drone`,
-`manufacturing`) and every supported alias (the workers' and leads' in the next sentence, and each
-specialist's in section 3: `engineer`, `worker`, `impl`, `convoy-lead`, `lead`,
-`planner`, `rig-lead`, `epic_lead`, `architect`); matching is case-insensitive. Any other non-empty
-value is rejected before a Convoy is written, so a typo cannot silently become `research`.
+`manufacturing`, `hardware`, `geopolitics`, `legal`, `cfo`) and every supported alias (the workers'
+and leads' in the next sentence, and each specialist's in section 3: `engineer`, `worker`, `impl`,
+`convoy-lead`, `lead`, `planner`, `rig-lead`, `epic_lead`, `architect`); matching is
+case-insensitive. Any other non-empty value is rejected before a Convoy is written, so a typo cannot
+silently become `research`.
 Use `/convoy show <convoy-id>` to inspect the normalized role.
 
 ### Create + auto_refinery
@@ -276,6 +277,10 @@ running work.
 | `cyber` (Cyber Specialist) | `cyber_specialist`, `cyber-specialist`, `security` | No | Read-only: `read_directory`/`read_file`/`grep`, `csv_profile`, `dns_lookup`, `tls_cert`, `http_headers`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
 | `drone` (Drone Warfare Specialist) | `drone_warfare`, `drone-warfare`, `uas` | No | Same sandbox as `defense` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
 | `manufacturing` (Manufacturing and Industrial Production Specialist) | `manufacturing_specialist`, `manufacturing-specialist`, `industrial`, `production` | No | Same sandbox as `quant` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
+| `hardware` (Hardware and Product Design Engineer) | `hardware_engineer`, `electrical`, `electrical_engineer`, `ee`, `product_design`, `practical_engineering` | No | Read-only: `read_directory`/`read_file`/`grep`, `csv_profile`, `pdf_read`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
+| `geopolitics` (Geopolitical Analyst) | `geopolitical`, `geopolitical_analyst`, `international_relations`, `foreign_policy` | No | Same sandbox as `defense` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
+| `legal` (Legal Analyst) | `law`, `lawyer`, `attorney`, `legal_analyst` | No | Same sandbox as `hardware` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
+| `cfo` (Accounting and CFO Strategist) | `accounting`, `accountant`, `cfo_strategist`, `controller`, `corporate_finance` | No | Same sandbox as `hardware` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
 
 - Convoy task specs use `role_launch::parse_convoy`: omitted/blank → `polecat`, canonical names and
   every alias above are accepted, and unknown non-empty names fail `create` before any state is
@@ -283,7 +288,7 @@ running work.
 - Lead roles are read-only orchestrators: they decompose, delegate, inspect and escalate, but
   never edit source or run `cargo_verify`. Mayor mode also strips direct write/Cargo-mutation
   tools from the host orchestrator.
-- The seven specialists are read-only leaves on the lead model, with the same turn rule as
+- The eleven specialists are read-only leaves on the lead model, with the same turn rule as
   `research`. Each starts with its own method ([docs/SKILLS.md](SKILLS.md)) and works from public
   sources. Every one carries `shell`, for a script over the workspace's data or a scanner that is
   already installed, and a `shell` command waits for the user's approval under a specialist no

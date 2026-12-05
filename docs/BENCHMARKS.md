@@ -25,30 +25,30 @@ cargo run --release --locked -- bench --json
 | `prune` | `prune_messages_with_options` over a synthetic history of 402 messages (user text, assistant text, ~4 KB tool results), built with the same message shapes the prune tests use. |
 | `convoy` | `validate_convoy_specs` over 200 tasks with two pairwise-disjoint `touch_paths` each. |
 | `render` | `markdown_to_owned_lines` plus `wrap_lines_to_rows` at width 110 on a ~200-line document with headings, lists, a table, and code fences. |
-| `tokens` | `estimate_context_accounting` over the same 402-message history: history analysis plus active tool schemas. The system prompt alone is 2,560 tokens, reported once as a fixed number. |
+| `tokens` | `estimate_context_accounting` over the same 402-message history: history analysis plus active tool schemas. The system prompt alone is 2,626 tokens, reported once as a fixed number. |
 | `recall` | `recall_in` over a store of 1,000 notes in a temporary file, for the query "cargo test commit". Two of the notes hold every word and four hundred hold two, so the search ranks twice: by every word, then by pairs. The store is built once outside the timed section and the file is removed after. |
 
 ## Recorded run
 
-Release build, repo root (the refinery source tree itself: 251 Rust files, 95,734 lines). The
-table is the middle of three runs, taken while the machine was also running other work; a quiet
+Release build, repo root (the refinery source tree itself: 251 Rust files, 96,182 lines). The
+table is the second of three runs, taken on a laptop that was also running a desktop; a quieter
 machine gives the same numbers or slightly better ones.
 
 ```
 benchmark     work                                 iters     median        p95
-mount         37 tools                             2501       87 us     134 us
-grep          200 matches, 30 files                 718      602 us     667 us
-read_file     2095 lines, 83091 bytes              1160      357 us     418 us
-file_outline  86 lines                             1930      186 us     207 us
-diff          72 hunks, 629 lines, 18951 bytes       73     4.64 ms    5.41 ms
-anchors       95734 lines                            270     1.71 ms    1.74 ms
-prune         402 messages                          722      561 us     602 us
-convoy        200 tasks                            8192       11 us      12 us
-render        243 rows                              140     1.53 ms    1.66 ms
-tokens        151143 tokens                         168      107 us     183 us
-recall        1000 notes, 5 found                   118      568 us     754 us
+mount         37 tools                             2797      85 us      91 us
+grep          200 matches, 30 files                 754      595 us     631 us
+read_file     2095 lines, 83091 bytes              1235      326 us     348 us
+file_outline  86 lines                             2064      194 us     211 us
+diff          72 hunks, 629 lines, 18951 bytes       83     4.31 ms    4.50 ms
+anchors       96182 lines                          283     1.71 ms    1.75 ms
+prune         402 messages                          640      536 us     566 us
+convoy        200 tasks                          8192       11 us      11 us
+render        243 rows                              142     1.50 ms    1.54 ms
+tokens        151370 tokens                         149      99 us     159 us
+recall        1000 notes, 5 found                   148      541 us     712 us
 
-system prompt + tool schemas: 2560 tokens (fixed, not timed)
+system prompt + tool schemas: 2626 tokens (fixed, not timed)
 ```
 
 Machine: AMD Ryzen AI 9 HX 370 w/ Radeon 890M, 12 cores / 24 threads, Linux x86_64,
@@ -60,6 +60,10 @@ millisecond are whole-workspace passes — an anchor for every one of 96k lines,
 rendered to 243 rows — and `diff`, which is a 3.2M-cell edit script. `recall` is one SQLite FTS5
 query over a thousand notes, ranked twice.
 
+The four specialists added after this table was first recorded moved no row beyond the noise
+between two runs. A role costs bytes in the prompt and no time in a tool call: the
+system prompt with the tool schemas went from 2,560 tokens to 2,626.
+
 ## Start and memory
 
 `refinery swarm '{"action":"health"}'` from the repo root: the binary starts, reads its convoy
@@ -67,18 +71,20 @@ state, prints it, and exits.
 
 | | |
 |---|---|
-| start to exit, median of 30 | 6.2 ms |
-| p95 | 8.3 ms |
+| start to exit, median of 30 | 4.9 ms |
+| p95 | 5.5 ms |
 | peak RSS | 12.5 MiB |
-| release binary, as cargo builds it | 49.7 MB |
+| release binary, as cargo builds it | 49.8 MB |
 
 Timed with `perf_counter` around each child; the RSS is the child's `ru_maxrss`, taken from a
 fresh interpreter per run so that it is that run's alone. Warm starts: the binary was in the page
 cache. Not stripped; a stripped build is smaller.
 
-The build before the notes and the seven new tools (41.1 MB) starts in 5.7–5.9 ms on the same day
-and the same machine, against the 4.7 ms recorded for it the day before. So the larger binary costs
-about 0.3 ms, and the rest of the distance is the machine's state on the day.
+Three sets of thirty on one evening gave 6.2, 5.3 and 4.9 ms, the first while other work was
+running. The build before the notes and the new tools (41.1 MB) started in 5.7–5.9 ms in the same
+minutes as the first set, against 4.7 ms recorded for it the day before. So the larger binary costs
+a fraction of a millisecond, and most of the distance is the machine's state in the moment. The
+README rounds up and says six.
 
 ## The local model, with no key
 

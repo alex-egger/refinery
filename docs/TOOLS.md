@@ -46,8 +46,12 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
 9. **Skills and notes**:
    - `skill`: `list` names the skills installed, `load <name>` puts a whole method into the instructions from the next turn, and `read <name> <path>` opens one file from inside the skill's folder. [docs/SKILLS.md](SKILLS.md)
    - `recall`, `remember`: The model's side of the notes kept in one SQLite file between sessions. [docs/MEMORY.md](MEMORY.md)
-10. **Planned**: four tools with their name, description and arguments in `tools/planned.rs`, and mounted nowhere until their body is written. A test keeps them unmounted: their `call` is a `todo!()`, which in a tool a model could reach would end a run.
+10. **Planned**: eight tools with their name, description and arguments in `tools/planned.rs`, and mounted nowhere until their body is written. A test keeps them unmounted: their `call` is a `todo!()`, which in a tool a model could reach would end a run.
    - `advisory_lookup`: One public advisory by CVE ID, or the known-exploited list by a keyword (NVD, CISA KEV).
    - `contract_lookup`: US federal awards by recipient, agency or NAICS code, from USASpending's public API.
    - `image_read`: What is in an image file in the workspace. It needs a model that sees.
    - `spc_chart`: A control chart for one numeric column of a workspace CSV: the centre line, the three-sigma limits, the points beyond them, and the runs on one side.
+   - `datasheet_lookup`: A part's datasheet by part number: who makes it, the package, the supply and temperature range, and a link to the PDF.
+   - `country_profile`: Public indicators for a country from the World Bank: population, GDP, GDP per capita, inflation, unemployment, trade, each with the year it was measured.
+   - `case_lookup`: One US court case by citation or docket, from a public source: the court, the dates, the citation, and where the opinion begins.
+   - `edgar_filing`: A US public company's filings from SEC EDGAR by ticker or CIK: the form, the period, the date filed, and the link to the document.

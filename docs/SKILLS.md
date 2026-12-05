@@ -5,7 +5,7 @@ two frontmatter lines and a way of working. It is not a prompt that is always on
 carry an index of what is installed, one line per skill, and a whole method goes in only when it is
 loaded. A specialist starts with its own.
 
-Seven come compiled in. This is the cyber review's, shortened:
+Eleven come compiled in. This is the cyber review's, shortened:
 
 ```text
 ---
@@ -45,14 +45,18 @@ model having to guess.
 | `cyber-review` | "CVE", "is this vulnerable", "hardening", "800-171", "scan results" | Name the system, find the advisory, then the scanners on this machine |
 | `drone-analysis` | "UAS", "loitering munition", "counter-UAS", "FPV", "range of" | Say which class and role; a figure with its source, date and conditions |
 | `production-analysis` | "OEE", "first pass yield", "takt", "Cpk", "scrap rate" | Say what one row is; OEE in its three parts, with the ideal cycle time |
+| `hardware-design` | "schematic", "datasheet", "BOM", "power budget", "tolerance stack", "DFM" | The requirement in numbers, the power and error budgets, then the trade study; the worst case, never the typical |
+| `geopolitical-analysis` | "geopolitics", "what does X want", "sanctions", "escalation", "how likely is" | The record before the commentary, each actor's interest, capability and constraint kept apart, then scenarios with signposts |
+| `legal-analysis` | "contract", "clause", "liability", "indemnity", "is this legal", "which law governs" | Not legal advice: jurisdiction and date first, the primary text quoted, and a lawyer named when one is needed |
+| `cfo-strategy` | "runway", "burn rate", "P&L", "unit economics", "covenant", "should we hire" | Say which basis each figure is on and tie the books out, then the runway, the unit economics and the covenant headroom |
 
 Each one ends the same way: one claim per line with its source next to it, what is confirmed kept
 apart from what is inferred, and what could not be checked said out loud.
 
 ## A specialist starts with one
 
-Seven of the roles `delegate_task` takes are read-only specialists, and each has a method compiled
-into its preamble. Its instructions read:
+Eleven of the roles `delegate_task` takes are read-only specialists, and each has a method compiled
+into its preamble. The cyber specialist's instructions read:
 
 ```text
 You are a **Cyber Specialist** (canonical `cyber`; aliases `cyber_specialist`, `security`), a
@@ -76,16 +80,21 @@ read-only specialist at Depth 1/4.
 | `cyber` | `cyber_specialist`, `cyber-specialist`, `security` | `cyber-review` | a system's security |
 | `drone` | `drone_warfare`, `drone-warfare`, `uas` | `drone-analysis` | uncrewed systems and their use |
 | `manufacturing` | `manufacturing_specialist`, `manufacturing-specialist`, `industrial`, `production` | `production-analysis` | a line's production data |
+| `hardware` | `hardware_engineer`, `electrical`, `electrical_engineer`, `ee`, `product_design`, `practical_engineering` | `hardware-design` | a product, its parts and its electronics |
+| `geopolitics` | `geopolitical`, `geopolitical_analyst`, `international_relations`, `foreign_policy` | `geopolitical-analysis` | a region, an actor, a conflict |
+| `legal` | `law`, `lawyer`, `attorney`, `legal_analyst` | `legal-analysis` | a contract, a statute, a dispute |
+| `cfo` | `accounting`, `accountant`, `cfo_strategist`, `controller`, `corporate_finance` | `cfo-strategy` | the statements, the runway, the covenants |
 
 The "On this machine" line is looked up when the prompt is built and nothing is ever run to find
-it. The data specialists get one sentence on whether Python, `uv` and `polars` are on `PATH`; the
-cyber specialist gets one on the six scanners. The tools each role is given are in the
-[role matrix](SWARM_RUNBOOK.md#3-role-matrix-canonical-names-and-aliases).
+it. Eight of them get one sentence on whether Python, `uv` and `polars` are on `PATH`; the cyber
+specialist gets one on the six scanners, and `osint` and `drone` get neither. The tools each role
+is given are in the [role matrix](SWARM_RUNBOOK.md#3-role-matrix-canonical-names-and-aliases).
 
 A specialist cannot edit a file or delegate. Its `shell` can run a script over the workspace's
 data, or a scanner that is already installed, and every command waits for your `y` with the command
-on screen. The methods draw two lines of their own: no exploit code and no scanning a third party;
-nothing that designs or improves a weapon or helps target anyone.
+on screen. The methods draw lines of their own: no exploit code and no scanning a third party;
+nothing that designs or improves a weapon or helps target anyone; a legal read is not legal advice,
+and says at the top when a lawyer is needed; nothing in the books is smoothed.
 
 ## Loading one
 
@@ -131,8 +140,9 @@ skill stays in these instructions until refinery closes.
 (the whole method)
 ```
 
-A line is the description cut at 120 characters. The seven built-ins are about 200 tokens a
-request; a loaded method is in the prompt only for as long as the run is open.
+A line is the description cut at 120 characters. The eleven built-ins come to 1,728 characters,
+about 430 tokens at the four characters a token the harness counts; a loaded method is in the
+prompt only for as long as the run is open.
 
 `/skills` in the TUI shows the same list: the name, its source, ` · loaded`, and a problem line
 starting with `!` for a folder that is not a skill.

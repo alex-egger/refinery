@@ -46,7 +46,7 @@ src/
     │   ├── lead.rs             # Lead-role tool sandbox
     │   ├── tool_pack.rs        # Which native tools each role is given, by pack
     │   ├── osint.rs / data.rs / pdf.rs  # dns_lookup, tls_cert, http_headers; csv_profile; pdf_read
-    │   ├── planned.rs          # Four tools named and not built, mounted nowhere
+    │   ├── planned.rs          # Eight tools named and not built, mounted nowhere
     │   └── tests_workflow.rs   # RAII integration tests across the tool suite
     ├── swarm.rs                # Public swarm surface
     ├── swarm/
@@ -128,8 +128,8 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
   leaves the task `pending` with an inspection note; it never triggers commit, Refinery,
   escalation or next-wave dispatch.
 - **Delegate roles:** `delegate_task` accepts canonical `research`, `polecat`, `convoy_lead`,
-  `rig_lead` plus the seven specialists `analyst`, `osint`, `quant`, `defense`, `cyber`, `drone`,
-  `manufacturing`, and their aliases (the
+  `rig_lead` plus the eleven specialists `analyst`, `osint`, `quant`, `defense`, `cyber`, `drone`,
+  `manufacturing`, `hardware`, `geopolitics`, `legal` and `cfo`, and their aliases (the
   [role matrix](SWARM_RUNBOOK.md#3-role-matrix-canonical-names-and-aliases) has all of them).
   `role_launch::parse` rejects unknown non-empty names instead of downgrading to `research`
   (blank/absent → research). A specialist is a read-only leaf on the lead model that starts with
