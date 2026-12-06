@@ -325,6 +325,11 @@ mod parsing_tests {
 			parse_slash_command("/dossier export report.md Ada Kernel"),
 			ParsedCommand::Dossier("export report.md Ada Kernel")
 		);
+		assert_eq!(parse_slash_command("/redteam"), ParsedCommand::Redteam(""));
+		assert_eq!(
+			parse_slash_command("/redteam docs/plan.md"),
+			ParsedCommand::Redteam("docs/plan.md")
+		);
 		assert_eq!(
 			parse_slash_command("/tasks cancel 3"),
 			ParsedCommand::Tasks("cancel 3")

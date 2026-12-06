@@ -102,13 +102,17 @@ pub(crate) const BUDGET_WALK: &str = include_str!("../../skills/budget-walk/SKIL
 /// No role carries this one. A side of a wargame loads it when its scenario names it, and it is
 /// how a move is argued: intent, argument, action, outcome claimed, and the assumption beneath.
 pub(crate) const MATRIX_GAME: &str = include_str!("../../skills/matrix-game/SKILL.md");
+/// No role carries this one. The four leaves of `/redteam` are briefed with it, one stance
+/// each: the adversary, the assumptions, the effects and the steelman.
+pub(crate) const RED_TEAM: &str = include_str!("../../skills/red-team/SKILL.md");
 
 // The built-in methods' index, generated from the one specialist list: each specialist
-// carries the skill that is its method, then the two methods no role carries.
+// carries the skill that is its method, then the methods no role carries.
 pub(crate) const BUILTINS: &[(&str, &str)] = for_each_specialist!(skill_builtin_entries,
 {
 	("budget-walk", BUDGET_WALK),
 	("matrix-game", MATRIX_GAME),
+	("red-team", RED_TEAM),
 });
 
 /// A built-in skill's `SKILL.md`, by name.
