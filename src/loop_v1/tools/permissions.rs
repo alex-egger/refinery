@@ -142,6 +142,9 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("country_profile", PermissionClass::Network),
 	("datasheet_lookup", PermissionClass::Network),
 	("edgar_filing", PermissionClass::Network),
+	("flight_track", PermissionClass::Network),
+	("ship_track", PermissionClass::Network),
+	("sam_lookup", PermissionClass::Network),
 	("ioc_extract", PermissionClass::Read),
 	("email_headers", PermissionClass::Read),
 ];
@@ -223,6 +226,9 @@ const VERBS: &[(&str, &str)] = &[
 	("country_profile", "read the indicators of"),
 	("datasheet_lookup", "find the datasheet of"),
 	("edgar_filing", "read the filings of"),
+	("flight_track", "track the aircraft over"),
+	("ship_track", "track the vessels in"),
+	("sam_lookup", "search SAM.gov for"),
 ];
 
 pub(crate) fn verb(tool: &str, class: PermissionClass) -> &'static str {

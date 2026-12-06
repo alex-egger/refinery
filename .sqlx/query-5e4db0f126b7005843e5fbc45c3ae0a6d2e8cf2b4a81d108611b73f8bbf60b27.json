@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO api_calls (day, source, calls) VALUES (?1, ?2, ?3)\n\t\t\t   ON CONFLICT(day, source) DO UPDATE SET calls = calls + excluded.calls",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "5e4db0f126b7005843e5fbc45c3ae0a6d2e8cf2b4a81d108611b73f8bbf60b27"
+}

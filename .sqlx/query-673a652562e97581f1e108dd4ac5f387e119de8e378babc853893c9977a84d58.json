@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT calls FROM api_calls WHERE day = ?1 AND source = ?2",
+  "describe": {
+    "columns": [
+      {
+        "name": "calls",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "api_calls",
+            "name": "calls"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "673a652562e97581f1e108dd4ac5f387e119de8e378babc853893c9977a84d58"
+}

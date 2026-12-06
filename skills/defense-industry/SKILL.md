@@ -22,6 +22,7 @@ description: Who makes what: a defense contractor's product lines, capacity and 
 3. `contract_lookup` reads the awards themselves: by recipient, awarding agency or NAICS code, in a fiscal year, largest first. Contracts and orders only, and the window is by action date.
 4. `edgar_filing` for the company's own filings at the SEC: the 10-K, the 10-Q and the proxy, each with the link to its document. It needs `edgar_contact` in the configuration. Backlog and revenue are read from the filing, not from a release about it.
 5. `country_profile` for a customer's numbers: military expenditure in current dollars and as a share of GDP, and GDP, each value with its year.
+6. `sam_lookup` for the solicitations open in a window, by words of a title or a NAICS code, and for a company's registration and any exclusion recorded against it or a supplier, by UEI or by legal name. It needs the `sam_gov` key in the configuration, whose calls are counted at eight a day here; an answer is served again from the file for a day. An exclusion record is a fact with its agency and its dates; none found is not a clearance.
 
 ## Capacity and the supply chain
 

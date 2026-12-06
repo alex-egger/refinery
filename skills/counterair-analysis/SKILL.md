@@ -25,6 +25,7 @@ description: The counter-air problem: air defence layers, SEAD as public doctrin
 
 - A force-structure table, a sortie plan or a cost table: `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.
 - A country's spending beside its economy: `country_profile` for military expenditure in current dollars and as a share of GDP, and GDP, six years, each value with its year. The series lag; say the year with the figure.
+- What receivers hear over a place: `flight_track` for the aircraft broadcasting ADS-B within a radius, with the feed named in the answer. It is a sample, not a survey: most military traffic does not broadcast. A count or a mix of types may be cited with its time; no aircraft is followed, and none is made a target.
 
 ## Sources and citations
 

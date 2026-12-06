@@ -47,6 +47,11 @@ pub(crate) fn stamp(unix: i64) -> String {
 
 /// `2026-12-01`, `2026-12-01T10:00:00`, with a fraction, `Z`, an offset or no zone at all.
 pub(crate) fn iso(text: &str) -> Option<String> {
+	Some(stamp(unix(text)?))
+}
+
+/// A date as [`iso`] reads it, in Unix seconds.
+pub(crate) fn unix(text: &str) -> Option<i64> {
 	let text = text.trim();
 	let (date, time) = match text.find(['T', ' ']) {
 		Some(at) => (&text[..at], Some(&text[at + 1..])),
@@ -59,9 +64,9 @@ pub(crate) fn iso(text: &str) -> Option<String> {
 	if parts.next().is_some() || day == 0 || day > days_in_month(year, month) {
 		return None;
 	}
-	let unix = days_from_civil(year, month, day) * 86_400;
+	let midnight = days_from_civil(year, month, day) * 86_400;
 	let Some(time) = time else {
-		return Some(stamp(unix));
+		return Some(midnight);
 	};
 	// The zone, if any, is after the clock: a letter or a sign.
 	let clock = match time.find(['Z', 'z', '+', '-']) {
@@ -90,7 +95,7 @@ pub(crate) fn iso(text: &str) -> Option<String> {
 		}
 		None => 0,
 	};
-	Some(stamp(unix + hour * 3_600 + minute * 60 + second - offset))
+	Some(midnight + hour * 3_600 + minute * 60 + second - offset)
 }
 
 /// RFC 822 as a feed writes it: `Mon, 01 Dec 2026 10:00:00 GMT`, `+0100`, or a zone's name.

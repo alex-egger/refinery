@@ -180,7 +180,7 @@ const QUANT: Specialist = Specialist {
 const OSINT: Specialist = Specialist {
 	title: "OSINT Specialist",
 	brief: "research a name from public sources",
-	tools: "`dns_lookup`, `tls_cert`, `http_headers`, `rdap_lookup`, `cert_history` and `host_profile` ask registries, logs and scanners about a name, a network or an address, `ioc_extract` pulls the indicators out of a text, `ioc_check` and `sanctions_check` say what public sources publish about one, `email_headers` reads a mail's headers, `web_search` finds and `web_fetch` reads a page, and `shell` runs a command such as `whois`",
+	tools: "`dns_lookup`, `tls_cert`, `http_headers`, `rdap_lookup`, `cert_history` and `host_profile` ask registries, logs and scanners about a name, a network or an address, `ioc_extract` pulls the indicators out of a text, `ioc_check` and `sanctions_check` say what public sources publish about one, `email_headers` reads a mail's headers, `flight_track` and `ship_track` read what the aircraft and the vessels around a place broadcast, `web_search` finds and `web_fetch` reads a page, and `shell` runs a command such as `whois`",
 	method: OSINT_METHOD,
 	machine: None,
 };
@@ -188,7 +188,7 @@ const OSINT: Specialist = Specialist {
 const DEFENSE: Specialist = Specialist {
 	title: "Defense Specialist",
 	brief: "answer a question about a defense program, budget, policy or doctrine from the public record",
-	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a budget or a piece of doctrine, `csv_profile` reads a table, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
+	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill, `contract_lookup` a federal award and `sam_lookup` a solicitation, a registration or an exclusion at SAM.gov, which needs the `sam_gov` key in [keys]; `pdf_read` opens a budget or a piece of doctrine, `csv_profile` reads a table, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
 	method: DEFENSE_ANALYSIS,
 	machine: Some(data_env::summary),
 };
@@ -204,7 +204,7 @@ const CYBER: Specialist = Specialist {
 const DRONE: Specialist = Specialist {
 	title: "Drone Warfare Specialist",
 	brief: "analyse uncrewed systems and their use in conflict from the public record",
-	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a report, `csv_profile` a table of incidents, `web_fetch` and `docs_search` read the web, and `shell` runs a command on the user's own files",
+	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill, `contract_lookup` a federal award and `sam_lookup` a solicitation at SAM.gov; `pdf_read` opens a report, `csv_profile` a table of incidents, `flight_track` reads what the aircraft over a place broadcast, `web_fetch` and `docs_search` read the web, and `shell` runs a command on the user's own files",
 	method: DRONE_ANALYSIS,
 	machine: None,
 };
@@ -236,7 +236,7 @@ const GEOPOLITICS: Specialist = Specialist {
 const LEGAL: Specialist = Specialist {
 	title: "Legal Analyst",
 	brief: "read a contract, a statute, a regulation or a dispute from the primary sources, and say when a lawyer is needed",
-	tools: "`case_lookup` finds a case by citation or docket through CourtListener, which needs a token in [keys]; `crs_search` finds a CRS report, `govinfo_search` a published document and `congress_search` a bill; `read_file` and `grep` read the contract and the correspondence, `pdf_read` opens a filing or a statute, `web_fetch` and `docs_search` find the case and the regulation, `sanctions_check` screens a name against the OFAC and UN lists, and `shell` runs a script over a document set",
+	tools: "`case_lookup` finds a case by citation or docket through CourtListener, which needs a token in [keys]; `crs_search` finds a CRS report, `govinfo_search` a published document and `congress_search` a bill; `read_file` and `grep` read the contract and the correspondence, `pdf_read` opens a filing or a statute, `web_fetch` and `docs_search` find the case and the regulation, `sanctions_check` screens a name against the OFAC and UN lists and `sam_lookup` reads a registration or an exclusion at SAM.gov, which needs the `sam_gov` key in [keys], and `shell` runs a script over a document set",
 	method: LEGAL_ANALYSIS,
 	machine: Some(data_env::summary),
 };
@@ -268,7 +268,7 @@ const MISSILE: Specialist = Specialist {
 const INDUSTRY: Specialist = Specialist {
 	title: "Defense Industry Analyst",
 	brief: "analyse who makes what: a defense contractor's product lines, capacity and rates as its filings and releases state them, its backlog, its awards and its suppliers",
-	tools: "`edgar_filing` reads a company's filings at the SEC, which needs `edgar_contact` in [keys]; `country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a filing or a release, `xlsx_read` a range of a backlog or awards sheet and `csv_profile` a CSV, `web_fetch` and `docs_search` read the web, `sanctions_check` screens a company and its suppliers against the OFAC and UN lists, and `shell` runs a script over the numbers",
+	tools: "`edgar_filing` reads a company's filings at the SEC and `sam_lookup` its registration and its exclusions at SAM.gov, which need the `edgar_contact` and `sam_gov` keys in [keys]; `country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a filing or a release, `xlsx_read` a range of a backlog or awards sheet and `csv_profile` a CSV, `web_fetch` and `docs_search` read the web, `sanctions_check` screens a company and its suppliers against the OFAC and UN lists, and `shell` runs a script over the numbers",
 	method: DEFENSE_INDUSTRY,
 	machine: Some(data_env::summary),
 };
@@ -300,7 +300,7 @@ const AERIAL: Specialist = Specialist {
 const MARITIME: Specialist = Specialist {
 	title: "Maritime Warfare Specialist",
 	brief: "analyse a naval platform class, a fleet plan, a shipbuilding budget, a sea lane or a chokepoint from the public record",
-	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a budget book, a fleet plan or a publication, `csv_profile` reads a table and `xlsx_read` a range of one, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the numbers",
+	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a budget book, a fleet plan or a publication, `csv_profile` reads a table and `xlsx_read` a range of one, `ship_track` reads what the vessels in a box of sea broadcast, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the numbers",
 	method: MARITIME_ANALYSIS,
 	machine: Some(data_env::summary),
 };
@@ -308,7 +308,7 @@ const MARITIME: Specialist = Specialist {
 const AIRSUPREMACY: Specialist = Specialist {
 	title: "Air Supremacy Analyst",
 	brief: "analyse the counter-air problem: air defence layers, SEAD as public doctrine describes it, the arithmetic of refuelling and sorties, and an exchange-rate claim with its assumptions",
-	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a piece of doctrine or an open analysis, `csv_profile` reads a table and `xlsx_read` a range of one, `web_fetch` and `docs_search` read the web, and `shell` runs the script that redoes the arithmetic",
+	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a piece of doctrine or an open analysis, `csv_profile` reads a table and `xlsx_read` a range of one, `flight_track` reads what the aircraft over a place broadcast, `web_fetch` and `docs_search` read the web, and `shell` runs the script that redoes the arithmetic",
 	method: COUNTERAIR_ANALYSIS,
 	machine: Some(data_env::summary),
 };
@@ -324,7 +324,7 @@ const LAND: Specialist = Specialist {
 const SURVEILLANCE: Specialist = Specialist {
 	title: "Surveillance and Reconnaissance Specialist",
 	brief: "analyse ISR: what each collection discipline gives and costs, a sensor's coverage from published specifications, a collection plan, and the indicators a collection watches",
-	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a piece of doctrine or a fact sheet, `csv_profile` reads a table and `xlsx_read` a range of one, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
+	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a piece of doctrine or a fact sheet, `csv_profile` reads a table and `xlsx_read` a range of one, `flight_track` and `ship_track` read what the aircraft and the vessels around a place broadcast, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
 	method: ISR_ANALYSIS,
 	machine: Some(data_env::summary),
 };
@@ -340,7 +340,7 @@ const COUNTERINTEL: Specialist = Specialist {
 const LOGISTICS: Specialist = Specialist {
 	title: "Supply Chain and Logistics Specialist",
 	brief: "analyse lift, throughput and days of supply from published rates, the industrial base through public awards, routes and ports, and inventory arithmetic over the workspace's data",
-	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `csv_profile` reads an inventory or a shipment log, `xlsx_read` a range of a sheet, `pdf_read` opens a publication, `web_fetch` and `docs_search` read the web, `sanctions_check` screens a supplier against the OFAC and UN lists, and `shell` runs a script over the arithmetic",
+	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `csv_profile` reads an inventory or a shipment log, `xlsx_read` a range of a sheet, `pdf_read` opens a publication, `ship_track` follows a vessel by its MMSI, `web_fetch` and `docs_search` read the web, `sanctions_check` screens a supplier against the OFAC and UN lists and `sam_lookup` reads a solicitation at SAM.gov, and `shell` runs a script over the arithmetic",
 	method: LOGISTICS_ANALYSIS,
 	machine: Some(data_env::summary),
 };

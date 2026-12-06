@@ -21,12 +21,14 @@ description: Lift, throughput and days of supply from published rates, the indus
 
 1. Ports, chokepoints and routes from published sources, with the distances.
 2. A closure or a hazard as the notice states it: who issued it, when, what it covers.
+3. A merchant vessel the user names, by its MMSI: `ship_track` for where it was when it last broadcast, with the feed named in the answer. It is what receivers heard, not a complete picture.
 
 ## The industrial base
 
 1. Who supplies what: awards as the public record shows them, by supplier and, where the record says, by plant. `contract_lookup` for the awards by supplier, agency or industry code, `web_fetch` for the announcements, and a citation for each.
 2. Time to replenish: a production rate as the company or the service states it, and the lead time of a long-lead item as published.
 3. A supplier's sanctions exposure is a lookup with a date. Say when it was checked and against which list.
+4. A solicitation open now: `sam_lookup` for the opportunities posted in a window, by words of a title, a product or service code, a NAICS code or a state, and for a supplier's registration and any exclusion recorded against it. It needs the `sam_gov` key in the configuration, whose calls are counted at eight a day here; an answer is served again from the file for a day. An exclusion found is a fact with its dates; none found is not a clearance.
 
 ## Tables
 
@@ -41,7 +43,7 @@ description: Lift, throughput and days of supply from published rates, the indus
 ## Rules
 
 - Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
-- It plans no real operation and helps target no one: it describes a logistics network, and it puts no unit and no shipment in a place. Nothing here designs or improves a weapon.
+- It plans no real operation and helps target no one: it describes a logistics network, and it places no unit and none of a unit's shipments; where a merchant vessel said it was is the vessel's own broadcast. Nothing here designs or improves a weapon.
 
 ## Report
 

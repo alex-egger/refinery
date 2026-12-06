@@ -26,6 +26,7 @@ description: A collection plan, a sensor's coverage, resolution and endurance fr
 
 1. An indicator is observable, specific to what is watched, and collectable by a discipline in the plan. Write each as a sentence in those terms.
 2. An indicator with an open source becomes a watch when the user asks for one.
+3. What is broadcasting now is one open source among several: `flight_track` for the aircraft over a place and `ship_track` for the vessels in a box of sea. Each answer says which feed it heard, and that it is what receivers heard, not a complete picture. A count may illustrate a traffic pattern; no unit, vessel or aircraft is tracked by it, and nothing read from a feed becomes a tasking.
 
 ## Tables
 
