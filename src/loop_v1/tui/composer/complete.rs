@@ -36,6 +36,8 @@ pub(crate) struct Sources {
 enum Kind {
 	Path,
 	Command,
+	/// A slash command: the first word of the draft, while it is still one word.
+	Slash,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +70,13 @@ fn scan(text: &str, cursor: usize) -> Option<(Kind, usize, &str)> {
 		let line_end = rest.find('\n').map_or(text.len(), |at| at + 2);
 		if cursor <= line_end {
 			return Some((Kind::Command, 2, &text[2..cursor]));
+		}
+	}
+	// A slash command is the first word of the draft, and only while it is still one word.
+	if text.starts_with('/') {
+		let end = text.find(char::is_whitespace).unwrap_or(text.len());
+		if cursor <= end {
+			return Some((Kind::Slash, 0, &text[..cursor]));
 		}
 	}
 	let before = &text[..cursor];
@@ -179,6 +188,15 @@ impl Composer {
 					}
 				})
 				.collect(),
+			Kind::Slash => crate::loop_v1::command_table::search(query)
+				.into_iter()
+				.take(MAX_ITEMS)
+				.map(|spec| Item {
+					label: format!("{} — {}", spec.label(), spec.summary),
+					insert: spec.name.to_string(),
+					dir: false,
+				})
+				.collect(),
 			Kind::Command => self
 				.sources
 				.commands
@@ -195,7 +213,9 @@ impl Composer {
 		};
 		// The list opens only for what it has to offer, except for a path before the
 		// workspace has been read, when it says so instead.
-		if items.is_empty() && (kind == Kind::Command || self.sources.loaded) {
+		if items.is_empty()
+			&& (kind == Kind::Command || kind == Kind::Slash || self.sources.loaded)
+		{
 			self.completion = None;
 			return;
 		}
@@ -445,6 +465,42 @@ mod tests {
 		assert!(!c.completion_open());
 		c.clear();
 		type_keys(&mut c, "$100 ");
+		assert!(!c.completion_open());
+	}
+
+	#[test]
+	fn a_slash_at_the_start_offers_the_commands_that_answer_it() {
+		let mut c = Composer::default();
+		c.set_sources(sources(&[], &[]));
+		type_keys(&mut c, "/mod");
+		assert!(c.completion_open());
+		let rows = labels(&c);
+		assert_eq!(
+			rows[0],
+			"▸ /model [<id>] — the models this key can reach, or switch live"
+		);
+		assert!(
+			rows.len() > 1,
+			"a summary that says `model` answers it too: {rows:?}"
+		);
+		c.handle_key(plain(KeyCode::Tab));
+		assert_eq!(c.text, "/model ");
+		assert!(!c.completion_open());
+
+		// What was typed is already the command: Enter sends it rather than repeating it.
+		c.clear();
+		type_keys(&mut c, "/model");
+		assert_eq!(
+			c.handle_key(plain(KeyCode::Enter)),
+			ComposerAction::Submit("/model".to_string())
+		);
+
+		// A slash is a command only as the first thing typed, and only while it is one word.
+		c.clear();
+		type_keys(&mut c, "what does /model do");
+		assert!(!c.completion_open());
+		c.clear();
+		type_keys(&mut c, "/model x");
 		assert!(!c.completion_open());
 	}
 
