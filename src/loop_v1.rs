@@ -39,6 +39,8 @@ pub(crate) mod memory;
 pub(crate) mod mentions;
 pub(crate) mod model;
 pub(crate) mod paths;
+#[cfg(test)]
+mod prompt_invariant;
 pub mod proofpatch;
 pub(crate) mod session;
 pub(crate) mod skills;

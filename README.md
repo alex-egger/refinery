@@ -3,7 +3,7 @@
 [![CI](https://github.com/alex-egger/refinery/actions/workflows/ci.yml/badge.svg)](https://github.com/alex-egger/refinery/actions/workflows/ci.yml)
 
 A coding-agent harness in Rust, built to run on your own machine first: a Ratatui terminal UI over
-a streaming multi-turn agent, thirty-seven workspace-sandboxed native tools, and git-worktree-native
+a streaming multi-turn agent, thirty-eight workspace-sandboxed native tools, and git-worktree-native
 swarms whose work lands on your branch only after passing a verified merge queue. An API key is
 optional. With none, the model runs on your hardware and nothing leaves the machine.
 
