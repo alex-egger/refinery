@@ -21,6 +21,12 @@ description: The counter-air problem: air defence layers, SEAD as public doctrin
 2. Refuelling: a receiver's radius against the tanker's orbit and offload, as the published figures give them. Say the figure's conditions.
 3. An exchange-rate claim: its numerator, its denominator, its time window, and what it counts as a loss. Redo the arithmetic with the source's numbers, and say what changes when an assumption does.
 
+## Two loops against each other
+
+1. Both sides run the sensor-to-effector loop: the attacker's from find to assess, the defence's from detect to assess. Whose closes first is the question of an air raid, at the level open analysis puts it.
+2. Give each side's loop its links and its times as publications give them, and say which link the counter-air problem turns on: the defence's tracking, the attacker's refuelling, the decision either waits on.
+3. No engagement is computed for anything real, and no real air defence is defeated here.
+
 ## Tables
 
 - A force-structure table, a sortie plan or a cost table: `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.

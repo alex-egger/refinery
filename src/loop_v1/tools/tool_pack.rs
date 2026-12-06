@@ -82,6 +82,9 @@ pub(crate) enum ToolPackKind {
 	Munitions,
 	Tactics,
 	Aerospace,
+	KillChain,
+	BuildChain,
+	ArsenalOs,
 }
 
 /// A compiled, ordered list of native tool names with no server state attached.
@@ -665,6 +668,50 @@ const AEROSPACE_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
+/// The loop from a sensor to an effector: the published doctrine and the open analysis, found
+/// and then read.
+const KILL_CHAIN_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+/// The industrial loop behind it: the budget documents, the awards, the open solicitations, a
+/// table, and the budget-walk method.
+const BUILD_CHAIN_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"skill",
+	"sam_lookup",
+	"shell",
+	"escalate_blocker",
+];
+/// The software that runs a factory loop: the line's data, a script, and what is published of
+/// the systems.
+const ARSENAL_OS_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"xlsx_read",
+	"spc_chart",
+	"pdf_read",
+	"web_search",
+	"crs_search",
+	"shell",
+	"escalate_blocker",
+];
 
 /// Compile a request into a deterministic pack.
 ///
@@ -716,6 +763,9 @@ pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 			SwarmRole::Munitions => (ToolPackKind::Munitions, MUNITIONS_TOOLS),
 			SwarmRole::Tactics => (ToolPackKind::Tactics, TACTICS_TOOLS),
 			SwarmRole::Aerospace => (ToolPackKind::Aerospace, AEROSPACE_TOOLS),
+			SwarmRole::KillChain => (ToolPackKind::KillChain, KILL_CHAIN_TOOLS),
+			SwarmRole::BuildChain => (ToolPackKind::BuildChain, BUILD_CHAIN_TOOLS),
+			SwarmRole::ArsenalOs => (ToolPackKind::ArsenalOs, ARSENAL_OS_TOOLS),
 			_ => (ToolPackKind::Research, RESEARCH_TOOLS),
 		}
 	};
@@ -984,6 +1034,8 @@ mod tests {
 			"munitions",
 			"tactics",
 			"aerospace",
+			"kill_chain",
+			"build_chain",
 		] {
 			assert!(
 				!has(role, "advisory_lookup")
@@ -1023,6 +1075,9 @@ mod tests {
 			"munitions",
 			"tactics",
 			"aerospace",
+			"kill_chain",
+			"build_chain",
+			"arsenal_os",
 		] {
 			assert!(
 				!has(role, "flight_track") && !has(role, "ship_track"),
@@ -1039,6 +1094,7 @@ mod tests {
 			"logistics",
 			"industry",
 			"legal",
+			"build_chain",
 		] {
 			assert!(has(role, "sam_lookup"), "{role} lacks sam_lookup");
 		}
@@ -1051,6 +1107,8 @@ mod tests {
 			"collector",
 			"tactics",
 			"aerospace",
+			"kill_chain",
+			"arsenal_os",
 		] {
 			assert!(
 				!has(role, "sam_lookup"),
@@ -1213,6 +1271,9 @@ mod tests {
 			("ordnance", ToolPackKind::Munitions),
 			("tactical", ToolPackKind::Tactics),
 			("spacecraft", ToolPackKind::Aerospace),
+			("f2t2ea", ToolPackKind::KillChain),
+			("buildchain", ToolPackKind::BuildChain),
+			("factory_software", ToolPackKind::ArsenalOs),
 		] {
 			assert_eq!(pack(alias, 0, 4).kind, kind, "{alias}");
 		}

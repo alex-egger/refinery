@@ -28,6 +28,12 @@ description: A collection plan, a sensor's coverage, resolution and endurance fr
 2. An indicator with an open source becomes a watch when the user asks for one.
 3. What is broadcasting now is one open source among several: `flight_track` for the aircraft over a place and `ship_track` for the vessels in a box of sea. Each answer says which feed it heard, and that it is what receivers heard, not a complete picture. A count may illustrate a traffic pattern; no unit, vessel or aircraft is tracked by it, and nothing read from a feed becomes a tasking.
 
+## The sensor-to-effector loop
+
+1. Collection is the first two links of it: a sensor finds, and fixes and tracks. Say what a discipline hands to the next link, in what form, and how long it takes to hand it on. The whole loop's time is the kill chain analyst's question.
+2. A revisit and a time on station are the times of those first links. Give them with their conditions, and say what a target's window would have to be for them to be enough, in the scenario's terms.
+3. No real unit is tracked or tasked here.
+
 ## Tables
 
 - A collection plan as a table: the question, the discipline, the asset as published, how often, and what it answers. `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.

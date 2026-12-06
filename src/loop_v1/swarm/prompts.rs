@@ -3,10 +3,11 @@
 use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
 	skills::{
-		self, AERIAL_PLATFORMS, AEROSPACE_ENGINEERING, CFO_STRATEGY, CI_ANALYSIS, COLLECTION,
-		COUNTERAIR_ANALYSIS, CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DEFENSE_INDUSTRY,
-		DEFENSIVE_SYSTEMS, DRONE_ANALYSIS, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN,
-		HUNTER_SEEKER, INFRASTRUCTURE_ANALYSIS, ISR_ANALYSIS, LAND_WARFARE_ANALYSIS,
+		self, AERIAL_PLATFORMS, AEROSPACE_ENGINEERING, ARSENAL_OS_ANALYSIS,
+		BUILD_CHAIN_ANALYSIS, CFO_STRATEGY, CI_ANALYSIS, COLLECTION, COUNTERAIR_ANALYSIS,
+		CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DEFENSE_INDUSTRY, DEFENSIVE_SYSTEMS,
+		DRONE_ANALYSIS, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, HUNTER_SEEKER,
+		INFRASTRUCTURE_ANALYSIS, ISR_ANALYSIS, KILL_CHAIN_ANALYSIS, LAND_WARFARE_ANALYSIS,
 		LEGAL_ANALYSIS, LOGISTICS_ANALYSIS, LOITERING_MUNITIONS, LOW_OBSERVABLES,
 		MARITIME_ANALYSIS, MISSILE_ANALYSIS, MUNITIONS_ANALYSIS, OSINT_METHOD,
 		PRODUCTION_ANALYSIS, PYTHON_REVIEW, QUANT_RESEARCH, RADAR_ANALYSIS, RUST_REVIEW,
@@ -151,7 +152,10 @@ pub(crate) fn subagent_role_preamble(
 		| SwarmRole::SmallArms
 		| SwarmRole::Munitions
 		| SwarmRole::Tactics
-		| SwarmRole::Aerospace => specialist_preamble(role, depth, max_depth),
+		| SwarmRole::Aerospace
+		| SwarmRole::KillChain
+		| SwarmRole::BuildChain
+		| SwarmRole::ArsenalOs => specialist_preamble(role, depth, max_depth),
 	}
 }
 
@@ -438,6 +442,30 @@ const AEROSPACE: Specialist = Specialist {
 	machine: Some(data_env::summary),
 };
 
+const KILL_CHAIN: Specialist = Specialist {
+	title: "Kill Chain Analyst",
+	brief: "read the loop from a sensor to an effector as public doctrine describes it: find, fix, track, target, engage and assess, the time each link takes against the window a target offers, and what a kill web changes",
+	tools: "`web_search` finds the doctrine and the open analysis, `web_fetch` keeps it and `pdf_read` opens it; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award, and `source_search` finds what was kept before",
+	method: KILL_CHAIN_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const BUILD_CHAIN: Specialist = Specialist {
+	title: "Build Chain Analyst",
+	brief: "read the industrial loop that fields a weapon from the public record: define, design, source, assemble, test and deploy, where a program froze its design too early, and what reopening a line cost",
+	tools: "`crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award, and `sam_lookup` an open solicitation at SAM.gov; `pdf_read` opens a budget document or a report, `csv_profile` reads a table and `xlsx_read` a range of one, `skill` loads the budget-walk method, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the numbers",
+	method: BUILD_CHAIN_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const ARSENAL_OS: Specialist = Specialist {
+	title: "Arsenal OS Analyst",
+	brief: "read the software that runs a factory loop as its maker and the press describe it: the planning, execution and bookkeeping systems, and the change propagation, traceability, stale-spec guardrails and field-to-factory loop that keep a design open without chaos",
+	tools: "`csv_profile` reads a work-order, a serial-number or a defect log, `xlsx_read` a range of a sheet and `spc_chart` draws a control chart for a column, `crs_search` finds a CRS report, `web_search` finds what the maker and the press have written, `web_fetch` and `docs_search` read it, and `shell` runs a script",
+	method: ARSENAL_OS_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
 /// The specialist's own entry; `None` for every other role.
 fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 	match role {
@@ -475,6 +503,9 @@ fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 		SwarmRole::Munitions => Some(&MUNITIONS),
 		SwarmRole::Tactics => Some(&TACTICS),
 		SwarmRole::Aerospace => Some(&AEROSPACE),
+		SwarmRole::KillChain => Some(&KILL_CHAIN),
+		SwarmRole::BuildChain => Some(&BUILD_CHAIN),
+		SwarmRole::ArsenalOs => Some(&ARSENAL_OS),
 
 		_ => None,
 	}
@@ -572,6 +603,9 @@ mod tests {
 			(SwarmRole::SmallArms, SMALL_ARMS_ANALYSIS, "library_search"),
 			(SwarmRole::Munitions, MUNITIONS_ANALYSIS, "xlsx_read"),
 			(SwarmRole::Tactics, TACTICS_ANALYSIS, "web_search"),
+			(SwarmRole::KillChain, KILL_CHAIN_ANALYSIS, "web_search"),
+			(SwarmRole::BuildChain, BUILD_CHAIN_ANALYSIS, "sam_lookup"),
+			(SwarmRole::ArsenalOs, ARSENAL_OS_ANALYSIS, "spc_chart"),
 			(
 				SwarmRole::Aerospace,
 				AEROSPACE_ENGINEERING,
@@ -730,7 +764,7 @@ mod tests {
 		const TERSE_BYTES: usize = 2912;
 		/// What the names added to the roster cost, by which the ceiling was re-based: the eleven
 		/// of the first batch, and the four asked for on 2026-12-06 after them.
-		const ROSTER_BYTES: usize = 175;
+		const ROSTER_BYTES: usize = 215;
 		let contract = MAYOR_SYSTEM_PROMPT;
 		let ratio = contract.len() * 100 / PRECOMPRESSION_BYTES;
 		assert!(
