@@ -37,6 +37,12 @@ description: Reading a Python project and saying what is wrong with it: types, c
 3. Then the interpreter: the built-in data structures, a library that does the work in C, NumPy where a loop is numeric. Cython and a C extension come last.
 4. The free-threaded build where the project is pure Python and the lock is the bottleneck, as the release notes describe it.
 
+## The build chain of a change
+
+1. Define, design, source, assemble, test and deploy: the industrial loop, and a project runs it too. Place each finding on it: a requirement nobody wrote down (define), a design that cannot hold (design), a dependency that is unmaintained, yanked or unlicensed (source), a package boundary, a base class or an optional dependency that does not compose (assemble), a test that would not catch it (test), a release, a version or a compatibility promise at risk (deploy).
+2. The loop's rule: stay open while the design is still being learned, lock only when a change has earned a release, and reopen cheaply. A finding that would reopen a locked design ranks above one that would not, and its fix is the smallest change that keeps the next one cheap.
+3. For the change you recommend, say what it has to reach before it is done, as a factory change reaches the bill of materials: the call sites, the tests, the documentation, the changelog.
+
 ## Sources and citations
 
 - The documentation and the packaging guides: `docs_search` finds a page and `web_fetch` reads it. What `web_fetch` keeps is a source with a number: cite it as `[S12]`.
@@ -53,4 +59,4 @@ description: Reading a Python project and saying what is wrong with it: types, c
 
 - Findings ranked: a bug, then a type error, then the design, then speed, then style. One per line: `path:line`, what is wrong, and the change.
 - Each finding with its evidence: the linter's message, the line, or the profile.
-- Say what was not read, and what could not be run because a tool is not on this machine.
+- Each finding on the build chain: the stage it belongs to, and whether its fix reopens a locked design or not.

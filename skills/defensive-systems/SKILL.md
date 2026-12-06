@@ -29,6 +29,12 @@ description: Protective systems as the public record has them: air and missile d
 2. Hardening, dispersal, redundancy and concealment as doctrine and open analysis state them, in general terms.
 3. What a publication says did not work. A lesson from open reporting is evidence, with the reporter named.
 
+## The defender's loop
+
+1. A defence runs the same sensor-to-effector loop as an attack: detect, track, identify, engage, assess. Draw it for the system in the account, and give each link its time as a publication gives it.
+2. Reaction time is the loop's budget against the time of flight a fact sheet gives. Show the subtraction, and say which link leaves no time.
+3. A figure is a published one, for a system class. No engagement is computed for anything real.
+
 ## Tables
 
 - A layer table, a magazine count or a cost comparison: `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.

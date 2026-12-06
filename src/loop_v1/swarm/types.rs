@@ -153,6 +153,14 @@ pub enum SwarmRole {
 	/// Aerospace engineer (leaf tier): an aircraft or a spacecraft as its designer sees it,
 	/// from published figures. No weapon is designed.
 	Aerospace,
+	/// Kill chain analyst (leaf tier): the loop from a sensor to an effector as public doctrine
+	/// describes it. No real operation is planned and nothing real is targeted.
+	KillChain,
+	/// Build chain analyst (leaf tier): define, design, source, assemble, test and deploy, from
+	/// the public record.
+	BuildChain,
+	/// Arsenal OS analyst (leaf tier): the software that runs a factory loop, as it is published.
+	ArsenalOs,
 }
 
 impl SwarmRole {
@@ -294,6 +302,16 @@ impl SwarmRole {
 		("tactical", Self::Tactics),
 		("aerospace", Self::Aerospace),
 		("spacecraft", Self::Aerospace),
+		("kill_chain", Self::KillChain),
+		("killchain", Self::KillChain),
+		("f2t2ea", Self::KillChain),
+		("sensor_to_shooter", Self::KillChain),
+		("kill_web", Self::KillChain),
+		("build_chain", Self::BuildChain),
+		("buildchain", Self::BuildChain),
+		("arsenal_os", Self::ArsenalOs),
+		("arsenalos", Self::ArsenalOs),
+		("factory_software", Self::ArsenalOs),
 	];
 
 	/// Every role, in the order the schemas list them. For the tests that walk them all.
@@ -337,6 +355,9 @@ impl SwarmRole {
 		Self::Munitions,
 		Self::Tactics,
 		Self::Aerospace,
+		Self::KillChain,
+		Self::BuildChain,
+		Self::ArsenalOs,
 	];
 
 	/// The role a name answers to. A name that is not a table's is the Scout's.
@@ -388,6 +409,9 @@ impl SwarmRole {
 				| Self::Munitions
 				| Self::Tactics
 				| Self::Aerospace
+				| Self::KillChain
+				| Self::BuildChain
+				| Self::ArsenalOs
 		)
 	}
 
@@ -431,6 +455,9 @@ impl SwarmRole {
 			Self::Munitions => "munitions",
 			Self::Tactics => "tactics",
 			Self::Aerospace => "aerospace",
+			Self::KillChain => "kill_chain",
+			Self::BuildChain => "build_chain",
+			Self::ArsenalOs => "arsenal_os",
 		}
 	}
 
@@ -483,6 +510,9 @@ impl SwarmRole {
 			| Self::Munitions
 			| Self::Tactics
 			| Self::Aerospace
+			| Self::KillChain
+			| Self::BuildChain
+			| Self::ArsenalOs
 			| Self::Manufacturing => cfg.lead_model.clone(),
 		}
 	}
@@ -527,6 +557,9 @@ impl SwarmRole {
 			| Self::Munitions
 			| Self::Tactics
 			| Self::Aerospace
+			| Self::KillChain
+			| Self::BuildChain
+			| Self::ArsenalOs
 			| Self::Manufacturing => fallback_subagent_turns.clamp(20, 40),
 		}
 	}
@@ -694,6 +727,9 @@ mod tests {
 		assert_eq!(SwarmRole::parse("ordnance"), SwarmRole::Munitions);
 		assert_eq!(SwarmRole::parse("tactical"), SwarmRole::Tactics);
 		assert_eq!(SwarmRole::parse("spacecraft"), SwarmRole::Aerospace);
+		assert_eq!(SwarmRole::parse("f2t2ea"), SwarmRole::KillChain);
+		assert_eq!(SwarmRole::parse("buildchain"), SwarmRole::BuildChain);
+		assert_eq!(SwarmRole::parse("factory_software"), SwarmRole::ArsenalOs);
 
 		for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
 			assert!(!role.mutates_workspace());

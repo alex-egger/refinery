@@ -86,6 +86,12 @@ pub(crate) const TACTICS_ANALYSIS: &str =
 	include_str!("../../skills/tactics-analysis/SKILL.md");
 pub(crate) const AEROSPACE_ENGINEERING: &str =
 	include_str!("../../skills/aerospace-engineering/SKILL.md");
+pub(crate) const KILL_CHAIN_ANALYSIS: &str =
+	include_str!("../../skills/kill-chain-analysis/SKILL.md");
+pub(crate) const BUILD_CHAIN_ANALYSIS: &str =
+	include_str!("../../skills/build-chain-analysis/SKILL.md");
+pub(crate) const ARSENAL_OS_ANALYSIS: &str =
+	include_str!("../../skills/arsenal-os-analysis/SKILL.md");
 /// No role carries this one. A specialist loads it when it meets a justification book.
 pub(crate) const BUDGET_WALK: &str = include_str!("../../skills/budget-walk/SKILL.md");
 
@@ -124,6 +130,9 @@ pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("munitions-analysis", MUNITIONS_ANALYSIS),
 	("tactics-analysis", TACTICS_ANALYSIS),
 	("aerospace-engineering", AEROSPACE_ENGINEERING),
+	("kill-chain-analysis", KILL_CHAIN_ANALYSIS),
+	("build-chain-analysis", BUILD_CHAIN_ANALYSIS),
+	("arsenal-os-analysis", ARSENAL_OS_ANALYSIS),
 	("budget-walk", BUDGET_WALK),
 ];
 

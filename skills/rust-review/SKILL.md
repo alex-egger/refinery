@@ -35,6 +35,12 @@ description: Reading a Rust crate and saying what is wrong with it: ownership an
 2. Measure before changing: a timing in the crate's own tests, or a benchmark it already has.
 3. Then the usual: an allocation in a hot loop, a `String` where a `&str` would do, an iterator chain against an index, a `Vec` with no reserve. No `unsafe` for speed without a benchmark that shows the need.
 
+## The build chain of a change
+
+1. Define, design, source, assemble, test and deploy: the industrial loop, and a crate runs it too. Place each finding on it: a requirement nobody wrote down (define), a design that cannot hold (design), a dependency that is unmaintained, yanked or unlicensed (source), a module boundary, a trait or a feature flag that does not compose (assemble), a test that would not catch it (test), a release, a version or a compatibility promise at risk (deploy).
+2. The loop's rule: stay open while the design is still being learned, lock only when a change has earned a release, and reopen cheaply. A finding that would reopen a locked design ranks above one that would not, and its fix is the smallest change that keeps the next one cheap.
+3. For the change you recommend, say what it has to reach before it is done, as a factory change reaches the bill of materials: the call sites, the tests, the documentation, the changelog.
+
 ## Sources and citations
 
 - The reference, the book and the API guidelines: `docs_search` finds a page and `web_fetch` reads it. What `web_fetch` keeps is a source with a number: cite it as `[S12]`.
@@ -51,4 +57,4 @@ description: Reading a Rust crate and saying what is wrong with it: ownership an
 
 - Findings ranked: unsound, then a bug, then the API, then speed, then style. One per line: `path:line`, what is wrong, and the change.
 - Each finding with its evidence: the compiler's message, the line, or the benchmark.
-- Say what was not read, and what could not be run because a tool is not on this machine.
+- Each finding on the build chain: the stage it belongs to, and whether its fix reopens a locked design or not.

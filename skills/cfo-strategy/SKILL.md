@@ -42,6 +42,12 @@ description: The books, and what they mean for the run. Load for "runway", "burn
 - A cap table: the fully diluted count, the option pool, what a round does to each holder, and the preference stack in a sale.
 - The ratios, with their limits: current and quick, debt over EBITDA, interest coverage, gross margin, the rule of forty.
 
+## The build chain, as money
+
+1. Define, design, source, assemble, test and deploy: each stage has a budget line and a gate. Lay the spend out by stage, and say at which gate the design is meant to lock.
+2. A chain that locks too early spends on rework; one that never locks spends on change. Put a number on each, from the record: a rework cost, an engineering-change cost, a delay's cost per month.
+3. The gate's rule: lock when a design has earned high-rate production, on evidence (a test passed, a rate held, a first-pass yield), not on a calendar. Fund the loop back from the field to the design, and say what it costs not to.
+
 ## Rules
 
 - One-offs are labelled as one-offs, in both directions. No smoothing, and no help presenting a number as other than it is.
@@ -54,4 +60,5 @@ description: The books, and what they mean for the run. Load for "runway", "burn
 - Every figure with its source: the statement and the line, or the file and the column.
 - The assumptions, one to a line, and what would change the answer.
 - What the books cannot tell you.
+- The spend by stage of the build chain, and the gate each figure stands at.
 - A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.
