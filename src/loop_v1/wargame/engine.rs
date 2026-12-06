@@ -9,12 +9,12 @@
 //!
 //! One concern a file: the seam here — the handle the TUI holds, and the tasks that start
 //! a game — the referee under [`ruling`], a side's run under [`side`], the machine and its
-//! loop under [`machine`], the after-action leaf under [`after_action`], and the tests
-//! beside them under `tests`.
+//! loop under [`machine`], the after-action leaf under [`after_action`], the white cell under
+//! [`white_cell`], and the tests beside them under `tests`.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 
 use crate::loop_v1::{
 	dotenv::Env,
@@ -23,15 +23,18 @@ use crate::loop_v1::{
 };
 
 mod after_action;
-mod machine;
-mod ruling;
-mod side;
+pub(crate) mod machine;
+pub(crate) mod ruling;
+pub(crate) mod side;
 #[cfg(test)]
 mod tests;
+mod white_cell;
 
-use machine::{GameEvent, GameSeed, GameSummary, play};
+use machine::play;
+pub(crate) use machine::{GameEvent, GameSeed, GameSummary};
 use ruling::{ParsedRuling, Referee, parse_rulings};
-use side::{RealRunner, SideRunner};
+pub(crate) use side::{RealRunner, SideRunner};
+pub(crate) use white_cell::rule_the_table;
 
 /// The most turns of run one side gets. A side that argues this long is not playing a move.
 const SIDE_MAX_TURNS: usize = 30;
@@ -41,14 +44,22 @@ const SIDE_MAX_TOKENS: u64 = 250_000;
 /// What the TUI holds: the events to await, and where the referee's lines go.
 #[derive(Clone)]
 pub(crate) struct GameHandle {
-	events: watch::Receiver<GameEvent>,
+	/// The game's events, taken once. A channel and not a snapshot, so a listener reads every
+	/// table in the order it was sent, and none is coalesced away.
+	events: Arc<Mutex<Option<mpsc::UnboundedReceiver<GameEvent>>>>,
 	rulings: mpsc::UnboundedSender<ParsedRuling>,
+	/// What the game's runs have spent so far, shared with the machine as it plays.
+	spent: Arc<Mutex<f64>>,
 }
 
 impl GameHandle {
-	/// A receiver of the game's events: `MovesTable`, `AwaitingRuling`, `Finished`.
-	pub(crate) fn subscribe(&self) -> watch::Receiver<GameEvent> {
-		self.events.clone()
+	/// The receiver of the game's events, in the order the machine sent them. A second call
+	/// finds it taken: one listener reads a game.
+	pub(crate) fn subscribe(&self) -> Option<mpsc::UnboundedReceiver<GameEvent>> {
+		self.events
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.take()
 	}
 
 	/// Hand in rulings, `<n> ok|part|fail - reason`, one a line. The count accepted comes back,
@@ -61,6 +72,19 @@ impl GameHandle {
 			let _ = self.rulings.send(ruling);
 		}
 		Ok(count)
+	}
+
+	/// Hand in rulings that are already parsed — the white cell's. A ruling for a move that does
+	/// not want one is dropped by the machine, which is what keeps a late word harmless.
+	pub(crate) fn submit_ruling_list(&self, rulings: &[ParsedRuling]) {
+		for ruling in rulings {
+			let _ = self.rulings.send(ruling.clone());
+		}
+	}
+
+	/// What the game's runs have spent so far, as the machine has recorded it.
+	pub(crate) fn spent_usd(&self) -> f64 {
+		*self.spent.lock().unwrap_or_else(|error| error.into_inner())
 	}
 }
 
@@ -90,8 +114,9 @@ pub(crate) fn spawn_game_with<R: SideRunner>(
 	GameHandle,
 	tokio::task::JoinHandle<Result<GameSummary, String>>,
 ) {
-	let (events_tx, events) = watch::channel(GameEvent::Idle);
+	let (events_tx, events) = mpsc::unbounded_channel();
 	let (rulings_tx, rulings_rx) = mpsc::unbounded_channel();
+	let spent = seed.spent.clone();
 	let run =
 		async move { play(seed, store, runner, Referee::Lines(rulings_rx), events_tx).await };
 	let join = match scope {
@@ -100,8 +125,9 @@ pub(crate) fn spawn_game_with<R: SideRunner>(
 	};
 	(
 		GameHandle {
-			events,
+			events: Arc::new(Mutex::new(Some(events))),
 			rulings: rulings_tx,
+			spent,
 		},
 		join,
 	)

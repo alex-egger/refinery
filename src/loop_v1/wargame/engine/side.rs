@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use rig::tool::RegisteredTool;
 
-use crate::loop_v1::wargame::tools::{AnalysisSlot, MoveSlot};
+use crate::loop_v1::wargame::tools::{AnalysisSlot, MoveSlot, RulingSlot};
 use crate::loop_v1::{
 	budget::SubagentRunLimits,
 	dotenv::Env,
@@ -33,6 +33,11 @@ pub(crate) enum EndTool {
 	Analysis {
 		tool: RegisteredTool,
 		slot: AnalysisSlot,
+	},
+	/// The white cell's `rule`: one ruling a call, and the run ends when the table is whole.
+	Rule {
+		tool: RegisteredTool,
+		slot: RulingSlot,
 	},
 	/// The run ends in prose: its output is the report.
 	None,
@@ -73,7 +78,9 @@ impl SideRunner for RealRunner {
 			prompt: run.prompt,
 			tools: run.tools,
 			extra_tools: match run.end_tool {
-				EndTool::Move { tool, .. } | EndTool::Analysis { tool, .. } => vec![tool],
+				EndTool::Move { tool, .. }
+				| EndTool::Analysis { tool, .. }
+				| EndTool::Rule { tool, .. } => vec![tool],
 				EndTool::None => Vec::new(),
 			},
 			model: run.model,

@@ -3,33 +3,40 @@
 //!
 //! Nothing a game does plans a real operation: every side's instructions carry the rules that
 //! say so, a move is an argument in a game, and the game is not a forecast. The ground truth of
-//! a scenario never reaches a side's context; the referee is a person, and the seam for the TUI
-//! is [`engine::GameHandle`] — events to await, and rulings to hand in.
+//! a scenario never reaches a side's context; the referee is the person at the table, or — when
+//! a tab hands its tables over with `/game auto` — the white-cell leaf under [`engine`]. The
+//! seam for the TUI is [`engine::GameHandle`] — events to await, and rulings to hand in — and
+//! the per-tab state the commands and the loop share lives under [`tabs`].
 
 pub(crate) mod cli;
 pub(crate) mod log;
-
-// The game's machinery is the seam the TUI's `/game` step takes: it plays games, feeds rulings
-// through the handle and runs the after-action leaf. Nothing outside this step's tests calls it
-// yet, so its unused-in-a-lib-build warnings are stilled here, in one place each.
+// The game's machinery is the seam the TUI takes: `/wargame` starts a game through `tabs`,
+// the loop awaits the machine's events through it, and `/game` rules, ends, logs and exports.
+// What only the machine's own tests still reach — the headless referee, a run's spare arms —
+// has its unused-in-a-lib-build warnings stilled here, in one place each.
 #[allow(
 	dead_code,
-	reason = "the TUI's `/game` step plays games through this machinery"
+	reason = "the headless referee and the spare run arms stay for the tests"
 )]
 pub(crate) mod briefing;
 #[allow(
 	dead_code,
-	reason = "the TUI's `/game` step plays games through this machinery"
+	reason = "the headless referee and the spare run arms stay for the tests"
 )]
 pub(crate) mod engine;
 #[allow(
 	dead_code,
-	reason = "the TUI's `/game` step loads scenarios through this parser"
+	reason = "the headless referee and the spare run arms stay for the tests"
 )]
 pub(crate) mod scenario;
 #[allow(
 	dead_code,
-	reason = "the TUI's `/game` step plays sides through these tools"
+	reason = "the headless referee and the spare run arms stay for the tests"
+)]
+pub(crate) mod tabs;
+#[allow(
+	dead_code,
+	reason = "the headless referee and the spare run arms stay for the tests"
 )]
 pub(crate) mod tools;
 

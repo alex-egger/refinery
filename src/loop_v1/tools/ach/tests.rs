@@ -9,7 +9,7 @@ use super::actions::citation;
 use super::render::TOTAL_ROW;
 use super::score::{cells_that_overturn, flat_rows, rows_that_change_the_leader, scored};
 use super::*;
-use crate::loop_v1::memory::{NewSource, Origin, Store, Unit};
+use crate::loop_v1::memory::{NewSource, Origin, Store, TAKEN, Unit, reset_for_tests};
 
 fn app(pool: SqlitePool) -> Store {
 	Store::on(pool, "/work/app")
@@ -472,9 +472,18 @@ async fn a_show_with_no_matrix_says_how_one_is_started(pool: SqlitePool) {
 }
 
 #[tokio::test]
+#[allow(
+	clippy::await_holding_lock,
+	reason = "the test takes its turn with the one installed file"
+)]
 async fn with_no_file_open_the_tool_says_so_in_one_sentence() {
+	// The reason is read from the run's one memory file, so the test takes the turn the tests
+	// that open one take, and starts from no file.
+	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
+	reset_for_tests();
 	assert_eq!(
 		says(ach_in(&args("show"), By::Model, None).await),
 		"ach: the memory file is not open in this run"
 	);
+	reset_for_tests();
 }

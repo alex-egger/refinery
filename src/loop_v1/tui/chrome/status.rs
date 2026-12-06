@@ -16,8 +16,10 @@ use crate::loop_v1::tui::{
 
 /// Build the one status line under the input box: what is happening (or which keys apply) on
 /// the left when `hints` is set (the deck over the box carries them otherwise), session facts
-/// on the right. When the line is too narrow, the facts on the right are kept and whole hints
-/// are dropped from the left; if the facts alone do not fit, the least important fact goes first.
+/// on the right. When the tab's game waits for a ruling, its ask takes the hints' place until
+/// every move is ruled. When the line is too narrow, the facts on the right are kept and whole
+/// hints are dropped from the left; if the facts alone do not fit, the least important fact goes
+/// first.
 pub(crate) fn build_status_line(
 	composer: &Composer,
 	status: &StatusSnapshot<'_>,
@@ -25,6 +27,7 @@ pub(crate) fn build_status_line(
 	width: u16,
 	tick: usize,
 	hints: bool,
+	game_ruling: Option<&str>,
 ) -> Line<'static> {
 	let dim = Style::default().fg(TEXT_DIM);
 	let muted = Style::default().fg(TEXT_MUTED);
@@ -76,17 +79,32 @@ pub(crate) fn build_status_line(
 						.add_modifier(Modifier::BOLD),
 				));
 			}
-			for (idx, (key, desc)) in composer.hints().iter().enumerate() {
-				let separator = if idx == 0 {
-					Span::raw(" ")
-				} else {
-					Span::styled(" · ", dim)
-				};
+			if let Some(ask) = game_ruling {
+				// A game is waiting on this tab, and the next line typed is a ruling, not a
+				// prompt. It says so where the key hints usually sit, until the table is ruled.
 				groups.push([
-					separator,
-					Span::styled((*key).to_string(), muted),
-					Span::styled(format!(" {desc}"), dim),
+					Span::raw(" "),
+					Span::styled(
+						ask.to_string(),
+						Style::default()
+							.fg(ACCENT_WARN)
+							.add_modifier(Modifier::BOLD),
+					),
+					Span::styled(String::new(), dim),
 				]);
+			} else {
+				for (idx, (key, desc)) in composer.hints().iter().enumerate() {
+					let separator = if idx == 0 {
+						Span::raw(" ")
+					} else {
+						Span::styled(" · ", dim)
+					};
+					groups.push([
+						separator,
+						Span::styled((*key).to_string(), muted),
+						Span::styled(format!(" {desc}"), dim),
+					]);
+				}
 			}
 			if let Some((idx, total)) = composer.history_position() {
 				left.push(Span::styled(format!("   hist {idx}/{total}"), dim));
@@ -394,7 +412,7 @@ mod tests {
 		for width in [42u16, 80, 120] {
 			let top = build_composer_top_border(width, b_col);
 			let bot = build_composer_bottom_border(width, b_col);
-			let status = build_status_line(&composer, &snapshot, None, width, 3, true);
+			let status = build_status_line(&composer, &snapshot, None, width, 3, true, None);
 
 			assert_eq!(top.width(), width as usize);
 			assert_eq!(bot.width(), width as usize);
@@ -407,8 +425,10 @@ mod tests {
 		let composer = Composer::default();
 		let queued = Vec::new();
 		let snapshot = snapshot(&queued);
-		let wide = build_status_line(&composer, &snapshot, None, 120, 0, true).to_string();
-		let narrow = build_status_line(&composer, &snapshot, None, 24, 0, true).to_string();
+		let wide =
+			build_status_line(&composer, &snapshot, None, 120, 0, true, None).to_string();
+		let narrow =
+			build_status_line(&composer, &snapshot, None, 24, 0, true, None).to_string();
 
 		assert!(wide.contains("glm-5.3"));
 		assert!(wide.contains("12,405 tok"));
@@ -422,7 +442,8 @@ mod tests {
 		let composer = Composer::default();
 		let queued = Vec::new();
 		let snapshot = snapshot(&queued);
-		let one = build_status_line(&composer, &snapshot, None, 120, 0, true).to_string();
+		let one =
+			build_status_line(&composer, &snapshot, None, 120, 0, true, None).to_string();
 		let two = build_status_line(
 			&composer,
 			&snapshot,
@@ -434,12 +455,41 @@ mod tests {
 			120,
 			0,
 			true,
+			None,
 		)
 		.to_string();
 
 		assert!(!one.contains("tabs"));
 		assert!(two.contains("1/3 tabs"));
 		assert!(two.contains("▶"));
+	}
+
+	#[test]
+	fn a_waiting_ruling_takes_the_hints_place_until_the_table_is_ruled() {
+		let composer = Composer::default();
+		let queued = Vec::new();
+		let snapshot = snapshot(&queued);
+		let waiting = build_status_line(
+			&composer,
+			&snapshot,
+			None,
+			160,
+			0,
+			true,
+			Some("awaiting your ruling (2 left): `<n> ok|part|fail - reason`, one a line"),
+		)
+		.to_string();
+		assert!(
+			waiting.contains("awaiting your ruling (2 left)"),
+			"{waiting:?}"
+		);
+		assert!(
+			!waiting.contains("alt+enter"),
+			"the key hints stand down: {waiting:?}"
+		);
+		let cleared =
+			build_status_line(&composer, &snapshot, None, 160, 0, true, None).to_string();
+		assert!(cleared.contains("alt+enter"), "{cleared:?}");
 	}
 
 	#[test]

@@ -51,6 +51,8 @@ impl AgentLoop {
 		rt.block_on(async {
 			// Validate the configuration before entering raw mode so config errors exit cleanly.
 			let env = Env::new()?;
+			// A game's default cap and its white cell read what this run booted with.
+			crate::loop_v1::wargame::tabs::install_env(env.clone());
 			let mut tui = InlineTui::new()?;
 			let mut term_rx = tui.spawn_event_reader();
 
@@ -274,6 +276,8 @@ impl AgentLoop {
 		});
 		let mut watch_first_tick = watch_tick.is_some();
 		let (watch_tx, mut watch_rx) = mpsc::unbounded_channel::<String>();
+		// The games the tabs play arrive here, one notice at a time, whatever tab they run in.
+		let mut game_rx = crate::loop_v1::wargame::tabs::subscribe();
 
 		'session: loop {
 			if let Some(toggle) = pending_mcp.take() {
@@ -480,6 +484,13 @@ impl AgentLoop {
 						dirty = true;
 					}
 
+					Some(notice) = game_rx.recv() => {
+						// A tab's game says something: its table, its ask for a ruling, or the
+						// white cell standing down. It draws in the tab that plays it.
+						super::commands::game::render_notice(&mut tui, notice)?;
+						dirty = true;
+					}
+
 					maybe_ev = term_rx.recv() => {
 						let Some(ev) = maybe_ev else {
 							break 'session;
@@ -582,6 +593,26 @@ impl AgentLoop {
 													).await? == session::SessionAction::Quit
 													{
 														break 'session;
+													}
+												} else if crate::loop_v1::wargame::tabs::hint_for(active_id).is_some() {
+													// The tab's game waits on its table, so the
+													// line is a ruling and not a prompt: it goes
+													// to the game, and nothing reaches the model.
+													let handed = crate::loop_v1::wargame::tabs::with_game(active_id, |game| game.handle.clone());
+													match handed
+														.map(|handle| handle.submit_rulings(&input))
+													{
+														Some(Ok(_)) => {}
+														Some(Err(sentence)) => {
+															// The parser's own sentence: the game
+															// keeps waiting, and says so on its hint.
+															tui.commit_error(&sentence)?;
+														}
+														None => {
+															tui.commit_error(
+																"no game waits in this tab: send the prompt again",
+															)?;
+														}
 													}
 												} else {
 													recall_for_first_prompt(

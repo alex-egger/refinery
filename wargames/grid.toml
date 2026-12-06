@@ -51,7 +51,7 @@ the utility has reviewed in a year, and it knows the jump zone brokers every ses
 the jump zone and the historian sees it twice. Its assumption, held silently, is that blue's \
 first-turn move will spend its budget on the corporate network's sign-in rules and leave the \
 jump zone unwatched one turn more."""
-skill = "matrix-game"
+skill = "cyber-tabletop"
 
 [sides.blue]
 name = "The blue cell"
@@ -73,4 +73,4 @@ The blue cell knows the historian is real but unread: nobody has a hunt schedule
 ops sensors' feed was switched on last quarter and never tuned. Its assumption, held \
 silently, is that the red cell will stay on the corporate side as long as it can, so a \
 first-turn move spent on the jump zone would be spent a turn early."""
-skill = "matrix-game"
+skill = "cyber-tabletop"

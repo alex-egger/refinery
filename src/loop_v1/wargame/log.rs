@@ -77,10 +77,6 @@ pub(crate) fn render(game: &GameRow, sides: &[StoredSide], moves: &[StoredMove])
 }
 
 /// The file a played game is written to: `wargames/<slug>-<date>.md` under `root`.
-#[allow(
-	dead_code,
-	reason = "the engine writes the log there; the TUI's `/game` step reads it"
-)]
 pub(crate) fn markdown_path(root: &Path, game: &GameRow) -> PathBuf {
 	let date = crate::loop_v1::memory::date_of(&game.started_at).unwrap_or("undated");
 	root.join("wargames")
@@ -88,24 +84,30 @@ pub(crate) fn markdown_path(root: &Path, game: &GameRow) -> PathBuf {
 }
 
 /// Render `game` whole and write it to its file in the workspace, and give the path back.
-#[allow(
-	dead_code,
-	reason = "the engine writes the log there; the TUI's `/game` step reads it"
-)]
 pub(crate) async fn write_game_file(
 	store: &Arc<Store>,
 	game: &GameRow,
 	root: &Path,
 ) -> std::io::Result<PathBuf> {
-	let sides = store.game_sides(game.id).await.unwrap_or_default();
-	let moves = store.game_moves(game.id).await.unwrap_or_default();
-	let text = render(game, &sides, &moves);
 	let path = markdown_path(root, game);
-	if let Some(dir) = path.parent() {
+	export_game_file(store, game, &path).await?;
+	Ok(path)
+}
+
+/// The whole log of one game, rendered from the store and written to `path`: the work the
+/// command line's `export` and the TUI's `/game export` share.
+pub(crate) async fn export_game_file(
+	store: &Arc<Store>,
+	game: &GameRow,
+	path: &Path,
+) -> std::io::Result<()> {
+	let text = render_game(store, game).await;
+	if let Some(dir) = path.parent()
+		&& !dir.as_os_str().is_empty()
+	{
 		std::fs::create_dir_all(dir)?;
 	}
-	std::fs::write(&path, text)?;
-	Ok(path)
+	std::fs::write(path, text)
 }
 
 /// The whole log of one game, rendered from the store: what `show` prints and `export` writes.

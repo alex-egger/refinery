@@ -341,6 +341,23 @@ mod parsing_tests {
 			ParsedCommand::Audit("listeners persistence")
 		);
 		assert_eq!(
+			parse_slash_command("/wargame strait"),
+			ParsedCommand::Wargame("strait")
+		);
+		assert_eq!(
+			parse_slash_command("/wargame scenarios/my-strait.toml"),
+			ParsedCommand::Wargame("scenarios/my-strait.toml")
+		);
+		assert_eq!(parse_slash_command("/game"), ParsedCommand::Game(""));
+		assert_eq!(
+			parse_slash_command("/game auto"),
+			ParsedCommand::Game("auto")
+		);
+		assert_eq!(
+			parse_slash_command("/game export wargames/the-log.md"),
+			ParsedCommand::Game("export wargames/the-log.md")
+		);
+		assert_eq!(
 			parse_slash_command("/tasks cancel 3"),
 			ParsedCommand::Tasks("cancel 3")
 		);
