@@ -46,7 +46,7 @@ pub(crate) use refinery_base::paths;
 mod prompt_invariant;
 pub mod proofpatch;
 pub(crate) mod redteam;
-pub(crate) mod session;
+pub(crate) use tools::session;
 pub(crate) mod skills;
 
 pub(crate) mod swarm;

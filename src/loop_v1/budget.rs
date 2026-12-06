@@ -20,7 +20,7 @@ pub use config::SharedBudget;
 pub use config::{
 	BudgetConfig, DEFAULT_ORCHESTRATOR_MAX_TURNS, DEFAULT_SUBAGENT_MAX_TURNS,
 	ENGINE_HARD_MAX_TURNS, GLOBAL_BUDGET, MAX_ORCHESTRATOR_TURNS_CEILING,
-	MAX_SUBAGENT_TURNS_CEILING, active_budget, with_session_budget, with_session_budget_sync,
+	MAX_SUBAGENT_TURNS_CEILING, active_budget,
 };
 pub use hook::BudgetEnforcementHook;
 pub use limits::{

@@ -59,7 +59,7 @@ use std::{
 	sync::{Arc, LazyLock},
 };
 
-use crate::loop_v1::session::current_session_workspace;
+use super::session::current_session_workspace;
 pub(crate) use crate::loop_v1::swarm::worktree::TaskScope;
 
 /// Directory names skipped by default in recursive directory listings, checkpoints, and `grep`.

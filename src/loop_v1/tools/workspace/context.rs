@@ -3,9 +3,9 @@
 use std::{path::PathBuf, sync::Arc};
 
 use crate::loop_v1::paths::CanonicalizeExt;
-use crate::loop_v1::session::current_session_workspace;
-use crate::loop_v1::swarm::contract::AutonomyEnvelope;
 use crate::loop_v1::swarm::worktree::TaskScope;
+use crate::loop_v1::tools::session::current_session_workspace;
+use refinery_base::AutonomyEnvelope;
 
 use super::verify::VerificationTracker;
 use super::{WORKSPACE_ROOT, WORKSPACE_VERIFY};
