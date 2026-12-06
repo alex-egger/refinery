@@ -43,6 +43,7 @@ mod budget;
 mod compaction;
 mod decide;
 mod dossier;
+pub(super) mod game;
 mod help;
 mod memory;
 mod parsing;
@@ -56,6 +57,7 @@ mod summary;
 mod tasks;
 #[cfg(test)]
 mod tests;
+mod wargame;
 mod watch;
 
 pub(super) use self::{
@@ -166,6 +168,8 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Redteam(arg) => redteam::handle_redteam_command(tui, arg)?,
 		ParsedCommand::Decide(arg) => decide::handle_decide_command(tui, arg).await?,
 		ParsedCommand::Audit(arg) => audit::handle_audit_command(tui, arg).await?,
+		ParsedCommand::Wargame(arg) => wargame::handle_wargame_command(tui, arg).await?,
+		ParsedCommand::Game(arg) => game::handle_game_command(tui, arg).await?,
 		ParsedCommand::Status => status::handle_status_command(tui)?,
 		ParsedCommand::Tools => {
 			let mcp_label = if mcp_connected.is_empty() {

@@ -4,6 +4,7 @@
 //! games, `show` prints one as the Markdown log it is, and `export` writes that log to a file.
 //! Starting a game is the TUI's; a game a shell can see has already been played.
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -101,8 +102,8 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 			let Some(game) = find_game(&store, &args[1]).await? else {
 				return Ok(ExitCode::FAILURE);
 			};
-			let text = log::render_game(&store, &game).await;
-			std::fs::write(&args[2], text)
+			log::export_game_file(&store, &game, Path::new(&args[2]))
+				.await
 				.map_err(|error| format!("cannot write '{}': {error}", args[2]))?;
 			println!("wrote {} (game #{}, {})", args[2], game.id, game.title,);
 		}

@@ -3,11 +3,11 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use futures::future::join_all;
 use rig::tool::RegisteredTool;
-use tokio::sync::watch;
+use tokio::sync::mpsc;
 
 use crate::loop_v1::wargame::{
 	briefing::{SIDE_TOOLS, SidePrompt, moves_table, side_instructions, side_prompt},
@@ -16,11 +16,12 @@ use crate::loop_v1::wargame::{
 };
 use crate::loop_v1::{
 	budget::SubagentRunLimits,
-	memory::{NewGame, NewMove, NewSide, Store, StoredMove},
+	memory::{NewGame, NewMove, NewSide, Store, StoredMove, WatchKind},
 	skills,
 	tools::workspace::workspace_root,
 };
 
+use super::after_action::run_after_action;
 use super::ruling::{ParsedRuling, Referee};
 use super::side::{EndTool, SideOutcome, SideRun, SideRunner};
 use super::{SIDE_MAX_TOKENS, SIDE_MAX_TURNS};
@@ -40,42 +41,54 @@ pub(crate) enum Phase {
 }
 
 /// What the game tells a listener. A TUI awaits these; the machine's own trace of phases is what
-/// the transition tests read.
+/// the transition tests read. Every event carries the state it is about, so a listener that
+/// missed an earlier one still draws what stands.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum GameEvent {
-	/// The value before the game begins.
-	Idle,
 	Started {
 		game_id: Option<i64>,
 		title: String,
 		turns: usize,
+		/// The sides by name, in file order.
+		sides: Vec<String>,
 	},
-	/// A turn's moves are in and committed; the table is as the log shows it.
+	/// A turn's moves are in and committed. A side that filed no move is named in `notes`.
 	MovesTable {
 		turn: usize,
-		table: String,
+		moves: Vec<StoredMove>,
+		notes: Vec<String>,
 	},
 	/// The referee is asked to rule; `unruled` names the moves that still want a ruling.
 	AwaitingRuling {
 		turn: usize,
-		table: String,
+		moves: Vec<StoredMove>,
 		unruled: Vec<i64>,
 	},
-	/// Rulings were applied; `unruled` counts what still wants one.
-	Ruled {
-		turn: usize,
-		unruled: usize,
-	},
+	/// Rulings were applied to the turn's table as carried; a move whose `outcome` is empty
+	/// still wants one.
+	Ruled { turn: usize, moves: Vec<StoredMove> },
 	Finished {
 		reason: String,
+		/// What went wrong beside the stop itself, as an after-action that did not run.
+		note: String,
+		turns_played: usize,
+		cost_usd: f64,
+		/// The file the log was written to, when a store kept the game.
+		written_to: Option<std::path::PathBuf>,
+		/// How many of the after-action's indicators became watches.
+		watches: usize,
 	},
 }
 
-/// A game to start: the scenario read, the name it is played under, and the cap it runs to.
+/// A game to start: the scenario read, the name it is played under, the cap it runs to, the
+/// cell the machine records what the runs spend into, so a listener can end the game honestly,
+/// and the minutes a watch made from this game's indicators waits between runs.
 pub(crate) struct GameSeed {
 	pub(crate) scenario: Scenario,
 	pub(crate) slug: String,
 	pub(crate) max_cost_usd: f64,
+	pub(crate) spent: Arc<Mutex<f64>>,
+	pub(crate) watch_minutes: u32,
 }
 
 /// What a played game came to.
@@ -96,7 +109,7 @@ pub(crate) struct GameSummary {
 struct Engine {
 	seed: GameSeed,
 	store: Option<Arc<Store>>,
-	events: watch::Sender<GameEvent>,
+	events: mpsc::UnboundedSender<GameEvent>,
 	phase: Phase,
 	phases: Vec<Phase>,
 	game_id: Option<i64>,
@@ -115,7 +128,7 @@ impl Engine {
 	fn new(
 		seed: GameSeed,
 		store: Option<Arc<Store>>,
-		events: watch::Sender<GameEvent>,
+		events: mpsc::UnboundedSender<GameEvent>,
 	) -> Self {
 		Self {
 			phases: vec![Phase::Idle],
@@ -131,6 +144,16 @@ impl Engine {
 			stop_reason: String::new(),
 			written_to: None,
 		}
+	}
+
+	/// Record what the runs have spent so far in the cell the handle reads, so `/game end` can
+	/// close a game at a figure the machine wrote itself.
+	fn note_spent(&self) {
+		*self
+			.seed
+			.spent
+			.lock()
+			.unwrap_or_else(|error| error.into_inner()) = self.cost;
 	}
 
 	fn emit(&self, event: GameEvent) {
@@ -203,6 +226,13 @@ impl Engine {
 			game_id: self.game_id,
 			title: self.seed.scenario.title.clone(),
 			turns: self.seed.scenario.turns,
+			sides: self
+				.seed
+				.scenario
+				.sides
+				.iter()
+				.map(|side| side.name.clone())
+				.collect(),
 		});
 		Ok(())
 	}
@@ -272,13 +302,13 @@ impl Engine {
 		runs: Vec<(String, MoveSlot, SideRun)>,
 		outcomes: Vec<SideOutcome>,
 	) {
-		let mut no_moves = String::new();
+		let mut no_moves: Vec<String> = Vec::new();
 		let mut turn_moves: Vec<StoredMove> = Vec::new();
 		for ((side_id, slot, _), outcome) in runs.into_iter().zip(outcomes) {
 			self.cost += outcome.cost_usd.max(0.0);
 			let Some(move_call) = slot.take() else {
-				no_moves.push_str(&format!(
-					"\n`{side_id}` did not move this turn: {}\n",
+				no_moves.push(format!(
+					"`{side_id}` did not move this turn: {}",
 					if outcome.note.is_empty() {
 						"the run ended without a move".to_string()
 					} else {
@@ -320,17 +350,17 @@ impl Engine {
 			});
 		}
 		self.moves.extend(turn_moves.iter().cloned());
-		let mut committed = moves_table(&turn_moves);
-		committed.push_str(&no_moves);
+		self.note_spent();
 		self.stand_in(Phase::AwaitingRuling { turn });
 		self.emit(GameEvent::MovesTable {
 			turn,
-			table: committed.clone(),
+			moves: turn_moves.clone(),
+			notes: no_moves.clone(),
 		});
 		let unruled = turn_moves.iter().map(|play| play.id).collect();
 		self.emit(GameEvent::AwaitingRuling {
 			turn,
-			table: committed,
+			moves: turn_moves,
 			unruled,
 		});
 	}
@@ -382,12 +412,16 @@ impl Engine {
 				}
 			}
 		}
-		let unruled = self
+		let turn_moves: Vec<StoredMove> = self
 			.moves
 			.iter()
-			.filter(|play| play.turn == turn as i64 && play.outcome.is_empty())
-			.count();
-		self.emit(GameEvent::Ruled { turn, unruled });
+			.filter(|play| play.turn == turn as i64)
+			.cloned()
+			.collect();
+		self.emit(GameEvent::Ruled {
+			turn,
+			moves: turn_moves,
+		});
 
 		let played_out = turn >= self.seed.scenario.turns;
 		let capped = self.cost >= self.seed.max_cost_usd;
@@ -425,32 +459,90 @@ impl Engine {
 		}
 	}
 
-	/// `AfterAction -> Done`: the game is closed, and its log written to the workspace.
-	async fn finish(&mut self) {
+	/// `AfterAction -> Done`: the game is closed, the after-action leaf writes its analysis
+	/// and its indicators, each queryable one becomes a watch, and the log is written to the
+	/// workspace with all of it in.
+	async fn finish(&mut self, runner: &impl SideRunner) {
 		if self.phase != Phase::AfterAction {
 			return;
 		}
+		let mut note = String::new();
+		let mut watches = 0usize;
 		if let (Some(store), Some(game_id)) = (&self.store, self.game_id) {
 			let _ = store
 				.finish_game(game_id, &self.stop_reason, self.cost)
 				.await;
 			if let Ok(Some(row)) = store.game_by_id(game_id).await {
-				self.written_to = crate::loop_v1::wargame::log::write_game_file(
-					store,
-					&row,
-					workspace_root().as_path(),
-				)
-				.await
-				.ok();
+				let slot = crate::loop_v1::wargame::tools::AnalysisSlot::default();
+				if let Err(error) =
+					run_after_action(Arc::clone(store), &row, slot.clone(), runner).await
+				{
+					note = format!("the after-action leaf did not run: {error}");
+				} else {
+					match store.indicators_for_watch(game_id).await {
+						Ok(indicators) => {
+							for indicator in indicators {
+								let named = format!(
+									"{} #{id}: {text}",
+									self.seed.slug,
+									id = game_id,
+									text = indicator.text,
+								);
+								if store
+									.add_watch(
+										&named,
+										WatchKind::Search,
+										&indicator.query,
+										"",
+										self.seed.watch_minutes.max(1) as i64,
+									)
+									.await
+									.unwrap_or(None)
+									.is_some()
+								{
+									watches += 1;
+								}
+							}
+						}
+						Err(error) => {
+							note =
+								format!("the game's indicators could not be read ({error})");
+						}
+					}
+				}
+				// The row is read again, so the log carries the analysis the leaf wrote.
+				if let Ok(Some(closed)) = store.game_by_id(game_id).await {
+					self.written_to = crate::loop_v1::wargame::log::write_game_file(
+						store,
+						&closed,
+						workspace_root().as_path(),
+					)
+					.await
+					.ok();
+				}
 			}
 		}
+		self.note_spent();
 		let reason = if self.stop_reason.is_empty() {
 			"finished".to_string()
 		} else {
 			self.stop_reason.clone()
 		};
+		let turns_played = self
+			.moves
+			.iter()
+			.map(|play| play.turn as usize)
+			.max()
+			.unwrap_or(0);
 		self.stand_in(Phase::Done);
-		self.emit(GameEvent::Finished { reason });
+		self.emit(GameEvent::Finished {
+			reason,
+			note,
+			turns_played,
+			cost_usd: self.cost,
+			written_to: self.written_to.clone(),
+			watches,
+		});
 	}
 
 	fn summary(&self) -> GameSummary {
@@ -478,7 +570,7 @@ pub(crate) async fn play(
 	store: Option<Arc<Store>>,
 	runner: impl SideRunner,
 	mut referee: Referee,
-	events: watch::Sender<GameEvent>,
+	events: mpsc::UnboundedSender<GameEvent>,
 ) -> Result<GameSummary, String> {
 	let mut game = Engine::new(seed, store, events);
 	game.begin().await?;
@@ -487,7 +579,7 @@ pub(crate) async fn play(
 			Phase::Idle => return Err("the game never began".into()),
 			Phase::Running { turn } => game.play_turn(&runner, turn).await,
 			Phase::AwaitingRuling { turn } => game.collect_rulings(&mut referee, turn).await,
-			Phase::AfterAction => game.finish().await,
+			Phase::AfterAction => game.finish(&runner).await,
 			Phase::Done => break,
 		}
 	}

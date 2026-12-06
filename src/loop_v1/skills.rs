@@ -106,6 +106,12 @@ pub(crate) const MATRIX_GAME: &str = include_str!("../../skills/matrix-game/SKIL
 /// No role carries this one. The four leaves of `/redteam` are briefed with it, one stance
 /// each: the adversary, the assumptions, the effects and the steelman.
 pub(crate) const RED_TEAM: &str = include_str!("../../skills/red-team/SKILL.md");
+/// No role carries this one. The game's referee runs under it: how a move is ruled `ok`,
+/// `part` or `fail`, with one reason a reader can check against the table.
+pub(crate) const WHITE_CELL: &str = include_str!("../../skills/white-cell/SKILL.md");
+/// No role carries this one. A side of a cyber tabletop loads it when its scenario names it:
+/// the technique, the telemetry it would leave, the control that meets it.
+pub(crate) const CYBER_TABLETOP: &str = include_str!("../../skills/cyber-tabletop/SKILL.md");
 
 // The built-in methods' index, generated from the one specialist list: each specialist
 // carries the skill that is its method, then the methods no role carries.
@@ -113,6 +119,8 @@ pub(crate) const BUILTINS: &[(&str, &str)] = for_each_specialist!(skill_builtin_
 {
 	("budget-walk", BUDGET_WALK),
 	("matrix-game", MATRIX_GAME),
+	("white-cell", WHITE_CELL),
+	("cyber-tabletop", CYBER_TABLETOP),
 	("red-team", RED_TEAM),
 });
 

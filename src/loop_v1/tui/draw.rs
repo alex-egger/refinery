@@ -311,7 +311,7 @@ impl InlineTui {
 
 			// 6. Status line, always the last row. It carries the key hints only when the terminal
 			// is too small for the deck, and counts the tabs only when there is no rule to stand
-			// them on.
+			// them on. A game waiting on this tab for a ruling says so in their place.
 			let status_line = build_status_line(
 				composer,
 				status,
@@ -323,6 +323,7 @@ impl InlineTui {
 				area.width,
 				tick,
 				geo.perch_h == 0,
+				crate::loop_v1::wargame::tabs::hint_for(workbench.active_id()).as_deref(),
 			);
 			frame.render_widget(
 				Paragraph::new(status_line),

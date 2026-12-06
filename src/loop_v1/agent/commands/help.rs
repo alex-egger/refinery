@@ -88,6 +88,20 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("/wargame <scenario>    ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — start a game in this tab, with you as its referee",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/game [auto|end|log|export]", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — the game in this tab: hand rulings to a white cell, end it, its log",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("/redteam <file|text>     ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — four stances argue against your document; the ranked report lands when done",

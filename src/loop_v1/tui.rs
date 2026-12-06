@@ -17,6 +17,7 @@
 //! - [`composer`]: Modal Vim + Readline multiline prompt editor.
 //! - [`deck`]: The status deck over the input box: activity, backoff, context.
 //! - [`draw`]: The frame itself: header, transcript tail, live region, deck, input box, and status line.
+//! - [`game`]: What a wargame draws: the moves table, the ruling ask, and a game's open and close.
 //! - [`layout`]: Pure geometry for one frame: the row budgets and bottom-anchored layout.
 //! - [`mascot`]: Ember, the salamander on the top rule, who reacts to the agent.
 //! - [`render`]: Live region previews, Markdown conversion, and JSON/tool syntax highlighting.
@@ -30,6 +31,7 @@ mod chrome;
 mod composer;
 mod deck;
 mod draw;
+pub(crate) mod game;
 mod layout;
 mod mascot;
 pub(crate) mod render;

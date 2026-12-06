@@ -3,10 +3,11 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sqlx::SqlitePool;
-use tokio::sync::watch;
+use tokio::sync::mpsc;
 
 use super::after_action::run_after_action;
 use super::machine::{GameEvent, GameSeed, Phase, play};
@@ -33,6 +34,17 @@ fn scenario() -> Scenario {
 		 cannot = \"No mines.\"\nprivate = \"Red's own.\"\n",
 	)
 	.expect("a valid scenario")
+}
+
+/// The seed a test plays: a dollar of headroom, and watches that would wait a quarter hour.
+fn seed(scenario: Scenario) -> GameSeed {
+	GameSeed {
+		scenario,
+		slug: "test".into(),
+		max_cost_usd: 1.0,
+		spent: Arc::new(Mutex::new(0.0)),
+		watch_minutes: 15,
+	}
 }
 
 /// A runner whose sides file one move a turn from a script, or none at all.
@@ -93,6 +105,8 @@ impl SideRunner for Fake {
 				}
 				SideOutcome::default()
 			}
+			// The white cell is driven by its own tests; the sides' fake never meets one.
+			EndTool::Rule { .. } => SideOutcome::default(),
 			EndTool::None => SideOutcome::default(),
 		}
 	}
@@ -144,12 +158,8 @@ fn script_two_turns() -> BTreeMap<usize, BTreeMap<String, Option<&'static str>>>
 
 #[tokio::test]
 async fn a_whole_game_walks_every_transition_in_order() {
-	let (events, _watcher) = watch::channel(GameEvent::Idle);
-	let seed = GameSeed {
-		scenario: scenario(),
-		slug: "test".into(),
-		max_cost_usd: 1.0,
-	};
+	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
+	let seed = seed(scenario());
 	let summary = play(
 		seed,
 		None,
@@ -189,12 +199,8 @@ async fn a_whole_game_walks_every_transition_in_order() {
 
 #[tokio::test]
 async fn a_side_that_does_not_move_is_said_so_and_the_game_goes_on() {
-	let (events, _watcher) = watch::channel(GameEvent::Idle);
-	let seed = GameSeed {
-		scenario: scenario(),
-		slug: "test".into(),
-		max_cost_usd: 1.0,
-	};
+	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
+	let seed = seed(scenario());
 	let mut script = script_two_turns();
 	script.get_mut(&1).unwrap().insert("red".to_string(), None);
 	let summary = play(seed, None, Fake::game(script), Ruler::rules_all(), events)
@@ -210,12 +216,10 @@ async fn a_side_that_does_not_move_is_said_so_and_the_game_goes_on() {
 
 #[tokio::test]
 async fn the_cost_cap_stops_the_game_and_says_so() {
-	let (events, _watcher) = watch::channel(GameEvent::Idle);
-	let seed = GameSeed {
-		scenario: scenario(),
-		slug: "test".into(),
-		max_cost_usd: 0.2,
-	};
+	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
+	let mut capped = seed(scenario());
+	capped.max_cost_usd = 0.2;
+	let seed = capped;
 	let summary = play(
 		seed,
 		None,
@@ -244,12 +248,8 @@ async fn the_cost_cap_stops_the_game_and_says_so() {
 
 #[tokio::test]
 async fn an_unruled_move_is_asked_for_again() {
-	let (events, _watcher) = watch::channel(GameEvent::Idle);
-	let seed = GameSeed {
-		scenario: scenario(),
-		slug: "test".into(),
-		max_cost_usd: 1.0,
-	};
+	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
+	let seed = seed(scenario());
 	let mut script = script_two_turns();
 	script.remove(&2);
 	let ruler = Ruler {
@@ -273,14 +273,9 @@ async fn an_unruled_move_is_asked_for_again() {
 
 #[tokio::test]
 async fn the_seam_plays_a_whole_game_through_the_handle() {
-	let seed = GameSeed {
-		scenario: scenario(),
-		slug: "test".into(),
-		max_cost_usd: 1.0,
-	};
+	let seed = seed(scenario());
 	let (handle, join) = spawn_game_with(seed, None, Fake::game(script_two_turns()), None);
-	let mut events = handle.subscribe();
-	assert_eq!(*events.borrow(), GameEvent::Idle);
+	let mut events = handle.subscribe().expect("the events are taken once");
 	// The first table: two moves, numbered without a store as 1 and 2. Rulings may arrive
 	// before the table does; the game takes them when it gets there.
 	assert!(
@@ -292,8 +287,8 @@ async fn the_seam_plays_a_whole_game_through_the_handle() {
 	assert!(handle.submit_rulings("3 whatever - no").is_err());
 	let mut awaiting = 0;
 	let mut finished = None;
-	while let Ok(()) = events.changed().await {
-		match events.borrow().clone() {
+	while let Some(event) = events.recv().await {
+		match event {
 			GameEvent::AwaitingRuling { turn, unruled, .. } => {
 				awaiting += 1;
 				let lines = unruled
@@ -304,7 +299,7 @@ async fn the_seam_plays_a_whole_game_through_the_handle() {
 				assert_eq!(unruled.len(), 2, "turn {turn} table");
 				assert!(handle.submit_rulings(&lines).is_ok());
 			}
-			GameEvent::Finished { reason } => {
+			GameEvent::Finished { reason, .. } => {
 				finished = Some(reason);
 				break;
 			}
@@ -434,13 +429,9 @@ fn rulings_parse_and_refuse_with_the_line_named() {
 async fn a_game_whose_side_names_an_unknown_method_refuses() {
 	let mut seeded = scenario();
 	seeded.sides[0].skill = Some("not-a-method".into());
-	let (events, _watcher) = watch::channel(GameEvent::Idle);
+	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
 	let error = play(
-		GameSeed {
-			scenario: seeded,
-			slug: "test".into(),
-			max_cost_usd: 1.0,
-		},
+		seed(seeded),
 		None,
 		Fake::game(BTreeMap::new()),
 		Ruler::rules_all(),
@@ -450,4 +441,196 @@ async fn a_game_whose_side_names_an_unknown_method_refuses() {
 	.expect_err("refused");
 	assert!(error.contains("not-a-method"), "{error}");
 	assert!(error.contains("blue"), "{error}");
+}
+
+/// A two-turn game played through the handle, rendered as the user reads it: the same drawing
+/// functions the loop's game arm calls, over the events the machine emits. The lines the report
+/// quotes are asserted here.
+#[tokio::test]
+async fn a_two_turn_game_reads_as_the_lines_the_user_sees() {
+	let (handle, join) =
+		spawn_game_with(seed(scenario()), None, Fake::game(script_two_turns()), None);
+	let mut events = handle.subscribe().expect("the events are taken once");
+	let mut said: Vec<String> = Vec::new();
+	let mut stopped = None;
+	while let Some(event) = events.recv().await {
+		match event {
+			GameEvent::Started {
+				title,
+				sides,
+				turns,
+				..
+			} => said.extend(
+				crate::loop_v1::tui::game::started_lines(&title, &sides, turns)
+					.iter()
+					.map(|line| line.to_string()),
+			),
+			GameEvent::MovesTable { .. } => {}
+			GameEvent::AwaitingRuling {
+				turn,
+				moves,
+				unruled,
+			} => {
+				let mut lines = crate::loop_v1::tui::game::moves_lines(turn, &moves, &[]);
+				lines.push(crate::loop_v1::tui::game::ruling_ask(&unruled));
+				said.extend(lines.iter().map(|line| line.to_string()));
+				// The user's next line is a ruling, not a prompt: one a move, as the ask said.
+				let reply = unruled
+					.iter()
+					.map(|id| format!("{id} ok - the argument stands on the givens"))
+					.collect::<Vec<_>>()
+					.join("\n");
+				handle.submit_rulings(&reply).expect("the line is a ruling");
+			}
+			GameEvent::Ruled { turn, moves } => said.extend(
+				crate::loop_v1::tui::game::moves_lines(turn, &moves, &[])
+					.iter()
+					.map(|line| line.to_string()),
+			),
+			GameEvent::Finished {
+				reason,
+				note,
+				turns_played,
+				cost_usd,
+				written_to,
+				watches,
+			} => {
+				said.extend(
+					crate::loop_v1::tui::game::finished_lines(
+						&reason,
+						&note,
+						turns_played,
+						cost_usd,
+						written_to.as_deref(),
+						watches,
+					)
+					.iter()
+					.map(|line| line.to_string()),
+				);
+				stopped = Some(reason);
+				break;
+			}
+		}
+	}
+	join.await.expect("the game task").expect("played");
+	assert_eq!(stopped, Some("played out".to_string()));
+	let said = said.join("\n");
+	for line in [
+		"the game is on: \"The Test Strait\" — Bluefleet vs Redmar · 2 turns",
+		"turn 1 · 2 moves · ruled by you",
+		"you are the referee: rule #1 and #2 — `<n> ok|part|fail - reason`, one a line",
+		"turn 1 · 2 moves · ruled by you",
+		"ok",
+		"the game is over: played out · 2 turns played · $0.4000 spent",
+		"no log was written: the memory file did not keep this game",
+		"no indicator of this game became a watch",
+	] {
+		assert!(said.contains(line), "missing `{line}` in:\n{said}");
+	}
+	assert!(
+		!said.contains("Yours alone") && !said.contains("Red's own"),
+		"no private brief reaches the user's lines:\n{said}"
+	);
+}
+
+/// A whole game on the memory file: the machine closes the row, the after-action leaf writes
+/// the analysis, each queryable indicator becomes one search watch named for the game, and the
+/// log carries all of it. The log's file is the test's own and is removed.
+#[sqlx::test]
+async fn a_whole_game_on_the_store_runs_the_after_action_makes_watches_and_writes_the_log(
+	pool: SqlitePool,
+) {
+	let store = store_on(pool);
+	let (events, mut seen) = mpsc::unbounded_channel::<GameEvent>();
+	let mut fake = Fake::game(script_two_turns());
+	fake.analysis = Some(WriteAnalysisArgs {
+		decision_points: vec!["Where the flight went first.".into()],
+		broken_assumptions: vec!["blue: the flight could be two places.".into()],
+		indicators: vec![
+			"blue: the flight's hours (patrol aircraft hours)".into(),
+			"red: an observation without a query".into(),
+		],
+	});
+	let summary = play(
+		seed(scenario()),
+		Some(Arc::clone(&store)),
+		fake,
+		Ruler::rules_all(),
+		events,
+	)
+	.await
+	.expect("played");
+	let game_id = summary.game_id.expect("the game is kept");
+	// The log was written, with the analysis in it and the moves ruled; the test leaves no file.
+	let path = summary.written_to.expect("the log's file");
+	let written = std::fs::read_to_string(&path).expect("the log is readable");
+	assert!(written.contains("# The Test Strait"), "{written}");
+	assert!(written.contains("Decision points"), "{written}");
+	assert!(written.contains("ok — stands on the givens"), "{written}");
+	let _ = std::fs::remove_file(&path);
+	// The finished event says what became of the game's indicators.
+	let mut last = None;
+	while let Ok(event) = seen.try_recv() {
+		last = Some(event);
+	}
+	let (turns_played, cost_usd, written_to, watches) = match last {
+		Some(GameEvent::Finished {
+			turns_played,
+			cost_usd,
+			written_to,
+			watches,
+			..
+		}) => (turns_played, cost_usd, written_to, watches),
+		other => panic!("the last event is the close: {other:?}"),
+	};
+	assert_eq!(turns_played, 2);
+	assert!((cost_usd - 0.4).abs() < 1e-9, "{cost_usd}");
+	assert_eq!(written_to, Some(path));
+	assert_eq!(watches, 1, "one indicator carries a query");
+	// The row is closed, the analysis is in it, and the watch is a search watch.
+	let row = store
+		.game_by_id(game_id)
+		.await
+		.expect("read")
+		.expect("there");
+	assert_eq!(row.stop_reason, "played out");
+	assert!(row.analysis.contains("Decision points"), "{}", row.analysis);
+	let for_watch = store.indicators_for_watch(game_id).await.expect("read");
+	assert_eq!(for_watch.len(), 1);
+	let named = store
+		.watch_named(&format!("test #{game_id}: the flight's hours"))
+		.await
+		.expect("read");
+	assert_eq!(
+		named.expect("the watch exists").kind,
+		crate::loop_v1::memory::WatchKind::Search
+	);
+}
+
+/// What the game's runs spend is recorded as it plays, so an end can close a game honestly at
+/// the figure the machine itself wrote.
+#[tokio::test]
+async fn the_runs_spending_is_recorded_as_the_game_plays() {
+	let game_seed = seed(scenario());
+	let spent = Arc::clone(&game_seed.spent);
+	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
+	let summary = play(
+		game_seed,
+		None,
+		Fake::game(script_two_turns()),
+		Ruler::rules_all(),
+		events,
+	)
+	.await
+	.expect("played");
+	assert!(
+		(summary.cost_usd - 0.4).abs() < 1e-9,
+		"{}",
+		summary.cost_usd
+	);
+	let recorded = *spent.lock().unwrap_or_else(|error| error.into_inner());
+	assert!(
+		(recorded - 0.4).abs() < 1e-9,
+		"the machine wrote what its runs spent: {recorded}"
+	);
 }

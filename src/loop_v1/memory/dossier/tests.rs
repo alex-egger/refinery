@@ -11,7 +11,10 @@ use super::{
 	NAME_MAX, Store, ToolExecutionError, cited_number, parse_day, parse_kind, parse_line,
 	parse_verb, resolve_entity,
 };
-use crate::loop_v1::memory::{Origin, sources::NewSource, sources::Unit};
+use crate::loop_v1::memory::{
+	Origin, TAKEN, reset_for_tests,
+	sources::{NewSource, Unit},
+};
 
 /// The day every kept source is backdated to, so the answers are compared exactly.
 const KEPT_ON: &str = "2026-12-01";
@@ -535,7 +538,15 @@ async fn an_entity_leaves_only_with_its_source_number_and_the_removal_says_what_
 }
 
 #[tokio::test]
+#[allow(
+	clippy::await_holding_lock,
+	reason = "the test takes its turn with the one installed file"
+)]
 async fn with_no_file_open_a_tool_answers_in_one_sentence() {
+	// The reason is read from the run's one memory file, so the test takes the turn the tests
+	// that open one take, and starts from no file.
+	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
+	reset_for_tests();
 	let said = dossier_add_in(
 		&DossierAddArgs {
 			kind: "person".to_string(),
@@ -577,6 +588,7 @@ async fn with_no_file_open_a_tool_answers_in_one_sentence() {
 			.starts_with("dossier_query answered nothing: the memory file is not open"),
 		"{said}"
 	);
+	reset_for_tests();
 }
 
 #[sqlx::test]

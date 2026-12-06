@@ -1,6 +1,7 @@
-//! The two typed tools a briefed wargame run ends itself with: a side's `make_move`, and the
-//! after-action leaf's `write_analysis`. Both leave their answer under [`FINAL_MARKER`], so the
-//! budget hook stops the run at the tool and no turn is spent on prose.
+//! The typed tools a briefed wargame run ends itself with: a side's `make_move`, the
+//! after-action leaf's `write_analysis`, and the white cell's `rule`. Each leaves its answer
+//! under [`FINAL_MARKER`] once its work is whole, so the budget hook stops the run at the tool
+//! and no turn is spent on prose.
 
 use std::sync::{Arc, Mutex};
 
@@ -8,8 +9,9 @@ use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::loop_v1::memory::{Analysis, BrokenAssumption, Indicator};
+use crate::loop_v1::memory::{Analysis, BrokenAssumption, Indicator, RulingWord};
 use crate::loop_v1::swarm::FINAL_MARKER;
+use crate::loop_v1::wargame::engine::ruling::ParsedRuling;
 
 /// One side's move, as the tool took it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,6 +181,155 @@ impl Tool for WriteAnalysis {
 	}
 }
 
+/// Where the white cell's rulings land, owned by the caller that runs it. The slot knows the
+/// moves the table asked for: a ruling for a move that is not waiting is refused, and the run
+/// ends only once every one of them has a ruling.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RulingSlot {
+	pending: Arc<Mutex<Vec<i64>>>,
+	filed: Arc<Mutex<Vec<ParsedRuling>>>,
+}
+
+impl RulingSlot {
+	/// A slot for one table: `pending` are the numbers of the moves that want a ruling.
+	pub(crate) fn new(pending: Vec<i64>) -> Self {
+		Self {
+			pending: Arc::new(Mutex::new(pending)),
+			filed: Arc::new(Mutex::new(Vec::new())),
+		}
+	}
+
+	/// The rulings the white cell filed, in the order it filed them.
+	pub(crate) fn take(&self) -> Vec<ParsedRuling> {
+		std::mem::take(&mut self.filed.lock().unwrap_or_else(|error| error.into_inner()))
+	}
+
+	/// The numbers of the moves this table is waiting on, in table order.
+	#[cfg(test)]
+	pub(crate) fn pending_ids(&self) -> Vec<i64> {
+		self.pending
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.clone()
+	}
+
+	/// How many rulings have been filed so far.
+	pub(crate) fn filed_len(&self) -> usize {
+		self.filed
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.len()
+	}
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub(crate) struct RuleArgs {
+	/// The number of the move you are ruling, as the table names it.
+	pub r#move: i64,
+	/// The word for the move as argued: `ok`, `part` or `fail`, and nothing else.
+	pub outcome: String,
+	/// One sentence: the rule the move turns on and the fact it turns on, in words a reader can
+	/// check against the table.
+	pub reason: String,
+}
+
+/// The white cell's one way to file a ruling. Each call rules one move; when every move the
+/// table asked for has one, the answer carries [`FINAL_MARKER`] and the run ends.
+pub(crate) struct Rule {
+	pub(crate) slot: RulingSlot,
+}
+
+impl Tool for Rule {
+	const NAME: &'static str = "rule";
+	type Error = ToolExecutionError;
+	type Args = RuleArgs;
+	type Output = String;
+
+	fn description(&self) -> String {
+		"File your ruling on one move: its number from the table, the word (`ok`, `part` or \
+		 `fail`), and one reason a reader can check against the table. Call it once a move; when \
+		 every move that wants a ruling has one, your run ends."
+			.to_string()
+	}
+
+	fn parameters(&self) -> Value {
+		json!({"type":"object","required":["move","outcome","reason"],"properties":{
+			"move":{"type":"integer","description":"The number of the move you are ruling, as the table names it"},
+			"outcome":{"type":"string","enum":["ok","part","fail"],"description":"The word for the move as argued: ok, part or fail"},
+			"reason":{"type":"string","description":"One sentence: the rule the move turns on and the fact it turns on"}
+		}})
+	}
+
+	async fn call(
+		&self,
+		_ctx: &mut ToolContext,
+		args: Self::Args,
+	) -> Result<String, Self::Error> {
+		rule_in(&self.slot, &args)
+	}
+}
+
+/// The tool's engine, split from `call` so a test can drive it on a bare slot.
+pub(crate) fn rule_in(
+	slot: &RulingSlot,
+	args: &RuleArgs,
+) -> Result<String, ToolExecutionError> {
+	let word = RulingWord::parse(&args.outcome).ok_or_else(|| {
+		ToolExecutionError::other(format!(
+			"`{}` does not rule a move: the word is `ok`, `part` or `fail`, and nothing else",
+			args.outcome.trim()
+		))
+	})?;
+	let reason = args.reason.trim();
+	if reason.is_empty() {
+		return Err(ToolExecutionError::other(
+			"a ruling names its reason: the rule the move turns on and the fact it turns on, \
+			 one sentence a reader can check against the table",
+		));
+	}
+	let pending = slot
+		.pending
+		.lock()
+		.unwrap_or_else(|error| error.into_inner());
+	if !pending.contains(&args.r#move) {
+		return Err(ToolExecutionError::other(format!(
+			"move #{} is not waiting for a ruling at this table: the table asks for {}",
+			args.r#move,
+			if pending.is_empty() {
+				"none".to_string()
+			} else {
+				pending
+					.iter()
+					.map(|id| format!("#{id}"))
+					.collect::<Vec<_>>()
+					.join(", ")
+			}
+		)));
+	}
+	let mut filed = slot.filed.lock().unwrap_or_else(|error| error.into_inner());
+	if filed.iter().any(|ruling| ruling.move_id == args.r#move) {
+		return Err(ToolExecutionError::other(format!(
+			"move #{} has its ruling: file the next one, or end your run",
+			args.r#move
+		)));
+	}
+	filed.push(ParsedRuling {
+		move_id: args.r#move,
+		word,
+		reason: reason.to_string(),
+	});
+	let left = pending.len() - filed.len();
+	if left == 0 {
+		return Ok(format!(
+			"{FINAL_MARKER} the table is ruled: every move has its word and its reason"
+		));
+	}
+	Ok(format!(
+		"ruling filed: {left} of {} still want one",
+		pending.len()
+	))
+}
+
 /// The tool's engine, split from `call` so a test can drive it on a bare slot.
 pub(crate) fn write_analysis_in(
 	slot: &AnalysisSlot,
@@ -334,5 +485,91 @@ mod tests {
 		};
 		let error = write_analysis_in(&slot, &args_bad).expect_err("refused");
 		assert!(error.to_string().contains("`side: assumption`"), "{error}");
+	}
+
+	#[test]
+	fn a_ruling_files_once_and_ends_the_run_when_the_table_is_whole() {
+		let slot = RulingSlot::new(vec![3, 4]);
+		let answer = rule_in(
+			&slot,
+			&RuleArgs {
+				r#move: 3,
+				outcome: "part".into(),
+				reason: "the argument overreaches: the givens hold no second flight".into(),
+			},
+		)
+		.expect("filed");
+		assert!(
+			answer.contains("1 of 2 still want one"),
+			"one move is left: {answer}"
+		);
+		// A second ruling on the same move is refused, and so is one for a move the table
+		// does not ask about.
+		let again = rule_in(
+			&slot,
+			&RuleArgs {
+				r#move: 3,
+				outcome: "ok".into(),
+				reason: "a second word".into(),
+			},
+		)
+		.expect_err("a move takes one ruling");
+		assert!(again.to_string().contains("has its ruling"), "{again}");
+		let other = rule_in(
+			&slot,
+			&RuleArgs {
+				r#move: 9,
+				outcome: "ok".into(),
+				reason: "not on the table".into(),
+			},
+		)
+		.expect_err("a move off the table");
+		assert!(other.to_string().contains("#3, #4"), "{other}");
+		let last = rule_in(
+			&slot,
+			&RuleArgs {
+				r#move: 4,
+				outcome: "fail".into(),
+				reason: "the move breaks a cannot: no strikes ashore".into(),
+			},
+		)
+		.expect("filed");
+		assert!(last.starts_with(FINAL_MARKER), "{last}");
+		let rulings = slot.take();
+		assert_eq!(rulings.len(), 2);
+		assert_eq!(rulings[0].word, RulingWord::Part);
+		assert_eq!(rulings[1].word, RulingWord::Fail);
+		assert!(slot.take().is_empty(), "the slot empties when read");
+	}
+
+	#[test]
+	fn a_ruling_without_a_word_or_a_reason_is_refused() {
+		let slot = RulingSlot::new(vec![1]);
+		let wordless = rule_in(
+			&slot,
+			&RuleArgs {
+				r#move: 1,
+				outcome: "mostly".into(),
+				reason: "a reason".into(),
+			},
+		)
+		.expect_err("the word is one of three");
+		assert!(
+			wordless.to_string().contains("`ok`, `part` or `fail`"),
+			"{wordless}"
+		);
+		let reasonless = rule_in(
+			&slot,
+			&RuleArgs {
+				r#move: 1,
+				outcome: "ok".into(),
+				reason: "   ".into(),
+			},
+		)
+		.expect_err("a ruling says why");
+		assert!(
+			reasonless.to_string().contains("names its reason"),
+			"{reasonless}"
+		);
 	}
 }
