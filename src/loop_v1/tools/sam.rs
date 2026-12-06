@@ -6,6 +6,16 @@
 //! three actions give opportunities posted in a window, who is registered under a UEI or a name,
 //! and who is excluded from federal work. An exclusion found is a fact; none found is not a
 //! clearance.
+//!
+//! Submodules: [`opportunities`], [`registrations`] and [`exclusions`], one action each.
+
+mod exclusions;
+mod opportunities;
+mod registrations;
+
+use exclusions::exclusions;
+use opportunities::{opportunities, opportunity};
+use registrations::{entities, named};
 
 use std::{sync::Arc, time::Duration};
 
@@ -21,12 +31,16 @@ use crate::loop_v1::{
 
 /// The calls a day kept for SAM.gov here. Its personal key allows about ten.
 const A_DAY: i64 = 8;
+
 /// How long an answer is served again rather than asked for.
 const FRESH_FOR: Duration = Duration::from_secs(86_400);
+
 /// How many records one call asks for, to choose the newest from.
 const PAGE: usize = 100;
+
 /// The most records one answer shows.
 const MOST: usize = 50;
+
 /// The key's name in the configuration, and the name its count is kept under.
 const KEY: &str = "sam_gov";
 
@@ -265,154 +279,6 @@ fn request(args: &SamLookupArgs, now: i64) -> Result<Request, ToolExecutionError
 	}
 }
 
-fn opportunity(
-	args: &SamLookupArgs,
-	title: &str,
-	limit: usize,
-	now: i64,
-) -> Result<Request, ToolExecutionError> {
-	let psc = args
-		.psc
-		.as_deref()
-		.unwrap_or_default()
-		.trim()
-		.to_ascii_uppercase();
-	if !psc.is_empty()
-		&& (!(1..=4).contains(&psc.len())
-			|| !psc
-				.bytes()
-				.all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit()))
-	{
-		return Err(other(format!(
-			"psc is a code of one to four letters and digits, as J015, not {psc:?}"
-		)));
-	}
-	let state = args
-		.state
-		.as_deref()
-		.unwrap_or_default()
-		.trim()
-		.to_ascii_uppercase();
-	if !state.is_empty()
-		&& (state.len() != 2 || !state.bytes().all(|byte| byte.is_ascii_uppercase()))
-	{
-		return Err(other(format!(
-			"state is a state's two letters, as MO, not {state:?}"
-		)));
-	}
-	let naics = args.naics.as_deref().unwrap_or_default().trim().to_string();
-	if !naics.is_empty()
-		&& (!(2..=6).contains(&naics.len())
-			|| !naics.bytes().all(|byte| byte.is_ascii_digit()))
-	{
-		return Err(other(format!(
-			"naics is a code of two to six digits, not {naics:?}"
-		)));
-	}
-	let kinds: Vec<String> = args
-		.notice_type
-		.as_deref()
-		.unwrap_or_default()
-		.split(',')
-		.map(|kind| kind.trim().to_ascii_lowercase())
-		.filter(|kind| !kind.is_empty())
-		.collect();
-	for kind in &kinds {
-		if !matches!(
-			kind.as_str(),
-			"k" | "o" | "p" | "s" | "r" | "a" | "u" | "g" | "i"
-		) {
-			return Err(other(format!(
-				"notice_type is letters from k, o, p, s, r, a, u, g and i, as k,o, not {kind:?}"
-			)));
-		}
-	}
-	let days = args.days.unwrap_or(30);
-	if !(1..=366).contains(&days) {
-		return Err(other(format!("days is 1..=366, not {days}")));
-	}
-	if title.is_empty()
-		&& naics.is_empty()
-		&& psc.is_empty()
-		&& state.is_empty()
-		&& kinds.is_empty()
-	{
-		return Err(other(
-			"an opportunity search needs a word of the title (query), a naics, a psc, a state \
-			 or a notice_type"
-				.to_string(),
-		));
-	}
-	let mut query: Vec<(&'static str, String)> = vec![
-		("limit", PAGE.to_string()),
-		(
-			"postedFrom",
-			slash_day(now.saturating_sub(i64::from(days) * 86_400)),
-		),
-		("postedTo", slash_day(now)),
-	];
-	let mut described: Vec<String> = Vec::new();
-	if !title.is_empty() {
-		query.push(("title", title.to_string()));
-		described.push(format!("whose title holds {title:?}"));
-	}
-	if !naics.is_empty() {
-		query.push(("ncode", naics.clone()));
-		described.push(format!("NAICS {naics}"));
-	}
-	if !psc.is_empty() {
-		query.push(("ccode", psc.clone()));
-		described.push(format!("PSC {psc}"));
-	}
-	if !state.is_empty() {
-		query.push(("state", state.clone()));
-		described.push(format!("performed in {state}"));
-	}
-	if !kinds.is_empty() {
-		query.push(("ptype", kinds.join(",")));
-		described.push(format!("notice kind {}", kinds.join(",")));
-	}
-	Ok(Request {
-		path: "/opportunities/v2/search",
-		query,
-		limit,
-		said: format!(
-			"opportunities {}, posted in the last {days} days",
-			described.join(", ")
-		),
-		title: format!("SAM.gov opportunities, the last {days} days"),
-	})
-}
-
-/// A registration or an exclusion, by a UEI or by part of a name.
-fn named(
-	path: &'static str,
-	by_name: &'static str,
-	asked: &str,
-	what: &str,
-	plural: &str,
-	limit: usize,
-) -> Result<Request, ToolExecutionError> {
-	if asked.is_empty() {
-		return Err(other(format!(
-			"an {what} search needs a UEI or part of a name in query"
-		)));
-	}
-	let upper = asked.to_ascii_uppercase();
-	let (asked, by) = if is_uei(&upper) {
-		(upper, "ueiSAM")
-	} else {
-		(asked.to_string(), by_name)
-	};
-	Ok(Request {
-		path,
-		query: vec![(by, asked.clone())],
-		limit,
-		said: format!("{plural} named {asked:?}"),
-		title: format!("SAM.gov {plural} named {asked}"),
-	})
-}
-
 // ---------------------------------------------------------------------------------------
 // The answers
 // ---------------------------------------------------------------------------------------
@@ -431,193 +297,6 @@ fn counted(count: u64, one: &str, many: &str) -> String {
 		1 => format!("1 {one}"),
 		_ => format!("{count} {many}"),
 	}
-}
-
-fn opportunities(found: &Value, limit: usize) -> String {
-	let total = found["totalRecords"].as_u64().unwrap_or(0);
-	let mut rows: Vec<Value> = found["opportunitiesData"]
-		.as_array()
-		.cloned()
-		.unwrap_or_default();
-	rows.sort_by_key(|a| std::cmp::Reverse(words(a, "postedDate")));
-	let sent = rows.len();
-	let mut out = if u64::try_from(sent).unwrap_or(u64::MAX) >= total {
-		format!(
-			"{}, newest posted first\n",
-			counted(total, "opportunity", "opportunities")
-		)
-	} else {
-		format!(
-			"{} answered for; the newest {} of the first {sent} SAM.gov sent\n",
-			counted(total, "opportunity", "opportunities"),
-			rows.len().min(limit)
-		)
-	};
-	for (index, row) in rows.iter().take(limit).enumerate() {
-		let mut parts = vec![
-			format!("{}. {}", index + 1, words(row, "title")),
-			words(row, "type"),
-		];
-		let office: Vec<String> = ["department", "subTier", "office"]
-			.into_iter()
-			.map(|key| words(row, key))
-			.filter(|part| !part.is_empty())
-			.collect();
-		parts.push(office.join(" / "));
-		parts.push(format!("posted {}", words(row, "postedDate")));
-		if !words(row, "responseDeadLine").is_empty() {
-			parts.push(format!("closes {}", words(row, "responseDeadLine")));
-		}
-		if !words(row, "naicsCode").is_empty() {
-			parts.push(format!("NAICS {}", words(row, "naicsCode")));
-		}
-		if !words(row, "classificationCode").is_empty() {
-			parts.push(format!("PSC {}", words(row, "classificationCode")));
-		}
-		if !words(row, "typeOfSetAsideDescription").is_empty() {
-			parts.push(words(row, "typeOfSetAsideDescription"));
-		}
-		let place = &row["placeOfPerformance"];
-		let city = words(&place["city"], "name");
-		let state_code = words(&place["state"], "code");
-		if !city.is_empty() || !state_code.is_empty() {
-			parts.push(format!("performed in {city}, {state_code}"));
-		}
-		let award = &row["award"];
-		if !words(award, "number").is_empty() {
-			parts.push(format!(
-				"awarded to {} for {} on {}",
-				words(&award["awardee"], "name"),
-				money(&words(award, "amount")),
-				iso_day(&words(award, "date"))
-			));
-		}
-		if words(row, "active") == "No" {
-			parts.push(format!("archived {}", words(row, "archiveDate")));
-		}
-		parts.push(format!(
-			"https://sam.gov/opp/{}/view",
-			words(row, "noticeId")
-		));
-		out.push_str(&parts.join(" · "));
-		out.push('\n');
-	}
-	out.push_str(
-		"each notice's full text is on its page at sam.gov, to be read there with web_fetch; \
-		 SAM.gov's own link to a description needs the key, so it is not given here\n",
-	);
-	out
-}
-
-fn entities(found: &Value, limit: usize) -> String {
-	let rows: Vec<Value> = found["entityData"].as_array().cloned().unwrap_or_default();
-	let mut out = format!(
-		"{} answered, the first {} shown\n",
-		counted(rows.len() as u64, "registration", "registrations"),
-		rows.len().min(limit)
-	);
-	for (index, row) in rows.iter().take(limit).enumerate() {
-		let registration = &row["entityRegistration"];
-		let address = &row["coreData"]["physicalAddress"];
-		let trading = words(registration, "dbaName");
-		let flagged = if words(registration, "exclusionStatusFlag") == "Y" {
-			"an active exclusion is flagged"
-		} else {
-			"no active exclusion is flagged"
-		};
-		out.push_str(&format!(
-			"{}. {}{} · UEI {} · CAGE {} · {}, registered {}, expires {} · for {} · {}, {} {}, \
-			 {} · {}\n",
-			index + 1,
-			words(registration, "legalBusinessName"),
-			if trading.is_empty() {
-				String::new()
-			} else {
-				format!(" (trading as {trading})")
-			},
-			words(registration, "ueiSAM"),
-			words(registration, "cageCode"),
-			words(registration, "registrationStatus"),
-			iso_day(&words(registration, "registrationDate")),
-			iso_day(&words(registration, "registrationExpirationDate")),
-			words(registration, "purposeOfRegistrationDesc"),
-			words(address, "city"),
-			words(address, "stateOrProvinceCode"),
-			words(address, "zipCode"),
-			words(address, "countryCode"),
-			flagged,
-		));
-	}
-	out
-}
-
-/// Whether an exclusion record has ended.
-fn ended(row: &Value) -> Option<String> {
-	row["exclusionActions"]["listOfActions"]
-		.as_array()
-		.into_iter()
-		.flatten()
-		.find_map(|action| {
-			let when = words(action, "terminationDate");
-			(!when.is_empty()).then(|| iso_day(&when))
-		})
-}
-
-fn exclusions(found: &Value, limit: usize) -> String {
-	let rows: Vec<Value> = found["excludedEntity"]
-		.as_array()
-		.cloned()
-		.unwrap_or_default();
-	let active = rows.iter().filter(|row| ended(row).is_none()).count();
-	let mut out = format!(
-		"{} answered, {active} of them with no end recorded\n",
-		counted(rows.len() as u64, "exclusion record", "exclusion records")
-	);
-	for (index, row) in rows.iter().take(limit).enumerate() {
-		let details = &row["exclusionDetails"];
-		let who = &row["exclusionIdentification"];
-		let firm = words(who, "entityName");
-		let name = if !firm.is_empty() {
-			firm
-		} else {
-			[
-				words(who, "prefix"),
-				words(who, "firstName"),
-				words(who, "middleName"),
-				words(who, "lastName"),
-				words(who, "suffix"),
-			]
-			.into_iter()
-			.filter(|part| !part.is_empty())
-			.collect::<Vec<_>>()
-			.join(" ")
-		};
-		let from = row["exclusionActions"]["listOfActions"][0]["activateDate"]
-			.as_str()
-			.unwrap_or_default();
-		let address = &row["exclusionPrimaryAddress"];
-		out.push_str(&format!(
-			"{}. {} · {} · {} · {} · {} · active from {} · {} · {}, {}\n",
-			index + 1,
-			name,
-			words(details, "classificationType"),
-			words(details, "exclusionType"),
-			words(details, "exclusionProgram"),
-			words(details, "excludingAgencyName"),
-			iso_day(from),
-			ended(row).map_or_else(
-				|| "no end recorded".to_string(),
-				|when| format!("ended {when}"),
-			),
-			words(address, "city"),
-			words(address, "countryCode"),
-		));
-	}
-	out.push_str(
-		"SAM.gov's exclusions are one list of several, and a name found on none of them is not \
-		 a clearance\n",
-	);
-	out
 }
 
 fn show(request: &Request, found: &Value) -> String {
@@ -796,18 +475,18 @@ mod tests {
 	};
 
 	/// 2026-12-06T02:03:00Z.
-	const NOW: i64 = 1_796_522_580;
-	const STAMP: &str = "2026-12-06T02:03:00Z";
-	const FAKE: &str = "FAKESAMKEY0123456789";
+	pub(super) const NOW: i64 = 1_796_522_580;
+	pub(super) const STAMP: &str = "2026-12-06T02:03:00Z";
+	pub(super) const FAKE: &str = "FAKESAMKEY0123456789";
 
 	/// Every test takes its turn: a sibling reading the file another test installed would do so
 	/// on that test's pool.
-	fn turn() -> std::sync::MutexGuard<'static, ()> {
+	pub(super) fn turn() -> std::sync::MutexGuard<'static, ()> {
 		TAKEN.lock().unwrap_or_else(|error| error.into_inner())
 	}
 
 	/// A store on a file of its own, and the pool it is on, so that a test can change a row.
-	async fn opened() -> (Option<Arc<Store>>, sqlx::SqlitePool) {
+	pub(super) async fn opened() -> (Option<Arc<Store>>, sqlx::SqlitePool) {
 		let pool = sqlx::sqlite::SqlitePoolOptions::new()
 			.max_connections(1)
 			.connect("sqlite::memory:")
@@ -819,26 +498,26 @@ mod tests {
 		(Some(store), pool)
 	}
 
-	fn keyed() -> Keys {
+	pub(super) fn keyed() -> Keys {
 		Keys {
 			sam_gov: Some(FAKE.to_string()),
 			..Keys::default()
 		}
 	}
 
-	fn at(base: &str) -> Endpoints {
+	pub(super) fn at(base: &str) -> Endpoints {
 		Endpoints {
 			sam: base.to_string(),
 		}
 	}
 
-	fn asked(seen: &standin::Seen) -> Vec<String> {
+	pub(super) fn asked(seen: &standin::Seen) -> Vec<String> {
 		seen.lock()
 			.unwrap_or_else(|error| error.into_inner())
 			.clone()
 	}
 
-	fn opportunities(query: Option<&str>, naics: Option<&str>) -> SamLookupArgs {
+	pub(super) fn opportunities(query: Option<&str>, naics: Option<&str>) -> SamLookupArgs {
 		SamLookupArgs {
 			action: "opportunity".to_string(),
 			query: query.map(str::to_string),
@@ -847,16 +526,10 @@ mod tests {
 		}
 	}
 
-	const OPPORTUNITIES: &str = r#"{"totalRecords":2,"limit":100,"offset":0,"opportunitiesData":[
+	pub(super) const OPPORTUNITIES: &str = r#"{"totalRecords":2,"limit":100,"offset":0,"opportunitiesData":[
 {"noticeId":"aaaa1111bbbb2222cccc3333dddd4444","title":"RADAR REPAIR KIT  ","solicitationNumber":" W15QKN-26-R-0001 ","department":"DEFENSE LOGISTICS AGENCY","subTier":"DLA AVIATION","office":"DLA AVIATION PHILADELPHIA","postedDate":"2026-11-20","type":"Combined Synopsis/Solicitation","baseType":"Combined Synopsis/Solicitation","archiveType":"aut","archiveDate":"2026-12-20","typeOfSetAsideDescription":null,"responseDeadLine":"2026-12-18 17:00","naicsCode":"334511","classificationCode":"J015","active":"Yes","placeOfPerformance":{"city":{"code":"PHILADELPHIA","name":"Philadelphia"},"state":{"code":"PA","name":"Pennsylvania"},"country":{"code":"USA","name":"United States"}},"linkToAdditionalInfo":null},
 {"noticeId":"ffff5555eeee4444dddd3333cccc2222","title":"AWARD NOTICE RADAR","solicitationNumber":"W15QKN-26-P-0002","department":"DEPT OF THE ARMY","subTier":"U.S. ARMY CONTRACTING COMMAND","office":"CCA ROCK ISLAND","postedDate":"2026-12-01","type":"Award Notice","baseType":"Award Notice","typeOfSetAsideDescription":"Total Small Business Set-Aside","responseDeadLine":null,"naicsCode":"334511","classificationCode":"R499","active":"Yes","award":{"date":"2026-11-30","number":"W523TC26C0001","amount":"800620","awardee":{"name":"TEST RANGE LLC","location":{"city":{"code":"KC","name":"Kansas City"},"state":{"code":"MO","name":"Missouri"},"country":{"code":"USA","name":"United States"}}}}}
 ]}"#;
-
-	const ENTITIES: &str = r#"{"entityData":[{"entityRegistration":{"ueiSAM":"ZQGGHJH74DW7","cageCode":"855J5","legalBusinessName":"INTERNATIONAL BUSINESS MACHINES CORPORATION","dbaName":null,"purposeOfRegistrationDesc":"All Awards","registrationStatus":"Active","registrationDate":"2018-07-24","registrationExpirationDate":"2027-08-10","exclusionStatusFlag":"N"},"coreData":{"physicalAddress":{"addressLine1":"1 New Orchard Road","city":"Armonk","stateOrProvinceCode":"NY","zipCode":"10504","countryCode":"USA"}}}]}"#;
-
-	const EXCLUSIONS: &str = r#"{"totalRecords":2,"excludedEntity":[
-{"exclusionDetails":{"classificationType":"Firm","exclusionType":"Ineligible (Proceedings Pending)","exclusionProgram":"Reciprocal","excludingAgencyCode":"DLA","excludingAgencyName":"DEFENSE LOGISTICS AGENCY"},"exclusionIdentification":{"ueiSAM":"KQKWLLDBMDL5","cageCode":null,"entityName":"TEST FUELS GMBH"},"exclusionActions":{"listOfActions":[{"activateDate":"03-13-2015","terminationDate":null,"terminationType":"Indefinite","recordStatus":"Active"}]},"exclusionPrimaryAddress":{"city":"Frankfurt am Main","countryCode":"DEU"}},
-{"exclusionDetails":{"classificationType":"Individual","exclusionType":"Voluntary Exclusion","exclusionProgram":"Procurement","excludingAgencyCode":"NAVY","excludingAgencyName":"DEPARTMENT OF THE NAVY"},"exclusionIdentification":{"ueiSAM":null,"prefix":"Ms.","firstName":"A","middleName":null,"lastName":"PERSON"},"exclusionActions":{"listOfActions":[{"activateDate":"01-05-2020","terminationDate":"01-05-2023","terminationType":"Fixed Term","recordStatus":"Inactive"}]},"exclusionPrimaryAddress":{"city":"Naples","countryCode":"ITA"}}]}"#;
 
 	#[tokio::test]
 	async fn without_a_key_nothing_is_asked() {
@@ -872,200 +545,6 @@ mod tests {
 		.expect_err("no key")
 		.to_string();
 		assert!(refused.contains(NO_KEY), "{refused}");
-	}
-
-	#[tokio::test]
-	async fn opportunities_are_read_newest_first_and_served_again_from_the_file() {
-		let _turn = turn();
-		let (base, seen) = standin::serve(vec![standin::route(
-			"/opportunities/v2/search",
-			200,
-			"application/json",
-			OPPORTUNITIES,
-		)]);
-		let (store, _) = opened().await;
-		let out = sam_lookup_in(
-			&opportunities(Some(" radar "), Some("334511")),
-			&at(&base),
-			&keyed(),
-			store.clone(),
-			NOW,
-		)
-		.await
-		.unwrap_or_else(|error| panic!("{error}"));
-		let lines: Vec<&str> = out.lines().collect();
-		assert_eq!(
-			lines[0],
-			format!(
-				"sam_lookup: opportunities whose title holds \"radar\", NAICS 334511, posted in \
-				 the last 30 days · SAM.gov · asked {STAMP}"
-			)
-		);
-		assert_eq!(lines[1], "2 opportunities, newest posted first");
-		assert_eq!(
-			lines[2],
-			"1. AWARD NOTICE RADAR · Award Notice · DEPT OF THE ARMY / U.S. ARMY CONTRACTING \
-			 COMMAND / CCA ROCK ISLAND · posted 2026-12-01 · NAICS 334511 · PSC R499 · Total \
-			 Small Business Set-Aside · awarded to TEST RANGE LLC for $800,620 on 2026-11-30 · \
-			 https://sam.gov/opp/ffff5555eeee4444dddd3333cccc2222/view"
-		);
-		assert_eq!(
-			lines[3],
-			"2. RADAR REPAIR KIT · Combined Synopsis/Solicitation · DEFENSE LOGISTICS AGENCY / \
-			 DLA AVIATION / DLA AVIATION PHILADELPHIA · posted 2026-11-20 · closes \
-			 2026-12-18 17:00 · NAICS 334511 · PSC J015 · performed in Philadelphia, PA · \
-			 https://sam.gov/opp/aaaa1111bbbb2222cccc3333dddd4444/view"
-		);
-		assert!(
-			out.ends_with(
-				"call 1 of the 8 kept for a day here, as the key allows about ten. This answer is \
-				 kept as [S1]: asked for again within a day, it is served from the file and no \
-				 call is spent"
-			),
-			"{out}"
-		);
-		assert!(!out.contains(FAKE), "{out}");
-		let requests = asked(&seen);
-		assert!(
-			requests[0].starts_with(
-				"GET \
-				 /opportunities/v2/search?limit=100&postedFrom=11%2F06%2F2026&postedTo=\
-				 12%2F06%2F2026&title=radar&ncode=334511&api_key=FAKESAMKEY0123456789 HTTP/1.1 | "
-			),
-			"{requests:?}"
-		);
-
-		// The same question is answered from the file, and SAM.gov is not asked again.
-		let again = sam_lookup_in(
-			&opportunities(Some("radar"), Some("334511")),
-			&at(&base),
-			&keyed(),
-			store,
-			NOW + 60,
-		)
-		.await
-		.unwrap_or_else(|error| panic!("{error}"));
-		assert!(
-			again.contains(&format!(
-				"asked {} · kept from an answer of 2026-12-06, no call spent\n2 opportunities",
-				dates::stamp(NOW + 60)
-			)) && again.ends_with("the day's count here is 1 of 8 calls"),
-			"{again}"
-		);
-		assert_eq!(asked(&seen).len(), 1);
-		reset_for_tests();
-	}
-
-	#[tokio::test]
-	async fn a_registration_and_an_exclusion_are_read_by_a_uei_or_by_a_name() {
-		let _turn = turn();
-		let (base, seen) = standin::serve(vec![
-			standin::route(
-				"/entity-information/v3/entities",
-				200,
-				"application/json",
-				ENTITIES,
-			),
-			standin::route(
-				"/entity-information/v4/exclusions",
-				200,
-				"application/json",
-				EXCLUSIONS,
-			),
-		]);
-		let (store, pool) = opened().await;
-		let by_uei = SamLookupArgs {
-			action: "entity".to_string(),
-			query: Some("zqgghjh74dw7".to_string()),
-			..Default::default()
-		};
-		let out = sam_lookup_in(&by_uei, &at(&base), &keyed(), store.clone(), NOW)
-			.await
-			.unwrap_or_else(|error| panic!("{error}"));
-		let lines: Vec<&str> = out.lines().collect();
-		assert_eq!(
-			lines[0],
-			format!(
-				"sam_lookup: registrations named \"ZQGGHJH74DW7\" · SAM.gov · asked {STAMP}"
-			)
-		);
-		assert_eq!(lines[1], "1 registration answered, the first 1 shown");
-		assert_eq!(
-			lines[2],
-			"1. INTERNATIONAL BUSINESS MACHINES CORPORATION · UEI ZQGGHJH74DW7 · CAGE 855J5 · \
-			 Active, registered 2018-07-24, expires 2027-08-10 · for All Awards · Armonk, NY \
-			 10504, USA · no active exclusion is flagged"
-		);
-		let by_name = SamLookupArgs {
-			action: "exclusion".to_string(),
-			query: Some("test fuels".to_string()),
-			..Default::default()
-		};
-		let out = sam_lookup_in(&by_name, &at(&base), &keyed(), store.clone(), NOW)
-			.await
-			.unwrap_or_else(|error| panic!("{error}"));
-		let lines: Vec<&str> = out.lines().collect();
-		assert_eq!(
-			lines[0],
-			format!("sam_lookup: exclusions named \"test fuels\" · SAM.gov · asked {STAMP}")
-		);
-		assert_eq!(
-			lines[1],
-			"2 exclusion records answered, 1 of them with no end recorded"
-		);
-		assert_eq!(
-			lines[2],
-			"1. TEST FUELS GMBH · Firm · Ineligible (Proceedings Pending) · Reciprocal · DEFENSE \
-			 LOGISTICS AGENCY · active from 2015-03-13 · no end recorded · Frankfurt am Main, DEU"
-		);
-		assert_eq!(
-			lines[3],
-			"2. Ms. A PERSON · Individual · Voluntary Exclusion · Procurement · DEPARTMENT OF THE \
-			 NAVY · active from 2020-01-05 · ended 2023-01-05 · Naples, ITA"
-		);
-		assert_eq!(
-			lines[4],
-			"SAM.gov's exclusions are one list of several, and a name found on none of them is \
-			 not a clearance"
-		);
-		let requests = asked(&seen);
-		assert!(
-			requests[0].starts_with(
-				"GET /entity-information/v3/entities?ueiSAM=ZQGGHJH74DW7&api_key=FAKESAMKEY0123456789 \
-				 HTTP/1.1 | "
-			) && requests[1].starts_with(
-				"GET \
-				 /entity-information/v4/exclusions?exclusionName=test+fuels&api_key=FAKESAMKEY0123456789 \
-				 HTTP/1.1 | "
-			),
-			"{requests:?}"
-		);
-		// Within the day it is answered from the file.
-		let again = sam_lookup_in(&by_name, &at(&base), &keyed(), store.clone(), NOW + 3_600)
-			.await
-			.unwrap_or_else(|error| panic!("{error}"));
-		assert!(
-			again.contains("no call spent")
-				&& again.contains("2 exclusion records answered, 1 of them"),
-			"{again}"
-		);
-		assert_eq!(asked(&seen).len(), 2);
-		// A copy older than a day is not served: the kept one is backdated, and it is asked again.
-		sqlx::query("UPDATE sources SET fetched_at = '2020-01-01T00:00:00Z'")
-			.execute(&pool)
-			.await
-			.unwrap();
-		let again = sam_lookup_in(&by_name, &at(&base), &keyed(), store, NOW + 90_000)
-			.await
-			.unwrap_or_else(|error| panic!("{error}"));
-		assert!(
-			// Two calls were made before this one.
-			again.contains("call 3 of the 8 kept for a day here")
-				&& !again.contains("no call spent"),
-			"{again}"
-		);
-		assert_eq!(asked(&seen).len(), 3);
-		reset_for_tests();
 	}
 
 	#[tokio::test]
