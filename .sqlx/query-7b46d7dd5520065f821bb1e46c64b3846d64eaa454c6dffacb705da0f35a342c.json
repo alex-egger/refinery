@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO decision_criteria (decision_id, name, weight) VALUES (?1, ?2, ?3)\n            ON CONFLICT (decision_id, name) DO UPDATE SET weight = excluded.weight\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "7b46d7dd5520065f821bb1e46c64b3846d64eaa454c6dffacb705da0f35a342c"
+}

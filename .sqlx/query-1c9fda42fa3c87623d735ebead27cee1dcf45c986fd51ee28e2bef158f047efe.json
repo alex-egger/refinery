@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT option_name, criterion, score AS \"score: i64\", reason\n            FROM decision_scores\n            WHERE decision_id = ?1\n            ORDER BY id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "option_name",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_scores",
+            "name": "option_name"
+          }
+        }
+      },
+      {
+        "name": "criterion",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_scores",
+            "name": "criterion"
+          }
+        }
+      },
+      {
+        "name": "score: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "decision_scores",
+            "name": "score"
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_scores",
+            "name": "reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1c9fda42fa3c87623d735ebead27cee1dcf45c986fd51ee28e2bef158f047efe"
+}

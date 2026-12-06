@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT name, weight AS \"weight: f64\"\n            FROM decision_criteria\n            WHERE decision_id = ?1\n            ORDER BY id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "name",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_criteria",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "weight: f64",
+        "ordinal": 1,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "decision_criteria",
+            "name": "weight"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9ce0a325b8c21dfaa9a09f48fca42e7d0f980de4d29aec58ae1834787b4c7b61"
+}

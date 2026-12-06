@@ -426,9 +426,9 @@ fn servers_on_and_off_are_listed_apart() {
 /// ones have no mount arm, and nothing is pack-only, exactly as at base.
 #[test]
 fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
-	assert_eq!(NATIVE_TOOL_COUNT, 74);
-	assert_eq!(NATIVE_TOOL_SCHEMA_BYTES.len(), 74);
-	assert_eq!(root_tool_server(Vec::new()).snapshot().names().count(), 74);
+	assert_eq!(NATIVE_TOOL_COUNT, 75);
+	assert_eq!(NATIVE_TOOL_SCHEMA_BYTES.len(), 75);
+	assert_eq!(root_tool_server(Vec::new()).snapshot().names().count(), 75);
 	for name in ROOT_NATIVE_TOOL_NAMES {
 		assert!(
 			native_tool_schema_bytes(name).is_some(),
@@ -439,7 +439,7 @@ fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
 
 	const ROOT_ONLY: [&str; 4] = ["commit_host_patch", "recall", "remember", "image_gen"];
 	let pack_mountable: &[&str] = native_tools!(pack_names, _, _);
-	assert_eq!(pack_mountable.len(), 70);
+	assert_eq!(pack_mountable.len(), 71);
 	for name in &ROOT_ONLY {
 		assert!(!pack_mountable.contains(name), "{name} has a mount arm");
 		assert!(ROOT_NATIVE_TOOL_NAMES.contains(name));

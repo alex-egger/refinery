@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO decision_points (decision_id, trigger_text, options, watch, added_at)\n            VALUES (?1, ?2, ?3, ?4, ?5)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "82ac7d1812dd11980032ce5ac060d459c92001a51d9416c725a513b9bef7d454"
+}

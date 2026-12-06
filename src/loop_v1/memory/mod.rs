@@ -14,6 +14,7 @@
 mod ach;
 mod cite;
 mod cli;
+mod decisions;
 mod dossier;
 // The games' rows are written by the engine and read by `refinery wargame`; the write half is
 // the TUI's `/game` step to reach, so its not-yet-called warnings are stilled at the module.
@@ -34,6 +35,11 @@ pub(crate) use ach::AchMatrix;
 #[cfg(test)]
 pub(crate) use ach::{AchEvidence, AchHypothesis, AchRating};
 pub(crate) use cite::{Checked, check as check_citations};
+pub(crate) use decisions::Decision;
+// The pieces a decision is made of are named by the tests that build one by hand; the code
+// passes the decision whole.
+#[cfg(test)]
+pub(crate) use decisions::{Criterion, KeptScore};
 pub(crate) use dossier::{
 	DossierAdd, DossierLink, DossierQuery, Neighbour, Neighbourhood, RelationLine,
 	cited_number, resolve_entity,

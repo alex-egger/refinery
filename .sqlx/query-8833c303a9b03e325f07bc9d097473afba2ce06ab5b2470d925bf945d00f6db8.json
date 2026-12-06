@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT count(*) AS \"taken: i64\" FROM decisions WHERE slug = ?1",
+  "describe": {
+    "columns": [
+      {
+        "name": "taken: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8833c303a9b03e325f07bc9d097473afba2ce06ab5b2470d925bf945d00f6db8"
+}
