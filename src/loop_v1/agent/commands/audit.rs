@@ -224,8 +224,15 @@ pub(super) async fn handle_audit_command(tui: &mut InlineTui, arg: &str) -> Resu
 	if arg.is_empty() {
 		return tui.commit_system_note("audit", usage_lines());
 	}
-	let env =
-		Env::new().map_err(|error| crate::AnyError::from(format!("env error: {error}")))?;
+	// A run with no model to argue with is a card, not a crash: an `Err` out of a slash command
+	// is fatal to the terminal. `/redteam` says the same thing its own way.
+	let env = match Env::new() {
+		Ok(env) => env,
+		Err(error) => {
+			return tui
+				.commit_error(&format!("the audit needs a model to argue with: {error}"));
+		}
+	};
 	let runner = std::sync::Arc::new(RealAudit { env });
 	start(tui, arg, &runner).await
 }

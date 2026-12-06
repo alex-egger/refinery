@@ -92,10 +92,18 @@ pub(in crate::loop_v1::agent) async fn handle_paste_command(
 			};
 		}
 	}
-	// A program is started and waited for, so the clipboard is read off the loop's thread.
-	let image = tokio::task::spawn_blocking(ClipboardImage::read)
-		.await
-		.map_err(|error| format!("reading the clipboard: {error}"))??;
+	// A program is started and waited for, so the clipboard is read off the loop's thread. A
+	// read that fails is a card, not a crash: an `Err` out of a slash command is fatal to the
+	// terminal.
+	let image = match tokio::task::spawn_blocking(ClipboardImage::read).await {
+		Ok(Ok(image)) => image,
+		Ok(Err(error)) => {
+			return tui.commit_error(&format!("reading the clipboard failed: {error}"));
+		}
+		Err(error) => {
+			return tui.commit_error(&format!("reading the clipboard failed: {error}"));
+		}
+	};
 	let described = image.describe();
 	composer.attach(image);
 	tui.commit_note_line(

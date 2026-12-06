@@ -7,7 +7,7 @@ use ratatui::{
 };
 
 use crate::{
-	AnyError, Result,
+	Result,
 	loop_v1::{
 		memory::{cited_number, resolve_entity},
 		tui::{InlineTui, theme::TEXT_DIM, theme::TEXT_MUTED},
@@ -34,13 +34,17 @@ pub(super) async fn remove(
 			"the source is a citation of a stored source, as [S12], not {cited:?}"
 		));
 	};
-	let start = resolve_entity(store, &word, "dossier_add")
-		.await
-		.map_err(|error| AnyError::from(error.to_string()))?;
-	let said = store
-		.dossier_remove_checked(start.entity.id, number)
-		.await
-		.map_err(AnyError::from)?;
+	// A name the user gave that resolves to nothing, and a source's number that is not the one
+	// the entity was added from, are cards, not crashes: an `Err` out of a slash command is
+	// fatal to the terminal.
+	let start = match resolve_entity(store, &word, "dossier_add").await {
+		Ok(start) => start,
+		Err(error) => return tui.commit_error(&error.to_string()),
+	};
+	let said = match store.dossier_remove_checked(start.entity.id, number).await {
+		Ok(said) => said,
+		Err(sentence) => return tui.commit_error(&sentence),
+	};
 	let mut lines = Vec::new();
 	for (at, row) in said.lines().enumerate() {
 		let color = if at == 0 { TEXT_MUTED } else { TEXT_DIM };
