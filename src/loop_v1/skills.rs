@@ -16,6 +16,7 @@ use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::loop_v1::swarm::specialists::{for_each_specialist, skill_builtin_entries};
 use crate::loop_v1::tools::workspace::{
 	MAX_TOOL_FILE_BYTES, is_secret_path, read_bounded_utf8,
 };
@@ -102,49 +103,13 @@ pub(crate) const BUDGET_WALK: &str = include_str!("../../skills/budget-walk/SKIL
 /// how a move is argued: intent, argument, action, outcome claimed, and the assumption beneath.
 pub(crate) const MATRIX_GAME: &str = include_str!("../../skills/matrix-game/SKILL.md");
 
-pub(crate) const BUILTINS: &[(&str, &str)] = &[
-	("data-analysis", DATA_ANALYSIS),
-	("quant-research", QUANT_RESEARCH),
-	("osint-method", OSINT_METHOD),
-	("defense-analysis", DEFENSE_ANALYSIS),
-	("cyber-review", CYBER_REVIEW),
-	("drone-analysis", DRONE_ANALYSIS),
-	("production-analysis", PRODUCTION_ANALYSIS),
-	("hardware-design", HARDWARE_DESIGN),
-	("geopolitical-analysis", GEOPOLITICAL_ANALYSIS),
-	("legal-analysis", LEGAL_ANALYSIS),
-	("cfo-strategy", CFO_STRATEGY),
-	("collection", COLLECTION),
-	("missile-analysis", MISSILE_ANALYSIS),
-	("defense-industry", DEFENSE_INDUSTRY),
-	("loitering-munitions", LOITERING_MUNITIONS),
-	("hunter-seeker", HUNTER_SEEKER),
-	("aerial-platforms", AERIAL_PLATFORMS),
-	("maritime-analysis", MARITIME_ANALYSIS),
-	("counterair-analysis", COUNTERAIR_ANALYSIS),
-	("land-warfare-analysis", LAND_WARFARE_ANALYSIS),
-	("isr-analysis", ISR_ANALYSIS),
-	("ci-analysis", CI_ANALYSIS),
-	("logistics-analysis", LOGISTICS_ANALYSIS),
-	("infrastructure-analysis", INFRASTRUCTURE_ANALYSIS),
-	("defensive-systems", DEFENSIVE_SYSTEMS),
-	("radar-analysis", RADAR_ANALYSIS),
-	("sonar-analysis", SONAR_ANALYSIS),
-	("low-observables", LOW_OBSERVABLES),
-	("rust-review", RUST_REVIEW),
-	("python-review", PYTHON_REVIEW),
-	("small-arms-analysis", SMALL_ARMS_ANALYSIS),
-	("munitions-analysis", MUNITIONS_ANALYSIS),
-	("tactics-analysis", TACTICS_ANALYSIS),
-	("aerospace-engineering", AEROSPACE_ENGINEERING),
-	("kill-chain-analysis", KILL_CHAIN_ANALYSIS),
-	("build-chain-analysis", BUILD_CHAIN_ANALYSIS),
-	("arsenal-os-analysis", ARSENAL_OS_ANALYSIS),
-	("incentives-analysis", INCENTIVES_ANALYSIS),
-	("first-principles-engineering", FIRST_PRINCIPLES_ENGINEERING),
+// The built-in methods' index, generated from the one specialist list: each specialist
+// carries the skill that is its method, then the two methods no role carries.
+pub(crate) const BUILTINS: &[(&str, &str)] = for_each_specialist!(skill_builtin_entries,
+{
 	("budget-walk", BUDGET_WALK),
 	("matrix-game", MATRIX_GAME),
-];
+});
 
 /// A built-in skill's `SKILL.md`, by name.
 pub(crate) fn builtin(name: &str) -> Option<&'static str> {

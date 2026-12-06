@@ -1,6 +1,7 @@
 //! Role parsing for delegated subagent launches and Convoy task creation.
 
 use super::SwarmRole;
+use super::specialists::{canonical_role_names, for_each_specialist};
 
 /// Accepted user-facing role names paired with their canonical launch role.
 ///
@@ -8,51 +9,13 @@ use super::SwarmRole;
 pub(crate) const ROLE_ALIASES: &[(&str, SwarmRole)] = SwarmRole::ALIASES;
 
 /// Canonical role names exposed by the `swarm_orchestrate` schema.
-pub(crate) const CANONICAL_ROLE_NAMES: &[&str] = &[
+pub(crate) const CANONICAL_ROLE_NAMES: &[&str] = for_each_specialist!(canonical_role_names,
+{
 	"research",
 	"polecat",
 	"convoy_lead",
 	"rig_lead",
-	"analyst",
-	"osint",
-	"quant",
-	"defense",
-	"cyber",
-	"drone",
-	"manufacturing",
-	"hardware",
-	"geopolitics",
-	"legal",
-	"cfo",
-	"collector",
-	"missile",
-	"industry",
-	"loitering",
-	"hunter",
-	"aerial",
-	"maritime",
-	"air_supremacy",
-	"land",
-	"surveillance",
-	"counterintel",
-	"logistics",
-	"infrastructure",
-	"defensive",
-	"radar",
-	"sonar",
-	"stealth",
-	"rust",
-	"python",
-	"small_arms",
-	"munitions",
-	"tactics",
-	"aerospace",
-	"kill_chain",
-	"build_chain",
-	"arsenal_os",
-	"incentives",
-	"first_principles",
-];
+});
 
 fn canonical_role(raw: &str) -> Option<SwarmRole> {
 	let normalized = raw.trim().to_ascii_lowercase();
