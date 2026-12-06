@@ -459,12 +459,6 @@ mod tests {
 
 	use std::io::{Read, Write};
 
-	/// A port with nothing on it: bound, noted, released.
-	fn closed_port() -> u16 {
-		let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-		listener.local_addr().unwrap().port()
-	}
-
 	#[tokio::test]
 	async fn a_server_already_on_the_port_is_used_and_left_running() {
 		let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -496,12 +490,15 @@ mod tests {
 
 	#[tokio::test]
 	async fn nothing_on_the_port_answers_nothing() {
-		let base = format!("http://127.0.0.1:{}/v1", closed_port());
-		assert_eq!(probe(&base).await, None);
+		// Port 0: no socket can listen on it. A port bound for its number and let go would be
+		// lent, and in a parallel run another test's server can have taken it by the time this
+		// one asks.
+		let base = "http://127.0.0.1:0/v1";
+		assert_eq!(probe(base).await, None);
 		// With no server and nowhere to start one, starting says so instead of waiting.
 		let nowhere = Path::new("/nonexistent-refinery");
 		let error = LocalServer::start_engine(
-			&base,
+			base,
 			&nowhere.join("mistralrs"),
 			nowhere.to_path_buf(),
 			1,

@@ -402,17 +402,15 @@ mod tests {
 
 	#[tokio::test]
 	async fn a_server_that_cannot_be_reached_says_so() {
-		// A port with nothing on it: bound for its number, then let go.
-		let port = {
-			let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-			listener.local_addr().unwrap().port()
-		};
-		let url = format!("http://127.0.0.1:{port}/file");
+		// Port 0: no socket can listen on it. A port bound for its number and let go would be
+		// lent, and in a parallel run another test's server can have taken it by the time this
+		// one connects.
+		let url = "http://127.0.0.1:0/file";
 		let scratch = Scratch::new();
 		let error = fetch(
 			&local(),
 			&Pinned {
-				url: &url,
+				url,
 				bytes: 10,
 				sha256: "0000",
 			},
