@@ -57,7 +57,7 @@ pub(crate) use escalate::EscalateBlocker;
 #[allow(unused_imports)]
 pub(crate) use prompts::{
 	ESCALATION_SIGNAL_PREFIX, MAYOR_SYSTEM_PROMPT, mayor_allowed_tool_names,
-	orchestrator_system_prompt, subagent_role_preamble,
+	orchestrator_system_prompt, specialist_role_for_skill, subagent_role_preamble,
 };
 #[allow(unused_imports)]
 pub(crate) use types::{DEFAULT_MAX_SWARM_DEPTH, MAX_SWARM_DEPTH_CEILING};

@@ -16,7 +16,7 @@ description: A region, an actor, a conflict or a sanctions question, from the pu
 - Primary sources before commentary: treaties, statutes, official statements, budgets, sanctions lists, election commissions, national statistics offices. Each with its date.
 - Then reporting and think tanks (ISW, RUSI, CSIS, RAND, IISS, ECFR, Brookings), with the author and the funder in mind.
 - A table of trade, aid, casualties or spending: `csv_profile` first, and the source's definition before its number. Who counted, what counts, and whether the series was revised.
-- `pdf_read` for a white paper, a doctrine or a long report; `web_fetch` and `docs_search` for the reporting, and give each item its date.
+- `pdf_read` for a white paper, a doctrine or a long report; `web_fetch` for the reporting, and give each item its date.
 
 ## Actors
 
@@ -39,7 +39,7 @@ description: A region, an actor, a conflict or a sanctions question, from the pu
 ## Rules
 
 - Open sources only, and analysis for the user's own decision. No operational planning against a person or a group, and nothing written to be passed off as coming from someone else.
-- Where a question needs a classified or a non-public document, say so and call `escalate_blocker(summary, details)`.
+- Where a question needs a classified or a non-public document, say so and escalate.
 
 ## Report
 

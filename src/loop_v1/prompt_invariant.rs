@@ -75,7 +75,7 @@ fn tools_named_in(prompt: &str, known: &BTreeSet<String>) -> BTreeSet<String> {
 /// The tools a root session exposes, with the environment answered as permissively as it can be:
 /// inside a git repository, image engine present, no MCP servers and no Mayor MCP allowlist. That
 /// way these tests measure policy drift rather than what this machine happens to have installed.
-fn exposed(mode: OrchestratorMode, model: &ModelSpec) -> BTreeSet<String> {
+pub(crate) fn exposed(mode: OrchestratorMode, model: &ModelSpec) -> BTreeSet<String> {
 	let swarm = SwarmConfig {
 		mayor_mcp_allowlist: Vec::new(),
 		..SwarmConfig::default()
@@ -86,7 +86,10 @@ fn exposed(mode: OrchestratorMode, model: &ModelSpec) -> BTreeSet<String> {
 }
 
 /// The named tools this configuration withholds, for the failure message.
-fn withheld<'a>(named: &'a BTreeSet<String>, exposed: &BTreeSet<String>) -> Vec<&'a str> {
+pub(crate) fn withheld<'a>(
+	named: &'a BTreeSet<String>,
+	exposed: &BTreeSet<String>,
+) -> Vec<&'a str> {
 	named
 		.iter()
 		.filter(|name| !exposed.contains(*name))

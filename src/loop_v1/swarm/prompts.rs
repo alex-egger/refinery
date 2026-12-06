@@ -256,6 +256,29 @@ fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 	}
 }
 
+/// The canonical role whose built-in method is `skill`, when one of the eleven carries it.
+pub(crate) fn specialist_role_for_skill(skill: &str) -> Option<&'static str> {
+	[
+		SwarmRole::Analyst,
+		SwarmRole::Quant,
+		SwarmRole::Osint,
+		SwarmRole::Defense,
+		SwarmRole::Cyber,
+		SwarmRole::Drone,
+		SwarmRole::Manufacturing,
+		SwarmRole::Hardware,
+		SwarmRole::Geopolitics,
+		SwarmRole::Legal,
+		SwarmRole::Cfo,
+	]
+	.into_iter()
+	.find_map(|role| {
+		let method = specialist(role)?.method;
+		let file = skills::parse_skill(method).ok()?;
+		(file.name == skill).then(|| role.as_str())
+	})
+}
+
 /// A specialist's preamble: one shape, its own tools and method.
 fn specialist_preamble(role: SwarmRole, depth: usize, max_depth: usize) -> String {
 	let spec = specialist(role).expect("only the specialists reach this preamble");

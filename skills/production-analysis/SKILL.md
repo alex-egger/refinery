@@ -26,6 +26,12 @@ description: A line's production data: throughput, yield, OEE, downtime, unit co
 
 - Profile first, then write one script and run it once. The command waits for the user's approval.
 
+## Rules
+
+- A number without its unit, its window and what one row is has not been reported yet.
+- A bad shift, a missing shift or a drifting process is not smoothed into an average.
+- Where the data cannot answer the question, say so and escalate.
+
 ## Report
 
 - Lead with the constraint and what it costs, in units and in money.
