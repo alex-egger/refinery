@@ -22,15 +22,12 @@ use crate::loop_v1::{
 };
 
 use super::after_action::run_after_action;
-use super::ruling::{ParsedRuling, Referee};
+use super::ruling::ParsedRuling;
 use super::side::{EndTool, SideOutcome, SideRun, SideRunner};
 use super::{SIDE_MAX_TOKENS, SIDE_MAX_TURNS};
 
-/// How many times the referee is asked at one table with moves still unruled before the game
-/// moves on and leaves them unruled. One more ask than a silent referee deserves.
-const MOST_ASKS: usize = 2;
-
-/// Where the machine stands. Every transition the tests check is one of these arms.
+/// Where the machine stands. The loop's `match` walks these arms, and the events a listener
+/// sees mirror them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Phase {
 	Idle,
@@ -91,27 +88,12 @@ pub(crate) struct GameSeed {
 	pub(crate) watch_minutes: u32,
 }
 
-/// What a played game came to.
-#[derive(Debug, Clone)]
-pub(crate) struct GameSummary {
-	pub(crate) game_id: Option<i64>,
-	pub(crate) turns_played: usize,
-	pub(crate) stop_reason: String,
-	pub(crate) cost_usd: f64,
-	pub(crate) moves: Vec<StoredMove>,
-	/// The machine's phases in the order it stood in them: the trace the transition tests read.
-	pub(crate) phases: Vec<Phase>,
-	/// The file the log was written to, when a store kept the game.
-	pub(crate) written_to: Option<std::path::PathBuf>,
-}
-
 /// The machine. It owns the phase and everything the phases read.
 struct Engine {
 	seed: GameSeed,
 	store: Option<Arc<Store>>,
 	events: mpsc::UnboundedSender<GameEvent>,
 	phase: Phase,
-	phases: Vec<Phase>,
 	game_id: Option<i64>,
 	/// Every move so far, with its ruling once it has one.
 	moves: Vec<StoredMove>,
@@ -131,7 +113,6 @@ impl Engine {
 		events: mpsc::UnboundedSender<GameEvent>,
 	) -> Self {
 		Self {
-			phases: vec![Phase::Idle],
 			seed,
 			store,
 			events,
@@ -161,8 +142,7 @@ impl Engine {
 	}
 
 	fn stand_in(&mut self, phase: Phase) {
-		self.phase = phase.clone();
-		self.phases.push(phase);
+		self.phase = phase;
 	}
 
 	/// `Idle -> Running { turn 1 }`. The methods the scenario names are read first: a game whose
@@ -271,7 +251,6 @@ impl Engine {
 				slot.clone(),
 				SideRun {
 					label: Cow::Owned(side.id.clone()),
-					turn,
 					instructions: self.instructions[&side.id].clone(),
 					prompt,
 					model: side.model.as_deref().and_then(|name| name.parse().ok()),
@@ -281,7 +260,7 @@ impl Engine {
 						max_cost_usd: Some(remaining),
 					},
 					tools: SIDE_TOOLS.iter().map(|name| Cow::Borrowed(*name)).collect(),
-					end_tool: EndTool::Move { tool, slot },
+					end_tool: EndTool::Move { tool },
 				},
 			));
 		}
@@ -365,51 +344,30 @@ impl Engine {
 		});
 	}
 
-	/// Collect rulings for `turn` until nothing is unruled, the referee stops answering, or the
-	/// asked referee has twice said nothing. `AwaitingRuling -> Running { turn + 1 }`, or to
-	/// `AfterAction` when the turns are out or the cap is reached.
-	async fn collect_rulings(&mut self, referee: &mut Referee, turn: usize) {
-		let mut asks = 0usize;
+	/// Collect rulings for `turn` until nothing is unruled or the referee stops answering.
+	/// `AwaitingRuling -> Running { turn + 1 }`, or to `AfterAction` when the turns are out or
+	/// the cap is reached.
+	async fn collect_rulings(
+		&mut self,
+		rulings: &mut mpsc::UnboundedReceiver<ParsedRuling>,
+		turn: usize,
+	) {
+		// The referee answers as the lines come; the table is asked for again by staying here
+		// until nothing is unruled or the referee stops answering.
 		loop {
-			let pending: Vec<StoredMove> = self
+			let still: Vec<StoredMove> = self
 				.moves
 				.iter()
 				.filter(|play| play.turn == turn as i64 && play.outcome.is_empty())
 				.cloned()
 				.collect();
-			if pending.is_empty() || asks >= MOST_ASKS {
+			if still.is_empty() {
 				break;
 			}
-			asks += 1;
-			match referee {
-				Referee::Asked(ask) => {
-					let got = ask(&pending);
-					if got.is_empty() {
-						break;
-					}
-					self.apply(&got).await;
-				}
-				Referee::Lines(lines) => {
-					// The referee answers as the lines come; the table is asked for again by
-					// staying here until nothing is unruled or the referee stops answering.
-					loop {
-						let still: Vec<StoredMove> = self
-							.moves
-							.iter()
-							.filter(|play| play.turn == turn as i64 && play.outcome.is_empty())
-							.cloned()
-							.collect();
-						if still.is_empty() {
-							break;
-						}
-						match lines.recv().await {
-							Some(ruling) => self.apply(&[ruling]).await,
-							// The referee stopped answering: what is unruled stays unruled.
-							None => break,
-						}
-					}
-					break;
-				}
+			match rulings.recv().await {
+				Some(ruling) => self.apply(&[ruling]).await,
+				// The referee stopped answering: what is unruled stays unruled.
+				None => break,
 			}
 		}
 		let turn_moves: Vec<StoredMove> = self
@@ -544,44 +502,29 @@ impl Engine {
 			watches,
 		});
 	}
-
-	fn summary(&self) -> GameSummary {
-		GameSummary {
-			game_id: self.game_id,
-			turns_played: self
-				.moves
-				.iter()
-				.map(|play| play.turn as usize)
-				.max()
-				.unwrap_or(0),
-			stop_reason: self.stop_reason.clone(),
-			cost_usd: self.cost,
-			moves: self.moves.clone(),
-			phases: self.phases.clone(),
-			written_to: self.written_to.clone(),
-		}
-	}
 }
 
-/// Drive the whole machine to `Done` with the runner and the referee given. This is the headless
-/// path: a caller that hands in a ruling closure plays a whole game.
+/// Drive the whole machine to `Done` with the runner and the referee's rulings given: a game
+/// takes already-parsed lines from `rulings` at each table, until every move there has its
+/// ruling or the referee stops sending them. The TUI starts it through
+/// [`super::spawn_game_with`]; a test drives a whole game by calling it directly.
 pub(crate) async fn play(
 	seed: GameSeed,
 	store: Option<Arc<Store>>,
 	runner: impl SideRunner,
-	mut referee: Referee,
+	mut rulings: mpsc::UnboundedReceiver<ParsedRuling>,
 	events: mpsc::UnboundedSender<GameEvent>,
-) -> Result<GameSummary, String> {
+) -> Result<(), String> {
 	let mut game = Engine::new(seed, store, events);
 	game.begin().await?;
 	loop {
 		match game.phase.clone() {
 			Phase::Idle => return Err("the game never began".into()),
 			Phase::Running { turn } => game.play_turn(&runner, turn).await,
-			Phase::AwaitingRuling { turn } => game.collect_rulings(&mut referee, turn).await,
+			Phase::AwaitingRuling { turn } => game.collect_rulings(&mut rulings, turn).await,
 			Phase::AfterAction => game.finish(&runner).await,
 			Phase::Done => break,
 		}
 	}
-	Ok(game.summary())
+	Ok(())
 }

@@ -1,11 +1,11 @@
 //! The game's loop: `Idle -> Running(turn n) -> AwaitingRuling -> ... -> AfterAction -> Done`.
 //!
 //! Each turn runs the sides in parallel, and a side's one way to end its turn is its `make_move`
-//! tool. The referee rules the committed table with `<n> ok|part|fail - reason`, one a line; an
-//! unruled move is asked for again. Two referees are built in: a closure, which is the headless
-//! way and how the tests drive the machine, and a channel of already-parsed rulings, which is
-//! what the TUI's [`GameHandle`] feeds. The machine itself never talks to a model: it drives a
-//! [`SideRunner`], and the real runner behind it is a briefed run.
+//! tool. The referee rules the committed table with `<n> ok|part|fail - reason`, one a line; the
+//! machine keeps taking lines at a table until every move there has its ruling, and leaves what
+//! is still unruled when the referee stops sending them. The rulings arrive on a channel of
+//! already-parsed lines, which the TUI's [`GameHandle`] feeds. The machine itself never talks to
+//! a model: it drives a [`SideRunner`], and the real runner behind it is a briefed run.
 //!
 //! One concern a file: the seam here — the handle the TUI holds, and the tasks that start
 //! a game — the referee under [`ruling`], a side's run under [`side`], the machine and its
@@ -31,8 +31,8 @@ mod tests;
 mod white_cell;
 
 use machine::play;
-pub(crate) use machine::{GameEvent, GameSeed, GameSummary};
-use ruling::{ParsedRuling, Referee, parse_rulings};
+pub(crate) use machine::{GameEvent, GameSeed};
+use ruling::{ParsedRuling, parse_rulings};
 pub(crate) use side::{RealRunner, SideRunner};
 pub(crate) use white_cell::rule_the_table;
 
@@ -96,10 +96,7 @@ pub(crate) fn spawn_game(
 	store: Option<Arc<Store>>,
 	env: Env,
 	scope: Option<SessionScope>,
-) -> (
-	GameHandle,
-	tokio::task::JoinHandle<Result<GameSummary, String>>,
-) {
+) -> (GameHandle, tokio::task::JoinHandle<Result<(), String>>) {
 	spawn_game_with(seed, store, RealRunner { env }, scope)
 }
 
@@ -110,15 +107,11 @@ pub(crate) fn spawn_game_with<R: SideRunner>(
 	store: Option<Arc<Store>>,
 	runner: R,
 	scope: Option<SessionScope>,
-) -> (
-	GameHandle,
-	tokio::task::JoinHandle<Result<GameSummary, String>>,
-) {
+) -> (GameHandle, tokio::task::JoinHandle<Result<(), String>>) {
 	let (events_tx, events) = mpsc::unbounded_channel();
 	let (rulings_tx, rulings_rx) = mpsc::unbounded_channel();
 	let spent = seed.spent.clone();
-	let run =
-		async move { play(seed, store, runner, Referee::Lines(rulings_rx), events_tx).await };
+	let run = async move { play(seed, store, runner, rulings_rx, events_tx).await };
 	let join = match scope {
 		Some(scope) => spawn_with_session_scope(scope, run),
 		None => tokio::spawn(run),

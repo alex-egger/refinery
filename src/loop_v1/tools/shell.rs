@@ -398,8 +398,8 @@ mod tests {
 	use super::*;
 	use crate::loop_v1::tools::{
 		approval::{
-			ApprovalEvent, deny_approvals_for_session, pending_approvals, resolve_approval,
-			set_approval_listener, subscribe_approvals,
+			ApprovalEvent, pending_approvals, resolve_approval, set_approval_listener,
+			subscribe_approvals,
 		},
 		workspace::with_optional_interactive_session,
 	};
@@ -444,7 +444,7 @@ mod tests {
 	}
 
 	#[tokio::test]
-	async fn pending_approvals_can_be_listed_and_denied_per_session() {
+	async fn a_pending_approval_is_listed_and_a_dropped_turn_refuses_it_by_itself() {
 		let session_id = 48_102;
 		let mut events = subscribe_approvals();
 		set_approval_listener(true);
@@ -469,18 +469,14 @@ mod tests {
 				.iter()
 				.any(|request| request.session_id == session_id && request.id == request_id)
 		);
-		assert_eq!(deny_approvals_for_session(session_id, "session closed"), 1);
+		// The turn is dropped while it waits: its own wait is the refusal, the request leaves
+		// the list, and nothing was run.
+		task.abort();
+		let _ = task.await;
 		assert!(
 			pending_approvals()
 				.iter()
 				.all(|request| request.id != request_id)
-		);
-		let error = task.await.unwrap().unwrap_err();
-		assert!(
-			error
-				.to_string()
-				.contains("shell command denied: session closed"),
-			"{error}"
 		);
 	}
 

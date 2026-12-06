@@ -204,15 +204,6 @@ impl RulingSlot {
 		std::mem::take(&mut self.filed.lock().unwrap_or_else(|error| error.into_inner()))
 	}
 
-	/// The numbers of the moves this table is waiting on, in table order.
-	#[cfg(test)]
-	pub(crate) fn pending_ids(&self) -> Vec<i64> {
-		self.pending
-			.lock()
-			.unwrap_or_else(|error| error.into_inner())
-			.clone()
-	}
-
 	/// How many rulings have been filed so far.
 	pub(crate) fn filed_len(&self) -> usize {
 		self.filed

@@ -68,9 +68,9 @@ pub struct BudgetEnforcementHook {
 }
 
 impl BudgetEnforcementHook {
-	/// Build an orchestrator hook with a fixed ledger, useful outside interactive sessions.
-	#[allow(dead_code)]
-	pub fn orchestrator(shared: Arc<SharedBudget>) -> Self {
+	/// Build an orchestrator hook with a fixed ledger, as a test does without a session.
+	#[cfg(test)]
+	pub(crate) fn orchestrator(shared: Arc<SharedBudget>) -> Self {
 		Self {
 			binding: BudgetBinding::Fixed(shared),
 			scope: HookScope::Orchestrator {

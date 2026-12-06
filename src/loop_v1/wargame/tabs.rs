@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 
 use crate::loop_v1::{dotenv::Env, memory::open_store};
 
-use super::engine::{GameEvent, GameHandle, GameSummary, RealRunner, rule_the_table};
+use super::engine::{GameEvent, GameHandle, RealRunner, rule_the_table};
 use super::scenario::Scenario;
 
 /// The games, by the tab that started them.
@@ -31,9 +31,8 @@ static NOTICE_RX: Mutex<Option<mpsc::UnboundedReceiver<TabNotice>>> = Mutex::new
 /// One tab's game: the seam to rule it, the task playing it, and what the `/game` verbs need.
 pub(crate) struct TabGame {
 	pub(crate) handle: GameHandle,
-	pub(crate) join: tokio::task::JoinHandle<Result<GameSummary, String>>,
+	pub(crate) join: tokio::task::JoinHandle<Result<(), String>>,
 	pub(crate) scenario: Scenario,
-	pub(crate) slug: String,
 	pub(crate) game_id: Option<i64>,
 	/// The cap the game was started under, in dollars.
 	pub(crate) cap: f64,
@@ -257,7 +256,6 @@ pub(crate) fn end(session: u64) -> Option<EndedGame> {
 			game.unruled = 0;
 		}
 		EndedGame {
-			slug: game.slug.clone(),
 			game_id: game.game_id,
 			spent: game.handle.spent_usd(),
 		}
@@ -266,7 +264,6 @@ pub(crate) fn end(session: u64) -> Option<EndedGame> {
 
 /// What `/game end` needs to close a game out in the memory file.
 pub(crate) struct EndedGame {
-	pub(crate) slug: String,
 	pub(crate) game_id: Option<i64>,
 	pub(crate) spent: f64,
 }
@@ -317,7 +314,6 @@ mod tests {
 			handle,
 			join,
 			scenario: played_scenario,
-			slug: "test".into(),
 			game_id: None,
 			cap: 1.0,
 			auto: false,
@@ -403,7 +399,6 @@ mod tests {
 		install(44, game);
 		let ended = end(44).expect("the tab's game");
 		assert_eq!(ended.game_id, Some(7));
-		assert_eq!(ended.slug, "test");
 		assert!(!running_in(44));
 		assert!(hint_for(44).is_none());
 	}

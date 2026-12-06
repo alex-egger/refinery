@@ -5,7 +5,6 @@ use std::borrow::Cow;
 
 use rig::tool::RegisteredTool;
 
-use crate::loop_v1::wargame::tools::{AnalysisSlot, MoveSlot, RulingSlot};
 use crate::loop_v1::{
 	budget::SubagentRunLimits,
 	dotenv::Env,
@@ -21,26 +20,17 @@ pub(crate) struct SideOutcome {
 	pub(crate) note: String,
 }
 
-/// How a run ends itself: the typed tool the model calls, and the slot the machine reads beside
-/// it. The tool is the model's way in; the slot is the machine's way to read, and how a fake
-/// runner files a move without a model in the loop.
+/// How a run ends itself: the typed tool the model calls. The caller holds its own clone of the
+/// tool's slot beside the run, so the machine reads there what the model filed; a fake runner
+/// ends its run the way the model would, by calling the tool.
 #[derive(Clone)]
 pub(crate) enum EndTool {
-	Move {
-		tool: RegisteredTool,
-		slot: MoveSlot,
-	},
-	Analysis {
-		tool: RegisteredTool,
-		slot: AnalysisSlot,
-	},
+	/// A side's turn: the tool is `make_move`, and the run ends when the move is filed.
+	Move { tool: RegisteredTool },
+	/// The after-action leaf: the tool is `write_analysis`, and the run ends when it is written.
+	Analysis { tool: RegisteredTool },
 	/// The white cell's `rule`: one ruling a call, and the run ends when the table is whole.
-	Rule {
-		tool: RegisteredTool,
-		slot: RulingSlot,
-	},
-	/// The run ends in prose: its output is the report.
-	None,
+	Rule { tool: RegisteredTool },
 }
 
 /// One run the machine or the after-action leaf asks the runner for.
@@ -48,8 +38,6 @@ pub(crate) enum EndTool {
 pub(crate) struct SideRun {
 	/// The ledger label, as `blue` or `analyst`.
 	pub(crate) label: Cow<'static, str>,
-	/// The game turn the run is in, for the record.
-	pub(crate) turn: usize,
 	pub(crate) instructions: String,
 	pub(crate) prompt: String,
 	pub(crate) model: Option<ModelSpec>,
@@ -78,10 +66,9 @@ impl SideRunner for RealRunner {
 			prompt: run.prompt,
 			tools: run.tools,
 			extra_tools: match run.end_tool {
-				EndTool::Move { tool, .. }
-				| EndTool::Analysis { tool, .. }
-				| EndTool::Rule { tool, .. } => vec![tool],
-				EndTool::None => Vec::new(),
+				EndTool::Move { tool }
+				| EndTool::Analysis { tool }
+				| EndTool::Rule { tool } => vec![tool],
 			},
 			model: run.model,
 			limits: run.limits,

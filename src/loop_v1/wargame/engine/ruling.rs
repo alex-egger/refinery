@@ -1,10 +1,8 @@
-//! The referee: one ruling a move, parsed from `<n> ok|part|fail - reason` lines, and
-//! the two ways rulings arrive — a closure the machine asks at each table, or a channel
-//! of already-parsed lines the TUI feeds.
+//! The referee's lines: one ruling a move, parsed from `<n> ok|part|fail - reason` lines.
+//! A game takes them from a channel of already-parsed lines — the TUI's handle feeds it,
+//! and a test loads it by hand.
 
-use tokio::sync::mpsc;
-
-use crate::loop_v1::memory::{RulingWord, StoredMove};
+use crate::loop_v1::memory::RulingWord;
 
 /// One parsed ruling: which move, what word, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,12 +57,3 @@ pub(crate) fn parse_rulings(text: &str) -> Result<Vec<ParsedRuling>, String> {
 	}
 	Ok(out)
 }
-
-/// Who rules. The closure is the headless way; the channel is the TUI's.
-pub(crate) enum Referee {
-	Asked(Box<AskRuling>),
-	Lines(mpsc::UnboundedReceiver<ParsedRuling>),
-}
-
-/// The headless referee: asked at each table with the moves that still want a ruling.
-pub(crate) type AskRuling = dyn FnMut(&[StoredMove]) -> Vec<ParsedRuling> + Send;

@@ -314,16 +314,6 @@ pub(crate) fn approve_tool_requests(tool: &str) -> usize {
 	GLOBAL.inner.approve_tool(tool)
 }
 
-/// Refuse every request a session is still waiting on. Dropping a turn does this by itself, so
-/// the TUI has no call for it; it is here for a host that closes a session without its turn.
-#[allow(
-	dead_code,
-	reason = "no caller once a dropped turn refuses its own request"
-)]
-pub(crate) fn deny_approvals_for_session(session_id: u64, reason: &str) -> usize {
-	GLOBAL.inner.deny_session(session_id, reason)
-}
-
 pub(crate) struct ApprovalWait {
 	inner: Arc<Inner>,
 	session_id: u64,

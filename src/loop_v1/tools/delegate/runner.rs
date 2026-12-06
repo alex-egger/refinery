@@ -404,10 +404,6 @@ async fn drive_subagent_execution_inner(
 // ---------------------------------------------------------------------------------------
 
 /// One brief for [`run_briefed`]: what the run reads, what it may call, and what it may spend.
-#[allow(
-	dead_code,
-	reason = "the wargame's sides and after-action leaf run as briefs"
-)]
 pub(crate) struct Brief {
 	/// The label the ledger and `/usage` record this run's calls under, as `blue` or `analyst`.
 	pub(crate) label: Cow<'static, str>,
@@ -427,13 +423,7 @@ pub(crate) struct Brief {
 }
 
 /// What a briefed run came back with.
-#[allow(
-	dead_code,
-	reason = "the wargame's sides and after-action leaf run as briefs"
-)]
 pub(crate) struct BriefedReport {
-	/// The task the run was recorded under, so `/tasks` shows it.
-	pub(crate) task_id: usize,
 	/// The run's whole output, as the prompt returned it.
 	pub(crate) output: String,
 	/// The text after [`FINAL_MARKER`], when a tool ended the run with one. This is the report.
@@ -444,13 +434,8 @@ pub(crate) struct BriefedReport {
 
 impl BriefedReport {
 	/// A run that never got going: the sentence says why.
-	#[allow(
-		dead_code,
-		reason = "the wargame's sides and after-action leaf run as briefs"
-	)]
-	fn failed(task_id: usize, error: String) -> Self {
+	fn failed(error: String) -> Self {
 		Self {
-			task_id,
 			output: error,
 			final_report: None,
 			cost_usd: 0.0,
@@ -461,10 +446,6 @@ impl BriefedReport {
 /// Drive one briefed run: the caller's instructions and tools, a subagent budget, a ledger label,
 /// spawned under the caller's interactive session so a tool that asks still asks, and recorded in
 /// the pool so `/tasks` shows it.
-#[allow(
-	dead_code,
-	reason = "the wargame's sides and after-action leaf run as briefs"
-)]
 pub(crate) async fn run_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	// The scope is captured on the caller's task, where a tab's locals are installed, and the
 	// run is spawned under it: from there `shell` still asks and the ledger writes to the tab.
@@ -473,16 +454,12 @@ pub(crate) async fn run_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	let run = async move { drive_briefed(brief, &owned_env).await };
 	match spawn_with_session_scope(scope, run).await {
 		Ok(report) => report,
-		Err(error) => BriefedReport::failed(0, format!("briefed run failed to join: {error}")),
+		Err(error) => BriefedReport::failed(format!("briefed run failed to join: {error}")),
 	}
 }
 
 /// The engine side of [`run_briefed`], without the spawn: one side of a turn, in parallel with
 /// the others through the caller's tasks.
-#[allow(
-	dead_code,
-	reason = "the wargame's sides and after-action leaf run as briefs"
-)]
 async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	let task_id = NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed);
 	let model_spec = brief
@@ -650,7 +627,6 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	let cost_usd = get_subagent_record(task_id).map_or(0.0, |rec| rec.cost_usd);
 
 	BriefedReport {
-		task_id,
 		output,
 		final_report,
 		cost_usd,
