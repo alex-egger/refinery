@@ -10,22 +10,24 @@ use std::{
 };
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::{
-	buffer::Cell,
-	style::{Modifier, Style},
-	text::{Line, Span},
-};
+use ratatui::{buffer::Cell, text::Line};
 
 use crate::loop_v1::tools::approval::{ApprovalDecision, ApprovalRequest};
 
 use super::state::StatusSnapshot;
-use super::theme::{BRAND_CYAN, DRAWER_BORDER, TEXT_DIM, TEXT_MUTED};
 
 mod command;
+mod lines;
+mod ops;
+mod palette;
 mod transcript;
 
-pub use command::{PaletteCommand, WorkbenchAction, palette_commands};
+pub use command::WorkbenchAction;
+pub use ops::build_ops_drawer;
+pub use palette::{PaletteState, build_palette_lines};
 pub use transcript::TranscriptBuffer;
+
+use lines::{bounded_title, prev_char_boundary, title_from_prompt};
 
 /// Stable tab/session identity. Session 1 is the always-present main tab.
 pub type SessionId = u64;
@@ -87,102 +89,6 @@ impl Tab {
 			has_draft: false,
 			titled: false,
 		}
-	}
-}
-
-/// A tab's name from the first prompt typed into it: its first line, whole words, no longer than
-/// [`TITLE_MAX_CHARS`], with an ellipsis where it was cut. A `$` command names it by the command.
-fn title_from_prompt(prompt: &str) -> String {
-	let Some(first) = prompt.lines().find(|line| !line.trim().is_empty()) else {
-		return String::new();
-	};
-	let first = first.strip_prefix("$ ").unwrap_or(first);
-	let words: Vec<&str> = first.split_whitespace().collect();
-	let chars = |text: &str| text.chars().count();
-	// A line that will be cut keeps a character of room for the ellipsis.
-	let whole =
-		words.iter().map(|word| chars(word)).sum::<usize>() + words.len().saturating_sub(1);
-	let room = TITLE_MAX_CHARS - usize::from(whole > TITLE_MAX_CHARS);
-	let mut out = String::new();
-	for word in words.iter().copied() {
-		if chars(&out) + chars(word) + usize::from(!out.is_empty()) > room {
-			break;
-		}
-		if !out.is_empty() {
-			out.push(' ');
-		}
-		out.push_str(word);
-	}
-	if whole > TITLE_MAX_CHARS {
-		if out.is_empty() {
-			// The first word is too long on its own: it is cut where the room ends.
-			out = words[0].chars().take(room).collect();
-		}
-		out.push('…');
-	}
-	out
-}
-
-/// Palette overlay state: case-insensitive substring filter, selection, and input cursor.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PaletteState {
-	pub open: bool,
-	pub query: String,
-	pub query_cursor: usize,
-	pub selection: usize,
-}
-
-impl PaletteState {
-	pub fn open(&mut self) {
-		self.open = true;
-		self.query.clear();
-		self.query_cursor = 0;
-		self.selection = 0;
-	}
-
-	pub fn close(&mut self) {
-		self.open = false;
-		self.query.clear();
-		self.query_cursor = 0;
-		self.selection = 0;
-	}
-
-	pub fn move_up(&mut self, len: usize) {
-		if len == 0 {
-			self.selection = 0;
-		} else if self.selection == 0 {
-			self.selection = len - 1;
-		} else {
-			self.selection -= 1;
-		}
-	}
-
-	pub fn move_down(&mut self, len: usize) {
-		if len == 0 {
-			self.selection = 0;
-		} else {
-			self.selection = (self.selection + 1) % len;
-		}
-	}
-
-	pub fn matches(&self) -> Vec<PaletteCommand> {
-		let needle = self.query.to_ascii_lowercase();
-		palette_commands()
-			.into_iter()
-			.filter(|cmd| {
-				needle.is_empty()
-					|| cmd.label.to_ascii_lowercase().contains(&needle)
-					|| cmd.command.to_ascii_lowercase().contains(&needle)
-					|| cmd.hint.to_ascii_lowercase().contains(&needle)
-			})
-			.collect()
-	}
-
-	pub fn selected(&self) -> Option<PaletteCommand> {
-		let matches = self.matches();
-		matches
-			.get(self.selection.min(matches.len().saturating_sub(1)))
-			.cloned()
 	}
 }
 
@@ -787,218 +693,6 @@ impl Workbench {
 	}
 }
 
-// -- pure chrome builders ---------------------------------------------------------------
-
-fn prev_char_boundary(text: &str, cursor: usize) -> usize {
-	let mut idx = cursor.saturating_sub(1).min(text.len());
-	while idx > 0 && !text.is_char_boundary(idx) {
-		idx -= 1;
-	}
-	idx
-}
-
-/// Tab titles are stored bounded so tab summaries remain predictable even for pathological input.
-fn bounded_title(title: &str) -> String {
-	let trimmed = title.trim();
-	let mut out = String::new();
-	for (idx, ch) in trimmed.chars().enumerate() {
-		if idx >= TITLE_MAX_CHARS {
-			break;
-		}
-		out.push(ch);
-	}
-	out
-}
-
-/// Pad or clip `spans` to exactly `width` columns. Never sets a background.
-fn exact_width(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
-	let mut used: usize = spans.iter().map(Span::width).sum();
-	let mut out = spans;
-	if used > width {
-		out = clip_spans(out, width);
-		used = out.iter().map(Span::width).sum();
-	}
-	if used < width {
-		out.push(Span::raw(" ".repeat(width - used)));
-	}
-	Line::from(out)
-}
-
-fn clip_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
-	let mut out = Vec::new();
-	let mut used = 0usize;
-	for span in spans {
-		if used >= width {
-			break;
-		}
-		let w = span.width();
-		if used + w <= width {
-			used += w;
-			out.push(span);
-			continue;
-		}
-		let mut text = String::new();
-		let mut tw = 0usize;
-		for ch in span.content.chars() {
-			let cw = Span::raw(ch.to_string()).width();
-			if tw + cw > width - used {
-				break;
-			}
-			text.push(ch);
-			tw += cw;
-		}
-		if !text.is_empty() {
-			out.push(Span::styled(text, span.style));
-			used += tw;
-		}
-		break;
-	}
-	if used < width {
-		out.push(Span::raw(" ".repeat(width - used)));
-	}
-	out
-}
-
-fn truncate(text: &str, max: usize) -> String {
-	if max == 0 {
-		return String::new();
-	}
-	let mut used = 0usize;
-	let mut out = String::new();
-	for ch in text.chars() {
-		let w = Span::raw(ch.to_string()).width();
-		if used + w > max {
-			break;
-		}
-		out.push(ch);
-		used += w;
-	}
-	out
-}
-
-/// Exact-width ops drawer using real counts from [`StatusSnapshot`]: a dim title, one
-/// `label: value` row per fact, a dim rule.
-pub fn build_ops_drawer(
-	wb: &Workbench,
-	status: &StatusSnapshot<'_>,
-	width: u16,
-) -> Vec<Line<'static>> {
-	let w = width as usize;
-	if w == 0 {
-		return Vec::new();
-	}
-	let dim = Style::default().fg(TEXT_DIM);
-	let muted = Style::default().fg(TEXT_MUTED);
-	let rows = [
-		(
-			"ops",
-			format!(
-				"tab {}/{} · {} msgs · {} tools",
-				wb.active_index() + 1,
-				wb.tabs().len(),
-				status.message_count,
-				status.tool_count
-			),
-		),
-		("shared checkout", status.workspace.to_string()),
-		(
-			"global budget",
-			format!(
-				"active session ${:.5}{} under cap · {} tok · {} verb",
-				status.session_cost,
-				status
-					.max_session_cost_usd
-					.map(|cap| format!("/${cap:.2}"))
-					.unwrap_or_default(),
-				status.session_tokens,
-				status.verbosity.label()
-			),
-		),
-		(
-			"global swarm",
-			format!(
-				"{} active · {} queued · {} done subagents",
-				status.active_subagents, status.queued_subagents, status.completed_subagents
-			),
-		),
-		(
-			"convoys",
-			"shared durable state · /convoy list (count via host)".to_string(),
-		),
-	];
-	let mut lines = Vec::with_capacity(rows.len() + 2);
-	lines.push(exact_width(
-		vec![
-			Span::styled(" ops ", dim),
-			Span::styled("F3 to close", Style::default().fg(DRAWER_BORDER)),
-		],
-		w,
-	));
-	for (label, value) in rows {
-		lines.push(exact_width(
-			vec![
-				Span::styled(format!(" {label}:"), dim),
-				Span::styled(format!(" {value}"), muted),
-			],
-			w,
-		));
-	}
-	lines.push(exact_width(
-		vec![Span::styled(" ──", Style::default().fg(DRAWER_BORDER))],
-		w,
-	));
-	lines
-}
-
-/// Exact-width palette overlay: query, selection, and navigation hints. Plain rows on the
-/// terminal's own background; the selection is marked with the accent.
-pub fn build_palette_lines(palette: &PaletteState, width: u16) -> Vec<Line<'static>> {
-	let w = width as usize;
-	if w == 0 {
-		return Vec::new();
-	}
-	let dim = Style::default().fg(TEXT_DIM);
-	let muted = Style::default().fg(TEXT_MUTED);
-	let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
-	let matches = palette.matches();
-	let mut lines = Vec::with_capacity(matches.len().min(8) + 2);
-	lines.push(exact_width(
-		vec![
-			Span::styled(" › ", accent),
-			Span::styled(truncate(&palette.query, w.saturating_sub(4)), muted),
-			Span::styled("▏", accent),
-		],
-		w,
-	));
-	for (idx, cmd) in matches.iter().take(8).enumerate() {
-		let selected = idx == palette.selection.min(matches.len().saturating_sub(1));
-		let (mark, label_style, hint_style) = if selected {
-			("●", accent, muted)
-		} else {
-			(" ", muted, dim)
-		};
-		lines.push(exact_width(
-			vec![
-				Span::styled(format!("  {mark} "), label_style),
-				Span::styled(format!("{:<12}", cmd.label), label_style),
-				Span::styled(cmd.hint.to_string(), hint_style),
-			],
-			w,
-		));
-	}
-	if matches.is_empty() {
-		lines.push(exact_width(
-			vec![Span::styled("   no matching command", dim)],
-			w,
-		));
-	}
-	lines.push(exact_width(
-		vec![Span::styled(" ↑/↓ select · enter run · esc close", dim)],
-		w,
-	));
-	lines
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -1275,45 +969,6 @@ mod tests {
 	}
 
 	#[test]
-	fn a_tab_is_named_after_its_first_prompt_unless_it_was_named() {
-		assert_eq!(
-			title_from_prompt("  Walk the permissions\nand the rest  "),
-			"Walk the permissions"
-		);
-		assert_eq!(
-			title_from_prompt("fix the failing test in the composer's tab handling"),
-			"fix the failing test in…"
-		);
-		assert_eq!(title_from_prompt("\n\n"), "");
-		assert_eq!(
-			title_from_prompt("$ cargo test\nwhy does it fail?"),
-			"cargo test"
-		);
-		assert_eq!(
-			title_from_prompt(&"x".repeat(40)),
-			"xxxxxxxxxxxxxxxxxxxxxxx…"
-		);
-		assert_eq!(TITLE_MAX_CHARS, 24);
-
-		let mut wb = Workbench::new();
-		let named = wb.create_tab(Some("research".to_string())).unwrap();
-		let plain = wb.create_tab(None).unwrap();
-		assert!(wb.title_from_prompt(plain, "list the tabs"));
-		assert_eq!(wb.tabs()[2].title, "list the tabs");
-		assert!(
-			!wb.title_from_prompt(plain, "something else"),
-			"once named, it stays"
-		);
-		assert_eq!(wb.tabs()[2].title, "list the tabs");
-		assert!(
-			!wb.title_from_prompt(named, "list the tabs"),
-			"a name of its own is kept"
-		);
-		assert_eq!(wb.tabs()[1].title, "research");
-		assert!(!wb.title_from_prompt(9999, "nowhere"));
-	}
-
-	#[test]
 	fn closing_last_tab_is_refused() {
 		let mut wb = Workbench::new();
 		assert!(!wb.close_active());
@@ -1474,41 +1129,5 @@ mod tests {
 		wb.set_running(DEFAULT_SESSION_ID, true);
 		assert!(wb.tab_summary().is_some_and(|t| t.activity_elsewhere));
 		assert_eq!(Workbench::new().tab_summary(), None);
-	}
-
-	#[test]
-	fn ops_drawer_uses_real_counts_and_labels() {
-		let wb = Workbench::new();
-		let queued = Vec::new();
-		let status = StatusSnapshot {
-			workspace: "shared-repo",
-			model: "glm",
-			tool_count: 9,
-			message_count: 7,
-			verbosity: super::super::state::Verbosity::Compact,
-			session_cost: 0.123,
-			max_session_cost_usd: None,
-			session_tokens: 512,
-			session_cached_tokens: 0,
-			queued_prompts: 4,
-			queued_items: &queued,
-			active_subagents: 2,
-			queued_subagents: 5,
-			completed_subagents: 8,
-			unverified_files: 0,
-			turn: None,
-		};
-		let text = build_ops_drawer(&wb, &status, 100)
-			.into_iter()
-			.map(|l| l.to_string())
-			.collect::<String>();
-		assert!(text.contains("shared checkout: shared-repo"));
-		assert!(text.contains("global budget"));
-		assert!(text.contains("0.12300"));
-		assert!(text.contains("global swarm"));
-		assert!(text.contains("convoys: shared durable state"));
-		assert!(text.contains("2 active"));
-		assert!(text.contains("5 queued"));
-		assert!(text.contains("8 done"));
 	}
 }
