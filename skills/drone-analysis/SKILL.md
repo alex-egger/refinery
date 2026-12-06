@@ -20,6 +20,7 @@ description: Uncrewed systems and their use in conflict, from the public record.
 
 - From published doctrine, after-action reporting and open analysis (RUSI, CSIS, RAND, official releases). Give each a date: this changes fast, and last year's report can be wrong this year.
 - Describe tactics at the level the open sources publish them.
+- Who fields them and who is paid to build them: `contract_lookup` for the awards by recipient or by industry code, `crs_search` for a Congressional Research Service report on the type or on counter-UAS, and `country_profile` for a country's military spending beside its GDP, each value with its year. A lookup's answer is not kept as a source: `web_fetch` what you will cite.
 
 ## Your own tools
 

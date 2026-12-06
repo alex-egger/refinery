@@ -15,6 +15,7 @@ description: A naval platform class, a fleet plan, a shipbuilding budget, a sea 
 1. The published specification for a class: displacement, speed, range, complement, and its fit at the level the fact sheet gives. Conditions and dates with every figure.
 2. The fleet as the service's own document counts it: in commission, laid up, on order. Name the document and its fiscal year.
 3. Shipbuilding: the navy's plan and the budget request's lines, in then-year and constant dollars. A ship appropriated, a ship awarded and a ship delivered are three different things, with three dates.
+4. A shipbuilding budget is read from the appropriation down: `skill load budget-walk` for the P-1, the P-5 and the P-40.
 
 ## Geography
 
@@ -28,6 +29,7 @@ description: A naval platform class, a fleet plan, a shipbuilding budget, a sea 
 ## Tables
 
 - A shipbuilding table, an inventory or a budget: `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.
+- A country's spending beside its economy: `country_profile` for military expenditure in current dollars and as a share of GDP, and GDP, six years, each value with its year. The series lag; say the year with the figure.
 
 ## Sources and citations
 

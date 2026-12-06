@@ -17,6 +17,7 @@ description: A region, an actor, a conflict or a sanctions question, from the pu
 - Then reporting and think tanks (ISW, RUSI, CSIS, RAND, IISS, ECFR, Brookings), with the author and the funder in mind.
 - A table of trade, aid, casualties or spending: `csv_profile` first, and the source's definition before its number. Who counted, what counts, and whether the series was revised.
 - `pdf_read` for a white paper, a doctrine or a long report; `web_fetch` and `docs_search` for the reporting, and give each item its date.
+- `country_profile` for the numbers behind a comparison: GDP and its growth, population, inflation, unemployment, trade and military expenditure, six years each from the World Bank, every value with its year. Whose figure it is still matters: the Bank's military series are SIPRI's.
 
 ## Actors
 

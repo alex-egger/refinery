@@ -24,13 +24,14 @@ description: Lift, throughput and days of supply from published rates, the indus
 
 ## The industrial base
 
-1. Who supplies what: awards as the public record shows them, by supplier and, where the record says, by plant. `web_search` and `web_fetch` for the announcements, and a citation for each.
+1. Who supplies what: awards as the public record shows them, by supplier and, where the record says, by plant. `contract_lookup` for the awards by supplier, agency or industry code, `web_fetch` for the announcements, and a citation for each.
 2. Time to replenish: a production rate as the company or the service states it, and the lead time of a long-lead item as published.
 3. A supplier's sanctions exposure is a lookup with a date. Say when it was checked and against which list.
 
 ## Tables
 
 - An inventory, a shipment log or a list of awards: `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.
+- A country's spending beside its economy: `country_profile` for military expenditure in current dollars and as a share of GDP, and GDP, six years, each value with its year. The series lag; say the year with the figure.
 
 ## Sources and citations
 

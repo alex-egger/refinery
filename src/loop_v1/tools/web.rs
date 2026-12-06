@@ -177,7 +177,7 @@ impl Read {
 }
 
 /// Fetch a URL. A PDF is the one binary that is read, whole.
-async fn fetch(url: &Url) -> Result<Fetched, ToolExecutionError> {
+pub(super) async fn fetch(url: &Url) -> Result<Fetched, ToolExecutionError> {
 	let sent = http::send(http::client()?.get(url.as_str()), ACCEPT).await?;
 	let final_url = sent.final_url.clone();
 	let status = sent.status;
@@ -206,6 +206,12 @@ async fn fetch(url: &Url) -> Result<Fetched, ToolExecutionError> {
 /// Fetch a URL and read it: a page's title and text, or a PDF by page. Nothing is kept here.
 pub(super) async fn read(url: &Url) -> Result<(Fetched, Read), ToolExecutionError> {
 	let page = fetch(url).await?;
+	let read = decode(&page).await?;
+	Ok((page, read))
+}
+
+/// Read what was fetched: a page's title and text, or a PDF by page.
+pub(super) async fn decode(page: &Fetched) -> Result<Read, ToolExecutionError> {
 	if page.pdf {
 		let extracted = pdf_extract::extract_text_from_mem_by_pages(&page.body)
 			.map_err(|e| ToolExecutionError::other(format!("PDF extraction failed: {e}")))?;
@@ -217,7 +223,7 @@ pub(super) async fn read(url: &Url) -> Result<(Fetched, Read), ToolExecutionErro
 				text: normalize_text(text),
 			})
 			.collect();
-		return Ok((page, Read::Pdf(pages)));
+		return Ok(Read::Pdf(pages));
 	}
 	let decoded = String::from_utf8_lossy(&page.body);
 	let is_html = page.content_type.to_ascii_lowercase().contains("html")
@@ -236,7 +242,7 @@ pub(super) async fn read(url: &Url) -> Result<(Fetched, Read), ToolExecutionErro
 			text: normalize_text(&decoded),
 		}
 	};
-	Ok((page, read))
+	Ok(read)
 }
 
 /// Whether what came is whole, and is an answer: a source is a snapshot, and one that was cut
@@ -864,7 +870,14 @@ mod tests {
 	}
 
 	#[tokio::test]
+	#[allow(
+		clippy::await_holding_lock,
+		reason = "serializes test access to the one installed file"
+	)]
 	async fn what_is_not_a_pdf_is_refused_and_a_refusal_to_a_script_says_what_to_do() {
+		// A fetch asks a file that is open for its copy, so it takes its turn as the tests that
+		// install one do.
+		let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
 		let zip = site(vec![(200, "application/zip", b"PK\x03\x04not a pdf")]);
 		let refused = match web_fetch_exec(ask(&zip, false)).await {
 			Ok(read) => panic!("the zip was read: {read}"),

@@ -7,9 +7,10 @@
 use rig::tool::server::{ToolServer, ToolServerHandle};
 
 use super::{
-	ast_query, attack, cargo, checkpoint, code_context, data, delegate, diff, find_symbol,
-	fs_read, fs_write, grep, inspect_crate, ioc, library, mail, osint, osint_lookup, outline,
-	pdf, public_record, refactor, rss, sanctions, search, shell, wayback, web,
+	advisory, ast_query, attack, cargo, checkpoint, code_context, country, data, datasheet,
+	delegate, diff, find_symbol, fs_read, fs_write, grep, inspect_crate, ioc, library, mail,
+	osint, osint_lookup, outline, pdf, public_record, refactor, rss, sanctions, search, shell,
+	spc, wayback, web,
 };
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
@@ -146,6 +147,7 @@ const ANALYST_TOOLS: &[&str] = &[
 	"web_fetch",
 	"source_search",
 	"source_open",
+	"xlsx_read",
 	"shell",
 	"escalate_blocker",
 ];
@@ -158,6 +160,8 @@ const QUANT_TOOLS: &[&str] = &[
 	"docs_search",
 	"source_search",
 	"source_open",
+	"xlsx_read",
+	"spc_chart",
 	"shell",
 	"escalate_blocker",
 ];
@@ -194,10 +198,12 @@ const DEFENSE_TOOLS: &[&str] = &[
 	"pdf_read",
 	"source_search",
 	"source_open",
+	"library_search",
 	"contract_lookup",
 	"congress_search",
 	"govinfo_search",
 	"crs_search",
+	"country_profile",
 	"shell",
 	"escalate_blocker",
 ];
@@ -220,6 +226,7 @@ const CYBER_TOOLS: &[&str] = &[
 	"source_search",
 	"source_open",
 	"attack_lookup",
+	"advisory_lookup",
 	"shell",
 	"escalate_blocker",
 ];
@@ -237,6 +244,7 @@ const HARDWARE_TOOLS: &[&str] = &[
 	"docs_search",
 	"source_search",
 	"source_open",
+	"datasheet_lookup",
 	"shell",
 	"escalate_blocker",
 ];
@@ -255,6 +263,7 @@ const GEOPOLITICS_TOOLS: &[&str] = &[
 	"congress_search",
 	"govinfo_search",
 	"crs_search",
+	"country_profile",
 	"shell",
 	"escalate_blocker",
 ];
@@ -274,11 +283,27 @@ const LEGAL_TOOLS: &[&str] = &[
 	"congress_search",
 	"govinfo_search",
 	"crs_search",
+	"case_lookup",
 	"shell",
 	"escalate_blocker",
 ];
-/// The books get what a datasheet gets: a table, a document, and a script.
-const CFO_TOOLS: &[&str] = HARDWARE_TOOLS;
+/// The books: a ledger, a workbook, a statement, a filing at the SEC, and a script over the
+/// numbers.
+const CFO_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"xlsx_read",
+	"pdf_read",
+	"edgar_filing",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"shell",
+	"escalate_blocker",
+];
 
 /// A collector searches, reads and keeps. Nothing here writes to the workspace.
 const COLLECTOR_TOOLS: &[&str] = &[
@@ -314,6 +339,7 @@ const DEFENSE_SHEET_TOOLS: &[&str] = &[
 	"congress_search",
 	"govinfo_search",
 	"crs_search",
+	"country_profile",
 	"shell",
 	"escalate_blocker",
 ];
@@ -333,6 +359,7 @@ const DEFENSE_SEARCH_TOOLS: &[&str] = &[
 	"congress_search",
 	"govinfo_search",
 	"crs_search",
+	"country_profile",
 	"shell",
 	"escalate_blocker",
 ];
@@ -382,14 +409,34 @@ const LOGISTICS_TOOLS: &[&str] = &[
 	"congress_search",
 	"govinfo_search",
 	"crs_search",
+	"country_profile",
 	"shell",
 	"escalate_blocker",
 ];
 /// A program of record: the budget line, the fact sheet, and the buys by year.
 const MISSILE_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
-/// A company: its filings, its backlog, the public record of its awards, and its name and its
-/// suppliers' screened against the sanctions lists.
-const INDUSTRY_TOOLS: &[&str] = LOGISTICS_TOOLS;
+/// A company: its filings, its backlog, the public record of its awards, its country's
+/// indicators, and its name and its suppliers' screened against the sanctions lists.
+const INDUSTRY_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_fetch",
+	"docs_search",
+	"sanctions_check",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"edgar_filing",
+	"shell",
+	"escalate_blocker",
+];
 /// A loitering munition: the published analysis, found and then read.
 const LOITERING_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
 /// The other side's decisive point: the scenario, the published history, and a table.
@@ -566,6 +613,12 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"govinfo_search" => server.tool(public_record::GovinfoSearch),
 		"crs_search" => server.tool(public_record::CrsSearch),
 		"attack_lookup" => server.tool(attack::AttackLookup),
+		"advisory_lookup" => server.tool(advisory::AdvisoryLookup),
+		"case_lookup" => server.tool(public_record::CaseLookup),
+		"country_profile" => server.tool(country::CountryProfile),
+		"datasheet_lookup" => server.tool(datasheet::DatasheetLookup),
+		"edgar_filing" => server.tool(public_record::EdgarFiling),
+		"spc_chart" => server.tool(spc::SpcChart),
 		"skill" => server.tool(crate::loop_v1::skills::SkillTool),
 		"source_search" => server.tool(crate::loop_v1::memory::SourceSearch),
 		"source_open" => server.tool(crate::loop_v1::memory::SourceOpen),
@@ -699,6 +752,60 @@ mod tests {
 			assert!(
 				!has(role, "attack_lookup") && !has(role, "contract_lookup"),
 				"{role} has a public-record tool it was not built for"
+			);
+		}
+	}
+
+	#[test]
+	fn the_lookups_reach_the_packs_that_read_them() {
+		let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);
+		assert!(
+			has("cyber", "advisory_lookup"),
+			"cyber lacks advisory_lookup"
+		);
+		assert!(has("geopolitics", "country_profile"));
+		assert!(has("legal", "case_lookup"));
+		assert!(has("cfo", "edgar_filing") && has("cfo", "xlsx_read"));
+		assert!(
+			!has("cfo", "datasheet_lookup"),
+			"the books do not read parts"
+		);
+		assert!(has("industry", "edgar_filing") && has("industry", "country_profile"));
+		assert!(
+			!has("logistics", "edgar_filing"),
+			"a supplier's filings are not asked here"
+		);
+		assert!(has("hardware", "datasheet_lookup"));
+		for role in ["manufacturing", "quant"] {
+			assert!(has(role, "spc_chart") && has(role, "xlsx_read"), "{role}");
+		}
+		assert!(has("analyst", "xlsx_read"));
+		// Every pack built on the defense documents reads a country's indicators; the aviation
+		// specialist runs on the hardware pack, and does not.
+		for role in [
+			"defense",
+			"drone",
+			"missile",
+			"maritime",
+			"air_supremacy",
+			"land",
+			"surveillance",
+			"loitering",
+			"hunter",
+			"defensive",
+			"radar",
+			"sonar",
+			"stealth",
+			"logistics",
+		] {
+			assert!(has(role, "country_profile"), "{role} lacks country_profile");
+		}
+		for role in ["osint", "counterintel", "collector", "rust", "python"] {
+			assert!(
+				!has(role, "advisory_lookup")
+					&& !has(role, "spc_chart")
+					&& !has(role, "edgar_filing"),
+				"{role} has a lookup it was not built for"
 			);
 		}
 	}

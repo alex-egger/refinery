@@ -22,14 +22,14 @@
 //! - [`sanctions`]: whether a name is on the OFAC or the UN list (`sanctions_check`).
 //! - [`kept`]: a published file kept for a day under the cache, read whole before it is kept.
 //! - [`public_record`]: the public record: federal awards, bills, the Government Publishing Office's
-//!   documents and CRS reports (`contract_lookup`, `congress_search`, `govinfo_search`, `crs_search`).
+//!   documents, CRS reports, a public company's filings and a court case (`contract_lookup`,
+//!   `congress_search`, `govinfo_search`, `crs_search`, `edgar_filing`, `case_lookup`).
 //! - [`attack`]: MITRE ATT&CK for Enterprise, by ID or by words (`attack_lookup`).
-//! - [`public_record`]: the public record: federal awards, bills, the Government Publishing Office's
-//!   documents and CRS reports (`contract_lookup`, `congress_search`, `govinfo_search`, `crs_search`).
-//! - [`attack`]: MITRE ATT&CK for Enterprise, by ID or by words (`attack_lookup`).
-//! - [`public_record`]: the public record: federal awards, bills, the Government Publishing Office's
-//!   documents and CRS reports (`contract_lookup`, `congress_search`, `govinfo_search`, `crs_search`).
-//! - [`attack`]: MITRE ATT&CK for Enterprise, by ID or by words (`attack_lookup`).
+//! - [`advisory`]: what NVD and CISA's known-exploited list publish about a vulnerability
+//!   (`advisory_lookup`).
+//! - [`country`]: a country's indicators from the World Bank (`country_profile`).
+//! - [`datasheet`]: a part's datasheet, read from its first page (`datasheet_lookup`).
+//! - [`spc`]: a control chart for one column of a workspace CSV (`spc_chart`).
 //! - [`search`]: the web through several sources (`web_search`).
 //! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
 //! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
@@ -42,14 +42,17 @@
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
+mod advisory;
 pub(crate) mod approval;
 mod ast_query;
 mod attack;
 pub(crate) mod cargo;
 pub(crate) mod checkpoint;
 mod code_context;
+mod country;
 mod data;
 pub(crate) mod data_env;
+mod datasheet;
 mod dates;
 pub(crate) mod delegate;
 pub(crate) mod diff;
@@ -84,6 +87,7 @@ mod rss;
 mod sanctions;
 mod search;
 pub(crate) mod shell;
+mod spc;
 #[cfg(test)]
 mod tests_workflow;
 mod tool_pack;
@@ -123,7 +127,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 58;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 64;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -170,6 +174,12 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"govinfo_search",
 	"crs_search",
 	"attack_lookup",
+	"advisory_lookup",
+	"case_lookup",
+	"country_profile",
+	"datasheet_lookup",
+	"edgar_filing",
+	"spc_chart",
 	"skill",
 	"recall",
 	"remember",
@@ -436,6 +446,30 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 			json_serialized_len(&rig::tool::tool_definition(&attack::AttackLookup)),
 		);
 		m.insert(
+			"advisory_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&advisory::AdvisoryLookup)),
+		);
+		m.insert(
+			"case_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::CaseLookup)),
+		);
+		m.insert(
+			"country_profile",
+			json_serialized_len(&rig::tool::tool_definition(&country::CountryProfile)),
+		);
+		m.insert(
+			"datasheet_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&datasheet::DatasheetLookup)),
+		);
+		m.insert(
+			"edgar_filing",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::EdgarFiling)),
+		);
+		m.insert(
+			"spc_chart",
+			json_serialized_len(&rig::tool::tool_definition(&spc::SpcChart)),
+		);
+		m.insert(
 			"contract_lookup",
 			json_serialized_len(&rig::tool::tool_definition(&public_record::ContractLookup)),
 		);
@@ -454,6 +488,30 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 		m.insert(
 			"attack_lookup",
 			json_serialized_len(&rig::tool::tool_definition(&attack::AttackLookup)),
+		);
+		m.insert(
+			"advisory_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&advisory::AdvisoryLookup)),
+		);
+		m.insert(
+			"case_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::CaseLookup)),
+		);
+		m.insert(
+			"country_profile",
+			json_serialized_len(&rig::tool::tool_definition(&country::CountryProfile)),
+		);
+		m.insert(
+			"datasheet_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&datasheet::DatasheetLookup)),
+		);
+		m.insert(
+			"edgar_filing",
+			json_serialized_len(&rig::tool::tool_definition(&public_record::EdgarFiling)),
+		);
+		m.insert(
+			"spc_chart",
+			json_serialized_len(&rig::tool::tool_definition(&spc::SpcChart)),
 		);
 		m.insert(
 			"skill",
@@ -747,16 +805,34 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(public_record::GovinfoSearch)
 		.tool(public_record::CrsSearch)
 		.tool(attack::AttackLookup)
+		.tool(advisory::AdvisoryLookup)
+		.tool(public_record::CaseLookup)
+		.tool(country::CountryProfile)
+		.tool(datasheet::DatasheetLookup)
+		.tool(public_record::EdgarFiling)
+		.tool(spc::SpcChart)
 		.tool(public_record::ContractLookup)
 		.tool(public_record::CongressSearch)
 		.tool(public_record::GovinfoSearch)
 		.tool(public_record::CrsSearch)
 		.tool(attack::AttackLookup)
+		.tool(advisory::AdvisoryLookup)
+		.tool(public_record::CaseLookup)
+		.tool(country::CountryProfile)
+		.tool(datasheet::DatasheetLookup)
+		.tool(public_record::EdgarFiling)
+		.tool(spc::SpcChart)
 		.tool(public_record::ContractLookup)
 		.tool(public_record::CongressSearch)
 		.tool(public_record::GovinfoSearch)
 		.tool(public_record::CrsSearch)
 		.tool(attack::AttackLookup)
+		.tool(advisory::AdvisoryLookup)
+		.tool(public_record::CaseLookup)
+		.tool(country::CountryProfile)
+		.tool(datasheet::DatasheetLookup)
+		.tool(public_record::EdgarFiling)
+		.tool(spc::SpcChart)
 		.tool(crate::loop_v1::skills::SkillTool)
 		.tool(crate::loop_v1::memory::Recall)
 		.tool(crate::loop_v1::memory::Remember)

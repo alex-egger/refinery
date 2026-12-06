@@ -24,7 +24,7 @@ const TRAILER_RESERVE: usize = 200;
 
 const CANDIDATES: [char; 4] = [',', '\t', ';', '|'];
 /// Read as missing when a cell holds nothing but one of these, in any case.
-const NULL_WORDS: [&str; 5] = ["na", "n/a", "null", "nan", "none"];
+pub(super) const NULL_WORDS: [&str; 5] = ["na", "n/a", "null", "nan", "none"];
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CsvProfileArgs {
@@ -94,7 +94,7 @@ pub(super) async fn csv_profile_exec(
 	Ok(render(&profile, &display_relative(&path), max_chars))
 }
 
-fn delimiter_from(arg: &str) -> Result<char, ToolExecutionError> {
+pub(super) fn delimiter_from(arg: &str) -> Result<char, ToolExecutionError> {
 	match arg.trim().to_ascii_lowercase().as_str() {
 		"," | "comma" => Ok(','),
 		"tab" | "\\t" => Ok('\t'),
@@ -283,7 +283,7 @@ pub(super) fn profile_csv(
 
 /// Header cells as column names: trimmed, a byte order mark dropped from the first, an empty
 /// cell named by its position, and a repeated name told apart by a number.
-fn header_names(record: &csv::StringRecord) -> Vec<String> {
+pub(super) fn header_names(record: &csv::StringRecord) -> Vec<String> {
 	let mut names: Vec<String> = Vec::with_capacity(record.len());
 	for (index, cell) in record.iter().enumerate() {
 		let cell = cell.trim().trim_start_matches('\u{feff}').trim();

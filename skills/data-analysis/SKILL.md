@@ -8,6 +8,7 @@ description: Profile a dataset before touching it, then answer with one whole sc
 ## Look before you compute
 
 - Run `csv_profile` on every file first. Say what a row is, how many there are, and which columns are dates, identifiers, categories or measures.
+- A workbook: `xlsx_read` for a range of a sheet, as a table.
 - Name the gaps: null counts, ragged rows, a category with one member, a number stored as text, duplicates of what should be unique.
 - Never invent data. If a file the task names is missing or empty, say so.
 

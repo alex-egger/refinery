@@ -30,6 +30,7 @@ description: A collection plan, a sensor's coverage, resolution and endurance fr
 ## Tables
 
 - A collection plan as a table: the question, the discipline, the asset as published, how often, and what it answers. `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.
+- A country's spending beside its economy: `country_profile` for military expenditure in current dollars and as a share of GDP, and GDP, six years, each value with its year. The series lag; say the year with the figure.
 
 ## Sources and citations
 

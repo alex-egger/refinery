@@ -8,6 +8,7 @@ description: Prices, returns, volatility, options and backtests. Load for "backt
 ## The data comes first
 
 - Run `csv_profile` on every file. State the frequency, the timezone, the sample window and what one row is.
+- A workbook: `xlsx_read` for a range of a sheet, as a table. `spc_chart` gives one column's control chart when the question is whether a process has shifted.
 - Know adjusted from raw prices. Splits and dividends turn a raw series into fake crashes; say which one you have.
 - Check for look-ahead: a close used before it printed, a revision in a historical file, a survivorship-biased list of names.
 
