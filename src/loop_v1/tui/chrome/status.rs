@@ -228,7 +228,7 @@ pub(crate) fn mode_hints(mode: VimMode) -> &'static [(&'static str, &'static str
 
 /// One short phrase for what the active turn is doing.
 fn turn_activity(turn: &TurnUiState, status: &StatusSnapshot<'_>) -> String {
-	let records = crate::loop_v1::tools::delegate::list_subagent_records();
+	let records = crate::loop_v1::swarm::delegate::list_subagent_records();
 	let running = records.iter().filter(|r| r.status == "running").count();
 	if running > 0 {
 		return format!(

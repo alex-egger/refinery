@@ -9,8 +9,8 @@ use serde_json::Value;
 use super::model::AgentTelemetry;
 use crate::loop_v1::{
 	agent::AgentLoop,
+	swarm::delegate::{DelegateTask, DelegateTaskArgs},
 	swarm::tool_exposure::TaskToolPolicy,
-	tools::delegate::{DelegateTask, DelegateTaskArgs},
 };
 
 pub(crate) const LAB_AGENT_REQUEST_VERSION: u32 = 1;
@@ -186,7 +186,7 @@ pub(crate) fn run_lab_agent(request: AgentRequest) -> Result<AgentTelemetry, Str
 		.build()
 		.map_err(|error| format!("lab agent runtime: {error}"))?;
 	let telemetry = runtime.block_on(execute_agent_request(request));
-	let _ = runtime.block_on(crate::loop_v1::tools::delegate::shutdown_subagents(
+	let _ = runtime.block_on(crate::loop_v1::swarm::delegate::shutdown_subagents(
 		Duration::from_secs(5),
 	));
 	Ok(telemetry)

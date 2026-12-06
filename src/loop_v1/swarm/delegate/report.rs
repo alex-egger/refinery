@@ -609,8 +609,8 @@ pub(super) fn single_result(
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::loop_v1::tools::delegate::COUNTER_TEST_LOCK;
-	use crate::loop_v1::tools::delegate::state::SUBAGENT_RECORDS;
+	use crate::loop_v1::swarm::delegate::COUNTER_TEST_LOCK;
+	use crate::loop_v1::swarm::delegate::state::SUBAGENT_RECORDS;
 
 	const IDS: [usize; 3] = [910_001, 910_002, 910_003];
 

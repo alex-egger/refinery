@@ -9,7 +9,7 @@ use crate::loop_v1::{
 	budget::SubagentRunLimits,
 	dotenv::Env,
 	model::ModelSpec,
-	tools::delegate::{Brief, run_briefed},
+	swarm::delegate::{Brief, run_briefed},
 };
 
 /// What a run hands the machine when it comes back. The move itself travels by its slot; this

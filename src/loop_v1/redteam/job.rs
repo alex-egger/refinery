@@ -8,7 +8,7 @@ use futures::future::join_all;
 use crate::loop_v1::{
 	budget::SubagentRunLimits,
 	dotenv::Env,
-	tools::delegate::{Brief, run_briefed},
+	swarm::delegate::{Brief, run_briefed},
 };
 
 use super::{

@@ -220,7 +220,7 @@ fn activity(turn: &TurnUiState) -> (String, Color) {
 			ACCENT_WARN,
 		);
 	}
-	let running = crate::loop_v1::tools::delegate::active_subagent_count();
+	let running = crate::loop_v1::swarm::delegate::active_subagent_count();
 	if running > 0 {
 		return (
 			format!(

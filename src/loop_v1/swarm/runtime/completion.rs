@@ -12,6 +12,7 @@ use crate::loop_v1::{
 			ConvoyAssignment, ConvoyTaskStatus, current_assignment_task, get_convoy,
 			list_escalations, record_assignment_escalation, update_current_assignment_task,
 		},
+		delegate::WorkerOutcome,
 		swarm_config_snapshot,
 		worker_result::{
 			WorkerResultStatus, artifact_summary_for_raw, artifact_summary_with_diff,
@@ -21,10 +22,7 @@ use crate::loop_v1::{
 			TaskWorktree, WorktreeCommitOutcome, commit_worktree_changes, remove_task_worktree,
 		},
 	},
-	tools::{
-		delegate::WorkerOutcome,
-		workspace::{WORKSPACE_ROOT, workspace_root},
-	},
+	tools::workspace::{WORKSPACE_ROOT, workspace_root},
 };
 
 use super::scheduler::{automatic_dispatch, automatic_refinery_after_completion};

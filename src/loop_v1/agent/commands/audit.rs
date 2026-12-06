@@ -24,10 +24,13 @@ use crate::{
 		budget::SubagentRunLimits,
 		dotenv::Env,
 		session::{SessionScope, spawn_with_session_scope},
-		swarm::{SwarmRole, subagent_role_preamble},
+		swarm::{
+			SwarmRole,
+			delegate::{Brief, BriefedReport, run_briefed},
+			subagent_role_preamble,
+		},
 		tools::{
 			ToolPackRequest, civil_from_days, compile,
-			delegate::{Brief, BriefedReport, run_briefed},
 			workspace::{current_interactive_session, workspace_root},
 		},
 		tui::{

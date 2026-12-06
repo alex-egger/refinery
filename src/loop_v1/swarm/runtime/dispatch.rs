@@ -2,6 +2,9 @@
 
 use crate::loop_v1::{
 	dotenv::Env,
+	swarm::delegate::{
+		SubagentSpec, discard_unspawned_subagent, prepare_subagent, spawn_subagent,
+	},
 	swarm::{
 		SwarmConfig,
 		convoy::{
@@ -10,9 +13,6 @@ use crate::loop_v1::{
 			update_current_convoy_task,
 		},
 		swarm_config_snapshot,
-	},
-	tools::delegate::{
-		SubagentSpec, discard_unspawned_subagent, prepare_subagent, spawn_subagent,
 	},
 };
 
@@ -179,7 +179,7 @@ fn dispatch_claimed_wave(
 		#[cfg(test)]
 		{
 			use crate::loop_v1::swarm::convoy::try_update_convoy_task;
-			use crate::loop_v1::tools::delegate::{test_drive_starts, test_spawn_calls};
+			use crate::loop_v1::swarm::delegate::{test_drive_starts, test_spawn_calls};
 			use std::sync::atomic::Ordering;
 
 			probe::PREPARED_ID.store(launch.task_id, Ordering::SeqCst);

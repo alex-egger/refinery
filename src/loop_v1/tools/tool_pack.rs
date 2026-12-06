@@ -15,8 +15,10 @@ use rig::tool::server::ToolServer;
 use rig::tool::server::ToolServerHandle;
 
 #[cfg(test)]
-use super::{code_context, delegate, find_symbol, fs_read, grep, outline, pdf, web};
+use super::{code_context, find_symbol, fs_read, grep, outline, pdf, web};
 use crate::loop_v1::swarm::SwarmRole;
+#[cfg(test)]
+use crate::loop_v1::swarm::delegate;
 use crate::loop_v1::swarm::specialists::{
 	for_each_specialist, pack_kind_enum, pack_specialist_match,
 };

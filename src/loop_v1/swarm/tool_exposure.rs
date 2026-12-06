@@ -16,7 +16,7 @@ use rig::tool::server::ToolServerHandle;
 use serde::{Deserialize, Serialize};
 
 use crate::loop_v1::mcp::select_mcp_tool_names;
-use crate::loop_v1::tools::delegate::{build_planned_server, compile_role_tools};
+use crate::loop_v1::swarm::delegate::{build_planned_server, compile_role_tools};
 
 /// Maximum entries allowed in native or MCP selector lists.
 pub const MAX_POLICY_ENTRIES: usize = 64;
@@ -394,7 +394,7 @@ mod tests {
 	#[test]
 	fn old_snapshots_without_tool_policy_deserialize_safely() {
 		let json = r#"{"prompt":"test task","role":"polecat"}"#;
-		let spec: crate::loop_v1::tools::delegate::SubagentSpec =
+		let spec: crate::loop_v1::swarm::delegate::SubagentSpec =
 			serde_json::from_str(json).expect("deserialize legacy SubagentSpec");
 		assert!(spec.tool_policy.is_none());
 

@@ -10,8 +10,8 @@ use crate::loop_v1::{
 	budget::SubagentRunLimits,
 	dotenv::Env,
 	memory::Decision,
+	swarm::delegate::{Brief, run_briefed},
 	tools::decide::Decide,
-	tools::delegate::{Brief, run_briefed},
 };
 
 /// The reading tools a leaf argues with: the workspace, the kept sources, the library and

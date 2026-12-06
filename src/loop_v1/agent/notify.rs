@@ -5,11 +5,11 @@ use crate::{Result, loop_v1::tui::InlineTui};
 use super::{events, session, workbench_sync::mark_unread_if_background};
 
 pub(super) fn route_subagent_notification(
-	notif: crate::loop_v1::tools::delegate::SubagentNotification,
+	notif: crate::loop_v1::swarm::delegate::SubagentNotification,
 	tui: &mut InlineTui,
 	sessions: &mut [session::SessionState],
 ) -> Result<()> {
-	use crate::loop_v1::tools::delegate::SubagentNotification;
+	use crate::loop_v1::swarm::delegate::SubagentNotification;
 
 	let origin = events::subagent_notification_session(&notif);
 	let renders = !matches!(

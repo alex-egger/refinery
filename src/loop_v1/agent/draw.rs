@@ -43,9 +43,9 @@ pub(super) fn draw_active_session(
 			queued_items: &queued_vec,
 			// These three counters intentionally remain process-global; the ops drawer labels
 			// them "global swarm". Turn, draft, queue, history and spend above are tab-local.
-			active_subagents: crate::loop_v1::tools::delegate::active_subagent_count(),
-			queued_subagents: crate::loop_v1::tools::delegate::queued_subagent_count(),
-			completed_subagents: crate::loop_v1::tools::delegate::completed_subagent_count(),
+			active_subagents: crate::loop_v1::swarm::delegate::active_subagent_count(),
+			queued_subagents: crate::loop_v1::swarm::delegate::queued_subagent_count(),
+			completed_subagents: crate::loop_v1::swarm::delegate::completed_subagent_count(),
 			unverified_files: workspace_unverified_count(),
 			turn: turns
 				.iter()

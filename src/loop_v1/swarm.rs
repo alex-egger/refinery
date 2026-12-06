@@ -20,8 +20,10 @@
 
 pub(crate) mod contract;
 pub(crate) mod convoy;
+pub(crate) mod delegate;
 pub(crate) mod escalate;
 pub(crate) mod formulas;
+pub(crate) mod host_patch;
 pub(crate) mod orchestrate;
 pub(crate) mod orchestrate_args;
 pub(crate) mod orchestrate_create;

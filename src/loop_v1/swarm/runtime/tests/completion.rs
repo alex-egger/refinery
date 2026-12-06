@@ -10,9 +10,9 @@ use crate::loop_v1::swarm::convoy::{
 	list_escalations, record_assignment_escalation, record_escalation, resolve_escalation,
 	update_convoy_task, update_current_assignment_task,
 };
+use crate::loop_v1::swarm::delegate::WorkerOutcome;
 use crate::loop_v1::swarm::runtime::finish_delegated_worker;
 use crate::loop_v1::swarm::worktree::TaskWorktree;
-use crate::loop_v1::tools::delegate::WorkerOutcome;
 
 #[tokio::test]
 async fn cancelled_convoy_worker_stays_pending_without_escalation_or_commit() {
