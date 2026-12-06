@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE game_moves SET outcome = ?2, ruling = ?3\n\t\t\t   WHERE id = ?1 AND outcome = ''",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "40942a8a227517722fd265f1455c73a7ead32e5dd7c2ca71e44f11116a2c12f1"
+}

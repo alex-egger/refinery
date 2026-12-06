@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO game_moves (game_id, turn, side_id, intent, argument, action, made_at)\n\t\t\t   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)\n\t\t\t   RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_moves",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f2d86ac4016c68dce735e6d972d4affd747307ba540ae1c8a7bfa4ab0e783dbc"
+}

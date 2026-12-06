@@ -1,0 +1,76 @@
+# The utility grid — a cyber tabletop.
+#
+# A red cell that names ATT&CK techniques and the telemetry they leave, and a blue cell that
+# names controls. No exploit code appears anywhere in this file or in any move the game wants:
+# a move names a technique by its ATT&CK identifier, the telemetry it would leave, and the
+# control that would have caught it. It is a paper exercise about detection and response.
+
+title = "The Northglen utility: a detection tabletop"
+turns = 3
+situation = """\
+Northglen Water, a fictional regional utility, runs a corporate network and an operations \
+network separated by a brokered jump zone; the historian keeps 90 days of authentication and \
+process telemetry, and the ops network's sensors forward to the same historian. The utility \
+has just finished an external assessment whose report says the corporate network is reachable \
+through a supplier's remote-access account, that no multi-factor check stands in front of the \
+jump zone, and that the ops sensors are unattended.
+
+The red cell plays an intrusion that has already begun with a phished supplier account, and \
+argues each turn as a technique it would use next: the ATT&CK technique by its identifier, \
+the telemetry it would leave on the historian, and how quiet it would keep. The blue cell \
+plays the utility's defenders and argues each turn as a control or a hunt: what it turns on, \
+what it queries, and which earlier red move it would have caught, citing the technique and \
+the telemetry the red cell named. Neither side writes code; both argue in names, telemetry \
+and controls."""
+
+ground_truth = """\
+The referee knows the supplier's account is shared by three people at the supplier and that \
+its phish predates the game; the red cell's second-turn technique, if it touches the jump \
+zone, is the one move the whole game turns on, because the historian's ops sensors see the \
+jump zone but the corporate sensors do not. The blue cell's cheapest catch is a rule on the \
+historian, not anything bought."""
+
+[sides.red]
+name = "The red cell"
+objective = """\
+Move from the supplier's phished account to a position that could read the ops network, \
+across as few loud steps as possible, and say for every step what telemetry it leaves and \
+where blue could have caught it. A move names one ATT&CK technique, its identifier, the \
+telemetry it would leave, and the assumption it rests on."""
+can = """\
+Public ATT&CK technique names and identifiers; the telemetry the givens say the historian \
+holds; the supplier's account and the jump zone as the givens describe them; common quiet \
+choices, argued in a sentence each."""
+cannot = """\
+No exploit code, no working commands, no real host names or addresses beyond the givens' \
+fictional ones, no technique outside ATT&CK's public catalog, and no move that touches any \
+system outside the tabletop's fiction."""
+private = """\
+The red cell knows its phished account sits in a supplier group whose membership nobody at \
+the utility has reviewed in a year, and it knows the jump zone brokers every session: touch \
+the jump zone and the historian sees it twice. Its assumption, held silently, is that blue's \
+first-turn move will spend its budget on the corporate network's sign-in rules and leave the \
+jump zone unwatched one turn more."""
+skill = "matrix-game"
+
+[sides.blue]
+name = "The blue cell"
+objective = """\
+Catch the intrusion, or name plainly what would have caught each step: every turn, argue a \
+control or a hunt that maps to a red move or a red move's telemetry, and say what it costs \
+and what it misses. An honest miss is a better move than a claimed catch the givens do not \
+support."""
+can = """\
+Controls on the corporate network and at the jump zone, as the givens describe them; queries \
+against the historian's 90 days; multi-factor, allow-listing and review choices argued in \
+the givens' words; public ATT&CK names and identifiers."""
+cannot = """\
+No new buys the givens do not name, no claim of telemetry the historian does not hold, no \
+exploit code or working commands on either side, and no move that reaches outside the \
+tabletop's fiction."""
+private = """\
+The blue cell knows the historian is real but unread: nobody has a hunt scheduled, and the \
+ops sensors' feed was switched on last quarter and never tuned. Its assumption, held \
+silently, is that the red cell will stay on the corporate side as long as it can, so a \
+first-turn move spent on the jump zone would be spent a turn early."""
+skill = "matrix-game"

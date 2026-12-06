@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT text, side_id, query FROM game_indicators\n\t\t\t   WHERE game_id = ?1 AND query != '' ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "text",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_indicators",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "side_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_indicators",
+            "name": "side_id"
+          }
+        }
+      },
+      {
+        "name": "query",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_indicators",
+            "name": "query"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f7ca52b9ac978248e299f5311401f6ba8b6f7b3dd9e710a075e3583d7ffc30a8"
+}

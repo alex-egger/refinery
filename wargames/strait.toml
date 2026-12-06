@@ -1,0 +1,98 @@
+# The Strait of Vell — a convoy game built around the sensor-to-effector loop.
+#
+# Two fictional nations, a fictional strait, a fictional convoy. Every number here is the
+# scenario's own given, stated so that a move can be argued as shortening one side's loop
+# (find, fix, track, target, engage, assess) or lengthening the other's. Nothing in this file
+# names a real nation, unit, place, date or operation: it is a game, and a game is not a
+# forecast. The rules every side's instructions carry repeat this.
+
+title = "The Strait of Vell: a convoy through a closing loop"
+turns = 3
+situation = """\
+The Strait of Vell runs forty nautical miles between two fictional coasts. The Alliance convoy \
+VN-14, eleven merchantmen under six escorts, sails north through it tomorrow at dawn, making \
+twelve knots. The Republic of Nordmark opposes the convoy with a coastal observation network, \
+shore-based anti-ship batteries at two headlands, and a squadron of eight fast attack craft at \
+Harbor Kelv. The Covenant of Suthland escorts the convoy. Its admiral may call one flight of \
+four maritime patrol aircraft from Field Aldas and has a helicopter aboard each of two escorts.
+
+The scenario gives each side a loop, and a loop closes when its links together beat the window \
+a target offers. Nordmark's givens: a coastal sensor finds a convoy forty minutes after it \
+enters the strait; fixing its course and speed takes another thirty; the track is held by a \
+watch officer relaying by voice; targeting a battery takes twenty-five minutes once the track \
+is approved by the district commander; a battery salvo comes ten minutes after targeting; and \
+assessing the salvo takes forty, from a second coastal look. Nordmark's whole loop, find to \
+assess, is therefore about two and a half hours, and the strait transit is three and a half.
+
+Suthland's givens: a patrol aircraft on station finds a surfaced attack craft in about \
+twenty-five minutes, fixing takes fifteen with radar, the track passes to a helicopter by \
+datalink in five, the helicopter's crew targets in ten, engages three minutes later with a \
+missile, and a second aircraft assesses in twenty-five. Suthland's loop against a craft is \
+about an hour and twenty minutes. Neither side has fought the other's loop before; both commanders know their \
+own timings as the scenario states them, and nothing else."""
+
+ground_truth = """\
+The referee knows what neither side's brief says. Nordmark's district commander is slow \
+because the radio relay to the batteries fails one time in three after dawn: a strike at the \
+relay hut, or jamming it, lengthens Nordmark's target-to-engage link by whole hours. \
+Suthland's patrol aircraft can stay on station only four hours; a delay of the convoy past \
+noon leaves the sortie uncovered, and Nordmark's craft sail if the air is gone. The convoy's \
+master will not exceed twelve knots, whatever the escorting admiral orders: the givens hold \
+the transit at three and a half hours, so Suthland's only true choices are where in the \
+strait the loop meets the convoy, and whether Nordmark's loop is broken before it closes \
+once."""
+
+max_cost_usd = 1.0
+
+[sides.nordmark]
+name = "Nordmark, the shore"
+objective = """\
+Close your loop on the convoy before it clears the strait: find it early, hold the track, get \
+the district commander's approval, and bring the batteries or the craft to engage inside the \
+window the transit gives you. At least as much, lengthen Suthland's loop: make its aircraft \
+look in the wrong water, make its helicopter chase a decoy, make its assessment doubt itself. \
+A move is argued from this scenario's own givens, in the scenario's words for find, fix, \
+track, target, engage and assess."""
+can = """\
+Your coastal sensors, the two headland batteries with their given salvo timing, the eight \
+fast attack craft at Harbor Kelv with their speed, the district commander's approval, the \
+radio relay hut on Mount Dreva, decoys and false lights ashore, and the weather the scenario \
+gives: dawn haze in the northern strait, clearing by noon."""
+cannot = """\
+No aircraft of your own, nothing outside the strait and its two coasts, no weapon whose \
+range or timing the scenario has not given, no mines laid inside the transit lane before the \
+game began, and no knowledge of the convoy's sailing time beyond what your own finding of it \
+would give you."""
+private = """\
+You know the convoy sails at dawn because your agent in Port Vell watched the merchants \
+coal. You also know your own loop is slow in the middle: the watch officer's voice relay to \
+the district commander is where your track goes stale, and your craft at Kelv need ninety \
+minutes' notice to be at their launching positions. Your decision point is whether to spend \
+your first turn's move on finding early, or on moving the approval authority forward to the \
+batteries themselves."""
+skill = "kill-chain-analysis"
+
+[sides.suthland]
+name = "Suthland, the escort"
+objective = """\
+Bring the convoy VN-14 through the strait with no merchant lost: keep your loop shorter than \
+the windows Nordmark's batteries and craft offer, and lengthen Nordmark's loop wherever you \
+can reach it. Find the craft early, fix and track them, and engage inside your given hour and \
+twenty minutes. A move is argued from this scenario's own givens, in the scenario's words for \
+find, fix, track, target, engage and assess."""
+can = """\
+The six escorts with their given sensors, the flight of four patrol aircraft from Field \
+Aldas with its four-hour station time, a helicopter on two escorts, the convoy's own \
+smoke and electronic decoys, course changes that hold the transit at three and a half hours, \
+and jamming of the coastal lookouts' radios within the scenario's word for it."""
+cannot = """\
+No strikes ashore before Nordmark has engaged first, no more aircraft than the scenario's \
+flight, no sonar or submarine forces, no knowledge of Nordmark's battery locations beyond \
+what finding them in the game would give, and no speeding the convoy past twelve knots."""
+private = """\
+You know your aircraft are the whole of your loop's front: without them your escorts find \
+nothing past their own horizon, and the flight cannot be in two places. You also know the \
+convoy's master will not be rushed. Your decision point is whether the first turn's move \
+spends the aircraft on finding Nordmark's craft before the convoy sails, or holds them over \
+the convoy and accepts that Nordmark's loop starts even with yours."""
+skill = "kill-chain-analysis"

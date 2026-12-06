@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO game_turns (game_id, turn, started_at) VALUES (?1, ?2, ?3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "294f8e5538ecfe3a7c513eecd558a0ff0f9f5d70c8f0570079121d8e67306b07"
+}

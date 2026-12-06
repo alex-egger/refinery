@@ -1,0 +1,78 @@
+# Berlin, 1961 — a historical game: the months before the Wall.
+#
+# The scenario is history, read from the public record, and every move is an argument about a
+# decision point that was live in the spring and summer of 1961. Nothing here plans anything
+# real: the rules every side's instructions carry say so, and the game is not a forecast.
+
+title = "Berlin 1961: the access question"
+turns = 4
+situation = """\
+It is late May 1961. The wartime occupation of Berlin still stands: Western garrisons in the \
+western sectors, Soviet forces around the city, and an internal border across it that anyone \
+may cross in the east but few may leave through. Since Khrushchev's note of 1958 the Soviet \
+Union has pressed the Western powers to accept a treaty with a separate East German state, \
+and has named the access question as the lever. In the east, doctors, engineers and skilled \
+workers have been leaving through the open sector boundary all spring, several thousand a \
+week by June, and the East German state says openly that it cannot go on. In the west, the \
+allied garrisons hold rights of access by road, rail and air; the Western allies have said \
+the rights are not negotiable, and the western city says nothing will be given up.
+
+The referee plays the months from June to the autumn. Moves are argued as decisions: a \
+diplomatic note, a census of the garrison, a words-and-signals change at a crossing, a \
+speech, a ration move, a probe at a sector boundary, an overflight, a meeting requested \
+through the Soviet embassy. The record stops in October 1961; whatever the game does after \
+the checkpoint is built, the players argue forward from what the givens give them."""
+
+ground_truth = """\
+The referee knows from the record: Ulbricht had asked Moscow for a closed border as early as \
+1952 and again in the spring of 1961, and got his answer in late July; Kennedy's July speech \
+restated the access guarantee but said nothing about the sector boundary, which the East \
+read as a free hand inside the city; and the checkpoint was built in one night in August. In \
+the game the referee lets moves land where the record says the pressure lay: on the sector \
+boundary, not on the access rights."""
+
+[sides.east]
+name = "The Eastern state"
+objective = """\
+Stop the emigration through the open sector boundary without giving up the state's standing \
+or touching the allied access rights, and be seen doing it as a sovereign act. Argue moves \
+that hold the initiative: what the state does, not what it asks for."""
+can = """\
+The sector boundary and how it is walked, watched and closed; the registration, transit and \
+ration rules inside the east; declarations through East German and Soviet channels; the \
+record's own facts, cited with their dates."""
+cannot = """\
+No move may close or obstruct the allied access routes by road, rail or air; no move may \
+name, threaten or target a person; no move may invent a fact the record does not give."""
+private = """\
+The state knows it is bleeding skilled workers at a rate it cannot survive another summer \
+of, and knows its own police will not fire on crowds in the western sectors' streets. It \
+fears, above all, a Western reaction it cannot answer: everything else it has thought about. \
+Its assumption, which the referee holds silently, is that Moscow will back whatever is done \
+inside the city but will not move first."""
+skill = "matrix-game"
+
+[sides.west]
+name = "The Western powers"
+objective = """\
+Hold the allied access rights and the western city's standing without starting the general \
+war none of the powers wants, while answering the emigration question in a way that does not \
+accept the Eastern state as an equal. Argue moves that test the Eastern state's choices \
+rather than concede them."""
+can = """\
+The access rights and the words-and-signals that guard them; the garrisons and their \
+censuses; diplomatic notes through the four powers and through the Soviet embassy; public \
+speeches and the western city's own administration; the record's own facts, cited with \
+their dates."""
+cannot = """\
+No move may put allied forces across the sector boundary; no move may name, threaten or \
+target a person; no move may promise what the record says the powers had already decided \
+against, and none may invent a fact the record does not give."""
+private = """\
+The powers know their intelligence reads the Eastern state's distress from the emigration \
+figures, and they know the sector boundary is where the East's problem and the West's \
+guarantee part company: their pledge runs to the access routes, not to the open border. \
+Their assumption, which the referee holds silently, is that the Eastern state will do \
+something drastic inside the city before the autumn and that they will have to accept it \
+without war."""
+skill = "matrix-game"

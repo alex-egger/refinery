@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO games (slug, title, situation, turns, max_cost_usd, started_at)\n\t\t\t   VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n\t\t\t   RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "594147fb61607b85c321f620dadaff229a736eed75c707b363ef82b97aa00874"
+}

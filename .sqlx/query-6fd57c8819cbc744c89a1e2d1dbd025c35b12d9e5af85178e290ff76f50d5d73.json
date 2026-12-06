@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO game_sides (game_id, side_id, name, objective, can, cannot,\n\t\t\t\t                          private_brief, model, label)\n\t\t\t\t   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "6fd57c8819cbc744c89a1e2d1dbd025c35b12d9e5af85178e290ff76f50d5d73"
+}

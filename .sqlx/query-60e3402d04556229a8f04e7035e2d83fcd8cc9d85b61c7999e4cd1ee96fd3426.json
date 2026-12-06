@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, turn, side_id, intent, argument, action, outcome, ruling\n\t\t\t   FROM game_moves WHERE game_id = ?1 ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_moves",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "turn",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "game_moves",
+            "name": "turn"
+          }
+        }
+      },
+      {
+        "name": "side_id",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_moves",
+            "name": "side_id"
+          }
+        }
+      },
+      {
+        "name": "intent",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_moves",
+            "name": "intent"
+          }
+        }
+      },
+      {
+        "name": "argument",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_moves",
+            "name": "argument"
+          }
+        }
+      },
+      {
+        "name": "action",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_moves",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "name": "outcome",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_moves",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "name": "ruling",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_moves",
+            "name": "ruling"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "60e3402d04556229a8f04e7035e2d83fcd8cc9d85b61c7999e4cd1ee96fd3426"
+}
