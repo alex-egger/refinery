@@ -1,9 +1,8 @@
 //! LLM error classification (`serde`), `HTTP 429` rate-limit backoff, and adaptive pacing.
 //!
 //! Submodules:
-//! - [`pacer`]: Adaptive AIMD post-`429` request pacer (`AdaptiveRatePacer`, `GLOBAL_RATE_PACER`).
-//! - [`classify`]: LLM error classification (`serde`) and the retry hints in a payload.
-//! - [`pacer`]: Adaptive AIMD post-`429` request pacer (`AdaptiveRatePacer`, `GLOBAL_RATE_PACER`).
+//! - `pacer`: Adaptive AIMD post-`429` request pacer (`AdaptiveRatePacer`, `GLOBAL_RATE_PACER`).
+//! - `classify`: LLM error classification (`serde`) and the retry hints in a payload.
 
 mod classify;
 mod pacer;
