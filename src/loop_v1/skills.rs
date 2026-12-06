@@ -97,6 +97,7 @@ pub(crate) const INCENTIVES_ANALYSIS: &str =
 	include_str!("../../skills/incentives-analysis/SKILL.md");
 pub(crate) const FIRST_PRINCIPLES_ENGINEERING: &str =
 	include_str!("../../skills/first-principles-engineering/SKILL.md");
+pub(crate) const HOST_INTEGRITY: &str = include_str!("../../skills/host-integrity/SKILL.md");
 /// No role carries this one. A specialist loads it when it meets a justification book.
 pub(crate) const BUDGET_WALK: &str = include_str!("../../skills/budget-walk/SKILL.md");
 /// No role carries this one. A side of a wargame loads it when its scenario names it, and it is

@@ -159,6 +159,11 @@ macro_rules! for_each_specialist {
 			/// apart to what must hold, and the smallest thing that holds it. It writes no file.
 			(FirstPrinciples, "first_principles", FIRST_PRINCIPLES, FIRST_PRINCIPLES_ENGINEERING, "first-principles-engineering", FIRST_PRINCIPLES_TOOLS,
 				["first_principles", "firstprinciples", "first_principles_engineer"]),
+			/// Blue team analyst (leaf tier): this machine read, layer by layer, for what should
+			/// not be running, listening or starting on its own. It changes nothing and never
+			/// calls a machine clean.
+			(BlueTeam, "blue_team", BLUE_TEAM, HOST_INTEGRITY, "host-integrity", BLUE_TEAM_TOOLS,
+				["blue_team", "blueteam", "blue", "defender", "host_defense", "host_integrity", "soc"]),
 		}
 	};
 }

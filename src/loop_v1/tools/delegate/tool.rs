@@ -489,10 +489,11 @@ mod tests {
 
 	/// `parameters()` encoded byte length before the nested `tasks.items` prose was tersed.
 	/// What the specialist names cost in the two role enums: the eleven of the first batch, the
-	/// four asked for on 2026-12-06 after them, and the two asked for on 2026-12-05 after
-	/// those. The ceiling was re-based by those and by nothing else.
+	/// four asked for on 2026-12-06 after them, the two asked for on 2026-12-05 after
+	/// those, and `blue_team`, asked for on 2026-12-06. The ceiling was re-based by those and
+	/// by nothing else.
 	const PRECOMPRESSION_PARAMETERS_BYTES: usize = 4119;
-	const NAMES_BYTES: usize = 498;
+	const NAMES_BYTES: usize = 522;
 
 	#[test]
 	fn batch_item_schema_is_terse_but_keeps_every_field_and_top_level_guidance() {

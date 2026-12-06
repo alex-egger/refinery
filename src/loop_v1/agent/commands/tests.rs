@@ -335,6 +335,11 @@ mod parsing_tests {
 			parse_slash_command("/decide build the fixture, or buy one?"),
 			ParsedCommand::Decide("build the fixture, or buy one?")
 		);
+		assert_eq!(parse_slash_command("/audit"), ParsedCommand::Audit(""));
+		assert_eq!(
+			parse_slash_command("/audit listeners persistence"),
+			ParsedCommand::Audit("listeners persistence")
+		);
 		assert_eq!(
 			parse_slash_command("/tasks cancel 3"),
 			ParsedCommand::Tasks("cancel 3")

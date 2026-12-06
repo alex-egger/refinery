@@ -77,8 +77,8 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				Span::styled("/watch [run [name]]   ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — the watches and when each is next due; run one, or everything due",
-				Style::default().fg(TEXT_BODY),
-			),
+					Style::default().fg(TEXT_BODY),
+				),
 			]),
 			Line::from(vec![
 				Span::styled("/dossier [export|remove]", Style::default().fg(BRAND_CYAN)),
@@ -91,13 +91,20 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				Span::styled("/redteam <file|text>     ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — four stances argue against your document; the ranked report lands when done",
-						Style::default().fg(TEXT_BODY),
-					),
-				]),
-				Line::from(vec![
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("/decide <question>      ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — a decision weighed in the background; the ranking lands in decisions/",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
+				Span::styled("/audit [layer…]          ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — the host audit, as a background job on the blue_team specialist",
 					Style::default().fg(TEXT_BODY),
 				),
 			]),

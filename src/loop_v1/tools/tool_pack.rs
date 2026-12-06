@@ -805,6 +805,28 @@ const FIRST_PRINCIPLES_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
+/// A machine read for what should not be on it: the read-only audit of the host itself, the
+/// lookups that say what a finding matches, the public web beside it, and a scanner command
+/// behind the user's approval.
+const BLUE_TEAM_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"host_audit",
+	"advisory_lookup",
+	"attack_lookup",
+	"ioc_extract",
+	"ioc_check",
+	"web_search",
+	"web_fetch",
+	"docs_search",
+	"pdf_read",
+	"csv_profile",
+	"source_search",
+	"source_open",
+	"shell",
+	"escalate_blocker",
+];
 
 /// Compile a request into a deterministic pack.
 ///
@@ -1152,6 +1174,42 @@ mod tests {
 		}
 	}
 
+	#[test]
+	fn the_host_audit_reads_the_machine_it_runs_on() {
+		let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);
+		// The blue team pack is the one that reads the host itself, and the lookups beside it
+		// that say what a finding matches.
+		for name in [
+			"host_audit",
+			"advisory_lookup",
+			"attack_lookup",
+			"ioc_extract",
+			"ioc_check",
+			"shell",
+		] {
+			assert!(has("blue_team", name), "blue_team lacks {name}");
+		}
+		// No other pack reads the machine wholesale: the audit is the blue team's instrument.
+		for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
+			if role.as_str() == "blue_team" {
+				continue;
+			}
+			assert!(
+				!has(role.as_str(), "host_audit"),
+				"{} carries host_audit",
+				role.as_str()
+			);
+		}
+		assert!(
+			!has("blue_team", "contract_lookup") && !has("blue_team", "sam_lookup"),
+			"the blue team reads no federal record"
+		);
+		assert!(
+			!has("blue_team", "write_file") && !has("blue_team", "patch_lines"),
+			"the blue team changes nothing"
+		);
+	}
+
 	fn pack(role: &str, depth: usize, max_depth: usize) -> CompiledToolPack {
 		compile(&ToolPackRequest::new(role, depth, max_depth))
 	}
@@ -1311,6 +1369,9 @@ mod tests {
 			("factory_software", ToolPackKind::ArsenalOs),
 			("social_engineer", ToolPackKind::Incentives),
 			("firstprinciples", ToolPackKind::FirstPrinciples),
+			("blueteam", ToolPackKind::BlueTeam),
+			("defender", ToolPackKind::BlueTeam),
+			("soc", ToolPackKind::BlueTeam),
 		] {
 			assert_eq!(pack(alias, 0, 4).kind, kind, "{alias}");
 		}
