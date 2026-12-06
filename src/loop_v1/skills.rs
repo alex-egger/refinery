@@ -78,6 +78,14 @@ pub(crate) const SONAR_ANALYSIS: &str = include_str!("../../skills/sonar-analysi
 pub(crate) const LOW_OBSERVABLES: &str = include_str!("../../skills/low-observables/SKILL.md");
 pub(crate) const RUST_REVIEW: &str = include_str!("../../skills/rust-review/SKILL.md");
 pub(crate) const PYTHON_REVIEW: &str = include_str!("../../skills/python-review/SKILL.md");
+pub(crate) const SMALL_ARMS_ANALYSIS: &str =
+	include_str!("../../skills/small-arms-analysis/SKILL.md");
+pub(crate) const MUNITIONS_ANALYSIS: &str =
+	include_str!("../../skills/munitions-analysis/SKILL.md");
+pub(crate) const TACTICS_ANALYSIS: &str =
+	include_str!("../../skills/tactics-analysis/SKILL.md");
+pub(crate) const AEROSPACE_ENGINEERING: &str =
+	include_str!("../../skills/aerospace-engineering/SKILL.md");
 /// No role carries this one. A specialist loads it when it meets a justification book.
 pub(crate) const BUDGET_WALK: &str = include_str!("../../skills/budget-walk/SKILL.md");
 
@@ -112,6 +120,10 @@ pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("low-observables", LOW_OBSERVABLES),
 	("rust-review", RUST_REVIEW),
 	("python-review", PYTHON_REVIEW),
+	("small-arms-analysis", SMALL_ARMS_ANALYSIS),
+	("munitions-analysis", MUNITIONS_ANALYSIS),
+	("tactics-analysis", TACTICS_ANALYSIS),
+	("aerospace-engineering", AEROSPACE_ENGINEERING),
 	("budget-walk", BUDGET_WALK),
 ];
 
