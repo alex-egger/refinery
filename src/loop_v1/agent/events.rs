@@ -15,7 +15,7 @@ use crate::{
 	Result,
 	loop_v1::{
 		agent::{session, swarm_commands},
-		tools::delegate::{SubagentNotification, SubagentRecord},
+		tools::delegate::{SubagentNotification, SubagentRecord, get_subagent_record},
 		tui::{
 			InlineTui,
 			theme::{ACCENT_OK, ACCENT_WARN, TEXT_DIM, TEXT_MUTED},
@@ -201,6 +201,19 @@ pub(super) fn subagent_notification_session(notif: &SubagentNotification) -> u64
 	session::origin_session_id(SubagentRecord::interactive_session_for_task(id))
 }
 
+/// How a line names a subagent: its number, and the role its record holds for it.
+fn label(id: usize, role: Option<&str>) -> String {
+	match role {
+		Some(role) if !role.is_empty() => format!("#{id} ({role})"),
+		_ => format!("#{id}"),
+	}
+}
+
+/// The role a kept record holds for a subagent, and nothing once the record is gone.
+fn role_of(id: usize) -> Option<String> {
+	get_subagent_record(id).map(|record| record.role)
+}
+
 /// Render a subagent lifecycle notification into TUI scrollback and record background
 /// completion IDs plus accounting deltas.
 pub(super) fn handle_subagent_notification(
@@ -223,7 +236,10 @@ pub(super) fn handle_subagent_notification(
 			}
 			let duration_str = format!("{:.1}s", (elapsed_ms as f64) / 1000.0);
 			tui.commit_note_line(
-				&format!("subagent #{id} done in {duration_str}"),
+				&format!(
+					"subagent {} done in {duration_str}",
+					label(id, role_of(id).as_deref())
+				),
 				vec![
 					Span::styled("  ✓ ", Style::default().fg(ACCENT_OK)),
 					Span::styled(summary, Style::default().fg(TEXT_MUTED)),
@@ -241,12 +257,13 @@ pub(super) fn handle_subagent_notification(
 			}
 			let duration_str = format!("{:.1}s", (elapsed_ms as f64) / 1000.0);
 			tui.commit_error(&format!(
-				"subagent #{id} failed after {duration_str}: {error}"
+				"subagent {} failed after {duration_str}: {error}",
+				label(id, role_of(id).as_deref())
 			))?;
 		}
 		SubagentNotification::Steered { id, directive } => {
 			tui.commit_note_line(
-				&format!("subagent #{id} steered"),
+				&format!("subagent {} steered", label(id, role_of(id).as_deref())),
 				vec![Span::styled(
 					format!("   {directive}"),
 					Style::default().fg(TEXT_MUTED),
@@ -275,7 +292,10 @@ pub(super) fn handle_subagent_notification(
 			}
 			let duration_str = format!("{:.1}s", (elapsed_ms as f64) / 1000.0);
 			tui.commit_note_line(
-				&format!("subagent #{id} cancelled after {duration_str}"),
+				&format!(
+					"subagent {} cancelled after {duration_str}",
+					label(id, role_of(id).as_deref())
+				),
 				vec![Span::styled(
 					"   its output so far is still readable with `delegate_task(action: 'result')`",
 					Style::default().fg(TEXT_DIM),
@@ -310,6 +330,13 @@ pub(super) fn handle_swarm_job(
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn a_subagent_is_named_by_its_role_when_its_record_holds_one() {
+		assert_eq!(label(7, Some("research")), "#7 (research)");
+		assert_eq!(label(7, Some("")), "#7");
+		assert_eq!(label(7, None), "#7");
+	}
 
 	#[test]
 	fn closed_stream_sweeps_at_cadence_while_active_or_queued() {
