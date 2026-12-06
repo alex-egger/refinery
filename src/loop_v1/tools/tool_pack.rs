@@ -8,9 +8,9 @@ use rig::tool::server::{ToolServer, ToolServerHandle};
 
 use super::{
 	advisory, ast_query, attack, cargo, checkpoint, code_context, country, data, datasheet,
-	delegate, diff, feeds, find_symbol, fs_read, fs_write, grep, inspect_crate, ioc, library,
-	mail, osint, osint_lookup, outline, pdf, public_record, refactor, rss, sam, sanctions,
-	search, shell, spc, wayback, web,
+	delegate, diff, feeds, find_symbol, fs_read, fs_write, grep, image_read, inspect_crate,
+	ioc, library, mail, osint, osint_lookup, outline, pdf, public_record, refactor, rss, sam,
+	sanctions, search, shell, spc, wayback, web,
 };
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
@@ -218,8 +218,8 @@ const DEFENSE_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
-/// Drone warfare analysis works from the same documents and the same tables, and reads what
-/// is in the air over a place.
+/// Drone warfare analysis works from the same documents and the same tables, reads what
+/// is in the air over a place, and looks at a picture of the system it reads about.
 const DRONE_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -237,6 +237,7 @@ const DRONE_TOOLS: &[&str] = &[
 	"country_profile",
 	"sam_lookup",
 	"flight_track",
+	"image_read",
 	"skill",
 	"shell",
 	"escalate_blocker",
@@ -265,7 +266,7 @@ const CYBER_TOOLS: &[&str] = &[
 /// A line's production data gets what prices get.
 const MANUFACTURING_TOOLS: &[&str] = QUANT_TOOLS;
 /// Hardware and product design reads datasheets and a bill of materials, the code beside the
-/// hardware, and the web for a part and its price.
+/// hardware, the web for a part and its price, and a picture of the board it reads about.
 const HARDWARE_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -277,6 +278,7 @@ const HARDWARE_TOOLS: &[&str] = &[
 	"source_search",
 	"source_open",
 	"datasheet_lookup",
+	"image_read",
 	"shell",
 	"escalate_blocker",
 ];
@@ -538,8 +540,29 @@ const INDUSTRY_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
-/// A loitering munition: the published analysis, found and then read.
-const LOITERING_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+/// A loitering munition: the published analysis, found and then read, and a picture of the
+/// munition asked about. Written out where it was an alias of the defense-search pack, so the
+/// picture tool is its own.
+const LOITERING_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_search",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"image_read",
+	"shell",
+	"escalate_blocker",
+];
 /// The other side's decisive point: the scenario, the published history, and a table.
 const HUNTER_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
 /// An asset of critical infrastructure: a filing, a register, a table, an owner screened
@@ -850,6 +873,7 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"library_add" => server.tool(library::LibraryAdd),
 		"xlsx_read" => server.tool(library::XlsxRead),
 		"pdf_read" => server.tool(pdf::PdfRead),
+		"image_read" => server.tool(image_read::ImageRead),
 		"pdf_write" => server.tool(pdf::PdfWrite),
 		"shell" => server.tool(shell::Shell),
 		other => unreachable!("unmapped native tool name: {other}"),

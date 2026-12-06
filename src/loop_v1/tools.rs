@@ -39,10 +39,10 @@
 //! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
 //! - [`library`]: files of the workspace kept as sources (`library_add`, `library_search`) and a
 //!   window of a spreadsheet (`xlsx_read`).
+//! - [`image_read`]: what a picture of the workspace shows, said by a model that sees.
 //! - [`http`], [`xml`] and [`dates`]: what the tools that reach the web share.
 //! - `memory::tools`: notes kept from earlier sessions (`recall`, `remember`), in
 //!   [`crate::loop_v1::memory`].
-//! - [`planned`]: tools that are named and not built, mounted nowhere until they are.
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
@@ -68,6 +68,7 @@ pub(crate) mod grep;
 mod host_patch;
 mod http;
 pub(crate) mod image_gen;
+pub(crate) mod image_read;
 mod inspect_crate;
 mod ioc;
 mod kept;
@@ -81,9 +82,6 @@ mod osint_lookup;
 pub(crate) mod outline;
 mod pdf;
 pub(crate) mod permissions;
-/// Tools that are named and not built. Each one's body is a `todo!()`, so none is mounted.
-#[allow(dead_code)]
-mod planned;
 mod process_tree;
 pub(crate) mod profiles;
 mod public_record;
@@ -133,7 +131,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 67;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 68;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -202,6 +200,7 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"library_add",
 	"xlsx_read",
 	"pdf_read",
+	"image_read",
 	"pdf_write",
 	"shell",
 	"image_gen",
@@ -551,6 +550,10 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 			json_serialized_len(&rig::tool::tool_definition(&pdf::PdfRead)),
 		);
 		m.insert(
+			"image_read",
+			json_serialized_len(&rig::tool::tool_definition(&image_read::ImageRead)),
+		);
+		m.insert(
 			"pdf_write",
 			json_serialized_len(&rig::tool::tool_definition(&pdf::PdfWrite)),
 		);
@@ -804,6 +807,7 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(library::LibraryAdd)
 		.tool(library::XlsxRead)
 		.tool(pdf::PdfRead)
+		.tool(image_read::ImageRead)
 		.tool(pdf::PdfWrite)
 		.tool(shell::Shell)
 		.tool(image_gen::ImageGen)

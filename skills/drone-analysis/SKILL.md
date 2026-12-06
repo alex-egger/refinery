@@ -25,6 +25,7 @@ description: Uncrewed systems and their use in conflict, from the public record.
 
 ## Your own tools
 
+- `image_read` looks at a picture in the workspace — a photo of a system, a scan of a specification sheet, a still from a video — and answers a question about it. On a provider it spends one call of the session's model, and what it says is a model's reading, which can be wrong.
 - `shell` can run what the user has installed on the user's own files: track tables, logs, image metadata. Every command waits for the user's approval.
 
 ## Rules

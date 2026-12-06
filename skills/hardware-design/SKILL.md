@@ -20,6 +20,7 @@ description: A product's design and its electrical engineering. Load for "schema
 
 - `pdf_read` for the datasheet itself. A typical figure is not a guarantee: use the minimum and maximum columns, and read the conditions in the notes and on the typical-characteristic curves.
 - `datasheet_lookup` finds a part's datasheet by its number and reads page 1: the description, the features, often the pinout and the orderable part numbers. It keeps the whole datasheet as a source, and `source_open` reads a later page of it.
+- `image_read` looks at a picture in the workspace — a photo of a board, a scan of a schematic — and answers a question about it. On a provider it spends one call of the session's model, and what it says is a model's reading, which can be wrong: a pin it names is checked against the datasheet.
 - A footnote can void the headline: "up to", "at 25 °C", "with adequate cooling", "subject to change".
 - Check the revision history and the errata. A part with a silicon revision has a list of things that do not work on the earlier one.
 

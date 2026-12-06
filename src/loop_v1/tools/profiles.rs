@@ -71,6 +71,7 @@ const FULL: &[&str] = &[
 	"library_add",
 	"xlsx_read",
 	"pdf_read",
+	"image_read",
 	"image_gen",
 	"pdf_write",
 	"shell",
