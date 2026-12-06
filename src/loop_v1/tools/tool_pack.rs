@@ -8,16 +8,14 @@ use rig::tool::server::ToolServer;
 #[cfg(test)]
 use rig::tool::server::ToolServerHandle;
 
-use super::{
-	ach, advisory, ast_query, attack, cargo, checkpoint, code_context, country, data,
-	datasheet, delegate, diff, feeds, find_symbol, fs_read, fs_write, grep, image_read,
-	inspect_crate, ioc, library, mail, osint, osint_lookup, outline, pdf, public_record,
-	refactor, rss, sam, sanctions, search, shell, spc, watch, wayback, web,
-};
+#[cfg(test)]
+use super::{code_context, delegate, find_symbol, fs_read, grep, outline, pdf, web};
+use crate::loop_v1::swarm::SwarmRole;
 use crate::loop_v1::swarm::specialists::{
 	for_each_specialist, pack_kind_enum, pack_specialist_match,
 };
-use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
+#[cfg(test)]
+use crate::loop_v1::swarm::{EscalateBlocker, orchestrate::SwarmOrchestrate};
 
 /// Inputs that fully determine a compiled pack (no ambient state).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -843,79 +841,21 @@ impl CompiledToolPack {
 /// ToolServer accepts typed tools, not names: map each compiled static name
 /// back to its native tool type without unsafe casts or borrowed registrations.
 pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
-	match name {
-		"read_directory" => server.tool(fs_read::ReadDirectory),
-		"read_file" => server.tool(fs_read::ReadFile),
-		"file_outline" => server.tool(outline::FileOutline),
-		"code_context" => server.tool(code_context::CodeContext),
-		"grep" => server.tool(grep::Grep),
-		"inspect_crate" => server.tool(inspect_crate::InspectCrate),
-		"find_symbol" => server.tool(find_symbol::FindSymbol),
-		"ast_query" => server.tool(ast_query::AstQuery),
-		"create_directory" => server.tool(fs_write::CreateDirectory),
-		"write_file" => server.tool(fs_write::WriteFile),
-		"append_file" => server.tool(fs_write::AppendFile),
-		"patch_lines" => server.tool(fs_write::PatchLines),
-		"move_file" => server.tool(fs_write::MoveFile),
-		"delete_file" => server.tool(fs_write::DeleteFile),
-		"refactor_rename" => server.tool(refactor::RefactorRename),
-		"checkpoint_workspace" => server.tool(checkpoint::CheckpointWorkspace),
-		"cargo_check" => server.tool(cargo::CargoCheck),
-		"cargo_fmt" => server.tool(cargo::CargoFmt),
-		"cargo_test" => server.tool(cargo::CargoTest),
-		"cargo_verify" => server.tool(cargo::CargoVerify),
-		"workspace_diff" => server.tool(diff::WorkspaceDiff),
-		"delegate_task" => server.tool(delegate::DelegateTask),
-		"swarm_orchestrate" => server.tool(SwarmOrchestrate),
-		"escalate_blocker" => server.tool(EscalateBlocker),
-		"web_fetch" => server.tool(web::WebFetch),
-		"docs_search" => server.tool(web::DocsSearch),
-		"csv_profile" => server.tool(data::CsvProfile),
-		"dns_lookup" => server.tool(osint::DnsLookup),
-		"tls_cert" => server.tool(osint::TlsCert),
-		"http_headers" => server.tool(osint::HttpHeaders),
-		"rdap_lookup" => server.tool(osint_lookup::RdapLookup),
-		"cert_history" => server.tool(osint_lookup::CertHistory),
-		"host_profile" => server.tool(osint_lookup::HostProfile),
-		"ioc_extract" => server.tool(ioc::IocExtract),
-		"ioc_check" => server.tool(ioc::IocCheck),
-		"email_headers" => server.tool(mail::EmailHeaders),
-		"sanctions_check" => server.tool(sanctions::SanctionsCheck),
-		"contract_lookup" => server.tool(public_record::ContractLookup),
-		"congress_search" => server.tool(public_record::CongressSearch),
-		"govinfo_search" => server.tool(public_record::GovinfoSearch),
-		"crs_search" => server.tool(public_record::CrsSearch),
-		"attack_lookup" => server.tool(attack::AttackLookup),
-		"advisory_lookup" => server.tool(advisory::AdvisoryLookup),
-		"case_lookup" => server.tool(public_record::CaseLookup),
-		"country_profile" => server.tool(country::CountryProfile),
-		"datasheet_lookup" => server.tool(datasheet::DatasheetLookup),
-		"edgar_filing" => server.tool(public_record::EdgarFiling),
-		"spc_chart" => server.tool(spc::SpcChart),
-		"flight_track" => server.tool(feeds::FlightTrack),
-		"ship_track" => server.tool(feeds::ShipTrack),
-		"sam_lookup" => server.tool(sam::SamLookup),
-		"skill" => server.tool(crate::loop_v1::skills::SkillTool),
-		"source_search" => server.tool(crate::loop_v1::memory::SourceSearch),
-		"source_open" => server.tool(crate::loop_v1::memory::SourceOpen),
-		"ach" => server.tool(ach::Ach),
-		"dossier_add" => server.tool(crate::loop_v1::memory::DossierAdd),
-		"dossier_link" => server.tool(crate::loop_v1::memory::DossierLink),
-		"dossier_query" => server.tool(crate::loop_v1::memory::DossierQuery),
-		"web_search" => server.tool(search::WebSearch),
-		"wayback_fetch" => server.tool(wayback::WaybackFetch),
-		"wayback_lookup" => server.tool(wayback::WaybackLookup),
-		"feed_read" => server.tool(rss::FeedRead),
-		"watch" => server.tool(watch::WatchTool),
-		"library_search" => server.tool(library::LibrarySearch),
-		"library_add" => server.tool(library::LibraryAdd),
-		"xlsx_read" => server.tool(library::XlsxRead),
-		"pdf_read" => server.tool(pdf::PdfRead),
-		"image_read" => server.tool(image_read::ImageRead),
-		"pdf_write" => server.tool(pdf::PdfWrite),
-		"shell" => server.tool(shell::Shell),
-		other => unreachable!("unmapped native tool name: {other}"),
+	// The list in `registry` mounts each native tool by comparing its `NAME`, so a tool
+	// is added there and nowhere else. The `root_only` four get no arm, exactly as at
+	// base: they fall through to the `unreachable!` below.
+	macro_rules! pack_mount {
+		($recv:tt, $cmp:tt, [ $($ifs:tt)* ] root_only($t:path) , $($rest:tt)*) => {
+			pack_mount!($recv, $cmp, [ $($ifs)* ] $($rest)*)
+		};
+		($recv:tt, $cmp:tt, [ $($ifs:tt)* ] $scope:ident($t:path) , $($rest:tt)*) => {
+			pack_mount!($recv, $cmp, [ $($ifs)* if $cmp == <$t as rig::tool::Tool>::NAME { $recv.tool($t) } else ] $($rest)*)
+		};
+		($recv:tt, $cmp:tt, [ $($ifs:tt)* ]) => {
+			$($ifs)* { unreachable!("unmapped native tool name: {}", $cmp) }
+		};
 	}
+	native_tools!(pack_mount, server, name)
 }
 
 #[cfg(test)]

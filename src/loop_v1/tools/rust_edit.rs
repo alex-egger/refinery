@@ -33,14 +33,9 @@
 //!   real writes only mark the workspace build-verification tracker dirty
 //!   (`record_mutation`) so the existing `cargo_verify` flow stays authoritative.
 //!
-//! Registration (host `src/loop_v1/tools.rs`, handled by the orchestrator):
-//!
-//! ```text
-//! mod rust_edit;
-//! // …in ToolRegistry::new_with_tools:
-//! .tool(rust_edit::RustEdit)
-//! // and add 1 to NATIVE_TOOL_COUNT.
-//! ```
+//! Registration: a native tool is added in one place, the list of tool types in
+//! `src/loop_v1/tools/registry.rs`; the root names, the schema byte table and the servers
+//! all expand that list.
 //!
 //! Submodules:
 //! - [`operations`]: the five edit operations, each planning one `AppliedEdit` splice.
