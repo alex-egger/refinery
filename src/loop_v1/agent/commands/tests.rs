@@ -302,6 +302,11 @@ mod parsing_tests {
 			parse_slash_command("/sources check report.md"),
 			ParsedCommand::Sources("check report.md")
 		);
+		assert_eq!(parse_slash_command("/ach"), ParsedCommand::Ach(""));
+		assert_eq!(
+			parse_slash_command("/ach rate 3 2 1 -2 last week's tracks"),
+			ParsedCommand::Ach("rate 3 2 1 -2 last week's tracks")
+		);
 		assert_eq!(
 			parse_slash_command("/tasks cancel 3"),
 			ParsedCommand::Tasks("cancel 3")

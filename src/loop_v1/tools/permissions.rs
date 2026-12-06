@@ -95,6 +95,7 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("skill", PermissionClass::Read),
 	("recall", PermissionClass::Read),
 	("remember", PermissionClass::Write),
+	("ach", PermissionClass::Write),
 	("library_add", PermissionClass::Write),
 	("source_search", PermissionClass::Read),
 	("source_open", PermissionClass::Read),
@@ -231,6 +232,7 @@ const VERBS: &[(&str, &str)] = &[
 	("flight_track", "track the aircraft over"),
 	("ship_track", "track the vessels in"),
 	("sam_lookup", "search SAM.gov for"),
+	("ach", "score the competing hypotheses in"),
 ];
 
 pub(crate) fn verb(tool: &str, class: PermissionClass) -> &'static str {

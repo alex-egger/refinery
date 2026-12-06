@@ -11,6 +11,7 @@
 //! When it cannot be opened the harness runs as it did before and says so once. `[memory]
 //! enabled = false` in a config file keeps it closed.
 
+mod ach;
 mod cite;
 mod cli;
 mod ledger;
@@ -19,6 +20,10 @@ mod source_tools;
 mod sources;
 mod tools;
 
+pub(crate) use ach::AchMatrix;
+// The cells are named by the tests that build a matrix by hand; the code passes the matrix whole.
+#[cfg(test)]
+pub(crate) use ach::{AchEvidence, AchHypothesis, AchRating};
 pub(crate) use cite::{Checked, check as check_citations};
 pub(crate) use ledger::{LedgerHook, ToolMarks};
 pub(crate) use source_tools::{SourceOpen, SourceSearch};

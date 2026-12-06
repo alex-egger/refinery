@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT coalesce(max(number), 0) AS \"last: i64\" FROM ach_evidence\n               WHERE matrix_id = ?1",
+  "describe": {
+    "columns": [
+      {
+        "name": "last: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "38e023cf6004f1dc34b171646ea0b02d6e5f5cb7aa08ff4a4b315aadf7ab1fed"
+}
