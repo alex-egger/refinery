@@ -528,7 +528,7 @@ mod tests {
 		assert!(allowed.contains(&"search_news".to_string()));
 		assert!(allowed.contains(&"read_file".to_string()));
 		assert!(allowed.contains(&"image_gen".to_string()));
-		assert_eq!(allowed.len(), 35);
+		assert_eq!(allowed.len(), 38);
 
 		// With nothing to draw with, the image tool goes and nothing else does.
 		let no_images = crate::loop_v1::tools::root_tools(
@@ -539,7 +539,7 @@ mod tests {
 			true,
 			false,
 		);
-		assert_eq!(no_images.len(), 34);
+		assert_eq!(no_images.len(), 37);
 		assert!(!no_images.contains(&"image_gen".to_string()));
 	}
 }

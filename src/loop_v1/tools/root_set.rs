@@ -43,6 +43,9 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"remember",
 	"source_search",
 	"source_open",
+	"ach",
+	"decide",
+	"watch",
 	"pdf_read",
 	"pdf_write",
 	"shell",
@@ -222,4 +225,50 @@ pub(crate) fn root_tools(
 		tools.retain(|name| name != "image_gen");
 	}
 	tools
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// The analysis tools the registry mounts at the root are root tools: `/ach` tells the user
+	/// to ask for the `ach` tool, the docs tell a run of the model's own to weigh a decision
+	/// with `decide`, and `watch` keeps a source read again on its own. They ride the ceilings
+	/// that hold them: the presets and every Custom model see all three, the smallest ceiling
+	/// stays as it was designed, and the Mayor list keeps its own.
+	#[test]
+	fn the_standard_root_list_offers_ach_decide_and_watch_to_the_ceilings_that_hold_them() {
+		let swarm = SwarmConfig::default();
+		let models = [
+			ModelSpec::Kimi,
+			ModelSpec::Glm,
+			ModelSpec::Custom("probe".to_string()),
+		];
+		for model in &models {
+			let tools = root_tools(OrchestratorMode::Standard, &swarm, &[], model, true, true);
+			for name in ["ach", "decide", "watch"] {
+				assert!(
+					tools.iter().any(|tool| tool == name),
+					"{model:?} is not offered {name}"
+				);
+			}
+		}
+		let cheap = root_tools(
+			OrchestratorMode::Standard,
+			&swarm,
+			&[],
+			&ModelSpec::Cheap,
+			true,
+			true,
+		);
+		for name in ["ach", "decide", "watch"] {
+			assert!(!cheap.iter().any(|tool| tool == name), "cheap got {name}");
+		}
+		for name in ["ach", "decide", "watch"] {
+			assert!(
+				!MAYOR_NATIVE_TOOL_NAMES.contains(&name),
+				"the Mayor list took {name}"
+			);
+		}
+	}
 }
