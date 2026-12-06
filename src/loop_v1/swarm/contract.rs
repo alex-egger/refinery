@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-pub(crate) use crate::loop_v1::base::AutonomyEnvelope;
+pub(crate) use refinery_base::AutonomyEnvelope;
 
 use super::SwarmRole;
 use super::convoy::ConvoyTask;

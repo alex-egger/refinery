@@ -1,0 +1,17 @@
+[package]
+name = "refinery-base"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[features]
+test-support = []
+
+[dependencies]
+tokio = { version = "1.54.1", features = ["full"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
+regex = "1.13.2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+flate2 = "1"

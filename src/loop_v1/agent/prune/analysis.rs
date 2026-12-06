@@ -2,7 +2,7 @@
 
 use rig::message::{Message, ToolResultContent, UserContent};
 
-use crate::loop_v1::base::json_serialized_len;
+use refinery_base::json_serialized_len;
 
 /// Detailed token usage breakdown across conversation history.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

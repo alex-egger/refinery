@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::loop_v1::base::MAX_SWARM_DEPTH_CEILING;
+use crate::MAX_SWARM_DEPTH_CEILING;
 
 /// Delegation limits inherited by child tasks.
 ///

@@ -6,16 +6,16 @@ use super::specialists::{
 	for_each_specialist, swarm_role_aliases, swarm_role_as_str, swarm_role_default_max_turns,
 	swarm_role_default_model, swarm_role_enum,
 };
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 use super::specialists::{swarm_role_every, swarm_role_is_specialist};
-use crate::loop_v1::base::ModelSpec;
+use crate::ModelSpec;
 
 /// Default maximum swarm hierarchy depth:
 /// Depth 0 (Mayor) -> Depth 1 (Rig Lead) -> Depth 2 (Convoy Lead) -> Depth 3..4 (Polecats / Scouts).
 pub(crate) const DEFAULT_MAX_SWARM_DEPTH: usize = 4;
 
 /// Hard safety ceiling on nested swarm depth to prevent runaway recursive agent explosions.
-pub(crate) const MAX_SWARM_DEPTH_CEILING: usize = 8;
+pub const MAX_SWARM_DEPTH_CEILING: usize = 8;
 
 /// Top-level orchestrator operating discipline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -82,7 +82,7 @@ impl SwarmRole {
 	);
 
 	/// Every role, in the order the schemas list them. For the tests that walk them all.
-	#[cfg(test)]
+	#[cfg(any(test, feature = "test-support"))]
 	pub const EVERY: &'static [Self] = for_each_specialist!(swarm_role_every,
 		{
 			Self::Research,
@@ -103,7 +103,7 @@ impl SwarmRole {
 
 	/// `true` for the read-only specialists, each of which carries a method. For the tests that
 	/// walk them all.
-	#[cfg(test)]
+	#[cfg(any(test, feature = "test-support"))]
 	pub fn is_specialist(self) -> bool {
 		for_each_specialist!(swarm_role_is_specialist, self)
 	}

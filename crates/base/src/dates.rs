@@ -10,7 +10,7 @@ const MONTHS: [&str; 12] = [
 
 /// Days since 1970-01-01 as a civil date (Howard Hinnant's algorithm). The memory file's
 /// timestamps are made from it too.
-pub(crate) fn civil_from_days(days: i64) -> (i64, u32, u32) {
+pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
 	let z = days + 719_468;
 	let era = z.div_euclid(146_097);
 	let doe = z.rem_euclid(146_097);
@@ -47,7 +47,7 @@ fn days_in_month(year: i64, month: u32) -> u32 {
 }
 
 /// A Unix time in seconds, as `2026-12-01T10:00:00Z`.
-pub(crate) fn stamp(unix: i64) -> String {
+pub fn stamp(unix: i64) -> String {
 	let (year, month, day) = civil_from_days(unix.div_euclid(86_400));
 	let clock = unix.rem_euclid(86_400);
 	format!(
@@ -59,12 +59,12 @@ pub(crate) fn stamp(unix: i64) -> String {
 }
 
 /// `2026-12-01`, `2026-12-01T10:00:00`, with a fraction, `Z`, an offset or no zone at all.
-pub(crate) fn iso(text: &str) -> Option<String> {
+pub fn iso(text: &str) -> Option<String> {
 	Some(stamp(unix(text)?))
 }
 
 /// A date as [`iso`] reads it, in Unix seconds.
-pub(crate) fn unix(text: &str) -> Option<i64> {
+pub fn unix(text: &str) -> Option<i64> {
 	let text = text.trim();
 	let (date, time) = match text.find(['T', ' ']) {
 		Some(at) => (&text[..at], Some(&text[at + 1..])),
@@ -112,7 +112,7 @@ pub(crate) fn unix(text: &str) -> Option<i64> {
 }
 
 /// RFC 822 as a feed writes it: `Mon, 01 Dec 2026 10:00:00 GMT`, `+0100`, or a zone's name.
-pub(crate) fn rfc822(text: &str) -> Option<String> {
+pub fn rfc822(text: &str) -> Option<String> {
 	let words: Vec<&str> = text.split_whitespace().collect();
 	let words = match words.first() {
 		Some(first) if first.ends_with(',') => &words[1..],
@@ -165,7 +165,7 @@ pub(crate) fn rfc822(text: &str) -> Option<String> {
 }
 
 /// `20261204`, `20261204120000` or `20261204T120000Z`: the Wayback Machine's way, and GDELT's.
-pub(crate) fn compact(text: &str) -> Option<String> {
+pub fn compact(text: &str) -> Option<String> {
 	let digits: String = text
 		.trim()
 		.chars()
@@ -197,7 +197,7 @@ pub(crate) fn compact(text: &str) -> Option<String> {
 }
 
 /// A date in either form a feed writes, or the Wayback Machine's.
-pub(crate) fn any(text: &str) -> Option<String> {
+pub fn any(text: &str) -> Option<String> {
 	iso(text).or_else(|| rfc822(text)).or_else(|| compact(text))
 }
 

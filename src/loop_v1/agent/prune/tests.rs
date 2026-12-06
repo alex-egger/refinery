@@ -12,7 +12,7 @@ use super::engine::{
 use super::protect::is_patch_failure_text;
 use super::render::{tail_chars, truncate_chars};
 use super::stats::PruneStats;
-use crate::loop_v1::base::json_serialized_len;
+use refinery_base::json_serialized_len;
 use rig::message::{
 	Message, ProviderCallId, ToolName, ToolResult, ToolResultContent, UserContent,
 };

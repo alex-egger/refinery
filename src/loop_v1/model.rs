@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-pub(crate) use crate::loop_v1::base::{
+pub(crate) use refinery_base::{
 	ANTHROPIC_DEFAULT_MODEL, ANTHROPIC_MODELS, CHEAP_MODEL, DEFAULT_MODEL, GLM_5_3,
 	LOCAL_MODEL, ModelSpec, OPENAI_DEFAULT_MODEL, OPENAI_MODELS, TurnUsageSummary,
 };

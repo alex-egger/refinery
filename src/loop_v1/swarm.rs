@@ -37,8 +37,8 @@ pub(crate) mod worktree;
 
 pub(crate) mod config;
 pub(crate) mod prompts;
-pub(crate) use crate::loop_v1::base::role_launch;
-pub(crate) use crate::loop_v1::base::specialists;
+pub(crate) use refinery_base::role_launch;
+pub(crate) use refinery_base::specialists;
 pub(crate) mod types;
 
 pub(crate) use config::{swarm_config_snapshot, update_swarm_config};

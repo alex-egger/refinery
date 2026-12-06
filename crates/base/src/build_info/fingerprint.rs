@@ -274,6 +274,25 @@ fn nearest_workspace(
 	Ok(None)
 }
 
+/// Every workspace member's `src`, as package-relative labels, in sorted order: `src` of
+/// `crates/base`, then any further `crates/*`.
+fn workspace_member_srcs(package_root: &Path) -> Vec<String> {
+	let mut members: Vec<String> = Vec::new();
+	let Ok(entries) = fs::read_dir(package_root.join("crates")) else {
+		return members;
+	};
+	for entry in entries.flatten() {
+		let name = entry.file_name().to_string_lossy().into_owned();
+		if entry.file_type().map(|t| t.is_dir()).unwrap_or(false)
+			&& package_root.join("crates").join(&name).join("src").is_dir()
+		{
+			members.push(format!("crates/{name}/src"));
+		}
+	}
+	members.sort();
+	members
+}
+
 /// Hash the package's build inputs in stable relative-path order. No absolute path, timestamp,
 /// Git metadata, excluded documentation, credential, or operator prompt content is hashed.
 pub fn fingerprint_package(
@@ -281,13 +300,20 @@ pub fn fingerprint_package(
 ) -> Result<FingerprintReport, FingerprintError> {
 	let mut inputs = Vec::new();
 	add_required(&mut inputs, package_root, "Cargo.toml");
-	add_required(&mut inputs, package_root, "build.rs");
+	add_required(&mut inputs, package_root, "crates/base/build.rs");
 	add_optional(&mut inputs, package_root, "Cargo.lock")?;
 	walk_source(package_root, Path::new("src"), &mut inputs)?;
+	let member_srcs = workspace_member_srcs(package_root);
+	for relative in &member_srcs {
+		walk_source(package_root, Path::new(relative), &mut inputs)?;
+	}
 
 	let mut rerun_paths = BTreeSet::new();
 	rerun_paths.insert(package_root.join("src"));
 	rerun_paths.insert(package_root.join("Cargo.lock"));
+	for relative in &member_srcs {
+		rerun_paths.insert(package_root.join(relative));
+	}
 	if let Some((workspace_root, depth)) = nearest_workspace(package_root)? {
 		inputs.push(BuildInput {
 			absolute: workspace_root.join("Cargo.toml"),
@@ -328,11 +354,18 @@ pub fn fingerprint_package(
 
 fn included_captured_source_path(relative: &str) -> bool {
 	let path = Path::new(relative);
-	if path
-		.components()
-		.next()
-		.is_none_or(|part| part.as_os_str() != "src")
-	{
+	let mut components = path.components();
+	let starts_a_member_source = match components.next().map(|part| part.as_os_str()) {
+		Some(src) if src == "src" => true,
+		Some(crates) if crates == "crates" => {
+			components.next().is_some()
+				&& components
+					.next()
+					.is_some_and(|part| part.as_os_str() == "src")
+		}
+		_ => false,
+	};
+	if !starts_a_member_source {
 		return false;
 	}
 	let is_excluded = path.parent().is_some_and(|parent| {
@@ -358,7 +391,7 @@ where
 {
 	let captured: BTreeMap<&str, &[u8]> = captured.into_iter().collect();
 	let mut inputs: Vec<(String, Cow<'a, [u8]>)> = Vec::new();
-	for name in ["Cargo.toml", "build.rs"] {
+	for name in ["Cargo.toml", "crates/base/build.rs"] {
 		let bytes = captured.get(name).ok_or_else(|| {
 			FingerprintError::new(name, "required build input is missing from captured bytes")
 		})?;
@@ -375,6 +408,9 @@ where
 
 	let mut rerun_paths =
 		BTreeSet::from([package_root.join("src"), package_root.join("Cargo.lock")]);
+	for relative in workspace_member_srcs(package_root) {
+		rerun_paths.insert(package_root.join(relative));
+	}
 	if let Some((workspace_root, depth)) = nearest_workspace(package_root)? {
 		for name in ["Cargo.toml", "Cargo.lock"] {
 			let absolute = workspace_root.join(name);
@@ -444,12 +480,19 @@ mod tests {
 			)
 			.expect("package manifest");
 			fs::write(package.join("Cargo.lock"), "# package lock\n").expect("package lock");
-			fs::write(package.join("build.rs"), "fn main() {}\n").expect("build script");
+			fs::create_dir_all(package.join("crates/base/src")).expect("member src");
+			fs::write(package.join("crates/base/build.rs"), "fn main() {}\n")
+				.expect("build script");
 			fs::write(
 				package.join("src/lib.rs"),
 				"pub static PROMPT: &str = include_str!(\"system.md\");\n",
 			)
 			.expect("Rust source");
+			fs::write(
+				package.join("crates/base/src/member.rs"),
+				"pub const MEMBER: u8 = 1;\n",
+			)
+			.expect("member source");
 			fs::write(package.join("src/system.md"), "embedded prompt\n")
 				.expect("embedded md");
 			fs::write(
@@ -546,9 +589,31 @@ mod tests {
 		let manifest = fixture.report();
 		assert_ne!(other_asset.fingerprint, manifest.fingerprint);
 
-		fixture.write("build.rs", "fn main() { println!(\"changed\"); }\n");
+		fixture.write(
+			"crates/base/build.rs",
+			"fn main() { println!(\"changed\"); }\n",
+		);
 		let build_script = fixture.report();
 		assert_ne!(manifest.fingerprint, build_script.fingerprint);
+	}
+
+	#[test]
+	fn a_file_under_a_members_src_is_counted() {
+		let fixture = Fixture::new();
+		let before = fixture.report();
+		assert!(
+			before
+				.relative_inputs
+				.contains(&"crates/base/src/member.rs".to_string())
+		);
+		fixture.write("crates/base/src/member.rs", "pub const MEMBER: u8 = 2;\n");
+		let after = fixture.report();
+		assert_ne!(before.fingerprint, after.fingerprint);
+		assert_eq!(before.input_count, after.input_count);
+
+		fixture.write("crates/base/src/extra.rs", "pub const EXTRA: u8 = 3;\n");
+		let with_extra = fixture.report();
+		assert_eq!(with_extra.input_count, after.input_count + 1);
 	}
 
 	#[test]

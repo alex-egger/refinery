@@ -8,9 +8,8 @@
 //! - [`hook`]: `rig` lifecycle hook enforcing the resolved budgets.
 //! - [`notify`]: budget warnings, synthesis notices, and escalation signaling.
 
-mod accounting;
-#[path = "base/budget/config.rs"]
-mod config;
+use refinery_base::accounting;
+use refinery_base::config;
 mod hook;
 mod limits;
 mod notify;

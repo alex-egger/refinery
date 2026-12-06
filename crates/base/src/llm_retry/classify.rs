@@ -39,7 +39,7 @@ static COMPOUND_MIN_SEC_RE: LazyLock<Regex> = LazyLock::new(|| {
 /// Categorized LLM / provider failure mode determining retry policy and user guidance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum LlmErrorKind {
+pub enum LlmErrorKind {
 	RateLimited,
 	ProviderOverloaded,
 	NetworkTransient,
@@ -109,7 +109,7 @@ impl LlmErrorKind {
 
 /// Structured diagnostic extracted via `serde` from a `CompletionError` or SSE error payload.
 #[derive(Debug, Clone, Serialize)]
-pub(crate) struct ClassifiedLlmError {
+pub struct ClassifiedLlmError {
 	pub kind: LlmErrorKind,
 	pub status_code: Option<u16>,
 	pub provider: Option<String>,
@@ -173,7 +173,7 @@ struct OpenRouterMetadata {
 }
 
 /// Classify raw LLM error text into a strongly-typed [`ClassifiedLlmError`].
-pub(crate) fn classify_llm_error(raw: &str) -> ClassifiedLlmError {
+pub fn classify_llm_error(raw: &str) -> ClassifiedLlmError {
 	let trimmed = raw.trim();
 	let mut status_code = extract_http_status_code(trimmed);
 	let mut provider: Option<String> = None;

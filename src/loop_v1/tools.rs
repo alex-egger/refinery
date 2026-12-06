@@ -73,8 +73,7 @@ mod country;
 mod data;
 pub(crate) mod data_env;
 mod datasheet;
-#[path = "base/dates.rs"]
-mod dates;
+use refinery_base::dates;
 pub(crate) mod decide;
 pub(crate) mod delegate;
 pub(crate) mod diff;

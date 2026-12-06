@@ -16,7 +16,7 @@ const END_LONGEST: u64 = 22 + 65_535;
 
 /// A file in the archive.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Entry {
+pub struct Entry {
 	pub name: String,
 	/// Whether the archive marks it as one to run.
 	pub executable: bool,
@@ -37,7 +37,7 @@ fn u32_at(bytes: &[u8], at: usize) -> u32 {
 }
 
 /// The archive's files, in the order its directory lists them.
-pub(crate) fn directory(archive: &mut (impl Read + Seek)) -> Result<Vec<Entry>, String> {
+pub fn directory(archive: &mut (impl Read + Seek)) -> Result<Vec<Entry>, String> {
 	let length = archive
 		.seek(SeekFrom::End(0))
 		.map_err(|e| format!("could not read the archive: {e}"))?;
@@ -132,7 +132,7 @@ fn safe_path(name: &str) -> Option<PathBuf> {
 }
 
 /// Write `entry` from the archive to `dest`, and say so unless it is the file it claims to be.
-pub(crate) fn unpack(
+pub fn unpack(
 	archive: &mut (impl Read + Seek),
 	entry: &Entry,
 	dest: &Path,
@@ -185,7 +185,7 @@ pub(crate) fn unpack(
 }
 
 /// The bytes of `entry`, read whole and checked against the archive's sum.
-pub(crate) fn read(
+pub fn read(
 	archive: &mut (impl Read + Seek),
 	entry: &Entry,
 	cap: u64,
@@ -236,8 +236,8 @@ pub(crate) fn read(
 
 /// An archive holding `files` as `(name, contents, executable)`, written the way the format
 /// says rather than the way the reader expects: for a test that needs an Office file.
-#[cfg(test)]
-pub(crate) fn pack(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn pack(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
 	fn pair(out: &mut Vec<u8>, n: u16) {
 		out.extend_from_slice(&n.to_le_bytes());
 	}

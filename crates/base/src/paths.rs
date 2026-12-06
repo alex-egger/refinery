@@ -16,7 +16,7 @@ use std::{
 };
 
 /// [`std::fs::canonicalize`], without the verbatim prefix on Windows.
-pub(crate) fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
+pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
 	let path = path.as_ref();
 	match std::fs::canonicalize(path) {
 		Ok(resolved) => Ok(plain(resolved)),
@@ -51,7 +51,7 @@ fn step_through(path: &Path) -> Option<PathBuf> {
 }
 
 /// The same, as a method, for chains that already end in a path.
-pub(crate) trait CanonicalizeExt {
+pub trait CanonicalizeExt {
 	fn canonicalize_plain(&self) -> io::Result<PathBuf>;
 }
 

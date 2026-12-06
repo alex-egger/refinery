@@ -1,6 +1,6 @@
 // Runtime-only captured-checkpoint helpers share this module; suppress build-script dead-code warnings.
 #[allow(dead_code)]
-#[path = "src/loop_v1/base/build_info/fingerprint.rs"]
+#[path = "src/build_info/fingerprint.rs"]
 mod fingerprint;
 
 use std::{
@@ -30,13 +30,16 @@ fn optional_string(value: Option<&str>) -> String {
 }
 
 fn main() {
+	// This script lives in the base crate and runs with the base crate's manifest; the package
+	// it fingerprints and watches is the application, two levels above.
 	let package_root = PathBuf::from(
 		env::var_os("CARGO_MANIFEST_DIR").expect("Cargo always supplies CARGO_MANIFEST_DIR"),
-	);
+	)
+	.join("../..");
 	let mut rerun_paths = BTreeSet::from([
 		package_root.join("Cargo.toml"),
 		package_root.join("Cargo.lock"),
-		package_root.join("build.rs"),
+		package_root.join("crates/base/build.rs"),
 		package_root.join("src"),
 	]);
 
@@ -55,6 +58,11 @@ fn main() {
 	for path in rerun_paths {
 		println!("cargo:rerun-if-changed={}", path.display());
 	}
+
+	println!(
+		"cargo:rustc-env=REFINERY_SOURCE_ROOT={}",
+		package_root.display()
+	);
 
 	let head = git_head(&package_root);
 	let (source_fingerprint, input_count) = source.unzip();

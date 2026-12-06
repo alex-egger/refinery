@@ -6,10 +6,10 @@ use super::types::SwarmRole;
 /// Accepted user-facing role names paired with their canonical launch role.
 ///
 /// Shared by the strict delegate parser and the strict Convoy creation parser.
-pub(crate) const ROLE_ALIASES: &[(&str, SwarmRole)] = SwarmRole::ALIASES;
+pub const ROLE_ALIASES: &[(&str, SwarmRole)] = SwarmRole::ALIASES;
 
 /// Canonical role names exposed by the `swarm_orchestrate` schema.
-pub(crate) const CANONICAL_ROLE_NAMES: &[&str] = for_each_specialist!(canonical_role_names,
+pub const CANONICAL_ROLE_NAMES: &[&str] = for_each_specialist!(canonical_role_names,
 {
 	"research",
 	"polecat",
@@ -60,7 +60,7 @@ pub fn parse(raw: Option<&str>) -> Result<(&'static str, SwarmRole), String> {
 /// Convoy creation mutates persistent state, so every non-empty role must match a known
 /// canonical name or alias before `create_convoy` touches the store. Unlike [`parse`],
 /// the blank default is the mutating leaf role rather than read-only research.
-pub(crate) fn parse_convoy(raw: Option<&str>) -> Result<SwarmRole, String> {
+pub fn parse_convoy(raw: Option<&str>) -> Result<SwarmRole, String> {
 	let Some(raw) = raw else {
 		return Ok(SwarmRole::Polecat);
 	};

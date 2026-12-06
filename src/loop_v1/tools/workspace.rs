@@ -19,7 +19,6 @@ mod verify;
 
 pub(crate) use anchors::*;
 
-pub(crate) use crate::loop_v1::base::WORKSPACE_ROOT;
 #[cfg(test)]
 pub(crate) use context::with_interactive_session;
 pub(crate) use context::{
@@ -32,6 +31,7 @@ pub(crate) use io::{
 	MAX_TOOL_FILE_BYTES, atomic_write_file, has_nul_byte, read_bounded_bytes,
 	read_bounded_utf8, read_workspace_anchored_line,
 };
+pub(crate) use refinery_base::WORKSPACE_ROOT;
 pub(crate) use resolve::{
 	display_relative, ensure_not_workspace_root, ensure_workspace_read_allowed,
 	ensure_workspace_write_allowed, is_secret_path, resolve_workspace_path,
