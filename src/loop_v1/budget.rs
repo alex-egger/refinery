@@ -26,3 +26,4 @@ pub use hook::BudgetEnforcementHook;
 pub use limits::{
 	BudgetStepEvent, SubagentRunLimits, parse_token_budget, parse_turn_limit, parse_usd_budget,
 };
+pub(crate) use notify::final_report_of;

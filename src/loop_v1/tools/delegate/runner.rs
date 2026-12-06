@@ -1,32 +1,50 @@
 //! Subagent execution runner: concurrency gating, agent driving, telemetry, retries, and steering.
+//!
+//! [`run_briefed`] is the lighter half of the runner: a leaf run whose instructions, tools and
+//! limits the caller wrote, with no role, no worktree and no mutation. A side of a wargame and an
+//! after-action leaf are briefed runs; a delegated worker is not.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use rig::tool::ToolExecutionError;
+use rig::{
+	agent::Agent,
+	tool::{RegisteredTool, ToolExecutionError},
+};
 
 use crate::loop_v1::{
-	budget::{BudgetEnforcementHook, BudgetStepEvent, active_budget},
+	budget::{BudgetEnforcementHook, BudgetStepEvent, SubagentRunLimits, active_budget},
 	dotenv::Env,
 	llm_retry::{GLOBAL_RATE_PACER, LlmErrorKind, classify_llm_error, compute_backoff_delay},
-	model::build_agent_with_hook,
-	swarm::worktree::{
-		capture_host_baseline, diff_host_baseline, inspect_uncommitted_worktree,
-		normalize_repo_changed_path, take_worktree_commit_snapshot,
+	model::{ModelSpec, build_agent_with_hook},
+	session::{SessionScope, spawn_with_session_scope},
+	swarm::{
+		FINAL_MARKER, swarm_config_snapshot,
+		worktree::{
+			capture_host_baseline, diff_host_baseline, inspect_uncommitted_worktree,
+			normalize_repo_changed_path, take_worktree_commit_snapshot,
+		},
 	},
-	tools::workspace::{
-		SwarmTaskContext, WORKSPACE_ROOT, WorkerVerificationState, with_task_workspace,
+	tools::{
+		tool_pack::mount_tool,
+		workspace::{
+			SwarmTaskContext, WORKSPACE_ROOT, WorkerVerificationState,
+			current_interactive_session, with_task_workspace,
+		},
 	},
 };
 
+use super::control::SUBAGENT_HANDLES;
 use super::finish::finish_subagent_with_evidence;
 use super::outcome::{WorkerFailure, WorkerOutcome};
 use super::spec::{PreparedSubagent, SubagentSpec, prepare_subagent_launch};
 use super::state::{
-	ACTIVE_SUBAGENTS, QUEUED_SUBAGENTS, SUBAGENT_EVENT_TX, SUBAGENT_RECORDS,
-	SUBAGENT_SEMAPHORE, SubagentNotification, get_subagent_record, record_subagent_retry,
-	record_turn_telemetry, update_subagent_revision_metadata,
+	ACTIVE_SUBAGENTS, NEXT_TASK_ID, QUEUED_SUBAGENTS, SUBAGENT_EVENT_TX, SUBAGENT_RECORDS,
+	SUBAGENT_SEMAPHORE, SubagentNotification, SubagentRecord, get_subagent_record,
+	record_subagent_retry, record_turn_telemetry, register_subagent_record,
+	update_subagent_revision_metadata,
 };
 
 pub(super) struct SubagentExecReport {
@@ -338,49 +356,13 @@ async fn drive_subagent_execution_inner(
 		hook,
 	);
 
-	let mut retry_attempt = 0u32;
-	let mut res = loop {
-		let prompt_fut = agent.prompt(effective_prompt.clone());
-		let outcome = tokio::select! {
-			biased;
-			_ = prepared.cancel_rx.changed() => {
-				break Err(WorkerFailure::Cancelled);
-			}
-			r = prompt_fut => r,
-		};
-
-		match outcome {
-			Ok(resp) => {
-				GLOBAL_RATE_PACER.note_success();
-				break Ok(resp);
-			}
-			Err(err) => {
-				let raw = err.to_string();
-				let info = classify_llm_error(&raw);
-				if info.kind == LlmErrorKind::RateLimited {
-					GLOBAL_RATE_PACER.note_rate_limited();
-				}
-				let max_retries = info.kind.max_retries().min(4);
-				if info.kind.is_retryable() && retry_attempt < max_retries {
-					retry_attempt += 1;
-					record_subagent_retry(task_id);
-					let delay = compute_backoff_delay(&info, retry_attempt);
-					let cancelled = tokio::select! {
-						biased;
-						_ = prepared.cancel_rx.changed() => true,
-						() = tokio::time::sleep(delay) => false,
-					};
-					if cancelled {
-						break Err(WorkerFailure::Cancelled);
-					}
-					continue;
-				}
-				break Err(WorkerFailure::Failed(format!(
-					"subagent execution failed: {raw}"
-				)));
-			}
-		}
-	};
+	let mut res = prompt_with_retries(
+		&agent,
+		effective_prompt.clone(),
+		prepared.cancel_rx.clone(),
+		task_id,
+	)
+	.await;
 
 	if res.is_ok() {
 		let mut late_directives = Vec::new();
@@ -399,7 +381,7 @@ async fn drive_subagent_execution_inner(
 			let follow_res = tokio::select! {
 				biased;
 				_ = prepared.cancel_rx.changed() => Err(WorkerFailure::Cancelled),
-				r = follow_fut => r.map_err(|e| WorkerFailure::Failed(format!("subagent steering failed: {e}"))),
+				r = follow_fut => r.map(|o| o.output()).map_err(|e| WorkerFailure::Failed(format!("subagent steering failed: {e}"))),
 			};
 			if let Ok(follow_output) = follow_res {
 				res = Ok(follow_output);
@@ -411,7 +393,7 @@ async fn drive_subagent_execution_inner(
 	drop(permit);
 
 	ACTIVE_SUBAGENTS.fetch_sub(1, Ordering::SeqCst);
-	let mut output_res = res.map(|r| r.output());
+	let mut output_res = res;
 	if let Ok(ref mut text) = output_res
 		&& let Some(rec) = get_subagent_record(task_id)
 		&& let Some(exhausted) = rec.budget_exhausted
@@ -421,4 +403,332 @@ async fn drive_subagent_execution_inner(
 
 	let model_name = model_spec.as_str().to_string();
 	(output_res.map(|text| (role, model_name, text)), elapsed_ms)
+}
+
+// ---------------------------------------------------------------------------------------
+// Briefed runs
+// ---------------------------------------------------------------------------------------
+
+/// One brief for [`run_briefed`]: what the run reads, what it may call, and what it may spend.
+#[allow(
+	dead_code,
+	reason = "the wargame's sides and after-action leaf run as briefs"
+)]
+pub(crate) struct Brief {
+	/// The label the ledger and `/usage` record this run's calls under, as `blue` or `analyst`.
+	pub(crate) label: Cow<'static, str>,
+	/// The instructions the caller wrote: who the run is, what it argues, and how it ends.
+	pub(crate) instructions: String,
+	/// The task prompt handed to the agent.
+	pub(crate) prompt: String,
+	/// The typed tools the caller built and mounted itself, before the named ones. A side's
+	/// `make_move` is one: it is a per-game tool, not a native one.
+	pub(crate) extra_tools: Vec<RegisteredTool>,
+	/// Native tool names mounted through `mount_tool`, in order, after the caller's own.
+	pub(crate) tools: Vec<Cow<'static, str>>,
+	/// The model to run on. None runs on the configured `lead_model`.
+	pub(crate) model: Option<ModelSpec>,
+	/// The run's own limits: its turns, and what it may spend of the game's cap.
+	pub(crate) limits: SubagentRunLimits,
+}
+
+/// What a briefed run came back with.
+#[allow(
+	dead_code,
+	reason = "the wargame's sides and after-action leaf run as briefs"
+)]
+pub(crate) struct BriefedReport {
+	/// The task the run was recorded under, so `/tasks` shows it.
+	pub(crate) task_id: usize,
+	/// The run's whole output, as the prompt returned it.
+	pub(crate) output: String,
+	/// The text after [`FINAL_MARKER`], when a tool ended the run with one. This is the report.
+	pub(crate) final_report: Option<String>,
+	/// What the run is recorded as having cost.
+	pub(crate) cost_usd: f64,
+}
+
+impl BriefedReport {
+	/// A run that never got going: the sentence says why.
+	#[allow(
+		dead_code,
+		reason = "the wargame's sides and after-action leaf run as briefs"
+	)]
+	fn failed(task_id: usize, error: String) -> Self {
+		Self {
+			task_id,
+			output: error,
+			final_report: None,
+			cost_usd: 0.0,
+		}
+	}
+}
+
+/// Drive one briefed run: the caller's instructions and tools, a subagent budget, a ledger label,
+/// spawned under the caller's interactive session so a tool that asks still asks, and recorded in
+/// the pool so `/tasks` shows it.
+#[allow(
+	dead_code,
+	reason = "the wargame's sides and after-action leaf run as briefs"
+)]
+pub(crate) async fn run_briefed(brief: Brief, env: &Env) -> BriefedReport {
+	// The scope is captured on the caller's task, where a tab's locals are installed, and the
+	// run is spawned under it: from there `shell` still asks and the ledger writes to the tab.
+	let scope = SessionScope::capture();
+	let owned_env = env.clone();
+	let run = async move { drive_briefed(brief, &owned_env).await };
+	match spawn_with_session_scope(scope, run).await {
+		Ok(report) => report,
+		Err(error) => BriefedReport::failed(0, format!("briefed run failed to join: {error}")),
+	}
+}
+
+/// The engine side of [`run_briefed`], without the spawn: one side of a turn, in parallel with
+/// the others through the caller's tasks.
+#[allow(
+	dead_code,
+	reason = "the wargame's sides and after-action leaf run as briefs"
+)]
+async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
+	let task_id = NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed);
+	let model_spec = brief
+		.model
+		.clone()
+		.unwrap_or_else(|| swarm_config_snapshot().lead_model);
+	let interactive_session = current_interactive_session();
+
+	QUEUED_SUBAGENTS.fetch_add(1, Ordering::SeqCst);
+	register_subagent_record(SubagentRecord {
+		id: task_id,
+		role: brief.label.to_string(),
+		model: model_spec.to_string(),
+		prompt: brief.prompt.clone(),
+		status: "queued".to_string(),
+		background: false,
+		interactive_session,
+		elapsed_ms: 0,
+		turns_used: 0,
+		max_turns: brief.limits.max_turns,
+		tokens_used: 0,
+		prompt_tokens: None,
+		completion_tokens: None,
+		cached_tokens: 0,
+		cost_usd: 0.0,
+		cost_reported: false,
+		retries: 0,
+		budget_exhausted: None,
+		result: None,
+		structured: None,
+		error: None,
+		steering_notes: Vec::new(),
+		owns: Vec::new(),
+		reads: Vec::new(),
+		branch: None,
+		worktree: None,
+		base_revision: None,
+		head_revision: None,
+		changed_files: Vec::new(),
+		off_scope_files: Vec::new(),
+		diff_stat: None,
+		verification: Default::default(),
+		landed_revision: None,
+		required_tools: Vec::new(),
+	});
+	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Queued {
+		id: task_id,
+		role: brief.label.to_string(),
+		model: model_spec.to_string(),
+	});
+
+	// Cancellation and steering ride the same handles a delegated worker's do, so `/tasks` can
+	// reach a side that will not end.
+	let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+	let (steer_tx, steer_rx) = tokio::sync::mpsc::unbounded_channel();
+	if let Ok(mut handles) = SUBAGENT_HANDLES.write() {
+		handles.push((
+			task_id,
+			super::control::SubagentControlHandle {
+				cancel_tx,
+				steer_tx,
+			},
+		));
+	}
+
+	let start = Instant::now();
+	// One permit, as any leaf: at most as many sides run at once as the pool allows.
+	let permit = SUBAGENT_SEMAPHORE.acquire().await;
+	QUEUED_SUBAGENTS.fetch_sub(1, Ordering::SeqCst);
+	ACTIVE_SUBAGENTS.fetch_add(1, Ordering::SeqCst);
+	if let Ok(mut records) = SUBAGENT_RECORDS.write()
+		&& let Some(r) = records.iter_mut().find(|r| r.id == task_id)
+	{
+		r.status = "running".to_string();
+	}
+	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Started {
+		id: task_id,
+		role: brief.label.to_string(),
+		model: model_spec.to_string(),
+	});
+
+	let steer_shared = Arc::new(tokio::sync::Mutex::new(steer_rx));
+	let on_step: Arc<dyn Fn(BudgetStepEvent) + Send + Sync> = Arc::new(move |ev| match ev {
+		BudgetStepEvent::TurnFinished {
+			turn,
+			max_turns,
+			usage,
+		} => {
+			let _ = record_turn_telemetry(task_id, turn, max_turns, &usage, 0);
+		}
+		BudgetStepEvent::BudgetTriggered { reason, .. } => {
+			if let Ok(mut records) = SUBAGENT_RECORDS.write()
+				&& let Some(r) = records.iter_mut().find(|r| r.id == task_id)
+			{
+				r.budget_exhausted = Some(reason);
+			}
+		}
+	});
+
+	let engine_max_turns = brief.limits.max_turns.saturating_add(2);
+	let hook = BudgetEnforcementHook::subagent(
+		active_budget(),
+		brief.limits.clone(),
+		Some(Arc::clone(&steer_shared)),
+		Some(Arc::clone(&on_step)),
+	);
+	let mut server = rig::tool::server::ToolServer::new();
+	for tool in brief.extra_tools {
+		server = server.registered_tool(tool);
+	}
+	for name in &brief.tools {
+		server = mount_tool(server, name);
+	}
+	let agent = build_agent_with_hook(
+		env,
+		&model_spec,
+		&brief.instructions,
+		server.run(),
+		engine_max_turns,
+		brief.label.clone(),
+		hook,
+	);
+
+	let mut res = prompt_with_retries(&agent, brief.prompt.clone(), cancel_rx, task_id).await;
+
+	// Anything the referee or the user said while the run was on its way goes in now, as it does
+	// for a delegated worker.
+	if res.is_ok() {
+		let mut late_directives = Vec::new();
+		{
+			let mut guard = steer_shared.lock().await;
+			while let Ok(d) = guard.try_recv() {
+				late_directives.push(d);
+			}
+		}
+		if !late_directives.is_empty() {
+			let steer_msg = format!(
+				"Additional directives received while your run was on its way:\n{}\nAdapt your final answer.",
+				late_directives.join("\n")
+			);
+			if let Ok(output) = agent.prompt(steer_msg).await {
+				res = Ok(output.output());
+			}
+		}
+	}
+
+	let elapsed_ms = start.elapsed().as_millis() as u64;
+	drop(permit);
+	ACTIVE_SUBAGENTS.fetch_sub(1, Ordering::SeqCst);
+
+	let outcome = match &res {
+		Ok(text) => WorkerOutcome::Completed(text.clone()),
+		Err(WorkerFailure::Cancelled) => WorkerOutcome::Cancelled,
+		Err(WorkerFailure::Failed(error)) => WorkerOutcome::Failed(error.clone()),
+	};
+	finish_subagent_with_evidence(task_id, outcome, elapsed_ms, false, Default::default());
+
+	let output = match res {
+		Ok(mut text) => {
+			if let Some(rec) = get_subagent_record(task_id)
+				&& let Some(exhausted) = rec.budget_exhausted
+			{
+				text.push_str(&format!("\n\n[subagent note: {exhausted}]"));
+			}
+			text
+		}
+		Err(WorkerFailure::Failed(error)) => error,
+		Err(WorkerFailure::Cancelled) => "the run was cancelled".to_string(),
+	};
+	let final_report = output
+		.split_once(FINAL_MARKER)
+		.map(|(_, after)| after.trim_start().to_string());
+	let cost_usd = get_subagent_record(task_id).map_or(0.0, |rec| rec.cost_usd);
+
+	BriefedReport {
+		task_id,
+		output,
+		final_report,
+		cost_usd,
+	}
+}
+
+/// One prompt against `agent`, retried while the provider says to come back, until it answers, a
+/// tool result ends the run with [`FINAL_MARKER`], or the run is cancelled.
+///
+/// A hook that saw the marker stopped the run, and the stop reaches here as a cancelled prompt
+/// whose reason carries the tool result: the marker and its report are recovered out of that text
+/// and returned as the run's answer. Every other error is classified and retried on its backoff
+/// while it is transient and retries are left.
+async fn prompt_with_retries(
+	agent: &Agent,
+	prompt: String,
+	cancel_rx: tokio::sync::watch::Receiver<bool>,
+	task_id: usize,
+) -> Result<String, WorkerFailure> {
+	let mut cancel_rx = cancel_rx;
+	let mut retry_attempt = 0u32;
+	loop {
+		let prompt_fut = agent.prompt(prompt.clone());
+		let outcome = tokio::select! {
+			biased;
+			_ = cancel_rx.changed() => {
+				break Err(WorkerFailure::Cancelled);
+			}
+			r = prompt_fut => r,
+		};
+
+		match outcome {
+			Ok(resp) => {
+				GLOBAL_RATE_PACER.note_success();
+				break Ok(resp.output());
+			}
+			Err(err) => {
+				let raw = err.to_string();
+				if let Some(report) = crate::loop_v1::budget::final_report_of(&raw) {
+					break Ok(report);
+				}
+				let info = classify_llm_error(&raw);
+				if info.kind == LlmErrorKind::RateLimited {
+					GLOBAL_RATE_PACER.note_rate_limited();
+				}
+				let max_retries = info.kind.max_retries().min(4);
+				if info.kind.is_retryable() && retry_attempt < max_retries {
+					retry_attempt += 1;
+					record_subagent_retry(task_id);
+					let delay = compute_backoff_delay(&info, retry_attempt);
+					let cancelled = tokio::select! {
+						biased;
+						_ = cancel_rx.changed() => true,
+						() = tokio::time::sleep(delay) => false,
+					};
+					if cancelled {
+						break Err(WorkerFailure::Cancelled);
+					}
+					continue;
+				}
+				break Err(WorkerFailure::Failed(format!(
+					"subagent execution failed: {raw}"
+				)));
+			}
+		}
+	}
 }

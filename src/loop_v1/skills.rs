@@ -94,6 +94,9 @@ pub(crate) const ARSENAL_OS_ANALYSIS: &str =
 	include_str!("../../skills/arsenal-os-analysis/SKILL.md");
 /// No role carries this one. A specialist loads it when it meets a justification book.
 pub(crate) const BUDGET_WALK: &str = include_str!("../../skills/budget-walk/SKILL.md");
+/// No role carries this one. A side of a wargame loads it when its scenario names it, and it is
+/// how a move is argued: intent, argument, action, outcome claimed, and the assumption beneath.
+pub(crate) const MATRIX_GAME: &str = include_str!("../../skills/matrix-game/SKILL.md");
 
 pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("data-analysis", DATA_ANALYSIS),
@@ -134,6 +137,7 @@ pub(crate) const BUILTINS: &[(&str, &str)] = &[
 	("build-chain-analysis", BUILD_CHAIN_ANALYSIS),
 	("arsenal-os-analysis", ARSENAL_OS_ANALYSIS),
 	("budget-walk", BUDGET_WALK),
+	("matrix-game", MATRIX_GAME),
 ];
 
 /// A built-in skill's `SKILL.md`, by name.

@@ -438,7 +438,7 @@ impl AgentHook for BudgetEnforcementHook {
 		};
 
 		if let Some(txt) = &maybe_text
-			&& notify::is_escalation_signal(txt)
+			&& (notify::is_escalation_signal(txt) || notify::is_final_report(txt))
 		{
 			return OutcomeAction::stop(txt.clone());
 		}
