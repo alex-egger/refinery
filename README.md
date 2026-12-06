@@ -3,7 +3,7 @@
 [![CI](https://github.com/alex-egger/refinery/actions/workflows/ci.yml/badge.svg)](https://github.com/alex-egger/refinery/actions/workflows/ci.yml)
 
 A coding-agent harness in Rust, built to run on your own machine first: a Ratatui terminal UI over
-a streaming multi-turn agent, thirty-eight workspace-sandboxed native tools, and git-worktree-native
+a streaming multi-turn agent, seventy-four workspace-sandboxed native tools, and git-worktree-native
 swarms whose work lands on your branch only after passing a verified merge queue. An API key is
 optional. With none, the model runs on your hardware and nothing leaves the machine.
 
@@ -63,18 +63,28 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## Specialists, skills and memory
 
-- **Eleven specialists, one call away.** `delegate_task` takes a role, and eleven of them are
-  read-only analysts: `analyst`, `quant`, `osint`, `defense`, `cyber`, `drone`, `manufacturing`,
-  `hardware`, `geopolitics`, `legal` and `cfo`. Each comes with its own method and its own tools.
-  The cyber specialist reads a host's DNS, certificate and headers, and runs `nmap`, `nuclei` or
-  `semgrep` when one is on the machine, on a host you named and with every command waiting for
-  your `y`. The defense specialist opens a budget book and names the page; the hardware engineer
-  opens a datasheet and a bill of materials; the CFO strategist ties a ledger out before naming a
-  runway; the legal analyst reads a contract against itself and says at the top when it needs a
-  lawyer. A specialist works from public sources and puts a source next to every claim.
+- **Thirty-nine specialists, one call away.** `delegate_task` takes a role, and thirty-nine of
+  them are read-only analysts: `analyst`, `quant`, `osint`, `defense`, `cyber`, `drone`,
+  `manufacturing`, `hardware`, `geopolitics`, `legal`, `cfo`, `collector`, `missile`,
+  `industry`, `loitering`, `hunter`, `aerial`, `maritime`, `air_supremacy`, `land`,
+  `surveillance`, `counterintel`, `logistics`, `infrastructure`, `defensive`, `radar`, `sonar`,
+  `stealth`, `rust`, `python`, `small_arms`, `munitions`, `tactics`, `aerospace`, `kill_chain`,
+  `build_chain`, `arsenal_os`, `incentives` and `first_principles`. Each comes with its own
+  method and its own tools. The cyber specialist reads a host's DNS, certificate and headers,
+  and runs `nmap`, `nuclei` or `semgrep` when one is on the machine, on a host you named and
+  with every command waiting for your `y`. The defense specialist opens a budget book and names
+  the page; the hardware engineer opens a datasheet and a bill of materials; the CFO strategist
+  ties a ledger out before naming a runway; the legal analyst reads a contract against itself
+  and says at the top when it needs a lawyer. A specialist works from public sources, keeps what
+  it fetched as sources it can cite, and puts a source next to every claim. The weapons-adjacent
+  methods hold their own lines: nothing designs or improves a weapon, and the missile,
+  loitering-munitions and munitions methods refuse anything past the depth of a published fact
+  sheet.
 - **Skills: a method, loaded when a task calls for it.** A skill is a folder with a `SKILL.md`: two
-  lines of front matter, then the method. Eleven come compiled in, from data analysis to a
-  production line's OEE, a contract's clauses and a company's runway, and a folder in
+  lines of front matter, then the method. Forty-one come compiled in — a method a specialist,
+  from data analysis to a production line's OEE, a contract's clauses, a company's runway and a
+  radar's range equation, plus `budget-walk` for a justification book and `matrix-game` for
+  arguing a move in a wargame — and a folder in
   `~/.config/refinery/skills/` or `.refinery/skills/` in a project adds your own. The prompt
   carries only their names and a line each; `skill load` puts the whole method into the
   instructions, and a delegated task names the skills it starts with.
@@ -88,6 +98,41 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   tokens, cost, latency, how the call ended, and how many times you were asked. `/usage` shows this
   tab's; `refinery memory stats` shows the whole file's.
 
+## Research and analysis
+
+- **What a tool reads is kept, with a number.** `web_fetch` keeps a page as a dated source, and
+  its answer opens with the citation — `[S12] A title · https://… · fetched 2026-12-05` — before
+  the text. A copy fetched within the day is served again unless the call says `refresh: true`,
+  so a second run reads the same text. `web_search` finds (a hit is not a source),
+  `wayback_fetch` reads a page as the Wayback Machine captured it, `feed_read` reads a feed, and
+  a PDF, a deck, a workbook or a text file of the workspace goes into a library a page, a slide
+  or a sheet at a time. `source_search` and `source_open` get any of it back.
+- **A report can be checked, and no model is in the check.** `/sources check report.md` reads
+  the citations and the quotations: every `[S#]` has to be a stored source, every quotation has
+  to be in a source cited where it stands, and the sources fetched today that the report cited
+  nowhere are listed at the end. The shell command's exit code says whether the report holds.
+- **The public record and the open internet, a lookup each.** `contract_lookup` (USAspending),
+  `congress_search`, `govinfo_search`, `crs_search`, `edgar_filing`, `case_lookup`
+  (CourtListener), `country_profile` (the World Bank), `datasheet_lookup`, `sam_lookup`
+  (SAM.gov), `rdap_lookup`, `cert_history`, `host_profile`, `sanctions_check` (the OFAC and UN
+  lists), `advisory_lookup` (NVD and CISA's known-exploited list), `attack_lookup` (ATT&CK),
+  `ioc_extract` and `ioc_check`, `email_headers`, `flight_track` and `ship_track` (what ADS-B
+  and AIS receivers heard around a place). A key is optional wherever one can help at all;
+  `sam_lookup` and `case_lookup` need one, and `sam_lookup` keeps its own budget of eight calls
+  a day because a personal key is worth about ten. Every answer says which source gave it and
+  when. [docs/ANALYSIS.md](docs/ANALYSIS.md) has the table of what each allows.
+- **Watch.** A feed, a page or a query read again on its own while the TUI is open, every
+  fifteen minutes by default; what is new lands as a card in the transcript, and a `gdelt` watch
+  keeps a volume line. Nothing runs while refinery is closed.
+- **The ACH matrix.** A question, the hypotheses as columns, the evidence as rows — no row
+  without the stored source it stands on — and a rating in every cell on Heuer's scale. `show`
+  totals each hypothesis's inconsistencies, and names the row or column that would change the
+  leader. The numbers never call a hypothesis true.
+- **The dossier.** Entities and the relations between them, each tied to the stored public
+  source that states it, never inferred. `/dossier <name>` draws the neighbourhood on screen;
+  `/dossier export` writes a table and a Mermaid graph; an entity leaves only with the number of
+  the source it was added from.
+
 ## Under the hood
 
 - **A real agent loop.** Streaming turns, typed tool arguments, bounded turns, and recovery from
@@ -100,8 +145,8 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery.** Finished task branches are merged into a staging worktree, verified with
   `fmt`/`check`/`test`, bisected on failure, journaled, and fast-forwarded only from a clean host.
-- **One Rust crate, no `unsafe`.** Edition 2024, on tokio, 96k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 807 tests, and CI runs the gate on Linux,
+- **One Rust crate, no `unsafe`.** Edition 2024, on tokio, 134k lines. The only C in the build is
+  `ring` and the copy of SQLite that comes with sqlx. 1,056 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
@@ -115,7 +160,7 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
 - **6 ms to start, 13 MB of memory.** `refinery swarm health` starts, reads its state and exits
   in about six milliseconds (median of 30 warm runs), and peaks at 12.5 MiB. The release binary is
   50 MB.
-- **The harness stays out of a tool call's way.** Mounting all thirty-seven tools takes 85 µs,
+- **The harness stays out of a tool call's way.** Mounting the tool registry took 85 µs in the recorded bench run,
   reading an 83 KB file 0.33 ms, a grep at its cap of 200 matches 0.6 ms, pruning a 400-message
   history 0.54 ms, and a search over a thousand saved notes 0.54 ms. `refinery bench` times these
   and six more on your own tree, with no model and no key:
@@ -150,8 +195,8 @@ answer of a session waits a few seconds while the prompt is read, and a long ses
 its prompt grows.
 
 `cargo run --release --locked -- --help` lists the subcommands: the TUI (default), `swarm` (a JSON
-control facade for scripting), `proofpatch`, `lab`, `bench`, and `memory` (the saved notes and the
-ledger, from a shell).
+control facade for scripting), `proofpatch`, `lab`, `bench`, `memory` (the saved notes and the
+ledger, from a shell), and `wargame` (the games that have been played, from a shell).
 
 ## How it is checked
 
@@ -180,13 +225,6 @@ In the works, none of it with a date:
   keep a Convoy going with no TUI open.
 - **More machines.** Engine builds for Intel Macs, and Linux on Arm for pictures, and a stronger
   model for the machines that can run one.
-- **Eight tools that are named and not built.** `advisory_lookup` (one CVE, or the known-exploited
-  list by a keyword), `contract_lookup` (US federal awards by recipient, agency or NAICS code),
-  `datasheet_lookup` (a part's datasheet by its number), `country_profile` (a country's indicators
-  from the World Bank), `case_lookup` (one US court case by citation or docket), `edgar_filing` (a
-  company's filings from SEC EDGAR), `image_read` (what is in an image in the workspace) and
-  `spc_chart` (a control chart for a column of a CSV). Each has its name, description and
-  arguments in the source, and none is mounted until its body is written.
 
 ## Known gaps
 
@@ -211,12 +249,25 @@ This is an early project and these are real:
   Mac. Only the Linux builds have been run here; the others come from the same pinned releases,
   unchecked. An image's price is on its result line but not in the session's spend, and the cloud
   path was rehearsed against a stand-in rather than a paid API.
+- **Some sites refuse scripts.** A page that answers a browser and not a script comes back as a
+  sentence that says so, with the way around it that refinery has — save the page and add it to
+  the library — and refinery does not work around a block.
+- **Screening is not a clearance.** `sanctions_check` answers match, possible match or no match
+  against the lists it names, and never "cleared"; a list it did not read is named as not read.
+- **A game is not a forecast.** A wargame's sides argue from the givens a scenario states, and
+  unless the scenario says otherwise they are one model arguing with itself; the referee is a
+  person, and the check on all of it.
+- **A feed is what receivers heard.** `flight_track` and `ship_track` show what ADS-B and AIS
+  receivers reported: an aircraft or a vessel out of range of every receiver, or transmitting
+  nothing, is not in the picture, and each feed's terms travel with the answer.
 - Errors are mostly stringly typed.
 
 ## Documentation
 
 - [Architecture and module map](docs/ARCHITECTURE.md)
 - [Native tool suite and the `LINE#HASH` protocol](docs/TOOLS.md)
+- [Research and analysis: the sources, the citations, the lookups, watch, ACH, the dossier](docs/ANALYSIS.md)
+- [Wargames: the scenario, the loop, the log](docs/WARGAMES.md)
 - [Swarms, ProofPatch, Loop Lab, and the headless JSON facade](docs/SWARM.md)
 - [TUI: keybindings, commands, and request resilience](docs/TUI.md)
 - [Configuration](docs/CONFIGURATION.md)
