@@ -141,6 +141,18 @@ pub enum SwarmRole {
 	/// Python expert (leaf tier): a project read and its faults named, each with the change
 	/// that would fix it. No edit is made.
 	Python,
+	/// Small arms analyst (leaf tier): small arms as the public record has them. Nothing is
+	/// designed.
+	SmallArms,
+	/// Munitions analyst (leaf tier): conventional ammunition at the depth of a published fact
+	/// sheet.
+	Munitions,
+	/// Tactics analyst (leaf tier): doctrine as it is published, a historical case, and a
+	/// side's move in a scenario or a game.
+	Tactics,
+	/// Aerospace engineer (leaf tier): an aircraft or a spacecraft as its designer sees it,
+	/// from published figures. No weapon is designed.
+	Aerospace,
 }
 
 impl SwarmRole {
@@ -272,6 +284,16 @@ impl SwarmRole {
 		("python", Self::Python),
 		("python_engineer", Self::Python),
 		("py", Self::Python),
+		("small_arms", Self::SmallArms),
+		("smallarms", Self::SmallArms),
+		("firearms", Self::SmallArms),
+		("munitions", Self::Munitions),
+		("ordnance", Self::Munitions),
+		("ammunition", Self::Munitions),
+		("tactics", Self::Tactics),
+		("tactical", Self::Tactics),
+		("aerospace", Self::Aerospace),
+		("spacecraft", Self::Aerospace),
 	];
 
 	/// Every role, in the order the schemas list them. For the tests that walk them all.
@@ -311,6 +333,10 @@ impl SwarmRole {
 		Self::Stealth,
 		Self::Rust,
 		Self::Python,
+		Self::SmallArms,
+		Self::Munitions,
+		Self::Tactics,
+		Self::Aerospace,
 	];
 
 	/// The role a name answers to. A name that is not a table's is the Scout's.
@@ -358,6 +384,10 @@ impl SwarmRole {
 				| Self::Stealth
 				| Self::Rust
 				| Self::Python
+				| Self::SmallArms
+				| Self::Munitions
+				| Self::Tactics
+				| Self::Aerospace
 		)
 	}
 
@@ -397,6 +427,10 @@ impl SwarmRole {
 			Self::Stealth => "stealth",
 			Self::Rust => "rust",
 			Self::Python => "python",
+			Self::SmallArms => "small_arms",
+			Self::Munitions => "munitions",
+			Self::Tactics => "tactics",
+			Self::Aerospace => "aerospace",
 		}
 	}
 
@@ -445,6 +479,10 @@ impl SwarmRole {
 			| Self::Stealth
 			| Self::Rust
 			| Self::Python
+			| Self::SmallArms
+			| Self::Munitions
+			| Self::Tactics
+			| Self::Aerospace
 			| Self::Manufacturing => cfg.lead_model.clone(),
 		}
 	}
@@ -485,6 +523,10 @@ impl SwarmRole {
 			| Self::Stealth
 			| Self::Rust
 			| Self::Python
+			| Self::SmallArms
+			| Self::Munitions
+			| Self::Tactics
+			| Self::Aerospace
 			| Self::Manufacturing => fallback_subagent_turns.clamp(20, 40),
 		}
 	}
@@ -648,6 +690,10 @@ mod tests {
 		assert_eq!(SwarmRole::parse("low_observables"), SwarmRole::Stealth);
 		assert_eq!(SwarmRole::parse("rust"), SwarmRole::Rust);
 		assert_eq!(SwarmRole::parse("py"), SwarmRole::Python);
+		assert_eq!(SwarmRole::parse("firearms"), SwarmRole::SmallArms);
+		assert_eq!(SwarmRole::parse("ordnance"), SwarmRole::Munitions);
+		assert_eq!(SwarmRole::parse("tactical"), SwarmRole::Tactics);
+		assert_eq!(SwarmRole::parse("spacecraft"), SwarmRole::Aerospace);
 
 		for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
 			assert!(!role.mutates_workspace());

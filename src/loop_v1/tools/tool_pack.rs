@@ -78,6 +78,10 @@ pub(crate) enum ToolPackKind {
 	Stealth,
 	Rust,
 	Python,
+	SmallArms,
+	Munitions,
+	Tactics,
+	Aerospace,
 }
 
 /// A compiled, ordered list of native tool names with no server state attached.
@@ -207,6 +211,7 @@ const DEFENSE_TOOLS: &[&str] = &[
 	"crs_search",
 	"country_profile",
 	"sam_lookup",
+	"skill",
 	"shell",
 	"escalate_blocker",
 ];
@@ -229,6 +234,7 @@ const DRONE_TOOLS: &[&str] = &[
 	"country_profile",
 	"sam_lookup",
 	"flight_track",
+	"skill",
 	"shell",
 	"escalate_blocker",
 ];
@@ -365,6 +371,7 @@ const DEFENSE_SHEET_TOOLS: &[&str] = &[
 	"govinfo_search",
 	"crs_search",
 	"country_profile",
+	"skill",
 	"shell",
 	"escalate_blocker",
 ];
@@ -427,6 +434,7 @@ const MARITIME_TOOLS: &[&str] = &[
 	"crs_search",
 	"country_profile",
 	"ship_track",
+	"skill",
 	"shell",
 	"escalate_blocker",
 ];
@@ -448,6 +456,7 @@ const AIR_SUPREMACY_TOOLS: &[&str] = &[
 	"crs_search",
 	"country_profile",
 	"flight_track",
+	"skill",
 	"shell",
 	"escalate_blocker",
 ];
@@ -472,6 +481,7 @@ const SURVEILLANCE_TOOLS: &[&str] = &[
 	"country_profile",
 	"flight_track",
 	"ship_track",
+	"skill",
 	"shell",
 	"escalate_blocker",
 ];
@@ -590,6 +600,71 @@ const PYTHON_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
+/// Small arms as the public record has them: a fact sheet, a budget line, the awards and the
+/// open solicitations, a table, and the budget-walk method.
+const SMALL_ARMS_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"skill",
+	"sam_lookup",
+	"library_search",
+	"shell",
+	"escalate_blocker",
+];
+/// Conventional ammunition at the depth of a published fact sheet: the same documents, tables
+/// and open solicitations.
+const MUNITIONS_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"skill",
+	"sam_lookup",
+	"shell",
+	"escalate_blocker",
+];
+/// Doctrine, a historical case and a side's move: the published doctrine, found and then read.
+const TACTICS_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+/// An aircraft or a spacecraft as its designer sees it: a specification, a datasheet, a weight
+/// or a cost table, and the published figure found on the web.
+const AEROSPACE_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"xlsx_read",
+	"pdf_read",
+	"web_search",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"datasheet_lookup",
+	"shell",
+	"escalate_blocker",
+];
 
 /// Compile a request into a deterministic pack.
 ///
@@ -637,6 +712,10 @@ pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 			SwarmRole::Stealth => (ToolPackKind::Stealth, STEALTH_TOOLS),
 			SwarmRole::Rust => (ToolPackKind::Rust, RUST_TOOLS),
 			SwarmRole::Python => (ToolPackKind::Python, PYTHON_TOOLS),
+			SwarmRole::SmallArms => (ToolPackKind::SmallArms, SMALL_ARMS_TOOLS),
+			SwarmRole::Munitions => (ToolPackKind::Munitions, MUNITIONS_TOOLS),
+			SwarmRole::Tactics => (ToolPackKind::Tactics, TACTICS_TOOLS),
+			SwarmRole::Aerospace => (ToolPackKind::Aerospace, AEROSPACE_TOOLS),
 			_ => (ToolPackKind::Research, RESEARCH_TOOLS),
 		}
 	};
@@ -839,6 +918,7 @@ mod tests {
 			"quant",
 			"rust",
 			"python",
+			"aerospace",
 		] {
 			assert!(
 				!has(role, "attack_lookup") && !has(role, "contract_lookup"),
@@ -887,11 +967,24 @@ mod tests {
 			"radar",
 			"sonar",
 			"stealth",
+			"small_arms",
+			"munitions",
+			"tactics",
 			"logistics",
 		] {
 			assert!(has(role, "country_profile"), "{role} lacks country_profile");
 		}
-		for role in ["osint", "counterintel", "collector", "rust", "python"] {
+		for role in [
+			"osint",
+			"counterintel",
+			"collector",
+			"rust",
+			"python",
+			"small_arms",
+			"munitions",
+			"tactics",
+			"aerospace",
+		] {
 			assert!(
 				!has(role, "advisory_lookup")
 					&& !has(role, "spc_chart")
@@ -926,6 +1019,10 @@ mod tests {
 			"radar",
 			"sonar",
 			"stealth",
+			"small_arms",
+			"munitions",
+			"tactics",
+			"aerospace",
 		] {
 			assert!(
 				!has(role, "flight_track") && !has(role, "ship_track"),
@@ -934,7 +1031,15 @@ mod tests {
 		}
 		// SAM.gov's key allows about ten calls a day, so it goes only where a solicitation, a
 		// registration or an exclusion is read.
-		for role in ["defense", "drone", "logistics", "industry", "legal"] {
+		for role in [
+			"defense",
+			"drone",
+			"small_arms",
+			"munitions",
+			"logistics",
+			"industry",
+			"legal",
+		] {
 			assert!(has(role, "sam_lookup"), "{role} lacks sam_lookup");
 		}
 		for role in [
@@ -944,6 +1049,8 @@ mod tests {
 			"analyst",
 			"quant",
 			"collector",
+			"tactics",
+			"aerospace",
 		] {
 			assert!(
 				!has(role, "sam_lookup"),
@@ -1102,6 +1209,10 @@ mod tests {
 			("low_observables", ToolPackKind::Stealth),
 			("rust", ToolPackKind::Rust),
 			("py", ToolPackKind::Python),
+			("firearms", ToolPackKind::SmallArms),
+			("ordnance", ToolPackKind::Munitions),
+			("tactical", ToolPackKind::Tactics),
+			("spacecraft", ToolPackKind::Aerospace),
 		] {
 			assert_eq!(pack(alias, 0, 4).kind, kind, "{alias}");
 		}

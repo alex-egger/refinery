@@ -3,13 +3,14 @@
 use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
 	skills::{
-		self, AERIAL_PLATFORMS, CFO_STRATEGY, CI_ANALYSIS, COLLECTION, COUNTERAIR_ANALYSIS,
-		CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DEFENSE_INDUSTRY, DEFENSIVE_SYSTEMS,
-		DRONE_ANALYSIS, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, HUNTER_SEEKER,
-		INFRASTRUCTURE_ANALYSIS, ISR_ANALYSIS, LAND_WARFARE_ANALYSIS, LEGAL_ANALYSIS,
-		LOGISTICS_ANALYSIS, LOITERING_MUNITIONS, LOW_OBSERVABLES, MARITIME_ANALYSIS,
-		MISSILE_ANALYSIS, OSINT_METHOD, PRODUCTION_ANALYSIS, PYTHON_REVIEW, QUANT_RESEARCH,
-		RADAR_ANALYSIS, RUST_REVIEW, SONAR_ANALYSIS,
+		self, AERIAL_PLATFORMS, AEROSPACE_ENGINEERING, CFO_STRATEGY, CI_ANALYSIS, COLLECTION,
+		COUNTERAIR_ANALYSIS, CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DEFENSE_INDUSTRY,
+		DEFENSIVE_SYSTEMS, DRONE_ANALYSIS, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN,
+		HUNTER_SEEKER, INFRASTRUCTURE_ANALYSIS, ISR_ANALYSIS, LAND_WARFARE_ANALYSIS,
+		LEGAL_ANALYSIS, LOGISTICS_ANALYSIS, LOITERING_MUNITIONS, LOW_OBSERVABLES,
+		MARITIME_ANALYSIS, MISSILE_ANALYSIS, MUNITIONS_ANALYSIS, OSINT_METHOD,
+		PRODUCTION_ANALYSIS, PYTHON_REVIEW, QUANT_RESEARCH, RADAR_ANALYSIS, RUST_REVIEW,
+		SMALL_ARMS_ANALYSIS, SONAR_ANALYSIS, TACTICS_ANALYSIS,
 	},
 	swarm::types::{SwarmConfig, SwarmRole},
 	tools::data_env,
@@ -146,7 +147,11 @@ pub(crate) fn subagent_role_preamble(
 		| SwarmRole::Sonar
 		| SwarmRole::Stealth
 		| SwarmRole::Rust
-		| SwarmRole::Python => specialist_preamble(role, depth, max_depth),
+		| SwarmRole::Python
+		| SwarmRole::SmallArms
+		| SwarmRole::Munitions
+		| SwarmRole::Tactics
+		| SwarmRole::Aerospace => specialist_preamble(role, depth, max_depth),
 	}
 }
 
@@ -401,6 +406,38 @@ const PYTHON: Specialist = Specialist {
 	machine: Some(data_env::python_summary),
 };
 
+const SMALL_ARMS: Specialist = Specialist {
+	title: "Small Arms Analyst",
+	brief: "analyse small arms as the public record has them: a type's published specifications with their conditions, service adoption as the announcements and the budget documents record it, ammunition by its published role, and procurement through awards and open solicitations",
+	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill, `contract_lookup` a federal award and `sam_lookup` a solicitation at SAM.gov; `pdf_read` opens a fact sheet or a budget document, `library_search` finds a report already kept, `csv_profile` reads a table and `xlsx_read` a range of one, `skill` loads the budget-walk method, `web_fetch` and `docs_search` read the web, and `shell` runs a script",
+	method: SMALL_ARMS_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const MUNITIONS: Specialist = Specialist {
+	title: "Munitions Analyst",
+	brief: "analyse conventional ammunition and ordnance at the level of a published fact sheet: what a family is for as the services describe it, inventory and production from the budget documents, procurement through awards and open solicitations, and explosives safety as public regulation",
+	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill, `contract_lookup` a federal award and `sam_lookup` a solicitation at SAM.gov; `pdf_read` opens a fact sheet or a budget document, `csv_profile` reads a table and `xlsx_read` a range of one, `skill` loads the budget-walk method, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the numbers",
+	method: MUNITIONS_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const TACTICS: Specialist = Specialist {
+	title: "Tactics Analyst",
+	brief: "analyse how a side fights as its published doctrine and its history describe it: a doctrine in its own terms, a historical case, and a side's move in a scenario or a game, with what would show the read wrong",
+	tools: "`country_profile` gives a country's indicators from the World Bank; `crs_search` finds a CRS report, `govinfo_search` a published document, `congress_search` a bill and `contract_lookup` a federal award; `pdf_read` opens a piece of doctrine or a history, `csv_profile` reads a table and `xlsx_read` a range of one, `web_search` finds the doctrine and the open analysis, `web_fetch` keeps it, and `shell` runs a script over the arithmetic",
+	method: TACTICS_ANALYSIS,
+	machine: Some(data_env::summary),
+};
+
+const AEROSPACE: Specialist = Specialist {
+	title: "Aerospace Engineer",
+	brief: "analyse an aircraft or a spacecraft as its designer sees it, from published figures: performance and its conditions, propulsion, structures and weights, cost, and the rules of airworthiness and launch; nothing here designs a weapon",
+	tools: "`read_file` and `grep` read the design documents and the code, `datasheet_lookup` finds a part's datasheet and reads its first page and `pdf_read` opens a later one or a specification, `csv_profile` reads a weight or a cost table and `xlsx_read` a range of one, `web_search` finds the published figure, `web_fetch` and `docs_search` read the web, and `shell` runs a script over the arithmetic",
+	method: AEROSPACE_ENGINEERING,
+	machine: Some(data_env::summary),
+};
+
 /// The specialist's own entry; `None` for every other role.
 fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 	match role {
@@ -434,6 +471,10 @@ fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 		SwarmRole::Stealth => Some(&STEALTH),
 		SwarmRole::Rust => Some(&RUST),
 		SwarmRole::Python => Some(&PYTHON),
+		SwarmRole::SmallArms => Some(&SMALL_ARMS),
+		SwarmRole::Munitions => Some(&MUNITIONS),
+		SwarmRole::Tactics => Some(&TACTICS),
+		SwarmRole::Aerospace => Some(&AEROSPACE),
 
 		_ => None,
 	}
@@ -528,6 +569,14 @@ mod tests {
 			(SwarmRole::Stealth, LOW_OBSERVABLES, "web_search"),
 			(SwarmRole::Rust, RUST_REVIEW, "cargo_check"),
 			(SwarmRole::Python, PYTHON_REVIEW, "pytest"),
+			(SwarmRole::SmallArms, SMALL_ARMS_ANALYSIS, "library_search"),
+			(SwarmRole::Munitions, MUNITIONS_ANALYSIS, "xlsx_read"),
+			(SwarmRole::Tactics, TACTICS_ANALYSIS, "web_search"),
+			(
+				SwarmRole::Aerospace,
+				AEROSPACE_ENGINEERING,
+				"datasheet_lookup",
+			),
 		] {
 			let prompt = subagent_role_preamble(role, 2, 4, true);
 			assert!(prompt.contains("Depth 2/4"), "{role:?}");
@@ -596,8 +645,9 @@ mod tests {
 			let held: Vec<&str> = snapshot.names().collect();
 			// The preamble and the method name their tools in backticks.
 			for (from, text) in [("preamble", said.tools), ("method", said.method)] {
-				for name in text.split('`').skip(1).step_by(2) {
-					let name = name.trim();
+				for said in text.split('`').skip(1).step_by(2) {
+					// A call is named by its first word: `skill load budget-walk` needs `skill`.
+					let name = said.split_whitespace().next().unwrap_or_default();
 					if ROOT_NATIVE_TOOL_NAMES.contains(&name) {
 						assert!(
 							held.contains(&name),
@@ -678,8 +728,9 @@ mod tests {
 		const PRECOMPRESSION_BYTES: usize = 4774;
 		/// What the terse prose came to, with twelve specialists in its roster: the ceiling it held.
 		const TERSE_BYTES: usize = 2912;
-		/// What the eleven names added to the roster cost, by which the ceiling was re-based once.
-		const ROSTER_BYTES: usize = 128;
+		/// What the names added to the roster cost, by which the ceiling was re-based: the eleven
+		/// of the first batch, and the four asked for on 2026-12-06 after them.
+		const ROSTER_BYTES: usize = 175;
 		let contract = MAYOR_SYSTEM_PROMPT;
 		let ratio = contract.len() * 100 / PRECOMPRESSION_BYTES;
 		assert!(

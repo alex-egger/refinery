@@ -140,7 +140,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"role": {
 					"type": "string",
-					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics", "infrastructure", "defensive", "radar", "sonar", "stealth", "rust", "python"],
+					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics", "infrastructure", "defensive", "radar", "sonar", "stealth", "rust", "python", "small_arms", "munitions", "tactics", "aerospace"],
 					"description": "Specialists read-only; polecat/engineer read/write; leads orchestrate"
 				},
 				"model": {
@@ -200,7 +200,7 @@ impl rig::tool::Tool for DelegateTask {
 						"required": ["prompt"],
 						"properties": {
 							"prompt": { "type": "string", "description": "Subtask prompt" },
-							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics", "infrastructure", "defensive", "radar", "sonar", "stealth", "rust", "python"] },
+							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics", "infrastructure", "defensive", "radar", "sonar", "stealth", "rust", "python", "small_arms", "munitions", "tactics", "aerospace"] },
 							"model": { "type": "string", "description": "Override; blank uses role default" },
 							"max_turns": { "type": "integer", "description": "Max turns (default 120, max 1000)" },
 							"max_tokens": { "type": "integer", "description": "Token budget (overrides default)" },
@@ -484,10 +484,11 @@ mod tests {
 	}
 
 	/// `parameters()` encoded byte length before the nested `tasks.items` prose was tersed.
-	/// What the eleven specialist names cost, once, in the two role enums. The ceiling was
-	/// re-based by that and by nothing else.
+	/// What the specialist names cost in the two role enums: the eleven of the first batch, and
+	/// the four asked for on 2026-12-06 after them. The ceiling was re-based by those and by
+	/// nothing else.
 	const PRECOMPRESSION_PARAMETERS_BYTES: usize = 4119;
-	const NAMES_BYTES: usize = 254;
+	const NAMES_BYTES: usize = 352;
 
 	#[test]
 	fn batch_item_schema_is_terse_but_keeps_every_field_and_top_level_guidance() {
