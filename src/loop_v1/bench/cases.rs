@@ -14,14 +14,19 @@ use crate::loop_v1::{
 		context_estimate::estimate_context_accounting,
 		prune::{PruneOptions, prune_messages_with_options},
 	},
-	memory::{Kind, RecallArgs, Scope, Store, recall_in},
+	memory::{
+		AchEvidence, AchHypothesis, AchMatrix, AchRating, Kind, NewSource, Origin, RecallArgs,
+		Scope, SourceSearchArgs, Store, Unit, recall_in, source_search_in,
+	},
 	model::ModelSpec,
 	swarm::convoy::{ConvoyTaskSpec, validate_convoy_specs},
 	tools::{
 		ToolRegistry,
+		ach::{diagnostics, layout},
 		diff::{DiffStatus, FileDiff, build_hunks, compute_line_diff},
 		fs_read::{ReadFile, ReadFileArgs},
 		grep::grep_compact,
+		ioc::extract,
 		outline::{FileOutline, FileOutlineArgs},
 		workspace::line_hash,
 	},
@@ -85,6 +90,190 @@ pub(super) fn bench_recall(rt: &Runtime, quick: bool) -> Result<BenchRun, String
 		iterations,
 		samples,
 	))
+}
+
+/// One `source_search` over a thousand stored pages. Each is one unit of a sentence; eight hold
+/// every word of the search and three hundred hold one or two, so the best have to be ranked.
+pub(super) fn bench_source_search(rt: &Runtime, quick: bool) -> Result<BenchRun, String> {
+	let dir =
+		std::env::temp_dir().join(format!("refinery-bench-sources-{}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&dir);
+	let filled = rt.block_on(async {
+		let store = Store::open(&dir.join("memory.db"), "/bench")
+			.await
+			.map_err(|error| format!("memory file: {error}"))?;
+		for index in 0..1_000_u32 {
+			let text = match index {
+				500..=507 => {
+					format!(
+						"The radar acquisition range is given as {index} km in the manual."
+					)
+				}
+				index if index % 5 == 0 => {
+					format!("the acquisition range of radar set {index}")
+				}
+				index if index % 5 == 1 => {
+					format!("a radar log for site {index}, acquisition pending")
+				}
+				_ => format!("release {index} notes are in the docs"),
+			};
+			let url = format!("https://bench.test/page-{index}");
+			store
+				.put(&NewSource {
+					url: &url,
+					final_url: &url,
+					origin: Origin::Web,
+					published_at: "",
+					path: "",
+					title: &format!("Page {index}"),
+					content_type: "text/html",
+					sha256: "0000".to_string(),
+					status: 200,
+					bytes: 100,
+					units: vec![Unit {
+						label: "block 1".to_string(),
+						text,
+					}],
+				})
+				.await
+				.map_err(|error| format!("a page: {error}"))?;
+		}
+		Ok::<_, String>(store)
+	});
+	let store = filled?;
+	let args = SourceSearchArgs {
+		query: "radar acquisition range".to_string(),
+		limit: Some(8),
+	};
+	let (found, iterations, samples) = measure(
+		|| {
+			black_box(
+				rt.block_on(source_search_in(&args, &store))
+					.map(|out| out.matches(" · unit ").count() as u64),
+			)
+		},
+		quick,
+	);
+	// The file is shut with the store, so the scratch directory can go.
+	drop(store);
+	let _ = std::fs::remove_dir_all(&dir);
+	Ok(finish_run(
+		"source_search",
+		vec![("pages", 1_000), ("found", found.unwrap_or(0))],
+		iterations,
+		samples,
+	))
+}
+
+/// `ioc_extract` over 200 KB of text in which every kind of indicator is scattered: addresses
+/// from the blocks kept for documentation, hosts under `.test`, URLs, three kinds of hash and
+/// CVE identifiers, so each pattern meets what it is for.
+pub(super) fn bench_ioc_extract(quick: bool) -> Result<BenchRun, String> {
+	let text = indicator_text();
+	let bytes = text.len() as u64;
+	let (found, iterations, samples) =
+		measure(|| black_box(extract(&text)).count() as u64, quick);
+	Ok(finish_run(
+		"ioc_extract",
+		vec![("bytes", bytes), ("indicators", found)],
+		iterations,
+		samples,
+	))
+}
+
+/// The text `ioc_extract` reads: one report a line until it passes 200 KB, each with an
+/// address, a host, a URL carrying a hash, a sample of each hash kind and a CVE identifier.
+fn indicator_text() -> String {
+	let mut text = String::new();
+	let mut report = 0_u32;
+	while text.len() < 200_000 {
+		let address = format!("198.51.100.{}", report % 250);
+		text.push_str(&format!(
+			"Report {report}: the beacon at {address} resolved from host-{report}.relay.test and \
+			 fetched https://mirror-{report}.relay.test/pkg/{}/setup; the sample's md5 is {}, its \
+			 sha1 is {} and its sha256 is {}. It is filed under CVE-2026-{}.\n",
+			hex_of(report as u64 + 1, 64),
+			hex_of(report as u64 + 11, 32),
+			hex_of(report as u64 + 101, 40),
+			hex_of(report as u64 + 1_001, 64),
+			10_000 + report % 80_000,
+		));
+		report += 1;
+	}
+	text
+}
+
+/// A run of hexadecimal digits of the given width, different for every seed: what a hash looks
+/// like to the patterns, and to nothing else.
+fn hex_of(seed: u64, width: usize) -> String {
+	let mut out = String::with_capacity(width + 16);
+	// Odd, so the multiplier never folds it to zero, and different for every seed.
+	let mut state = seed.wrapping_mul(2).wrapping_add(1);
+	while out.len() < width {
+		out.push_str(&format!("{state:016x}"));
+		state = state
+			.wrapping_mul(6_364_136_223_846_793_005)
+			.wrapping_add(1_442_695_040_888_963_407);
+	}
+	out.truncate(width);
+	out
+}
+
+/// An ACH matrix of twenty rows of evidence against six hypotheses, every cell rated: laid out
+/// as the panel draws it and read for the rows and the cells that would change the leader.
+pub(super) fn bench_ach(quick: bool) -> Result<BenchRun, String> {
+	let matrix = ach_matrix();
+	let cells = matrix.cells();
+	let (lines, iterations, samples) = measure(
+		|| {
+			black_box(layout(&matrix));
+			diagnostics(&matrix, &cells).len() as u64
+		},
+		quick,
+	);
+	Ok(finish_run(
+		"ach",
+		vec![("rows", 20), ("columns", 6), ("lines", lines)],
+		iterations,
+		samples,
+	))
+}
+
+/// A matrix of twenty rows and six columns with every cell rated, on a pattern that gives the
+/// columns different totals.
+fn ach_matrix() -> AchMatrix {
+	let hypotheses = (1..=6)
+		.map(|number| AchHypothesis {
+			number,
+			text: format!("Reading {number} of the report holds"),
+		})
+		.collect();
+	let evidence = (1..=20)
+		.map(|number| AchEvidence {
+			number,
+			text: format!("Finding {number} of the kept report"),
+			source_id: 12,
+			source_title: Some("The kept report".to_string()),
+		})
+		.collect();
+	let ratings = (1..=20)
+		.flat_map(|row| (1..=6).map(move |column| (row, column)))
+		.map(|(row, column)| AchRating {
+			evidence: row,
+			hypothesis: column,
+			score: (row * 7 + column * 3) % 5 - 2,
+			note: String::new(),
+			by: "model".to_string(),
+		})
+		.collect();
+	AchMatrix {
+		id: 1,
+		question: "Which reading of the report holds?".to_string(),
+		opened_at: String::new(),
+		hypotheses,
+		evidence,
+		ratings,
+	}
 }
 
 /// Building the native-only registry: no MCP servers, no child process, thirty-seven tool mounts.

@@ -88,7 +88,7 @@ mod http;
 pub(crate) mod image_gen;
 pub(crate) mod image_read;
 mod inspect_crate;
-mod ioc;
+pub(crate) mod ioc;
 mod kept;
 mod library;
 mod mail;

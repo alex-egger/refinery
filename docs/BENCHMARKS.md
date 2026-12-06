@@ -16,7 +16,7 @@ cargo run --release --locked -- bench --json
 
 | benchmark | what runs |
 |-----------|-----------|
-| `mount` | `ToolRegistry::new_lazy(&[])` — the native-only registry with no MCP servers, thirty-seven tools mounted. |
+| `mount` | `ToolRegistry::new_lazy(&[])` — the native-only registry with no MCP servers. Every native tool the root mounts is mounted here; the row says how many. |
 | `grep` | `grep_compact("fn ", Some("src"), …, max_matches = 200, compact = true)` over the workspace's `src` directory. 200 is the tool's cap, the most one call can return, so the walk is stopped by the cap and by nothing else. |
 | `read_file` | One full `read_file` span (`ranges` covering the whole file) through rig's `Tool` trait, on the largest Rust file in the workspace. |
 | `file_outline` | The `file_outline` tool on that same largest file. |
@@ -27,6 +27,9 @@ cargo run --release --locked -- bench --json
 | `render` | `markdown_to_owned_lines` plus `wrap_lines_to_rows` at width 110 on a ~200-line document with headings, lists, a table, and code fences. |
 | `tokens` | `estimate_context_accounting` over the same 402-message history: history analysis plus active tool schemas. The system prompt alone is 2,626 tokens, reported once as a fixed number. |
 | `recall` | `recall_in` over a store of 1,000 notes in a temporary file, for the query "cargo test commit". Two of the notes hold every word and four hundred hold two, so the search ranks twice: by every word, then by pairs. The store is built once outside the timed section and the file is removed after. |
+| `source_search` | `source_search_in` over a store of 1,000 pages in a temporary file, for the query "radar acquisition range". Eight pages hold every word and three hundred hold one or two. The store is built once outside the timed section and removed after. |
+| `ioc_extract` | `extract` over 200 KB of text in which every kind of indicator is scattered: addresses from the blocks kept for documentation, hosts under `.test`, URLs, three kinds of hash and CVE identifiers. |
+| `ach` | `layout` and `diagnostics` over a matrix of twenty rows of evidence against six hypotheses, every cell rated: the grid as `/ach` draws it, and the rows and the cells that would change the leader. |
 
 ## Recorded run
 

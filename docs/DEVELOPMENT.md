@@ -32,7 +32,8 @@ cargo build --release --locked
 
 `cargo run --release --locked -- bench` times the harness's own hot paths (tool mounting, grep,
 `read_file`, outlines, diffs, line anchors, pruning, convoy validation, TUI rendering, token
-estimation, a note recall) against the current workspace. `--json` and `--quick` narrow the output;
+estimation, a note recall, a source search, indicator extraction, an ACH matrix) against the
+current workspace. `--json` and `--quick` narrow the output;
 see [docs/BENCHMARKS.md](BENCHMARKS.md) for what each number means and a recorded run.
 
 ## The SQL query cache

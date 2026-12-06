@@ -3,8 +3,9 @@
 //! Every benchmark runs against the current workspace (the process's working directory, which
 //! the tools resolve as [`WORKSPACE_ROOT`]) and exercises only code that ships in this crate:
 //! tool mounting, grep, `read_file`, `file_outline`, the line diff, line-hash anchors, history
-//! pruning, convoy validation, TUI markdown rendering, and context token estimation. There is
-//! no model in the loop, no network, and no new dependency; the harness is a sorted
+//! pruning, convoy validation, TUI markdown rendering, context token estimation, a search over
+//! stored sources, indicator extraction and the scoring of an ACH matrix. There is no model in
+//! the loop, no network, and no new dependency; the harness is a sorted
 //! `Vec<Duration>` plus a median and a nearest-rank p95.
 
 mod cases;
@@ -21,8 +22,9 @@ use crate::loop_v1::{
 };
 
 use cases::{
-	bench_anchors, bench_convoy, bench_diff, bench_file_outline, bench_grep, bench_mount,
-	bench_prune, bench_read_file, bench_recall, bench_render, bench_tokens, synthetic_history,
+	bench_ach, bench_anchors, bench_convoy, bench_diff, bench_file_outline, bench_grep,
+	bench_ioc_extract, bench_mount, bench_prune, bench_read_file, bench_recall, bench_render,
+	bench_source_search, bench_tokens, synthetic_history,
 };
 use report::{BenchReport, BenchRun};
 
@@ -50,8 +52,9 @@ pub fn run_bench_cli(args: &[String]) -> i32 {
 					"Times the harness's own code paths (tool mounting, grep, read_file, file_outline, diff,"
 				);
 				println!(
-					"line anchors, history pruning, convoy validation, markdown rendering, token estimation)"
+					"line anchors, history pruning, convoy validation, markdown rendering, token estimation,"
 				);
+				println!("source search, indicator extraction, ACH scoring)");
 				println!(
 					"against the current workspace. No model, no network, no credentials."
 				);
@@ -178,6 +181,9 @@ fn run_all_benchmarks(quick: bool) -> Result<BenchReport, String> {
 	push_run(&mut runs, "render", bench_render(quick));
 	push_run(&mut runs, "tokens", bench_tokens(&history, quick));
 	push_run(&mut runs, "recall", bench_recall(&rt, quick));
+	push_run(&mut runs, "source_search", bench_source_search(&rt, quick));
+	push_run(&mut runs, "ioc_extract", bench_ioc_extract(quick));
+	push_run(&mut runs, "ach", bench_ach(quick));
 
 	Ok(BenchReport {
 		workspace: root,
