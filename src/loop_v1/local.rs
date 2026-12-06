@@ -27,6 +27,8 @@ use rig::{
 };
 use tokio::process::{Child, Command};
 
+pub(crate) use crate::loop_v1::base::cache_dir;
+
 /// The mistral.rs release the engine comes from, with the checksum GitHub reports for each file.
 /// An Intel Mac has no build.
 const ENGINE: Option<(&str, &str)> = if cfg!(all(target_arch = "x86_64", target_os = "linux"))
@@ -97,11 +99,6 @@ pub(crate) fn port() -> u16 {
 /// `http://127.0.0.1:<port>/v1`: where a client talks to the server.
 pub(crate) fn base_url() -> String {
 	format!("http://127.0.0.1:{}/v1", port())
-}
-
-/// `~/.cache/refinery`: the engine, the model and the engine's log live here.
-pub(crate) fn cache_dir() -> Option<PathBuf> {
-	std::env::home_dir().map(|home| home.join(".cache").join("refinery"))
 }
 
 fn engine_dir() -> Option<PathBuf> {

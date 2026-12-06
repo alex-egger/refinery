@@ -8,7 +8,7 @@ use super::specialists::{
 };
 #[cfg(test)]
 use super::specialists::{swarm_role_every, swarm_role_is_specialist};
-use crate::loop_v1::model::ModelSpec;
+use crate::loop_v1::base::ModelSpec;
 
 /// Default maximum swarm hierarchy depth:
 /// Depth 0 (Mayor) -> Depth 1 (Rig Lead) -> Depth 2 (Convoy Lead) -> Depth 3..4 (Polecats / Scouts).

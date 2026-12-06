@@ -18,7 +18,6 @@ mod tests;
 
 pub(crate) use self::analysis::{
 	ContextTokenBreakdown, analyze_context_tokens, estimate_messages_tokens,
-	json_serialized_len,
 };
 pub(crate) use self::config::{
 	CompactionConfig, CompactionMode, GLOBAL_COMPACTION, PruneOptions,
@@ -27,3 +26,4 @@ pub(crate) use self::engine::{
 	estimate_prune_savings, prune_messages_in_place_with_options, prune_messages_with_options,
 };
 pub(crate) use self::stats::PruneStats;
+pub(crate) use crate::loop_v1::base::json_serialized_len;
