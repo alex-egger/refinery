@@ -43,10 +43,10 @@ or `/permissions reset`. A tool's own answer wins over the one for its class.
 
 | Class | Asks before | Tools |
 | :--- | :--- | :--- |
-| `read` | reading the workspace | `read_directory`, `read_file`, `file_outline`, `code_context`, `grep`, `inspect_crate`, `find_symbol`, `ast_query`, `workspace_diff`, `pdf_read`, `csv_profile`, `skill`, `recall` |
-| `write` | changing a file | `create_directory`, `write_file`, `append_file`, `patch_lines`, `move_file`, `delete_file`, `refactor_rename`, `checkpoint_workspace`, `pdf_write`, `image_gen`, `cargo_fmt`, `commit_host_patch`, `remember` |
-| `run` | running a command, a build, tests, or another agent | `shell`, `cargo_check`, `cargo_test`, `cargo_verify`, `delegate_task`, `swarm_orchestrate` |
-| `network` | reaching the network | `web_fetch`, `docs_search`, `dns_lookup`, `tls_cert`, `http_headers` |
+| `read` | reading the workspace | `read_directory`, `read_file`, `file_outline`, `code_context`, `grep`, `inspect_crate`, `find_symbol`, `ast_query`, `workspace_diff`, `pdf_read`, `csv_profile`, `spc_chart`, `image_read`, `xlsx_read`, `skill`, `recall`, `source_search`, `source_open`, `library_search`, `dossier_query`, `ioc_extract`, `email_headers` |
+| `write` | changing a file | `create_directory`, `write_file`, `append_file`, `patch_lines`, `move_file`, `delete_file`, `refactor_rename`, `checkpoint_workspace`, `pdf_write`, `image_gen`, `cargo_fmt`, `commit_host_patch`, `remember`, `library_add`, `ach`, `dossier_add`, `dossier_link` |
+| `run` | running a command, a build, tests, or another agent | `shell`, `cargo_check`, `cargo_test`, `cargo_verify`, `delegate_task`, `swarm_orchestrate`, `escalate_blocker` |
+| `network` | reaching the network | `web_fetch`, `docs_search`, `web_search`, `wayback_fetch`, `wayback_lookup`, `feed_read`, `watch`, `dns_lookup`, `tls_cert`, `http_headers`, `rdap_lookup`, `cert_history`, `host_profile`, `ioc_check`, `sanctions_check`, `contract_lookup`, `congress_search`, `govinfo_search`, `crs_search`, `attack_lookup`, `advisory_lookup`, `case_lookup`, `country_profile`, `datasheet_lookup`, `edgar_filing`, `flight_track`, `ship_track`, `sam_lookup` |
 
 A tool from an MCP server is a write unless its server declares it read-only, and shares that
 class's answers. An answer holds for the rest of the run and is never written to disk.
@@ -83,7 +83,9 @@ Independent interactive sessions run concurrently in one harness. Each tab owns 
 conversation history, streaming/queued turns, prompt draft, token/USD accounting, and
 verification scope; a turn in one tab does not block turns in another. Background-tab
 completions are surfaced without stealing the active view, and cancelling a turn always uses
-the scope of the tab that started it, even when other tabs have turns running.
+the scope of the tab that started it, even when other tabs have turns running. A subagent that
+finishes leaves a line named by its role, `subagent #7 (cyber) done in 12.3s`, with a check
+mark and the summary beside it.
 
 With more than one tab open, the tabs stand on Ember's rule at the top of the window, each
 with its number and name: `▶` while a turn runs, a prompt is queued or a call waits in it for
@@ -205,7 +207,10 @@ Prices, configuration and the engine's platform builds are in
 | `/tasks [cancel <id>]` (`:tasks`) | — | List or cancel delegated subagents |
 | `/skills` | — | The skills installed, by source, and which of them are loaded ([docs/SKILLS.md](SKILLS.md)) |
 | `/memory [forget <id>]` | — | The notes kept for later sessions, and where the file is; `forget <id>` removes one ([docs/MEMORY.md](MEMORY.md)) |
-| `/sources [check <file>]` | — | What the tools fetched and kept, each with its number; `check <file>` reads a report's citations and quotations against them ([docs/MEMORY.md](MEMORY.md)) |
+| `/sources [check <file>]` | — | What the tools fetched and kept, each with its number; `check <file>` reads a report's citations and quotations against them ([docs/ANALYSIS.md](ANALYSIS.md)) |
+| `/watch [run [name]]` | — | The watches, when each is next due; `run` reads what is due now, or one watch by name, and shows what is new ([docs/ANALYSIS.md](ANALYSIS.md)) |
+| `/ach [rate <matrix> <evidence> <hypothesis> <score> [note]]` | — | The latest competing-hypotheses matrix, drawn with the leader marked; `rate` overrides a rating ([docs/ANALYSIS.md](ANALYSIS.md)) |
+| `/dossier <name>`, `/dossier export <file>.md [<name>]`, `/dossier remove <name> <[S#]>` | — | The neighbourhood of an entity, drawn in box characters; the dossier written out as Markdown with a Mermaid graph; an entity removed, only with its source's number ([docs/ANALYSIS.md](ANALYSIS.md)) |
 | `/usage` | — | What this run's model calls took, how each agent's tool calls ended, and what was refused |
 | `/q` (`/quit`, `/exit`) | `:q`, `ZQ` | Exit the harness and print session token/cost summary |
 

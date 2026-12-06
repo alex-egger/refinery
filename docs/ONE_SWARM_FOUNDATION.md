@@ -57,38 +57,24 @@ The Tool-Pack Compiler is a pure mapping from `(role, depth, max_depth, may_dele
 | Lead | Orchestration-capable lead roles below their depth ceiling with delegation allowed |
 | Polecat | Mutation-capable roles |
 | Research | Read-only roles and orchestration roles at/above their ceiling or denied delegation |
-| Analyst | `analyst` |
-| OSINT | `osint` |
-| Quant | `quant` |
-| Defense | `defense` |
-| Cyber | `cyber` |
-| Drone | `drone` |
-| Manufacturing | `manufacturing` |
-| Geopolitics | `geopolitics` |
-| Hardware | `hardware` |
-| Legal | `legal` |
-| CFO | `cfo` |
+| One per specialist | each of the thirty-nine, by its own name |
 
-The eleven specialists are read-only leaves, each with its own pack and its own method
-([docs/SKILLS.md](SKILLS.md)). Every one carries `shell`, for a script over the workspace's data or
-a scanner that is already installed, and a `shell` command asks the user every time: a
-specialist's no less than the root's.
+The compiler is deterministic: a lead denied delegation or at its depth ceiling falls to the
+read-only research pack, and a specialist always gets the pack built for it. The lists live in
+`src/loop_v1/tools/tool_pack.rs`, beside the one list of specialists,
+`src/loop_v1/swarm/specialists.rs` — an entry a specialist names its variant, its names and
+aliases, its pack kind and its method, and that one list is where a specialist is registered
+once.
 
-| Pack | Native tools |
-| :--- | :--- |
-| Analyst | `read_directory`, `read_file`, `grep`, `csv_profile`, `web_fetch`, `shell`, `escalate_blocker` |
-| Quant | `read_directory`, `read_file`, `grep`, `csv_profile`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
-| Manufacturing | The `Quant` tools |
-| OSINT | `read_directory`, `read_file`, `web_fetch`, `docs_search`, `dns_lookup`, `tls_cert`, `http_headers`, `pdf_read`, `shell`, `escalate_blocker` |
-| Defense | `read_directory`, `read_file`, `pdf_read`, `csv_profile`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
-| Drone | The `Defense` tools |
-| Geopolitics | The `Defense` tools |
-| Cyber | `read_directory`, `read_file`, `grep`, `csv_profile`, `dns_lookup`, `tls_cert`, `http_headers`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
-| Hardware | `read_directory`, `read_file`, `grep`, `csv_profile`, `pdf_read`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` |
-| Legal | The `Hardware` tools |
-| CFO | The `Hardware` tools |
+The thirty-nine specialists are read-only leaves, each with its own pack and its own method
+([docs/SKILLS.md](SKILLS.md) has every role, alias and method). Every pack carries
+`source_search` and `source_open`, so a specialist can pull a stored source to cite, its field's
+lookups on top of that, and `shell` and `escalate_blocker` last of all. `shell` runs a script
+over the workspace's data or a scanner that is already installed, and a `shell` command asks the
+user every time: a specialist's no less than the root's. A few packs carry the `skill` tool, so
+the specialist can load a second method.
 
-The existing subagent builders preserve their public signatures. MCP server behavior and per-request model overrides are unchanged; lazy MCP schema loading is not yet implemented.
+The existing subagent builders preserve their public signatures. MCP server behavior and per-request model overrides are unchanged.
 
 ## Bounded task packets and worker results
 

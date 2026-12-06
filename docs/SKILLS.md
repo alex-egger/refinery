@@ -5,7 +5,9 @@ two frontmatter lines and a way of working. It is not a prompt that is always on
 carry an index of what is installed, one line per skill, and a whole method goes in only when it is
 loaded. A specialist starts with its own.
 
-Eleven come compiled in. This is the cyber review's, shortened:
+Forty-one come compiled in: thirty-nine are specialists' methods, one each, and two — `budget-walk`
+and `matrix-game` — no role carries, loaded when the work names them. This is the cyber review's,
+shortened:
 
 ```text
 ---
@@ -49,14 +51,45 @@ model having to guess.
 | `geopolitical-analysis` | "geopolitics", "what does X want", "sanctions", "escalation", "how likely is" | The record before the commentary, each actor's interest, capability and constraint kept apart, then scenarios with signposts |
 | `legal-analysis` | "contract", "clause", "liability", "indemnity", "is this legal", "which law governs" | Not legal advice: jurisdiction and date first, the primary text quoted, and a lawyer named when one is needed |
 | `cfo-strategy` | "runway", "burn rate", "P&L", "unit economics", "covenant", "should we hire" | Say which basis each figure is on and tie the books out, then the runway, the unit economics and the covenant headroom |
+| `collection` | "find sources on", "what is known about", "research this" | A question becomes sub-questions; primary sources before commentary; a load-bearing claim has two independent sources, and every claim a date |
+| `budget-walk` | a justification book, a program element, "walk this budget" | The appropriation, the budget activity, the program element and the line item, in then-year and constant dollars; no role carries it — a specialist loads it when it meets the book |
+| `matrix-game` | "argue a move", "make your move", "wargame turn" | One move, four parts: intent, argument from the givens, the action a film would show, the outcome claimed and the assumption under it; no role carries it — a side of a wargame loads it when its scenario names it |
+| `missile-analysis` | "cruise missile", "standoff", "MTCR", "TLAM" | The program of record as the public record has it; published figures with the conditions they were measured under |
+| `defense-industry` | "who makes", "backlog", "contractor", "prime" | Who makes what from the filings and the releases; nothing it says is investment advice |
+| `loitering-munitions` | "loitering munition", "kamikaze drone", "counter-UAS cost" | The families as published, a munition's cost against stopping it, with a source for both |
+| `hunter-seeker` | "center of gravity", "critical vulnerability", "decisive point" | The other side's decisive point in a scenario or a historical case, the indicators that would show it, and lines of approach ranked with what would show each wrong |
+| `aerial-platforms` | "aircraft", "sortie", "cost per flight hour", "availability" | A crewed aircraft's published performance with the conditions of every figure; missions, availability, cost per flight hour |
+| `maritime-analysis` | "navy", "fleet", "shipbuilding", "chokepoint" | Platform classes, fleets and shipbuilding budgets, sea lanes and chokepoints, from the public record |
+| `counterair-analysis` | "air superiority", "SEAD", "counter-air", "sortie rate" | The counter-air problem: defence layers, SEAD as doctrine describes it, the arithmetic of sorties and refuelling |
+| `land-warfare-analysis` | "formation", "brigade", "doctrine", "logistics arithmetic" | Formations from public tables of organization, doctrine from open publications, and historical cases |
+| `isr-analysis` | "collection plan", "ISR", "sensor coverage", "indications" | What each collection discipline gives and costs; a collection plan as a table, and indicators a watch can carry |
+| `ci-analysis` | "counterintelligence", "insider risk", "advisory warning" | The threat as the public record documents it; it names no one a suspect on open evidence |
+| `logistics-analysis` | "days of supply", "throughput", "supply chain", "lift" | Lift, throughput and days of supply from published rates, and the industrial base through public awards |
+| `infrastructure-analysis` | "critical infrastructure", "grid", "water", "who owns" | An asset as its regulators and operators publish it: capacity, dependencies, the rules it answers to |
+| `defensive-systems` | "air defense", "missile defense", "hardening", "counter-drone" | Protective systems by layer, as the public record has them |
+| `radar-analysis` | "radar", "range equation", "band", "clutter" | A radar from published specifications and textbook physics |
+| `sonar-analysis` | "sonar", "active", "passive", "sound path" | Undersea sensing from published specifications and textbook physics |
+| `low-observables` | "stealth", "signature", "radar cross-section" | Signatures as the open literature has them, and what a published estimate of a reduction is worth |
+| `rust-review` | "review this crate", "is this Rust sound" | A crate read and its faults named, each with the change that would fix it; no edit is made |
+| `python-review` | "review this project", "is this Python sound" | A project read and its faults named, each with the change that would fix it; no edit is made |
+| `small-arms-analysis` | "rifle", "small arms", "caliber", "adoption" | Small arms as the public record has them; nothing is designed |
+| `munitions-analysis` | "ammunition", "ordnance", "artillery", "fact sheet" | Conventional ammunition at the depth of a published fact sheet |
+| `tactics-analysis` | "doctrine", "how does X fight", "historical case" | Doctrine in its own terms, a historical case, and a side's move in a scenario |
+| `aerospace-engineering` | "spacecraft", "airframe", "propulsion", "weights" | An aircraft or a spacecraft as its designer sees it, from published figures; no weapon is designed |
+| `kill-chain-analysis` | "kill chain", "F2T2EA", "sensor-to-shooter" | The sensor-to-effector loop as doctrine describes it: each link's time against the window a target offers |
+| `build-chain-analysis` | "build chain", "industrial base", "production line" | Define, design, source, assemble, test and deploy, and the loop back into the next revision |
+| `arsenal-os-analysis` | "factory software", "MES", "execution system" | The software that runs a factory loop, as it is published |
+| `incentives-analysis` | "incentives", "who benefits", "social engineering" | Who is paid, promoted or frightened into doing what; a campaign as indictments and advisories publish it. It profiles no person and drafts no message meant to deceive one |
+| `first-principles-engineering` | "first principles", "start from the problem", "why is this slow" | A problem, or a piece of Python or Rust, taken apart to what must hold, and the smallest design that holds it, with the measurement that would prove it wrong |
 
 Each one ends the same way: one claim per line with its source next to it, what is confirmed kept
 apart from what is inferred, and what could not be checked said out loud.
 
 ## A specialist starts with one
 
-Eleven of the roles `delegate_task` takes are read-only specialists, and each has a method compiled
-into its preamble. The cyber specialist's instructions read:
+Every specialist `delegate_task` takes is a read-only analyst, and each has a method compiled into
+its preamble — the one list of them is `src/loop_v1/swarm/specialists.rs`: an entry a specialist,
+with its names, its pack and its method. The cyber specialist's instructions read:
 
 ```text
 You are a **Cyber Specialist** (canonical `cyber`; aliases `cyber_specialist`, `security`), a
@@ -71,30 +104,68 @@ read-only specialist at Depth 1/4.
 (the whole `SKILL.md`, as above)
 ```
 
-| Role | Aliases | Its method | For |
-| :--- | :--- | :--- | :--- |
-| `analyst` | `data_analyst`, `data-analyst`, `analytics` | `data-analysis` | the data in a workspace |
-| `quant` | `quant_analyst`, `quant-analyst`, `financial_analyst`, `financial-analyst`, `finance` | `quant-research` | prices, returns, volatility, backtests |
-| `osint` | `osint_specialist`, `osint-specialist` | `osint-method` | a name, a host, an organisation |
-| `defense` | `defense_specialist`, `defense-specialist`, `defence`, `military` | `defense-analysis` | a program, a budget, a doctrine |
-| `cyber` | `cyber_specialist`, `cyber-specialist`, `security` | `cyber-review` | a system's security |
-| `drone` | `drone_warfare`, `drone-warfare`, `uas` | `drone-analysis` | uncrewed systems and their use |
-| `manufacturing` | `manufacturing_specialist`, `manufacturing-specialist`, `industrial`, `production` | `production-analysis` | a line's production data |
-| `hardware` | `hardware_engineer`, `electrical`, `electrical_engineer`, `ee`, `product_design`, `practical_engineering` | `hardware-design` | a product, its parts and its electronics |
-| `geopolitics` | `geopolitical`, `geopolitical_analyst`, `international_relations`, `foreign_policy` | `geopolitical-analysis` | a region, an actor, a conflict |
-| `legal` | `law`, `lawyer`, `attorney`, `legal_analyst` | `legal-analysis` | a contract, a statute, a dispute |
-| `cfo` | `accounting`, `accountant`, `cfo_strategist`, `controller`, `corporate_finance` | `cfo-strategy` | the statements, the runway, the covenants |
+| Role | Aliases | Its method |
+| :--- | :--- | :--- |
+| `analyst` | `data_analyst`, `data-analyst`, `analytics` | `data-analysis` |
+| `quant` | `quant_analyst`, `quant-analyst`, `financial_analyst`, `financial-analyst`, `finance` | `quant-research` |
+| `osint` | `osint_specialist`, `osint-specialist` | `osint-method` |
+| `defense` | `defense_specialist`, `defense-specialist`, `defence`, `military` | `defense-analysis` |
+| `cyber` | `cyber_specialist`, `cyber-specialist`, `security` | `cyber-review` |
+| `drone` | `drone_warfare`, `drone-warfare`, `uas` | `drone-analysis` |
+| `manufacturing` | `manufacturing_specialist`, `manufacturing-specialist`, `industrial`, `production` | `production-analysis` |
+| `hardware` | `hardware_engineer`, `electrical`, `electrical_engineer`, `ee`, `product_design`, `practical_engineering` | `hardware-design` |
+| `geopolitics` | `geopolitical`, `geopolitical_analyst`, `international_relations`, `foreign_policy` | `geopolitical-analysis` |
+| `legal` | `law`, `lawyer`, `attorney`, `legal_analyst` | `legal-analysis` |
+| `cfo` | `accounting`, `accountant`, `cfo_strategist`, `controller`, `corporate_finance` | `cfo-strategy` |
+| `collector` | — | `collection` |
+| `missile` | `cruise`, `cruise_missile` | `missile-analysis` |
+| `industry` | `weapons_manufacturer`, `contractor` | `defense-industry` |
+| `loitering` | `loitering_munitions` | `loitering-munitions` |
+| `hunter` | `hunter_seeker` | `hunter-seeker` |
+| `aerial` | `aviation`, `aircraft`, `air` | `aerial-platforms` |
+| `maritime` | `naval`, `navy`, `sea` | `maritime-analysis` |
+| `air_supremacy` | `air_superiority`, `counterair`, `sead` | `counterair-analysis` |
+| `land` | `ground`, `ground_warfare`, `tactician` | `land-warfare-analysis` |
+| `surveillance` | `isr`, `reconnaissance`, `collection` | `isr-analysis` |
+| `counterintel` | `ci`, `counterintelligence` | `ci-analysis` |
+| `logistics` | `supply`, `supply_chain` | `logistics-analysis` |
+| `infrastructure` | `critical_infrastructure`, `infra` | `infrastructure-analysis` |
+| `defensive` | `defensive_systems`, `air_defense`, `air_defence`, `c_uas` | `defensive-systems` |
+| `radar` | `radar_systems` | `radar-analysis` |
+| `sonar` | `sonar_systems`, `underwater_acoustics` | `sonar-analysis` |
+| `stealth` | `low_observables`, `signature_management` | `low-observables` |
+| `rust` | `rust_engineer` | `rust-review` |
+| `python` | `python_engineer`, `py` | `python-review` |
+| `small_arms` | `smallarms`, `firearms` | `small-arms-analysis` |
+| `munitions` | `ordnance`, `ammunition` | `munitions-analysis` |
+| `tactics` | `tactical` | `tactics-analysis` |
+| `aerospace` | `spacecraft` | `aerospace-engineering` |
+| `kill_chain` | `killchain`, `f2t2ea`, `sensor_to_shooter`, `kill_web` | `kill-chain-analysis` |
+| `build_chain` | `buildchain` | `build-chain-analysis` |
+| `arsenal_os` | `arsenalos`, `factory_software` | `arsenal-os-analysis` |
+| `incentives` | `incentive`, `social_engineering`, `social_engineer` | `incentives-analysis` |
+| `first_principles` | `firstprinciples`, `first_principles_engineer` | `first-principles-engineering` |
+
+Every specialist is read-only: it cannot edit a file or delegate. It runs on the configured lead
+model, and its own tool pack decides what it reads — the packs are in
+[docs/SWARM_RUNBOOK.md](SWARM_RUNBOOK.md#3-role-matrix-canonical-names-and-aliases) beside the core
+roles. Where `shell` is in the pack, it can run a script over the workspace's data or a scanner
+that is already installed, and every command waits for your `y` with the command on screen.
 
 The "On this machine" line is looked up when the prompt is built and nothing is ever run to find
-it. Eight of them get one sentence on whether Python, `uv` and `polars` are on `PATH`; the cyber
-specialist gets one on the six scanners, and `osint` and `drone` get neither. The tools each role
-is given are in the [role matrix](SWARM_RUNBOOK.md#3-role-matrix-canonical-names-and-aliases).
+it. Thirty-one specialists get one sentence on whether Python, `uv` and `polars` are on `PATH`;
+the Rust expert's is on the Rust tools, the Python expert's on the Python tools, and
+`first_principles`' on both; the cyber specialist's is on the six scanners. Four — `osint`,
+`drone`, `counterintel` and `incentives` — get none.
 
-A specialist cannot edit a file or delegate. Its `shell` can run a script over the workspace's
-data, or a scanner that is already installed, and every command waits for your `y` with the command
-on screen. The methods draw lines of their own: no exploit code and no scanning a third party;
-nothing that designs or improves a weapon or helps target anyone; a legal read is not legal advice,
-and says at the top when a lawyer is needed; nothing in the books is smoothed.
+The methods draw lines of their own, stated in each `SKILL.md` under `## Rules`: public sources
+only; no exploit code and no scanning a third party; nothing that designs or improves a weapon or
+helps target anyone — the missile, loitering-munitions and munitions methods refuse anything past
+the depth of a published fact sheet, and the aerospace method refuses anything that designs or
+integrates a weapon; the counterintelligence method names no one a suspect on open evidence; the
+incentives method profiles no person and drafts no message meant to deceive one; a legal read is
+not legal advice, and says at the top when a lawyer is needed; nothing in the books is smoothed;
+and the defense-industry method says nothing it states is investment advice.
 
 ## Loading one
 
@@ -140,9 +211,9 @@ skill stays in these instructions until refinery closes.
 (the whole method)
 ```
 
-A line is the description cut at 120 characters. The eleven built-ins come to 1,728 characters,
-about 430 tokens at the four characters a token the harness counts; a loaded method is in the
-prompt only for as long as the run is open.
+A line is the description cut at 120 characters. The forty-one built-ins come to about 5,800
+characters, about 1,450 tokens at the four characters a token the harness counts; a loaded method
+is in the prompt only for as long as the run is open.
 
 `/skills` in the TUI shows the same list: the name, its source, ` · loaded`, and a problem line
 starting with `!` for a folder that is not a skill.

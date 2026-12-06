@@ -9,20 +9,19 @@ src/
 ├── system.md                  # Embedded system prompt guiding self-improvement & tool workflow
 └── loop_v1/
     ├── agent.rs               # Interactive Tokio `select!` loop, prompt queue, TUI frame driver & bounded shutdown
-    ├── build_info.rs             # Build/current Git and source provenance, drift truth table
-    ├── build_info/               # Std-only deterministic FNV-1a collector shared with build.rs
     ├── agent/
     │   ├── commands.rs        # Slash/:ex dispatcher (help, status, model, budget, tasks, swarm, …)
-    │   ├── commands/          # Command handlers: budget, compaction, help, memory, parsing, permissions, skills, status, summary, tasks
+    │   ├── commands/          # Command handlers: ach, budget, compaction, dossier, help, memory, parsing, paste, permissions, skills, sources, status, summary, tasks, watch
+    │   ├── event_loop.rs      # The session loop's arms: MCP toggles, skill rebuilds, the watch tick
     │   ├── turn.rs            # Streaming multi-turn state machine with `429` backoff & step recovery
     │   ├── turn/              # Stream, rate-limit and tool-step recovery helpers
     │   ├── prune.rs           # Tombstoning/compaction of stale tool output and context budgets
     │   ├── swarm_commands.rs  # TUI adapters for `/swarm`, `/convoy`, `/refinery`, `/escalations`, `/worktrees`
     │   ├── swarm_jobs.rs      # Async background TUI jobs (dispatch/refinery), handles & bounded drain shutdown
     │   ├── events.rs          # Subagent/swarm completion notifications in scrollback
-    │   └── session.rs         # Session token/cost summary
+    │   └── session.rs         # Session token/cost summary, and the scope a briefed run is spawned under
     ├── budget.rs              # Turn/session token & USD caps and subagent turn budgeting
-    ├── dotenv.rs              # Typed config, `Provider`, and the key lookup order (`dotenv/load.rs`: env vars, `.env`, config files)
+    ├── dotenv.rs / dotenv/    # Typed config (`config.rs`, with `[keys]`, `[watch]`, `[wargame]`), and the key lookup order (`load.rs`)
     ├── llm_retry.rs           # `serde` provider error classification & `429`/`5xx` exponential backoff (`llm_retry/` helpers)
     ├── base64.rs              # Standard base64 with padding, for images in and out of prompts and APIs
     ├── image/                 # Drawing an image: `mod.rs` (which engine, and the plan), `local.rs` (SD-Turbo on this machine), `cloud.rs` (the Images API), `fetch.rs` (pinned, resumable downloads), `zip.rs` (the engine's archive)
@@ -35,6 +34,7 @@ src/
     ├── swarm.rs               # Gas Town-style orchestration: Mayor → Rig Lead → Convoy Lead → Polecat/Scout
     ├── swarm/
     │   ├── types.rs           # Roles, aliases, depth limits, `SwarmConfig`, `OrchestratorMode`
+    │   ├── specialists.rs     # The one list of the read-only specialists: an entry a specialist, every table below generated from it
     │   ├── role_launch.rs     # Validated launch aliases (`rig_lead`, `epic_lead`, `architect`, …)
     │   ├── convoy/            # DAG validation, wave claiming, generation-fenced task state, escalations
     │   ├── orchestrate/       # `swarm_orchestrate` schema, dispatch, health gate, rendering
@@ -46,9 +46,11 @@ src/
     │   ├── escalate.rs        # Worker `escalate_blocker` tool & structured escalation records
     │   ├── formulas.rs        # Built-in Convoy templates (`recon-plan-execute`, …)
     │   └── witness.rs         # Deterministic stall/loop detection for subagents
+    ├── wargame.rs / wargame/  # The matrix game: `scenario.rs`, `briefing.rs`, `engine/` (the state machine, the ruling parser, a side's run, the after-action leaf), `tools.rs` (`make_move`), `log.rs`, `cli.rs`
     ├── skills.rs              # Skills: the built-ins, the user's and a workspace's; the index in the prompt, and the `skill` tool
-    ├── memory/                # Notes and the ledger in one SQLite file: `notes.rs`, `ledger.rs`, `tools.rs` (`recall`, `remember`), `cli.rs` (`refinery memory`)
-    ├── tools.rs               # `ToolRegistry` mounting 37 native workspace tools + dynamic MCP tools
+    ├── prompt_invariant.rs    # The guard: a prompt names only tools the configuration that ships it exposes
+    ├── memory/                # One SQLite file: `notes.rs`, `ledger.rs`, `sources.rs`, `cite.rs`, `watches.rs`, `ach.rs`, `dossier.rs`, `games.rs`, `source_tools.rs`, `tools.rs`, `cli.rs`
+    ├── tools.rs               # `ToolRegistry` mounting 74 native tools + dynamic MCP tools; `ROOT_NATIVE_TOOL_NAMES` is the list
     ├── tools/
     │   ├── workspace.rs       # Canonical sandboxing, `LineAnchor`/`LineHash`, & `VerificationTracker`
     │   ├── fs_read.rs         # `read_directory` and `read_file` (`ranges`, `tail`, `symbol`)
@@ -58,13 +60,22 @@ src/
     │   ├── fs_write.rs        # `patch_lines` (`sub`/`append`/`compact`), `append_file`, `write_file`, `move_file`, `delete_file`
     │   ├── cargo.rs           # `cargo_verify`, `serde`-parsed `cargo_check`/`clippy`, `cargo_test`, `cargo_fmt`
     │   ├── image_gen.rs       # `image_gen`: a PNG drawn into the workspace, on this machine or in the cloud
+    │   ├── image_read.rs       # `image_read`: what a workspace picture shows, said by a model that sees
     │   ├── osint.rs           # `dns_lookup`, `tls_cert`, `http_headers`: one answer each from a host
+    │   ├── osint_lookup.rs     # `rdap_lookup`, `cert_history`, `host_profile`
+    │   ├── ioc.rs / mail.rs / sanctions.rs  # `ioc_extract`/`ioc_check`; `email_headers`; `sanctions_check`
+    │   ├── public_record.rs    # `contract_lookup`, `congress_search`, `govinfo_search`, `crs_search`, `edgar_filing`, `case_lookup`
+    │   ├── attack.rs / advisory.rs  # `attack_lookup` (the ATT&CK STIX index); `advisory_lookup` (NVD, CISA KEV)
+    │   ├── country.rs / datasheet.rs / spc.rs / sam.rs  # `country_profile`; `datasheet_lookup`; `spc_chart`; `sam_lookup`
+    │   ├── feeds.rs            # `flight_track`, `ship_track`: ADS-B and AIS
+    │   ├── web.rs / search.rs / wayback.rs / rss.rs / kept.rs / watch.rs  # `web_fetch` kept as a source, `docs_search`, `web_search`, the Wayback Machine, `feed_read`, the cache, `watch`
+    │   ├── library.rs / ach.rs  # The library (`library_add`, `library_search`, `xlsx_read`); the ACH matrix
     │   ├── data.rs            # `csv_profile`, over a workspace CSV or TSV
     │   ├── data_env.rs        # What data tools and scanners are on PATH; a sentence for a prompt, nothing run
-    │   ├── pdf.rs             # `pdf_read`: bounded text from chosen pages
-    │   ├── tool_pack.rs       # The tool packs: which native tools each role is given
-    │   ├── delegate/          # `delegate_task`: the background subagent pool, its roles and their skills
-    │   ├── planned.rs         # Eight tools named and not built, mounted nowhere
+    │   ├── pdf.rs             # `pdf_read`: bounded text from chosen pages; `pdf_write`: a paginated A4 PDF
+    │   ├── permissions/       # The approval classes: `classes.rs` holds `CLASS_TABLE` and `VERBS`
+    │   ├── tool_pack.rs       # The tool packs: which native tools each role is given; `mount_tool`
+    │   ├── delegate.rs + delegate/  # `delegate_task`: the background subagent pool, briefed runs, its roles and their skills
     │   └── tests_workflow.rs  # End-to-end RAII sandbox integration tests across the tool suite
     ├── tui.rs                 # `InlineTui`: fixed inline viewport, bottom-anchored window, `insert_before` scrollback
     └── tui/

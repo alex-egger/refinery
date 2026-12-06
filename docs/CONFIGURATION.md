@@ -104,6 +104,52 @@ enabled = true
 `enabled = false` keeps the file closed: no note is saved, and the run is not recorded.
 [docs/MEMORY.md](MEMORY.md) says what is in the file, and how to read it from a shell.
 
+## Keys for the lookups
+
+The lookups work without a key, except the two that cannot; a key adds a source or lifts a
+limit. They are set in `[keys]` in a config file, or in their own environment variable:
+
+```toml
+[keys]
+brave = "REPLACE_WITH_REAL_API_KEY"    # web_search on Brave Search; `auto` prefers it when set
+tavily = "REPLACE_WITH_REAL_API_KEY"   # web_search on Tavily; the other one `auto` prefers
+api_data_gov = "REPLACE_WITH_REAL_API_KEY"   # congress_search and govinfo_search off the shared demo key
+virustotal = "REPLACE_WITH_REAL_API_KEY"     # ioc_check on a domain or a file hash
+sam_gov = "REPLACE_WITH_REAL_API_KEY"        # sam_lookup, which cannot answer without one
+courtlistener = "REPLACE_WITH_REAL_API_KEY"  # case_lookup, which cannot answer without one
+edgar_contact = "Your Name you@example.com"  # not a key: who the SEC may contact about this
+                                             # program's requests, which its fair access rule
+                                             # asks every automated client to declare
+```
+
+| Name | Variable | What it changes |
+|---|---|---|
+| `brave` | `BRAVE_API_KEY` | `web_search` answers from Brave, and `auto` asks it first |
+| `tavily` | `TAVILY_API_KEY` | `web_search` answers from Tavily, and `auto` asks it first |
+| `api_data_gov` | `API_DATA_GOV_KEY` | `congress_search` and `govinfo_search` off the shared demo key's limits |
+| `virustotal` | `VIRUSTOTAL_API_KEY` | `ioc_check` adds VirusTotal's engines for a domain or a file hash |
+| `sam_gov` | `SAM_GOV_API_KEY` | `sam_lookup` answers at all; a personal key allows about ten calls a day, and refinery keeps its own budget of eight with the answers cached for a day |
+| `courtlistener` | `COURTLISTENER_API_KEY` | `case_lookup` answers at all |
+| `edgar_contact` | `EDGAR_CONTACT` | the contact `edgar_filing` declares to the SEC; not a credential |
+
+What each source allows without a key, and its limits either way, is the table at the end of
+[docs/TOOLS.md](TOOLS.md). The `Debug` view of the configuration names the keys that are set and
+never prints one, and what a tool says back names a key by its name and has the value taken out.
+
+## Watches and wargames
+
+```toml
+[watch]
+interval_minutes = 15   # how often the loop runs the watches that are due, while the TUI is open; 0 turns the tick off
+
+[wargame]
+max_cost_usd = 1.0      # what a game runs to; it stops at the cap and says so. A scenario may name its own
+```
+
+There is no daemon behind `[watch]`: the watches run while the TUI is open, on the tick, and
+nothing runs while refinery is closed. [docs/ANALYSIS.md](ANALYSIS.md) covers the watches and
+[docs/WARGAMES.md](WARGAMES.md) the cap.
+
 ## Drawing an image
 
 `image_gen` writes a PNG into the workspace, and can go one of two ways:

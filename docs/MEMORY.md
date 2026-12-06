@@ -2,7 +2,10 @@
 
 One SQLite file, `memory.db`, in your data directory: `~/.local/share/refinery` on Linux (or
 `$XDG_DATA_HOME/refinery`), `~/Library/Application Support/refinery` on macOS,
-`%LOCALAPPDATA%\refinery` on Windows. It holds three things.
+`%LOCALAPPDATA%\refinery` on Windows. It holds the notes, the ledger, the sources, and what the analysis tools record: the watches and
+what they have seen, the competing-hypotheses matrices, the dossier's entities and relations, and
+the games that have been played. [docs/ANALYSIS.md](ANALYSIS.md) covers those four, and
+[docs/WARGAMES.md](WARGAMES.md) the games. In brief:
 
 - **Notes.** What the model chose to keep for a later session: a decision that was made, how
   something is done here, a fact the files do not state, a preference you expressed. A note is
@@ -109,6 +112,8 @@ refinery memory search <words>   # the notes that match, the best first (10 at m
 refinery memory list [N]         # the N latest notes, 50 unless named
 refinery memory forget <id>      # remove one note
 refinery memory sources [N]      # the N latest sources kept, 30 unless named
+refinery memory watch            # the watches, and when each is next due
+refinery memory watch run [name] # run one watch, or everything that is due
 refinery memory check <file>     # a report's citations and quotations, against the sources
 ```
 
@@ -207,7 +212,7 @@ support.
 - **A write that fails stops the recording for that run,** and the TUI says so once. Nothing of
   the run is lost: the agent goes on.
 - **`.sqlx/` is part of the source.** Every query is a `sqlx` macro, checked against the real
-  schema when the crate is built. The thirty-one files under `.sqlx/` are what a build with no
+  schema when the crate is built. The eighty-seven files under `.sqlx/` are what a build with no
   database reads, and CI never opens one.
   [docs/DEVELOPMENT.md](DEVELOPMENT.md) says how to regenerate them.
 
@@ -218,11 +223,12 @@ of a prompt, and nothing ages one out. The ledger is a record, with no budget ti
 
 ## For development
 
-The tables are made by the two files under `migrations/`, applied when the file opens. The notes
+The tables are made by the six files under `migrations/`, applied when the file opens. The notes
 are in `src/loop_v1/memory/notes.rs`, the ledger in `ledger.rs`, the sources in `sources.rs`, the
-citation check in `cite.rs`, the tools for notes in `tools.rs` and for sources in
+citation check in `cite.rs`, the watches in `watches.rs`, the matrices in `ach.rs`, the dossier in
+`dossier.rs`, the games in `games.rs`, the tools for notes in `tools.rs` and for sources in
 `source_tools.rs`, `refinery memory` in `cli.rs`, and `/memory` with `/usage` in
-`src/loop_v1/agent/commands/memory.rs` and `/sources` beside it.
+`src/loop_v1/agent/commands/memory.rs` and `/sources`, `/watch`, `/ach` and `/dossier` beside it.
 
 No test opens the user's file. One that needs a store writes through `#[sqlx::test]` into its own
 database under `target/sqlx/`, or installs a store of its own; with none installed, `open()`

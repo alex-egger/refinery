@@ -19,38 +19,51 @@ src/
     ├── agent.rs                # Tokio select! loop, concurrent tab turns, prompt queue, TUI frames, bounded shutdown
     ├── agent/
     │   ├── commands.rs         # Slash/:ex dispatcher and turn-safe compaction entry points
-    │   ├── commands/           # budget, compaction, help, parsing, summary, tasks, tests
+    │   ├── commands/           # budget, compaction, help, memory, parsing, permissions, skills, sources, watch, ach, dossier, summary, tasks, tests
     │   ├── turn.rs / turn/     # Streaming turn state machine, retry sleep, stream helpers
     │   ├── prune.rs            # Tombstoning, compaction modes, token budgets
+    │   ├── event_loop.rs       # The session loop's arms: MCP toggles, skill rebuilds, the watch tick
     │   ├── swarm_commands.rs   # Async TUI adapters for swarm slash commands
     │   ├── swarm_jobs.rs       # Background TUI jobs (dispatch/refinery), handle pruning, bounded drain shutdown
     │   ├── events.rs           # Worker/swarm completion notifications
-    │   ├── session.rs          # Session token/cost summary
+    │   ├── session.rs          # Session token/cost summary and the interactive session scope
     │   └── verification.rs     # Dirty-edit verification gate helpers
-    ├── dotenv.rs               # Typed config and the key lookup (`dotenv/load.rs`); template rejection
+    ├── dotenv.rs / dotenv/     # Typed config (`config.rs`) and the key lookup order (`load.rs`); template rejection
     ├── budget.rs               # Turn/token/USD budgets and subagent limits
     ├── llm_retry.rs / pacer    # Error classification, backoff, post-429 pacing
     ├── mcp.rs                  # stdio MCP process bootstrap and shutdown
     ├── model.rs                # Model presets and rig agent builder
     ├── headless.rs / headless/ # Short-lived CLI facade (`refinery swarm`) and split test suite (offline status, config, creation)
     ├── skills.rs              # Skills: built-in, user, workspace; the index in the prompt and the `skill` tool
-    ├── memory/                # Notes and the ledger in one SQLite file: `recall`, `remember`, `refinery memory`
-    ├── tools.rs                # ToolRegistry: 37 native tools + dynamic MCP tools
+    ├── prompt_invariant.rs     # The guard: a shipped prompt may only name tools its reader can call
+    ├── memory/                # One SQLite file: notes.rs, ledger.rs, sources.rs, cite.rs, watches.rs, ach.rs, dossier.rs, games.rs, source_tools.rs, cli.rs
+    ├── wargame.rs / wargame/   # The matrix game: scenario.rs, briefing.rs, engine/ (machine, ruling, side, after_action), tools.rs, log.rs, cli.rs
+    ├── tools.rs                # ToolRegistry: 74 native tools + dynamic MCP tools; `ROOT_NATIVE_TOOL_NAMES` is the canonical list
     ├── tools/
     │   ├── workspace.rs        # Canonical path sandbox, LINE#HASH, secret guard, verify flag
     │   ├── fs_read.rs / outline.rs / grep.rs / diff.rs / find_symbol.rs / inspect_crate.rs
-    │   ├── fs_write.rs / refactor.rs / checkpoint.rs / ast_query.rs
-   │   ├── host_patch.rs         # Root-only verified/checkpointed host commit; fixed Git operations
+    │   ├── fs_write.rs / refactor.rs / checkpoint.rs / ast_query.rs / code_context.rs
+    │   ├── host_patch.rs       # Root-only verified/checkpointed host commit; fixed Git operations
     │   ├── cargo.rs            # cargo_check/clippy/test/fmt/verify with anchored diagnostics
-    │   ├── delegate.rs + delegate/  # Background subagent pool, control, outcome, shutdown
-    │   ├── lead.rs             # Lead-role tool sandbox
-    │   ├── tool_pack.rs        # Which native tools each role is given, by pack
-    │   ├── osint.rs / data.rs / pdf.rs  # dns_lookup, tls_cert, http_headers; csv_profile; pdf_read
-    │   ├── planned.rs          # Eight tools named and not built, mounted nowhere
+    │   ├── delegate.rs + delegate/  # Background subagent pool, briefed runs, control, outcome, shutdown
+    │   ├── tool_pack.rs        # Which native tools each role is given, by pack; `mount_tool`
+    │   ├── permissions/        # The approval classes: `classes.rs` holds `CLASS_TABLE` and `VERBS`
+    │   ├── web.rs + web/       # `web_fetch` (kept as a source) and `docs_search`
+    │   ├── search.rs + search/ # `web_search`: duckduckgo, wikipedia, arxiv, gdelt, brave, tavily
+    │   ├── wayback.rs / rss.rs / kept.rs  # The Wayback Machine; feeds; a published file kept a day
+    │   ├── watch.rs + watch/   # The watches and their runs
+    │   ├── library.rs + library/  # `library_add`, `library_search`, `xlsx_read`
+    │   ├── ach.rs + ach/       # The competing-hypotheses matrix
+    │   ├── osint.rs / osint_lookup.rs / ioc.rs / mail.rs / sanctions.rs  # The OSINT reads
+    │   ├── public_record.rs + public_record/  # contract, congress, govinfo, crs, edgar, case
+    │   ├── attack.rs + attack/ / advisory.rs + advisory/  # ATT&CK; NVD and CISA KEV
+    │   ├── country.rs / datasheet.rs / spc.rs / sam.rs / feeds.rs + feeds/  # World Bank; parts; control chart; SAM.gov; ADS-B and AIS
+    │   ├── image_gen.rs / image_read.rs  # Draw, and a model that sees
     │   └── tests_workflow.rs   # RAII integration tests across the tool suite
     ├── swarm.rs                # Public swarm surface
     ├── swarm/
     │   ├── types.rs            # OrchestratorMode, SwarmRole, SwarmConfig, depth limits
+    │   ├── specialists.rs      # The one list: an entry a specialist (names, pack, prompt, method)
     │   ├── config.rs           # Global live SwarmConfig snapshot/update
     │   ├── role_launch.rs      # Strict delegate + Convoy role parsers (rig_lead, epic_lead, …)
     │   ├── prompts.rs          # Orchestrator/role system prompts and allowlists
@@ -79,12 +92,16 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
 2. **Orient with anchored reads.** Use `read_directory`, `file_outline`, `find_symbol`,
    `grep`, and `read_file` (`ranges`/`symbol`). Edits use `patch_lines` with `LINE#HASH`
    anchors; `append_file`/`write_file` only for new or fully owned files.
-3. **Add or extend a tool** in `src/loop_v1/tools/<name>.rs`: implement `rig::tool::Tool`,
+3. **Add or extend a tool** under `src/loop_v1/tools/`, a file or a directory a tool: implement `rig::tool::Tool`,
    keep the JSON schema minimal, resolve every path via
    `tools::workspace::resolve_workspace_path`, and never read/write real credential files
-   (`.env`, `.env.toml`, `config.json`, keys) through tools. Register it in
-   `ToolRegistry::new_with_progress` and update `NATIVE_TOOL_COUNT` (currently **38**), then add
-   its name to a pack in `tools/tool_pack.rs` if a role should have it.
+   (`.env`, `.env.toml`, `config.json`, keys) through tools. Register it in the lists that name
+   a tool: `ROOT_NATIVE_TOOL_NAMES` in `src/loop_v1/tools.rs` (which `NATIVE_TOOL_COUNT`
+   derives, currently **74**), its schema entry in `NATIVE_TOOL_SCHEMA_BYTES`, one `.tool(...)`
+   line in `root_tool_server`, an arm in `tool_pack::mount_tool`, a line in
+   `tools/permissions/classes.rs` for its class, and the model ceilings in `tools/profiles.rs` if a
+   profile should keep it. Then add its name to a pack in `tools/tool_pack.rs` if a role should
+   have it.
 4. **Add focused tests** in a local `#[cfg(test)] mod tests` (or `tests_workflow.rs` for
    cross-tool behavior). Prefer temp directories with RAII cleanup over mutating the host.
    Offline unit tests must not require a live API key.
@@ -128,12 +145,14 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
   leaves the task `pending` with an inspection note; it never triggers commit, Refinery,
   escalation or next-wave dispatch.
 - **Delegate roles:** `delegate_task` accepts canonical `research`, `polecat`, `convoy_lead`,
-  `rig_lead` plus the eleven specialists `analyst`, `osint`, `quant`, `defense`, `cyber`, `drone`,
-  `manufacturing`, `hardware`, `geopolitics`, `legal` and `cfo`, and their aliases (the
-  [role matrix](SWARM_RUNBOOK.md#3-role-matrix-canonical-names-and-aliases) has all of them).
-  `role_launch::parse` rejects unknown non-empty names instead of downgrading to `research`
+  `rig_lead` plus the thirty-nine specialists, `analyst` through `first_principles`, and their
+  aliases ([docs/SKILLS.md](SKILLS.md) has all of them). `role_launch::parse` rejects unknown
+  non-empty names instead of downgrading to `research`
   (blank/absent → research). A specialist is a read-only leaf on the lead model that starts with
   its own method; a task's `skills` list does the same for any role ([docs/SKILLS.md](SKILLS.md)).
+  A specialist is registered once, in the one list `src/loop_v1/swarm/specialists.rs` — an entry
+  names its variant, its names and aliases, its pack kind, its prompt and its method, and every
+  table that names a specialist is generated from it.
 - **Convoy task roles are strictly validated at creation:** `tasks[].role` is optional and the
   `swarm_orchestrate` schema lists every canonical name and alias, specialists included.
   `role_launch::parse_convoy` defaults omitted/blank to `polecat`, canonicalizes all
@@ -164,7 +183,7 @@ Preconditions:
 Smoke sequence:
 
 1. Launch with `cargo r --release` (or `just run`). Confirm the boot banner reports
-   `.env.toml verified` and shows the expected native tool count (37).
+   `.env.toml verified` and shows the expected native tool count (74).
 2. In the TUI, run `/tools` (native + MCP list), `/model cheap`, `/c`, `/skills`, `/memory`.
 3. Send a **read-only** prompt, e.g. “Use `read_directory` and `read_file` to report the
    `package.name` in `Cargo.toml`; do not edit anything.” Verify a tool call, a cited answer

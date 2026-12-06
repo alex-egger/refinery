@@ -3,7 +3,7 @@
 This runbook describes the interactive `refinery` harness and its headless JSON
 control CLI (`refinery swarm '<json>'` / `refinery swarm -`). There is no separate swarm
 daemon: operations run through TUI slash commands, the native `swarm_orchestrate` tool, or the thin
-headless CLI facade. The harness mounts **37 native tools** plus connected MCP tools.
+headless CLI facade. The harness mounts **74 native tools** plus connected MCP tools.
 
 Key locations (all paths are under the repository's **git common dir**, which is `.git`
 for a normal checkout and the shared dir for linked worktrees):
@@ -60,7 +60,7 @@ ancestry remains actionable rather than being reported as merged.
 
 Status JSON also contains a `build` provenance object, and human output includes a concise `Build:` line. It compares the binary's build-time Git HEAD and deterministic source fingerprint with the current host HEAD and a fingerprint recomputed on every status request. `source_drift` means `restart_required=true`; source-identical `head_drift` means restart is not required; `match` means both agree. When missing Git data or an unreadable/symlinked source input prevents a required comparison, the state is `unverified` with unknown fields rather than a false all-clear. The native capability count is reported separately.
 
-The std-only FNV-1a input set is sorted relative `src/**` source files and embedded assets of any extension, package/workspace Cargo manifests and lockfiles, and `build.rs`. Documentation directories, README files, `src/prompt.md`, operator `prompt.txt`, credentials/secrets, `target`, `.git`, `.loop-worktrees`, timestamps, and absolute paths are excluded. Unknown source extensions are included conservatively so `include_str!`/`include_bytes!` assets cannot silently evade drift detection. Build reruns watch source/manifests only—not Git HEAD—so a HEAD-only move does not rebuild. FNV-1a is deterministic drift detection, not a cryptographic integrity boundary. Use interactive `/status` for the revision/fingerprint detail; `/swarm status` retains its existing SwarmConfig meaning.
+The std-only FNV-1a input set is sorted relative `src/**` source files and embedded assets of any extension, package/workspace Cargo manifests and lockfiles, and the build script at the repository root. Documentation directories, README files, `src/prompt.md`, operator `prompt.txt`, credentials/secrets, `target`, `.git`, `.loop-worktrees`, timestamps, and absolute paths are excluded. Unknown source extensions are included conservatively so `include_str!`/`include_bytes!` assets cannot silently evade drift detection. Build reruns watch source/manifests only—not Git HEAD—so a HEAD-only move does not rebuild. FNV-1a is deterministic drift detection, not a cryptographic integrity boundary. Use interactive `/status` for the revision/fingerprint detail; `/swarm status` retains its existing SwarmConfig meaning.
 Full, unfiltered `cargo_verify` binds its success to the post-format source fingerprint and reports `source_rev`. The status `verification` object compares that revision with current source: `current`, `stale` (including direct external edits), `pending`, `unrecorded`, or `unknown`. Filtered runs and failed checks never acquire a verified-current claim. Complete checkpoints similarly record source identity from captured bytes; partial/capped/scoped or legacy checkpoints report unknown provenance, and restore invalidates verification rather than marking restored bytes tested.
 
 `read_file` headers include full-content `rev` identities. Pass one as `patch_lines(expected_rev=...)` to reject stale input before writing; patch results report old→new revisions and preserve rollback identity. These hashes provide optimistic concurrency, not cryptographic integrity.
@@ -223,10 +223,10 @@ second task until the first leaves `running`/`ready_for_refinery`). `dispatch` d
 `true`, so set it to `false` to review the DAG first.
 `tasks[].role` is optional and strictly parsed at `create`: omitted/blank → `polecat`. The
 `swarm_orchestrate` schema advertises the canonical names (`research`, `polecat`, `convoy_lead`,
-`rig_lead`, and the specialists `analyst`, `osint`, `quant`, `defense`, `cyber`, `drone`,
-`manufacturing`, `hardware`, `geopolitics`, `legal`, `cfo`) and every supported alias (the workers'
-and leads' in the next sentence, and each specialist's in section 3: `engineer`, `worker`, `impl`,
-`convoy-lead`, `lead`, `planner`, `rig-lead`, `epic_lead`, `architect`); matching is
+`rig_lead`, and the thirty-nine specialists, `analyst` through `first_principles`) and every
+supported alias (the workers' and leads' in the next sentence, and each specialist's in
+[docs/SKILLS.md](SKILLS.md): `engineer`, `worker`, `impl`, `convoy-lead`, `lead`, `planner`,
+`rig-lead`, `epic_lead`, `architect`, and each specialist's besides); matching is
 case-insensitive. Any other non-empty value is rejected before a Convoy is written, so a typo cannot
 silently become `research`.
 Use `/convoy show <convoy-id>` to inspect the normalized role.
@@ -266,21 +266,11 @@ running work.
 
 | Canonical role | Accepted aliases | Worktree | Tool sandbox | Orchestration | Default model / turns |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `research` (Scout) | `research` | No | Read-only: directory/file/outline/grep/symbol/crate/AST, `cargo_check`, `escalate_blocker` | None | `worker_model` (`cheap`), 20–40 turns |
-| `polecat` | `polecat`, `engineer`, `worker`, `impl` | Yes when `auto_worktree` on | Read tools + write/patch/move/delete, refactor, checkpoint, `cargo_check/fmt/test/verify`, diff, `escalate_blocker` | None (leaf; must not delegate) | `worker_model` (`cheap`), 25–60 turns |
-| `convoy_lead` | `convoy_lead`, `convoy-lead`, `lead`, `planner` | No | Read tools + `cargo_check/test`, `delegate_task`, `swarm_orchestrate`, `escalate_blocker` | Yes while `depth < max_depth` | `lead_model` (`glm`), ≥60 turns |
+| `research` (Scout) | `research` | No | Read-only: `read_directory`/`read_file`/`file_outline`, `code_context`, `grep`, `find_symbol`, `inspect_crate`, `web_fetch`, `docs_search`, `pdf_read`, `escalate_blocker` | None | `worker_model` (`cheap`), 20–40 turns |
+| `polecat` | `polecat`, `engineer`, `worker`, `impl` | Yes when `auto_worktree` on | Read tools + `write_file`/`patch_lines`/`move_file`/`delete_file`, `refactor_rename`, `ast_query`, `cargo_verify`, `workspace_diff`, `pdf_write`, `web_fetch`, `docs_search`, `escalate_blocker` | None (leaf; must not delegate) | `worker_model` (`cheap`), 25–60 turns |
+| `convoy_lead` | `convoy_lead`, `convoy-lead`, `lead`, `planner` | No | Read tools (`read_directory`/`read_file`/`file_outline`, `code_context`, `grep`, `find_symbol`), `web_fetch`, `docs_search`, `pdf_read`, `delegate_task`, `swarm_orchestrate`, `escalate_blocker` | Yes while `depth < max_depth` | `lead_model` (`glm`), ≥60 turns |
 | `rig_lead` | `rig_lead`, `rig-lead`, `epic_lead`, `architect` | No | Same lead sandbox as `convoy_lead` | Yes while `depth < max_depth` | `lead_model` (`glm`), ≥80 turns |
-| `analyst` (Data Analyst) | `data_analyst`, `data-analyst`, `analytics` | No | Read-only: `read_directory`/`read_file`/`grep`, `csv_profile`, `web_fetch`, `shell`, `escalate_blocker` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `quant` (Quantitative Analyst) | `quant_analyst`, `quant-analyst`, `financial_analyst`, `financial-analyst`, `finance` | No | Read-only: `read_directory`/`read_file`/`grep`, `csv_profile`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `osint` (OSINT Specialist) | `osint_specialist`, `osint-specialist` | No | Read-only: `read_directory`/`read_file`, `dns_lookup`, `tls_cert`, `http_headers`, `web_fetch`, `docs_search`, `pdf_read`, `shell`, `escalate_blocker` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `defense` (Defense Specialist) | `defense_specialist`, `defense-specialist`, `defence`, `military` | No | Read-only: `read_directory`/`read_file`, `pdf_read`, `csv_profile`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `cyber` (Cyber Specialist) | `cyber_specialist`, `cyber-specialist`, `security` | No | Read-only: `read_directory`/`read_file`/`grep`, `csv_profile`, `dns_lookup`, `tls_cert`, `http_headers`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `drone` (Drone Warfare Specialist) | `drone_warfare`, `drone-warfare`, `uas` | No | Same sandbox as `defense` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `manufacturing` (Manufacturing and Industrial Production Specialist) | `manufacturing_specialist`, `manufacturing-specialist`, `industrial`, `production` | No | Same sandbox as `quant` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `hardware` (Hardware and Product Design Engineer) | `hardware_engineer`, `electrical`, `electrical_engineer`, `ee`, `product_design`, `practical_engineering` | No | Read-only: `read_directory`/`read_file`/`grep`, `csv_profile`, `pdf_read`, `web_fetch`, `docs_search`, `shell`, `escalate_blocker` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `geopolitics` (Geopolitical Analyst) | `geopolitical`, `geopolitical_analyst`, `international_relations`, `foreign_policy` | No | Same sandbox as `defense` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `legal` (Legal Analyst) | `law`, `lawyer`, `attorney`, `legal_analyst` | No | Same sandbox as `hardware` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
-| `cfo` (Accounting and CFO Strategist) | `accounting`, `accountant`, `cfo_strategist`, `controller`, `corporate_finance` | No | Same sandbox as `hardware` | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
+| the thirty-nine specialists | each one's in [docs/SKILLS.md](SKILLS.md) | No | see below | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
 
 - Convoy task specs use `role_launch::parse_convoy`: omitted/blank → `polecat`, canonical names and
   every alias above are accepted, and unknown non-empty names fail `create` before any state is
@@ -288,11 +278,18 @@ running work.
 - Lead roles are read-only orchestrators: they decompose, delegate, inspect and escalate, but
   never edit source or run `cargo_verify`. Mayor mode also strips direct write/Cargo-mutation
   tools from the host orchestrator.
-- The eleven specialists are read-only leaves on the lead model, with the same turn rule as
-  `research`. Each starts with its own method ([docs/SKILLS.md](SKILLS.md)) and works from public
-  sources. Every one carries `shell`, for a script over the workspace's data or a scanner that is
-  already installed, and a `shell` command waits for the user's approval under a specialist no
-  less than under the root. A task's `model` overrides the lead model, as for any role.
+- The thirty-nine specialists are read-only leaves on the lead model, with the same turn rule as
+  `research`. Each is one entry in the one list, `src/loop_v1/swarm/specialists.rs` — its names,
+  its pack kind, its prompt and its method — and starts with its own method
+  ([docs/SKILLS.md](SKILLS.md) has every role, alias and method). Every pack carries
+  `source_search` and `source_open`, so a specialist can pull a stored source it can cite;
+  the field's lookups on top of that (`crs_search` and `contract_lookup` for the defense pack,
+  `rdap_lookup` and `host_profile` for the OSINT pack, `edgar_filing` for the CFO pack, and so
+  on); and `shell` and `escalate_blocker` last of all. A few packs carry the `skill` tool, so the
+  specialist can load a second method, `budget-walk` most often. Every one works from public
+  sources and puts a source next to every claim. A `shell` command waits for the user's approval
+  under a specialist no less than under the root. A task's `model` overrides the lead model, as
+  for any role.
 - The retry cap counts automatic re-dispatches, not the first Refinery run (section 5).
 
 - Maximum depth is clamped to `1..=8`; `max_refinery_retries` is clamped to at most 5.
