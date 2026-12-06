@@ -138,6 +138,12 @@ pub(crate) fn python_summary() -> String {
 	text
 }
 
+/// Which Rust tools and which Python tools are installed, in one sentence, for the
+/// first-principles engineer's prompt: the problem it is given may be in either language.
+pub(crate) fn rust_and_python_summary() -> String {
+	installed(&[RUST_TOOLS, PYTHON_TOOLS].concat())
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

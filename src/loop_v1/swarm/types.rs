@@ -161,6 +161,13 @@ pub enum SwarmRole {
 	BuildChain,
 	/// Arsenal OS analyst (leaf tier): the software that runs a factory loop, as it is published.
 	ArsenalOs,
+	/// Incentives and social engineering analyst (leaf tier): who is paid, promoted or
+	/// frightened into doing what, and a campaign as the public record describes it. It profiles
+	/// no person and drafts no message meant to deceive one.
+	Incentives,
+	/// First principles engineer (leaf tier): a problem, or a piece of Python or Rust, taken
+	/// apart to what must hold, and the smallest thing that holds it. It writes no file.
+	FirstPrinciples,
 }
 
 impl SwarmRole {
@@ -312,6 +319,13 @@ impl SwarmRole {
 		("arsenal_os", Self::ArsenalOs),
 		("arsenalos", Self::ArsenalOs),
 		("factory_software", Self::ArsenalOs),
+		("incentives", Self::Incentives),
+		("incentive", Self::Incentives),
+		("social_engineering", Self::Incentives),
+		("social_engineer", Self::Incentives),
+		("first_principles", Self::FirstPrinciples),
+		("firstprinciples", Self::FirstPrinciples),
+		("first_principles_engineer", Self::FirstPrinciples),
 	];
 
 	/// Every role, in the order the schemas list them. For the tests that walk them all.
@@ -358,6 +372,8 @@ impl SwarmRole {
 		Self::KillChain,
 		Self::BuildChain,
 		Self::ArsenalOs,
+		Self::Incentives,
+		Self::FirstPrinciples,
 	];
 
 	/// The role a name answers to. A name that is not a table's is the Scout's.
@@ -412,6 +428,8 @@ impl SwarmRole {
 				| Self::KillChain
 				| Self::BuildChain
 				| Self::ArsenalOs
+				| Self::Incentives
+				| Self::FirstPrinciples
 		)
 	}
 
@@ -458,6 +476,8 @@ impl SwarmRole {
 			Self::KillChain => "kill_chain",
 			Self::BuildChain => "build_chain",
 			Self::ArsenalOs => "arsenal_os",
+			Self::Incentives => "incentives",
+			Self::FirstPrinciples => "first_principles",
 		}
 	}
 
@@ -513,6 +533,8 @@ impl SwarmRole {
 			| Self::KillChain
 			| Self::BuildChain
 			| Self::ArsenalOs
+			| Self::Incentives
+			| Self::FirstPrinciples
 			| Self::Manufacturing => cfg.lead_model.clone(),
 		}
 	}
@@ -560,6 +582,8 @@ impl SwarmRole {
 			| Self::KillChain
 			| Self::BuildChain
 			| Self::ArsenalOs
+			| Self::Incentives
+			| Self::FirstPrinciples
 			| Self::Manufacturing => fallback_subagent_turns.clamp(20, 40),
 		}
 	}
@@ -730,6 +754,11 @@ mod tests {
 		assert_eq!(SwarmRole::parse("f2t2ea"), SwarmRole::KillChain);
 		assert_eq!(SwarmRole::parse("buildchain"), SwarmRole::BuildChain);
 		assert_eq!(SwarmRole::parse("factory_software"), SwarmRole::ArsenalOs);
+		assert_eq!(SwarmRole::parse("social_engineer"), SwarmRole::Incentives);
+		assert_eq!(
+			SwarmRole::parse("firstprinciples"),
+			SwarmRole::FirstPrinciples
+		);
 
 		for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
 			assert!(!role.mutates_workspace());

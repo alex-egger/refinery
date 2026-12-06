@@ -6,12 +6,12 @@ use crate::loop_v1::{
 		self, AERIAL_PLATFORMS, AEROSPACE_ENGINEERING, ARSENAL_OS_ANALYSIS,
 		BUILD_CHAIN_ANALYSIS, CFO_STRATEGY, CI_ANALYSIS, COLLECTION, COUNTERAIR_ANALYSIS,
 		CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DEFENSE_INDUSTRY, DEFENSIVE_SYSTEMS,
-		DRONE_ANALYSIS, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN, HUNTER_SEEKER,
-		INFRASTRUCTURE_ANALYSIS, ISR_ANALYSIS, KILL_CHAIN_ANALYSIS, LAND_WARFARE_ANALYSIS,
-		LEGAL_ANALYSIS, LOGISTICS_ANALYSIS, LOITERING_MUNITIONS, LOW_OBSERVABLES,
-		MARITIME_ANALYSIS, MISSILE_ANALYSIS, MUNITIONS_ANALYSIS, OSINT_METHOD,
-		PRODUCTION_ANALYSIS, PYTHON_REVIEW, QUANT_RESEARCH, RADAR_ANALYSIS, RUST_REVIEW,
-		SMALL_ARMS_ANALYSIS, SONAR_ANALYSIS, TACTICS_ANALYSIS,
+		DRONE_ANALYSIS, FIRST_PRINCIPLES_ENGINEERING, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN,
+		HUNTER_SEEKER, INCENTIVES_ANALYSIS, INFRASTRUCTURE_ANALYSIS, ISR_ANALYSIS,
+		KILL_CHAIN_ANALYSIS, LAND_WARFARE_ANALYSIS, LEGAL_ANALYSIS, LOGISTICS_ANALYSIS,
+		LOITERING_MUNITIONS, LOW_OBSERVABLES, MARITIME_ANALYSIS, MISSILE_ANALYSIS,
+		MUNITIONS_ANALYSIS, OSINT_METHOD, PRODUCTION_ANALYSIS, PYTHON_REVIEW, QUANT_RESEARCH,
+		RADAR_ANALYSIS, RUST_REVIEW, SMALL_ARMS_ANALYSIS, SONAR_ANALYSIS, TACTICS_ANALYSIS,
 	},
 	swarm::types::{SwarmConfig, SwarmRole},
 	tools::data_env,
@@ -159,7 +159,9 @@ pub(crate) fn subagent_role_preamble(
 		| SwarmRole::Aerospace
 		| SwarmRole::KillChain
 		| SwarmRole::BuildChain
-		| SwarmRole::ArsenalOs => specialist_preamble(role, depth, max_depth),
+		| SwarmRole::ArsenalOs
+		| SwarmRole::Incentives
+		| SwarmRole::FirstPrinciples => specialist_preamble(role, depth, max_depth),
 	}
 }
 
@@ -470,6 +472,22 @@ const ARSENAL_OS: Specialist = Specialist {
 	machine: Some(data_env::summary),
 };
 
+const INCENTIVES: Specialist = Specialist {
+	title: "Incentives and Social Engineering Analyst",
+	brief: "read who is paid, promoted or frightened into doing what, and the social-engineering campaigns the public record describes",
+	tools: "`csv_profile` reads a table of awards, a pay band or a budget and `xlsx_read` a range of a sheet, `contract_lookup` finds a federal award, `congress_search` a bill and `crs_search` a CRS report; `email_headers` reads a mail the user hands over, `ioc_extract` pulls the indicators out of a text and `ioc_check` says what public sources publish about one, `attack_lookup` gives the techniques ATT&CK names; `web_search` finds where a case is written about, `web_fetch` keeps it and `pdf_read` opens a filing, and `shell` runs a script",
+	method: INCENTIVES_ANALYSIS,
+	machine: None,
+};
+
+const FIRST_PRINCIPLES: Specialist = Specialist {
+	title: "First Principles Engineer",
+	brief: "take a problem or a piece of Python or Rust apart to what must hold, and build the smallest thing that holds it, with the measurement that would prove it wrong",
+	tools: "`read_file`, `file_outline`, `code_context`, `find_symbol`, `ast_query` and `grep` read the project, `inspect_crate` says what a dependency brings, `cargo_check` gives the compiler's word and `cargo_test` the suite's, `docs_search` finds a page of the reference and `web_fetch` reads it, `web_search` finds the rest, `library_search` finds a report already kept, and `shell` runs the user's own script, approved each time",
+	method: FIRST_PRINCIPLES_ENGINEERING,
+	machine: Some(data_env::rust_and_python_summary),
+};
+
 /// The specialist's own entry; `None` for every other role.
 fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 	match role {
@@ -510,6 +528,8 @@ fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 		SwarmRole::KillChain => Some(&KILL_CHAIN),
 		SwarmRole::BuildChain => Some(&BUILD_CHAIN),
 		SwarmRole::ArsenalOs => Some(&ARSENAL_OS),
+		SwarmRole::Incentives => Some(&INCENTIVES),
+		SwarmRole::FirstPrinciples => Some(&FIRST_PRINCIPLES),
 
 		_ => None,
 	}
@@ -610,6 +630,12 @@ mod tests {
 			(SwarmRole::KillChain, KILL_CHAIN_ANALYSIS, "web_search"),
 			(SwarmRole::BuildChain, BUILD_CHAIN_ANALYSIS, "sam_lookup"),
 			(SwarmRole::ArsenalOs, ARSENAL_OS_ANALYSIS, "spc_chart"),
+			(SwarmRole::Incentives, INCENTIVES_ANALYSIS, "email_headers"),
+			(
+				SwarmRole::FirstPrinciples,
+				FIRST_PRINCIPLES_ENGINEERING,
+				"cargo_check",
+			),
 			(
 				SwarmRole::Aerospace,
 				AEROSPACE_ENGINEERING,
@@ -767,8 +793,9 @@ mod tests {
 		/// What the terse prose came to, with twelve specialists in its roster: the ceiling it held.
 		const TERSE_BYTES: usize = 2912;
 		/// What the names added to the roster cost, by which the ceiling was re-based: the eleven
-		/// of the first batch, and the four asked for on 2026-12-06 after them.
-		const ROSTER_BYTES: usize = 215;
+		/// of the first batch, the four asked for on 2026-12-06 after them, and the two asked
+		/// for on 2026-12-05 after those.
+		const ROSTER_BYTES: usize = 247;
 		let contract = MAYOR_SYSTEM_PROMPT;
 		let ratio = contract.len() * 100 / PRECOMPRESSION_BYTES;
 		assert!(
