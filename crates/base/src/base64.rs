@@ -1,7 +1,7 @@
 //! Standard base64 with padding: the form an image takes going into a prompt, and the form a
 //! generated image comes back in.
 
-pub(crate) fn encode(bytes: &[u8]) -> String {
+pub fn encode(bytes: &[u8]) -> String {
 	const ALPHABET: &[u8; 64] =
 		b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -30,7 +30,7 @@ pub(crate) fn encode(bytes: &[u8]) -> String {
 
 /// The bytes of standard base64. Whitespace is ignored, padding may be left off, and the
 /// URL-safe alphabet reads the same as the standard one.
-pub(crate) fn decode(text: &str) -> Result<Vec<u8>, String> {
+pub fn decode(text: &str) -> Result<Vec<u8>, String> {
 	fn value(byte: u8) -> Result<u8, String> {
 		Ok(match byte {
 			b'A'..=b'Z' => byte - b'A',

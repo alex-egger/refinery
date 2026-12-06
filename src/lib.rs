@@ -15,17 +15,6 @@
 //! - [`AnyError`] / [`Result`] — crate-wide error aliases
 //! - [`loop_v1`] — the agent harness subsystem
 
-/// Crate-wide boxed error type.
-pub type AnyError = Box<dyn std::error::Error + Send + Sync>;
-/// Crate-wide result type.
-pub type Result<T> = std::result::Result<T, AnyError>;
+pub use refinery_base::{AnyError, Result, install_tls_provider};
 
 pub mod loop_v1;
-
-/// Make `ring` the process-wide rustls cryptography provider. The crate builds its TLS on
-/// `ring` (see `Cargo.toml`), and every HTTP client, rig's included, needs the provider
-/// installed before it is built. Idempotent; `main` calls it, and so does every place that
-/// builds a client.
-pub fn install_tls_provider() {
-	let _ = rustls::crypto::ring::default_provider().install_default();
-}

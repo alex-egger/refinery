@@ -27,7 +27,7 @@ use rig::{
 };
 use tokio::process::{Child, Command};
 
-pub(crate) use crate::loop_v1::base::cache_dir;
+pub(crate) use refinery_base::cache_dir;
 
 /// The mistral.rs release the engine comes from, with the checksum GitHub reports for each file.
 /// An Intel Mac has no build.

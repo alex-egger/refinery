@@ -23,7 +23,8 @@ fn temp_package(label: &str) -> std::path::PathBuf {
 		"[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
 	)
 	.unwrap();
-	std::fs::write(root.join("build.rs"), "fn main() {}\n").unwrap();
+	std::fs::create_dir_all(root.join("crates/base")).unwrap();
+	std::fs::write(root.join("crates/base/build.rs"), "fn main() {}\n").unwrap();
 	std::fs::write(
 		root.join("src/lib.rs"),
 		"pub fn original() -> bool { true }\n",

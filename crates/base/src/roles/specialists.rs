@@ -3,6 +3,7 @@
 //! prompt and its method, and the pack tools its prompt names. Every table below that names a
 //! specialist is one expansion of [`for_each_specialist`].
 
+#[macro_export]
 macro_rules! for_each_specialist {
 	($callback:ident $(, $extra:tt)*) => {
 		$callback! { [ $($extra),* ]
@@ -167,7 +168,7 @@ macro_rules! for_each_specialist {
 		}
 	};
 }
-pub(crate) use for_each_specialist;
+pub use for_each_specialist;
 
 /// The whole `SwarmRole` enum, generated from the list: the site passes its four core variants, and every specialist variant arrives here.
 macro_rules! swarm_role_enum {
@@ -192,23 +193,23 @@ macro_rules! swarm_role_aliases {
 pub(crate) use swarm_role_aliases;
 
 /// Every role, generated from the list: the site passes the four core roles.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 macro_rules! swarm_role_every {
 	([{ $($core:tt)* }] $( $(#[$doc:meta])* ($variant:ident, $name:literal, $spec:ident, $method:ident, $skill:literal, $tools:ident, [$($alias:literal),* $(,)?]) ),* $(,)?) => {
 		&[ $($core)* $(Self::$variant,)* ]
 	};
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use swarm_role_every;
 
 /// The specialist or-pattern `is_specialist` matches.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 macro_rules! swarm_role_is_specialist {
 	([$self_:expr] $( $(#[$doc:meta])* ($variant:ident, $name:literal, $spec:ident, $method:ident, $skill:literal, $tools:ident, [$($alias:literal),* $(,)?]) ),* $(,)?) => {
 		matches!($self_, $(Self::$variant)|*)
 	};
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use swarm_role_is_specialist;
 
 /// Each role's canonical name, for `as_str`: the four core arms stay at the site.
@@ -260,6 +261,7 @@ macro_rules! canonical_role_names {
 pub(crate) use canonical_role_names;
 
 /// The specialist lookup's arms: each role to the `Specialist` const that describes it.
+#[macro_export]
 macro_rules! specialist_lookup {
 	([$role_:expr] $( $(#[$doc:meta])* ($variant:ident, $name:literal, $spec:ident, $method:ident, $skill:literal, $tools:ident, [$($alias:literal),* $(,)?]) ),* $(,)?) => {
 		match $role_ {
@@ -268,9 +270,10 @@ macro_rules! specialist_lookup {
 		}
 	};
 }
-pub(crate) use specialist_lookup;
+pub use specialist_lookup;
 
 /// The whole `ToolPackKind` enum, generated from the list: the site passes its three tier kinds, and every specialist's sandbox arrives here.
+#[macro_export]
 macro_rules! pack_kind_enum {
 	([{ $($core:tt)* }] $( $(#[$doc:meta])* ($variant:ident, $name:literal, $spec:ident, $method:ident, $skill:literal, $tools:ident, [$($alias:literal),* $(,)?]) ),* $(,)?) => {
 		/// The mutually exclusive sandboxes used by child subagents: three by tier, and one for each
@@ -282,9 +285,10 @@ macro_rules! pack_kind_enum {
 		}
 	};
 }
-pub(crate) use pack_kind_enum;
+pub use pack_kind_enum;
 
 /// The specialist arms of the pack compiler: each role to its kind and its tools.
+#[macro_export]
 macro_rules! pack_specialist_match {
 	([$role_:expr] $( $(#[$doc:meta])* ($variant:ident, $name:literal, $spec:ident, $method:ident, $skill:literal, $tools:ident, [$($alias:literal),* $(,)?]) ),* $(,)?) => {
 		match $role_ {
@@ -293,15 +297,16 @@ macro_rules! pack_specialist_match {
 		}
 	};
 }
-pub(crate) use pack_specialist_match;
+pub use pack_specialist_match;
 
 /// The built-in methods' index entries: each specialist carries the skill that is its method.
+#[macro_export]
 macro_rules! skill_builtin_entries {
 	([{ $($extra:tt)* }] $( $(#[$doc:meta])* ($variant:ident, $name:literal, $spec:ident, $method:ident, $skill:literal, $tools:ident, [$($alias:literal),* $(,)?]) ),* $(,)?) => {
 		&[ $(($skill, $method),)* $($extra)* ]
 	};
 }
-pub(crate) use skill_builtin_entries;
+pub use skill_builtin_entries;
 
 /// The role list the two `delegate_task` schemas carry, generated from the list: the site passes the five names before the specialists, `engineer` among them.
 macro_rules! delegate_schema_roles {
@@ -310,7 +315,7 @@ macro_rules! delegate_schema_roles {
 	};
 }
 /// The role `enum` of the two `delegate_task` schemas: every name the tool answers to.
-pub(crate) const DELEGATE_ROLE_ENUM: &[&str] = for_each_specialist!(delegate_schema_roles,
+pub const DELEGATE_ROLE_ENUM: &[&str] = for_each_specialist!(delegate_schema_roles,
 {
 	"research",
 	"polecat",

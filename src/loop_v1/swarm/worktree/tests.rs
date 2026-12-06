@@ -1000,7 +1000,8 @@ fn landing_rejects_real_source_fingerprint_drift_before_commit() {
 		"[package]\nname = \"drift\"\nversion = \"0.1.0\"\n",
 	)
 	.unwrap();
-	fs::write(crate_dir.join("build.rs"), "fn main() {}\n").unwrap();
+	fs::create_dir_all(crate_dir.join("crates/base")).unwrap();
+	fs::write(crate_dir.join("crates/base/build.rs"), "fn main() {}\n").unwrap();
 	fs::write(crate_dir.join("src/lib.rs"), "pub fn seed() {}\n").unwrap();
 	super::git::run_git(&repo_root, &["add", "-A", "--", "."]).unwrap();
 	super::git::run_git(&repo_root, &["commit", "-m", "seed package"]).unwrap();

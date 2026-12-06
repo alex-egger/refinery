@@ -107,9 +107,9 @@ impl BudgetConfig {
 #[derive(Debug)]
 pub struct SharedBudget {
 	pub(super) config: RwLock<BudgetConfig>,
-	pub(crate) session_cost_bits: AtomicU64,
-	pub(crate) session_tokens: AtomicU64,
-	pub(crate) last_exhausted_note: RwLock<Option<String>>,
+	pub session_cost_bits: AtomicU64,
+	pub session_tokens: AtomicU64,
+	pub last_exhausted_note: RwLock<Option<String>>,
 	pub(super) effective_active_tools: RwLock<Option<Vec<String>>>,
 }
 

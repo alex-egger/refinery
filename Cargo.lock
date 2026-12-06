@@ -3067,6 +3067,7 @@ dependencies = [
  "ratatui",
  "ratatui-core",
  "ratatui-crossterm",
+ "refinery-base",
  "regex",
  "reqwest",
  "rig",
@@ -3084,6 +3085,19 @@ dependencies = [
  "tui-markdown",
  "url",
  "x509-parser",
+]
+
+[[package]]
+name = "refinery-base"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "regex",
+ "rig",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

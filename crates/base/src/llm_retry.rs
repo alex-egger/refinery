@@ -8,8 +8,8 @@
 mod classify;
 mod pacer;
 
-pub(crate) use classify::{ClassifiedLlmError, LlmErrorKind, classify_llm_error};
-pub(crate) use pacer::GLOBAL_RATE_PACER;
+pub use classify::{ClassifiedLlmError, LlmErrorKind, classify_llm_error};
+pub use pacer::GLOBAL_RATE_PACER;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -17,7 +17,7 @@ const MIN_RETRY_DELAY: Duration = Duration::from_millis(1_200);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(90);
 
 /// Compute the sleep duration for `attempt` (`1..=max_retries`).
-pub(crate) fn compute_backoff_delay(info: &ClassifiedLlmError, attempt: u32) -> Duration {
+pub fn compute_backoff_delay(info: &ClassifiedLlmError, attempt: u32) -> Duration {
 	if let Some(hint) = info.retry_after_hint {
 		return (hint + Duration::from_millis(400)).clamp(MIN_RETRY_DELAY, MAX_RETRY_DELAY);
 	}

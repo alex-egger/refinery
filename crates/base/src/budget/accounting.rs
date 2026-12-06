@@ -7,7 +7,7 @@ use rig::{
 	message::{AssistantContent, ToolResultContent, UserContent},
 };
 
-use crate::loop_v1::model::TurnUsageSummary;
+use crate::usage::TurnUsageSummary;
 
 use super::config::SharedBudget;
 
@@ -67,7 +67,7 @@ impl SharedBudget {
 }
 
 /// Reduce a completed model turn's usage summary to the token and USD deltas to ledger.
-pub(super) fn step_usage(summary: &TurnUsageSummary) -> (u64, f64) {
+pub fn step_usage(summary: &TurnUsageSummary) -> (u64, f64) {
 	let step_tokens = summary
 		.total_tokens
 		.or_else(|| match (summary.input_tokens, summary.output_tokens) {
@@ -82,7 +82,7 @@ pub(super) fn step_usage(summary: &TurnUsageSummary) -> (u64, f64) {
 }
 
 /// Rough character/4 estimate of an Arc-backed chat history's token footprint.
-pub(super) fn estimate_arc_history_tokens(history: &[Arc<Message>]) -> usize {
+pub fn estimate_arc_history_tokens(history: &[Arc<Message>]) -> usize {
 	let mut chars = 0usize;
 	for msg in history {
 		match msg.as_ref() {

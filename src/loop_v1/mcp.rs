@@ -15,8 +15,7 @@ pub use spec::{DEFAULT_MCP_SERVERS, McpServerSpec};
 
 mod catalog;
 mod hub;
-#[path = "base/mcp/spec.rs"]
-mod spec;
+use refinery_base::spec;
 
 /// Normalize a configured server name into a stable identifier for the
 /// internal client/tool maps (safe for tool namespaces and lookups).

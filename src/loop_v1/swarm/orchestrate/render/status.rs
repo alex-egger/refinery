@@ -286,7 +286,8 @@ mod tests {
 			"[package]\nname='status-rev'\nversion='0.1.0'\n",
 		)
 		.unwrap();
-		std::fs::write(root.join("build.rs"), "fn main() {}\n").unwrap();
+		std::fs::create_dir_all(root.join("crates/base")).unwrap();
+		std::fs::write(root.join("crates/base/build.rs"), "fn main() {}\n").unwrap();
 		std::fs::write(root.join("src/lib.rs"), "pub fn before() {}\n").unwrap();
 		let tracker = VerificationTracker::new();
 		let verified = crate::loop_v1::build_info::source_revision_at(&root).unwrap();

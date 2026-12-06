@@ -17,7 +17,7 @@ impl Write for ByteCountWriter {
 }
 
 /// Byte length of `value` as serialized by `serde_json`, without allocating a `String`.
-pub(crate) fn json_serialized_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
+pub fn json_serialized_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
 	let mut counter = ByteCountWriter(0);
 	match serde_json::to_writer(&mut counter, value) {
 		Ok(()) => counter.0,

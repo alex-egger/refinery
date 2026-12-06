@@ -1,0 +1,48 @@
+//! The base everything else is built on: paths, model types, build provenance, retries, and
+//! the role table.
+
+/// Crate-wide boxed error type.
+pub type AnyError = Box<dyn std::error::Error + Send + Sync>;
+/// Crate-wide result type.
+pub type Result<T> = std::result::Result<T, AnyError>;
+
+/// Make `ring` the process-wide rustls cryptography provider. The crate builds its TLS on
+/// `ring` (see `Cargo.toml`), and every HTTP client, rig's included, needs the provider
+/// installed before it is built. Idempotent; `main` calls it, and so does every place that
+/// builds a client.
+pub fn install_tls_provider() {
+	let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
+mod autonomy;
+pub use autonomy::AutonomyEnvelope;
+
+pub mod base64;
+pub(crate) mod budget;
+pub use budget::accounting;
+pub use budget::config;
+pub mod build_info;
+mod cache_dir;
+pub use cache_dir::cache_dir;
+pub mod dates;
+mod json;
+pub use json::json_serialized_len;
+pub mod llm_retry;
+mod model_spec;
+pub use model_spec::{
+	ANTHROPIC_DEFAULT_MODEL, ANTHROPIC_MODELS, CHEAP_MODEL, DEFAULT_MODEL, GLM_5_3,
+	LOCAL_MODEL, ModelSpec, OPENAI_DEFAULT_MODEL, OPENAI_MODELS,
+};
+pub mod mcp;
+pub use mcp::spec;
+pub mod paths;
+mod roles;
+pub use roles::{
+	MAX_SWARM_DEPTH_CEILING, OrchestratorMode, SwarmConfig, SwarmRole, role_launch,
+	specialists,
+};
+mod usage;
+pub use usage::TurnUsageSummary;
+pub mod workspace;
+pub use workspace::WORKSPACE_ROOT;
+pub mod zip;

@@ -6,7 +6,7 @@ use std::{
 };
 
 /// Global adaptive pacer that smooths request bursts immediately following `HTTP 429` responses.
-pub(crate) static GLOBAL_RATE_PACER: LazyLock<AdaptiveRatePacer> =
+pub static GLOBAL_RATE_PACER: LazyLock<AdaptiveRatePacer> =
 	LazyLock::new(AdaptiveRatePacer::new);
 
 #[derive(Debug, Default)]
@@ -18,7 +18,7 @@ struct PacerInner {
 /// Smooths back-to-back LLM turn bursts after hitting a `429` by enforcing a brief
 /// decaying inter-request gap (`2s → 4s → 6s` on repeated 429s, halving on clean turns).
 #[derive(Debug, Default)]
-pub(crate) struct AdaptiveRatePacer {
+pub struct AdaptiveRatePacer {
 	inner: Mutex<PacerInner>,
 }
 

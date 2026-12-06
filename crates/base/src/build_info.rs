@@ -72,7 +72,7 @@ pub fn source_revision_at(package_root: &Path) -> Option<SourceRevision> {
 }
 
 /// Compute checkpoint provenance from an already-captured, complete package byte set.
-pub(crate) fn source_revision_from_captured<'a, I>(
+pub fn source_revision_from_captured<'a, I>(
 	package_root: &Path,
 	captured: I,
 ) -> Option<SourceRevision>
@@ -170,7 +170,7 @@ pub fn current(current_head: Option<&str>, native_tool_count: usize) -> BuildPro
 		}
 		_ => None,
 	};
-	let current_source = source_revision_at(Path::new(env!("CARGO_MANIFEST_DIR")));
+	let current_source = source_revision_at(Path::new(env!("REFINERY_SOURCE_ROOT")));
 	compare_revisions(
 		generated::BUILD_HEAD.map(str::to_string),
 		current_head.map(str::to_string),

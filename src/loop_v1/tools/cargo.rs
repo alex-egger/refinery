@@ -132,7 +132,8 @@ mod tests {
 			std::process::id()
 		));
 		std::fs::create_dir_all(dir.join("src")).unwrap();
-		std::fs::write(dir.join("build.rs"), "fn main() {}\n").unwrap();
+		std::fs::create_dir_all(dir.join("crates/base")).unwrap();
+		std::fs::write(dir.join("crates/base/build.rs"), "fn main() {}\n").unwrap();
 		std::fs::write(
 			dir.join("Cargo.toml"),
 			"[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
