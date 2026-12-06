@@ -20,12 +20,13 @@ pub(crate) mod slug;
 	reason = "every test takes its turn with the one installed file"
 )]
 mod tests;
+pub(crate) mod tool;
 
 use std::sync::Arc;
 
 use crate::loop_v1::{
+	decide::tool::{DecideArgs, decide_in},
 	memory::{Decision, Store, closed_reason, open_store},
-	tools::decide::{DecideArgs, decide_in},
 };
 
 pub(crate) use leaves::{LeafRunner, RealLeaves};

@@ -34,8 +34,6 @@
 //! - [`sam`]: SAM.gov's opportunities, registrations and exclusions, each call counted
 //!   against a day's (`sam_lookup`).
 //! - [`ach`]: the analysis of competing hypotheses in the file (`ach`).
-//! - [`decide`]: a decision weighed in the file — its options, its criteria and their
-//!   weights, a score per pair with its reason, the register and the points (`decide`).
 //! - [`host_audit`]: this host telling on itself, layer by layer, read-only (`host_audit`).
 //! - [`search`]: the web through several sources (`web_search`).
 //! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
@@ -72,7 +70,6 @@ mod data;
 pub(crate) mod data_env;
 mod datasheet;
 use refinery_base::dates;
-pub(crate) mod decide;
 pub(crate) mod diff;
 mod feeds;
 mod find_symbol;

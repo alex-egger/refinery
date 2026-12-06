@@ -4,7 +4,7 @@
 //! file and the answer cannot disagree.
 
 use crate::loop_v1::{
-	memory::Decision, tools::decide::weighing, tools::workspace::resolve_workspace_path,
+	decide::tool::weighing, memory::Decision, tools::workspace::resolve_workspace_path,
 };
 
 /// Where a decision's report is written, under the workspace.

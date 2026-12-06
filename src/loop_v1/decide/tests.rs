@@ -12,11 +12,9 @@ use std::{
 use super::leaves::LeafRun;
 use super::{LeafRunner, run_job};
 use crate::loop_v1::{
+	decide::tool::{DecideArgs, decide_in},
 	memory::{Store, TAKEN, install_for_tests, reset_for_tests},
-	tools::{
-		decide::{DecideArgs, decide_in},
-		workspace::{SwarmTaskContext, with_task_workspace},
-	},
+	tools::workspace::{SwarmTaskContext, with_task_workspace},
 };
 
 /// The question the fake leaves work on.
