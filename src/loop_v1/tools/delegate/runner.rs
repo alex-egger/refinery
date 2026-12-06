@@ -268,11 +268,7 @@ async fn drive_subagent_execution_inner(
 	{
 		r.status = "running".to_string();
 	}
-	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Started {
-		id: task_id,
-		role: role.to_string(),
-		model: model_spec.to_string(),
-	});
+	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Started { id: task_id });
 
 	let start = Instant::now();
 	let role_preamble = crate::loop_v1::swarm::subagent_role_preamble(
@@ -313,8 +309,6 @@ async fn drive_subagent_execution_inner(
 
 			let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Progress {
 				id: task_id,
-				turn,
-				max_turns,
 				delta_tokens,
 				delta_cached_tokens,
 				delta_cost_usd,
@@ -534,11 +528,7 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 		landed_revision: None,
 		required_tools: Vec::new(),
 	});
-	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Queued {
-		id: task_id,
-		role: brief.label.to_string(),
-		model: model_spec.to_string(),
-	});
+	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Queued { id: task_id });
 
 	// Cancellation and steering ride the same handles a delegated worker's do, so `/tasks` can
 	// reach a side that will not end.
@@ -564,11 +554,7 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	{
 		r.status = "running".to_string();
 	}
-	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Started {
-		id: task_id,
-		role: brief.label.to_string(),
-		model: model_spec.to_string(),
-	});
+	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Started { id: task_id });
 
 	let steer_shared = Arc::new(tokio::sync::Mutex::new(steer_rx));
 	let on_step: Arc<dyn Fn(BudgetStepEvent) + Send + Sync> = Arc::new(move |ev| match ev {

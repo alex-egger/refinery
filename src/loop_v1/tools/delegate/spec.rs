@@ -748,11 +748,7 @@ pub(super) fn prepare_subagent_launch(
 		));
 	}
 
-	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Queued {
-		id: task_id,
-		role: role.to_string(),
-		model: model_spec.to_string(),
-	});
+	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Queued { id: task_id });
 
 	Ok(PreparedSubagent {
 		task_id,

@@ -365,24 +365,19 @@ async fn subagent_steering_mechanism_transmits_directive() {
 async fn subagent_notification_broadcasts_events() {
 	let mut sub = subscribe_subagent_events();
 	let target_id = 910_100;
-	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Queued {
-		id: target_id,
-		role: "research".to_string(),
-		model: "cheap".to_string(),
-	});
+	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Queued { id: target_id });
 
-	let found_role = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+	let found = tokio::time::timeout(std::time::Duration::from_secs(1), async {
 		loop {
-			if let Ok(SubagentNotification::Queued { id, role, .. }) = sub.recv().await
+			if let Ok(SubagentNotification::Queued { id }) = sub.recv().await
 				&& id == target_id
 			{
-				break role;
+				break;
 			}
 		}
 	})
-	.await
-	.expect("expected matching Queued notification");
-	assert_eq!(found_role, "research");
+	.await;
+	assert!(found.is_ok(), "expected matching Queued notification");
 }
 
 #[test]
