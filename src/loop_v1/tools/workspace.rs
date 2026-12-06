@@ -19,6 +19,7 @@ mod verify;
 
 pub(crate) use anchors::*;
 
+pub(crate) use crate::loop_v1::base::WORKSPACE_ROOT;
 #[cfg(test)]
 pub(crate) use context::with_interactive_session;
 pub(crate) use context::{
@@ -54,12 +55,10 @@ use std::fs;
 use std::sync::atomic::Ordering;
 
 use std::{
-	env,
 	path::PathBuf,
 	sync::{Arc, LazyLock},
 };
 
-use crate::loop_v1::paths::CanonicalizeExt;
 use crate::loop_v1::session::current_session_workspace;
 pub(crate) use crate::loop_v1::swarm::worktree::TaskScope;
 
@@ -109,13 +108,6 @@ pub(crate) fn content_revision(content: &str) -> String {
 	format!("{:016x}", fnv1a64(content.as_bytes()))
 }
 
-/// Canonical root directory of the active workspace, captured on first tool access.
-pub(crate) static WORKSPACE_ROOT: LazyLock<PathBuf> = LazyLock::new(|| {
-	env::current_dir()
-		.and_then(|p| p.canonicalize_plain())
-		.expect("failed to resolve canonical workspace root")
-});
-
 /// Global tracker recording modified Rust/Cargo files awaiting `cargo_check` + `cargo_test`.
 pub(crate) static WORKSPACE_VERIFY: LazyLock<Arc<VerificationTracker>> =
 	LazyLock::new(|| Arc::new(VerificationTracker::new()));
@@ -155,6 +147,8 @@ pub(crate) fn active_verify_tracker() -> Arc<VerificationTracker> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::loop_v1::paths::CanonicalizeExt;
+	use std::env;
 
 	#[test]
 	fn content_revision_is_fixed_width_stable_and_content_sensitive() {
