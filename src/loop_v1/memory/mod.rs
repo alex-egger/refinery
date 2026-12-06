@@ -19,6 +19,7 @@ mod notes;
 mod source_tools;
 mod sources;
 mod tools;
+mod watches;
 
 pub(crate) use ach::AchMatrix;
 // The cells are named by the tests that build a matrix by hand; the code passes the matrix whole.
@@ -29,6 +30,7 @@ pub(crate) use ledger::{LedgerHook, ToolMarks};
 pub(crate) use source_tools::{SourceOpen, SourceSearch};
 pub(crate) use sources::{NewSource, Origin, Source, Stored, Unit, blocks, pattern};
 pub(crate) use tools::{Recall, RecallArgs, Remember, recall_in};
+pub(crate) use watches::{Seen, Watch, WatchKind};
 
 use std::{
 	collections::HashMap,

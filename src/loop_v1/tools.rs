@@ -38,6 +38,8 @@
 //! - [`search`]: the web through several sources (`web_search`).
 //! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
 //! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
+//! - [`watch`]: a feed, a page or a query read again on its own, with what is new kept
+//!   (`watch`).
 //! - [`library`]: files of the workspace kept as sources (`library_add`, `library_search`) and a
 //!   window of a spreadsheet (`xlsx_read`).
 //! - [`image_read`]: what a picture of the workspace shows, said by a model that sees.
@@ -94,6 +96,7 @@ mod spc;
 #[cfg(test)]
 mod tests_workflow;
 mod tool_pack;
+pub(crate) mod watch;
 mod wayback;
 mod web;
 pub(crate) mod workspace;
@@ -130,7 +133,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 69;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 70;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -196,6 +199,7 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"wayback_fetch",
 	"wayback_lookup",
 	"feed_read",
+	"watch",
 	"library_search",
 	"library_add",
 	"xlsx_read",
@@ -538,6 +542,10 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 			json_serialized_len(&rig::tool::tool_definition(&rss::FeedRead)),
 		);
 		m.insert(
+			"watch",
+			json_serialized_len(&rig::tool::tool_definition(&watch::WatchTool)),
+		);
+		m.insert(
 			"library_search",
 			json_serialized_len(&rig::tool::tool_definition(&library::LibrarySearch)),
 		);
@@ -808,6 +816,7 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(wayback::WaybackFetch)
 		.tool(wayback::WaybackLookup)
 		.tool(rss::FeedRead)
+		.tool(watch::WatchTool)
 		.tool(library::LibrarySearch)
 		.tool(library::LibraryAdd)
 		.tool(library::XlsxRead)

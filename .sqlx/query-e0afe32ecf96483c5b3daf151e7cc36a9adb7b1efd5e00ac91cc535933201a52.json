@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tINSERT INTO watches (name, kind, target, site, interval_minutes, created_at)\n\t\t\tVALUES (?1, ?2, ?3, ?4, ?5, ?6)\n\t\t\tON CONFLICT (name) DO NOTHING\n\t\t\tRETURNING id\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e0afe32ecf96483c5b3daf151e7cc36a9adb7b1efd5e00ac91cc535933201a52"
+}

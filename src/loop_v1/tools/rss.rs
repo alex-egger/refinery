@@ -63,21 +63,21 @@ impl Tool for FeedRead {
 
 /// One item of a feed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Item {
-	title: String,
+pub(super) struct Item {
+	pub(super) title: String,
 	/// Where it points, when it points somewhere.
-	link: Option<String>,
-	text: String,
+	pub(super) link: Option<String>,
+	pub(super) text: String,
 	/// When it was published, as the feed says it, in one form.
-	at: String,
+	pub(super) at: String,
 }
 
 /// A feed and its items, whichever kind wrote them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Feed {
-	kind: &'static str,
-	title: String,
-	items: Vec<Item>,
+pub(super) struct Feed {
+	pub(super) kind: &'static str,
+	pub(super) title: String,
+	pub(super) items: Vec<Item>,
 }
 
 /// A feed as RSS 2.0, RSS 1.0 or Atom writes it.
@@ -176,38 +176,45 @@ fn parse(xml: &str) -> Result<Feed, String> {
 	Ok(Feed { kind, title, items })
 }
 
-/// The tool's answer, for the feed at `address`.
-pub(crate) async fn read_in(args: &FeedReadArgs) -> Result<String, ToolExecutionError> {
-	let url = parse_http_url(&args.url)?;
-	let limit = args.limit.unwrap_or(DEFAULT_ITEMS).clamp(1, MAX_ITEMS);
+/// The feed at `address`, fetched and parsed, with nothing kept: `feed_read` keeps its items in
+/// `answer_text`, and `watch` keeps only the ones it has not seen.
+pub(super) async fn parse_feed(address: &Url) -> Result<Feed, ToolExecutionError> {
 	let answer = http::get(
-		&url,
-		"application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5",
+		address,
+		"application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, \
+		 */*;q=0.5",
 		&[],
 	)
 	.await?;
 	if !answer.ok() {
 		return Err(http::refused(&answer));
 	}
-	let feed = parse(&String::from_utf8_lossy(&answer.body)).map_err(|error| {
+	parse(&String::from_utf8_lossy(&answer.body)).map_err(|error| {
 		ToolExecutionError::other(format!(
 			"{} is not a feed: {error}",
-			url.host_str().unwrap_or("")
+			address.host_str().unwrap_or("")
 		))
-	})?;
+	})
+}
+
+/// The tool's answer, for the feed at `address`.
+pub(crate) async fn read_in(args: &FeedReadArgs) -> Result<String, ToolExecutionError> {
+	let url = parse_http_url(&args.url)?;
+	let limit = args.limit.unwrap_or(DEFAULT_ITEMS).clamp(1, MAX_ITEMS);
+	let feed = parse_feed(&url).await?;
 	let store = open_store();
 	Ok(answer_text(&feed, &url, limit, store.as_deref()).await)
 }
 
 /// How an item stands in the file: kept now, kept by an earlier read, or not kept.
-enum Kept {
+pub(super) enum Kept {
 	Now(i64),
 	Already(i64),
 	None,
 }
 
 /// Keep an item, unless a read within the day kept it.
-async fn keep_item(
+pub(super) async fn keep_item(
 	store: &crate::loop_v1::memory::Store,
 	feed: &Url,
 	link: &str,

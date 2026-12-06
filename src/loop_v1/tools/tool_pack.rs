@@ -12,7 +12,7 @@ use super::{
 	ach, advisory, ast_query, attack, cargo, checkpoint, code_context, country, data,
 	datasheet, delegate, diff, feeds, find_symbol, fs_read, fs_write, grep, image_read,
 	inspect_crate, ioc, library, mail, osint, osint_lookup, outline, pdf, public_record,
-	refactor, rss, sam, sanctions, search, shell, spc, wayback, web,
+	refactor, rss, sam, sanctions, search, shell, spc, watch, wayback, web,
 };
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
@@ -920,6 +920,7 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"wayback_fetch" => server.tool(wayback::WaybackFetch),
 		"wayback_lookup" => server.tool(wayback::WaybackLookup),
 		"feed_read" => server.tool(rss::FeedRead),
+		"watch" => server.tool(watch::WatchTool),
 		"library_search" => server.tool(library::LibrarySearch),
 		"library_add" => server.tool(library::LibraryAdd),
 		"xlsx_read" => server.tool(library::XlsxRead),

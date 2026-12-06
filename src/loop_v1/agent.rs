@@ -458,6 +458,18 @@ impl AgentLoop {
 		let mut frame_timer = time::interval(Duration::from_millis(33));
 		frame_timer.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
 		let mut subagent_events = crate::loop_v1::tools::delegate::subscribe_subagent_events();
+		// The watches that are due run on their own tick, in a task, and land as a card. `0`
+		// turns the tick off, so the interval exists only when one is wanted; the first tick of
+		// an interval is immediate, and the first look waits the interval out instead.
+		let mut watch_tick = (self.env.watch.interval_minutes > 0).then(|| {
+			let mut tick = time::interval(Duration::from_secs(
+				u64::from(self.env.watch.interval_minutes) * 60,
+			));
+			tick.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+			tick
+		});
+		let mut watch_first_tick = watch_tick.is_some();
+		let (watch_tx, mut watch_rx) = mpsc::unbounded_channel::<String>();
 
 		'session: loop {
 			if let Some(toggle) = pending_mcp.take() {
@@ -633,6 +645,34 @@ impl AgentLoop {
 							}
 						}
 						swarm_commands::prune_job_handles();
+						dirty = true;
+					}
+
+					_ = async {
+						watch_tick.as_mut().expect("guarded").tick().await
+					}, if watch_tick.is_some() => {
+						if watch_first_tick {
+							watch_first_tick = false;
+						} else if let Some(store) = crate::loop_v1::memory::open_store() {
+							// Nothing runs while no memory file is open or no watch exists, and a
+							// run that is already going is not started twice.
+							let sender = watch_tx.clone();
+							tokio::spawn(async move {
+								if let Some(card) =
+									crate::loop_v1::tools::watch::run_due_card(store).await
+								{
+									let _ = sender.send(card);
+								}
+							});
+						}
+					}
+
+					Some(card) = watch_rx.recv() => {
+						tui.set_output_session(tui.workbench().active_id());
+						tui.commit_system_note(
+							"watch",
+							card.lines().map(|line| Line::from(line.to_string())).collect(),
+						)?;
 						dirty = true;
 					}
 

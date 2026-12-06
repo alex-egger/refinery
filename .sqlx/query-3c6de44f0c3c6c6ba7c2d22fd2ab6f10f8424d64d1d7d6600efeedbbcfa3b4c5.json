@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT id, name, kind AS \"kind: WatchKind\", target, site, interval_minutes,\n\t\t\t       last_run, last_volume\n\t\t\tFROM watches\n\t\t\tORDER BY name\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "kind: WatchKind",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "target",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "target"
+          }
+        }
+      },
+      {
+        "name": "site",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "site"
+          }
+        }
+      },
+      {
+        "name": "interval_minutes",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "interval_minutes"
+          }
+        }
+      },
+      {
+        "name": "last_run",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "last_run"
+          }
+        }
+      },
+      {
+        "name": "last_volume",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "last_volume"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3c6de44f0c3c6c6ba7c2d22fd2ab6f10f8424d64d1d7d6600efeedbbcfa3b4c5"
+}
