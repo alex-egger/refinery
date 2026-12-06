@@ -60,7 +60,7 @@ pub struct PaletteCommand {
 	pub action: WorkbenchAction,
 }
 
-pub fn palette_commands() -> [PaletteCommand; 14] {
+pub fn palette_commands() -> [PaletteCommand; 15] {
 	[
 		PaletteCommand {
 			label: "/help",
@@ -135,6 +135,12 @@ pub fn palette_commands() -> [PaletteCommand; 14] {
 			action: WorkbenchAction::Command("/ach".to_string()),
 		},
 		PaletteCommand {
+			label: "/watch",
+			command: "/watch",
+			hint: "watches and a run",
+			action: WorkbenchAction::Command("/watch".to_string()),
+		},
+		PaletteCommand {
 			label: "/usage",
 			command: "/usage",
 			hint: "spend and refusals",
@@ -170,6 +176,7 @@ mod tests {
 			"/memory",
 			"/sources",
 			"/ach",
+			"/watch",
 			"/usage",
 			"/v",
 		] {

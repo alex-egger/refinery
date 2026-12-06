@@ -280,6 +280,26 @@ pub(crate) async fn hits_for(
 	backend.run(query, site, None, limit, endpoints, keys).await
 }
 
+/// Which source [`hits_for`] would ask, by name, for a tool that says which source answered.
+pub(crate) fn auto_backend_name(keys: &Keys) -> &'static str {
+	[Backend::Brave, Backend::Tavily]
+		.into_iter()
+		.find(|backend| backend.key().is_some_and(|key| keys.get(key).is_some()))
+		.unwrap_or(Backend::DuckDuckGo)
+		.name()
+}
+
+/// The articles of GDELT's DOC API, for another tool: `watch` keeps the new ones and a volume
+/// line by day.
+pub(crate) async fn gdelt_hits(
+	query: &str,
+	site: Option<&str>,
+	limit: usize,
+	endpoints: &Endpoints,
+) -> Result<Vec<Hit>, ToolExecutionError> {
+	gdelt(query, site, limit, endpoints).await
+}
+
 fn cut(text: &str, max: usize) -> String {
 	let mut cut: String = text.chars().take(max).collect();
 	if cut.chars().count() < text.chars().count() {

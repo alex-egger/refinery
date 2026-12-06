@@ -307,6 +307,15 @@ mod parsing_tests {
 			parse_slash_command("/ach rate 3 2 1 -2 last week's tracks"),
 			ParsedCommand::Ach("rate 3 2 1 -2 last week's tracks")
 		);
+		assert_eq!(parse_slash_command("/watch"), ParsedCommand::Watch(""));
+		assert_eq!(
+			parse_slash_command("/watch run"),
+			ParsedCommand::Watch("run")
+		);
+		assert_eq!(
+			parse_slash_command("/watch run coastguard"),
+			ParsedCommand::Watch("run coastguard")
+		);
 		assert_eq!(
 			parse_slash_command("/tasks cancel 3"),
 			ParsedCommand::Tasks("cancel 3")

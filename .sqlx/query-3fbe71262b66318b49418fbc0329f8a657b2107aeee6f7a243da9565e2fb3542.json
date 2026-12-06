@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\t\tINSERT INTO watch_items (watch_id, key, title, url, published_at, seen_at)\n\t\t\t\tVALUES (?1, ?2, ?3, ?4, ?5, ?6)\n\t\t\t\tON CONFLICT (watch_id, key) DO NOTHING\n\t\t\t\tRETURNING id\n\t\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "watch_items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3fbe71262b66318b49418fbc0329f8a657b2107aeee6f7a243da9565e2fb3542"
+}

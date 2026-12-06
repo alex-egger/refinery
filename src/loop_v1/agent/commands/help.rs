@@ -74,6 +74,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("/watch [run [name]]   ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — the watches and when each is next due; run one, or everything due",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("/usage                   ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — what this run's model calls took, and what was refused",

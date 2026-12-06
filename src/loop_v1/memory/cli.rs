@@ -10,7 +10,7 @@ use crate::{
 	Result,
 	loop_v1::{
 		memory::{Note, Store, cite::check, counted, memory_file},
-		tools::workspace::WORKSPACE_ROOT,
+		tools::{watch, workspace::WORKSPACE_ROOT},
 		tui::theme::format_tokens,
 	},
 };
@@ -21,6 +21,8 @@ const HELP: &str = "refinery memory: the notes kept for later sessions, the ledg
 	refinery memory list [N]         the N latest notes, 50 unless named\n  \
 	refinery memory forget <id>      remove one note\n  \
 	refinery memory sources [N]      the N latest sources kept, 30 unless named\n  \
+	refinery memory watch            the watches, and when each is next due\n  \
+	refinery memory watch run [name] run one watch, or everything that is due\n  \
 	refinery memory check <file>    a report's [S#] citations and quotations, against them\n\n\
 	The file is the one a run keeps for this workspace, the current directory.";
 
@@ -93,6 +95,25 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 				print!("{text}");
 			}
 		}
+		"watch" => match args.get(1).map(String::as_str) {
+			Some("run") => {
+				let text = match args.get(2).map(String::as_str).filter(|n| !n.is_empty()) {
+					Some(name) => watch::run_named_text(&store, name)
+						.await
+						.unwrap_or_else(|error| error.to_string()),
+					None => watch::run_due_text(&store).await,
+				};
+				print!("{text}");
+			}
+			Some(_) => {
+				eprintln!("{HELP}");
+				return Ok(ExitCode::FAILURE);
+			}
+			None => {
+				let said = watch::list_text(&store, watch::unix_now()).await;
+				print!("{}", said.unwrap_or_else(|error| error.to_string()));
+			}
+		},
 		"check" if args.len() == 2 => {
 			let text = std::fs::read_to_string(&args[1])
 				.map_err(|error| format!("cannot read '{}': {error}", args[1]))?;

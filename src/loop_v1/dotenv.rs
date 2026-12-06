@@ -122,6 +122,22 @@ impl Default for MemoryConfig {
 	}
 }
 
+/// How often the agent loop runs the watches that are due, while the TUI is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct WatchConfig {
+	/// Minutes between looks; `0` turns the tick off, and nothing runs on its own.
+	pub interval_minutes: u32,
+}
+
+impl Default for WatchConfig {
+	fn default() -> Self {
+		Self {
+			interval_minutes: 15,
+		}
+	}
+}
+
 /// A key for each lookup that can use one. Every lookup works without its key and says which
 /// source answered; a key adds one, or lifts a limit.
 ///
@@ -296,6 +312,9 @@ pub struct Env {
 	/// Keys for the lookups that can use one (`[keys]` in a config file).
 	#[serde(default)]
 	pub keys: Keys,
+	/// How often the loop runs the watches that are due (`[watch]` in a config file).
+	#[serde(default)]
+	pub watch: WatchConfig,
 }
 
 /// Where this OS keeps the user's refinery configuration: `%APPDATA%\refinery`,
@@ -671,6 +690,18 @@ mod tests {
 				.as_deref(),
 			Some("some-image-model")
 		);
+	}
+
+	#[test]
+	fn the_watch_tick_is_fifteen_minutes_until_the_file_says_otherwise() {
+		let base = "personal = \"sk-ok\"\nor_url = \"https://example.com/v1\"";
+		assert_eq!(Env::from_toml_str(base).unwrap().watch.interval_minutes, 15);
+		let off =
+			Env::from_toml_str(&format!("{base}\n\n[watch]\ninterval_minutes = 0")).unwrap();
+		assert_eq!(off.watch.interval_minutes, 0, "zero turns the tick off");
+		let slow =
+			Env::from_toml_str(&format!("{base}\n\n[watch]\ninterval_minutes = 90")).unwrap();
+		assert_eq!(slow.watch.interval_minutes, 90);
 	}
 
 	#[test]

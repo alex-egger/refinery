@@ -52,6 +52,7 @@ mod summary;
 mod tasks;
 #[cfg(test)]
 mod tests;
+mod watch;
 
 #[allow(unused_imports)]
 #[cfg(test)]
@@ -161,6 +162,7 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Usage => memory::handle_usage_command(tui).await?,
 		ParsedCommand::Sources(arg) => sources::handle_sources_command(tui, arg).await?,
 		ParsedCommand::Ach(arg) => ach::handle_ach_command(tui, arg).await?,
+		ParsedCommand::Watch(arg) => watch::handle_watch_command(tui, arg).await?,
 		ParsedCommand::Status => status::handle_status_command(tui)?,
 		ParsedCommand::Tools => {
 			let mcp_label = if mcp_connected.is_empty() {
