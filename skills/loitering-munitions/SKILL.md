@@ -40,6 +40,7 @@ description: A loitering munition family as published, what a munition costs aga
 
 - `pdf_read` for a document in the workspace, `web_fetch` for one on the web. What `web_fetch` keeps is a source with a number: cite it as `[S12]`.
 - What was fetched before: `source_search` finds it and `source_open` reads it.
+- `image_read` looks at a picture in the workspace — a photo of a munition, a scan of a fact sheet — and answers a question about it. On a provider it spends one call of the session's model, and what it says is a model's reading, which can be wrong.
 
 ## Rules
 
