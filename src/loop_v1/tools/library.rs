@@ -125,7 +125,7 @@ mod tests {
 			.connect("sqlite::memory:")
 			.await
 			.unwrap();
-		sqlx::migrate!().run(&pool).await.unwrap();
+		crate::loop_v1::memory::MIGRATOR.run(&pool).await.unwrap();
 		let store = Arc::new(Store::on(pool, "/work/app"));
 		crate::loop_v1::memory::install_for_tests(Arc::clone(&store));
 		store

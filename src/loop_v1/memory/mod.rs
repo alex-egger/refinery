@@ -80,6 +80,10 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// Tabs and workers record at once, so a few connections are kept open.
 const CONNECTIONS: u32 = 4;
 
+/// The migrations, named once: `Store::open` and the tests that build a pool bring it up
+/// with this.
+pub(crate) static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
+
 /// Who a note is for: this workspace, or every one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(rename_all = "snake_case")]
@@ -247,7 +251,7 @@ impl Store {
 			.max_connections(CONNECTIONS)
 			.connect_with(options)
 			.await?;
-		sqlx::migrate!().run(&pool).await?;
+		MIGRATOR.run(&pool).await?;
 		Ok(Self::on(pool, workspace))
 	}
 
