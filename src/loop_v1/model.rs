@@ -74,7 +74,11 @@ pub fn build_agent(
 		.add_hook(
 			BudgetEnforcementHook::orchestrator_active_session_for_model(model_spec.clone()),
 		)
-		.add_hook(PermissionHook::new(tool_server))
+		.add_hook(
+			PermissionHook::new(tool_server).with_line("image_gen", |args| {
+				crate::loop_v1::image::approval("image_gen", args)
+			}),
+		)
 		.add_hook(LedgerHook::new("root", model_spec))
 		.build()
 }
