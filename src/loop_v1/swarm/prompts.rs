@@ -56,6 +56,7 @@ pub(crate) fn mayor_allowed_tool_names(cfg: &SwarmConfig) -> Vec<String> {
 		"checkpoint_workspace",
 		"delegate_task",
 		"swarm_orchestrate",
+		"escalate_blocker",
 	]
 	.into_iter()
 	.map(str::to_string)

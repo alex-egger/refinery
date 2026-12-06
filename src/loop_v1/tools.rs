@@ -87,7 +87,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 37;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 38;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -110,6 +110,7 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"find_symbol",
 	"delegate_task",
 	"swarm_orchestrate",
+	"escalate_blocker",
 	"cargo_check",
 	"cargo_fmt",
 	"cargo_test",
@@ -191,6 +192,7 @@ pub(crate) const MAYOR_NATIVE_TOOL_NAMES: &[&str] = &[
 	"checkpoint_workspace",
 	"delegate_task",
 	"swarm_orchestrate",
+	"escalate_blocker",
 	"web_fetch",
 	"docs_search",
 	"csv_profile",
@@ -556,6 +558,7 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(find_symbol::FindSymbol)
 		.tool(delegate::DelegateTask)
 		.tool(SwarmOrchestrate)
+		.tool(EscalateBlocker)
 		.tool(cargo::CargoCheck)
 		.tool(cargo::CargoFmt)
 		.tool(cargo::CargoTest)

@@ -83,7 +83,7 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
    keep the JSON schema minimal, resolve every path via
    `tools::workspace::resolve_workspace_path`, and never read/write real credential files
    (`.env`, `.env.toml`, `config.json`, keys) through tools. Register it in
-   `ToolRegistry::new_with_progress` and update `NATIVE_TOOL_COUNT` (currently **37**), then add
+   `ToolRegistry::new_with_progress` and update `NATIVE_TOOL_COUNT` (currently **38**), then add
    its name to a pack in `tools/tool_pack.rs` if a role should have it.
 4. **Add focused tests** in a local `#[cfg(test)] mod tests` (or `tests_workflow.rs` for
    cross-tool behavior). Prefer temp directories with RAII cleanup over mutating the host.
