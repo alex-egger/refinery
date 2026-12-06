@@ -3,8 +3,8 @@
 //! [`PermissionHook`] asks the user before any of them runs, unless they have already answered
 //! for that tool. An answer holds for the run; it is never written to disk.
 //!
-//! The parts: [`classes`] says what each tool is (its class, its verb), [`rules`] holds the
-//! answers of this run, [`summary`] the one line about a call's arguments.
+//! The parts: the base's `tool_class` says what each tool is (its class, its verb), [`rules`]
+//! holds the answers of this run, [`summary`] the one line about a call's arguments.
 
 use std::time::Duration;
 
@@ -14,11 +14,10 @@ use rig::{
 	effect::EffectKind,
 };
 
-mod classes;
 mod rules;
 mod summary;
 
-pub(crate) use classes::{Group, PermissionClass, class_of, verb};
+pub(crate) use refinery_base::{Group, PermissionClass, SHELL, class_of, verb};
 pub(crate) use rules::{Rule, answer, answered, class_rule, forget, rule_for};
 use summary::summary;
 
@@ -28,9 +27,6 @@ use crate::loop_v1::{
 };
 
 use super::approval::{ApprovalDecision, approve_tool_requests, request_tool_approval};
-
-/// The one tool with a prompt of its own. It is arbitrary, so it asks every time.
-pub(crate) const SHELL: &str = "shell";
 
 /// How long a call waits for the user's answer. A person has to read it; past this it is refused.
 const APPROVAL_WAIT: Duration = Duration::from_secs(600);

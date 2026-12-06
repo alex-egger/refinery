@@ -1,14 +1,14 @@
 //! What each tool does to a workspace: its class (it reads, it changes files, it runs commands
 //! or other agents, or it reaches the network), and the words the prompt uses for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum PermissionClass {
+pub enum PermissionClass {
 	Read,
 	Write,
 	Run,
 	Network,
 }
 
-pub(super) const CLASSES: [PermissionClass; 4] = [
+pub const CLASSES: [PermissionClass; 4] = [
 	PermissionClass::Read,
 	PermissionClass::Write,
 	PermissionClass::Run,
@@ -16,7 +16,7 @@ pub(super) const CLASSES: [PermissionClass; 4] = [
 ];
 
 impl PermissionClass {
-	pub(crate) fn label(self) -> &'static str {
+	pub fn label(self) -> &'static str {
 		match self {
 			Self::Read => "read",
 			Self::Write => "write",
@@ -26,7 +26,7 @@ impl PermissionClass {
 	}
 
 	/// The class as `/permissions` names it: one of the four, or all of them.
-	pub(crate) fn group(word: &str) -> Option<Group> {
+	pub fn group(word: &str) -> Option<Group> {
 		match word.trim().to_ascii_lowercase().as_str() {
 			"read" | "reads" => Some(Group::Class(Self::Read)),
 			"write" | "writes" | "edit" | "edits" => Some(Group::Class(Self::Write)),
@@ -40,11 +40,14 @@ impl PermissionClass {
 
 /// What a `/permissions` answer is about: one class, a tool by name, or everything.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Group {
+pub enum Group {
 	Class(PermissionClass),
 	Tool(String),
 	All,
 }
+
+/// The one tool with a prompt of its own. It is arbitrary, so it asks every time.
+pub const SHELL: &str = "shell";
 
 /// What a call does, in the order the prompt names it.
 const CLASS_TABLE: &[(&str, PermissionClass)] = &[
@@ -127,7 +130,7 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 ];
 
 /// The class of a tool of ours. A tool from an MCP server has none here.
-pub(crate) fn class_of(tool: &str) -> Option<PermissionClass> {
+pub fn class_of(tool: &str) -> Option<PermissionClass> {
 	CLASS_TABLE
 		.iter()
 		.find(|(name, _)| *name == tool)
@@ -216,7 +219,7 @@ const VERBS: &[(&str, &str)] = &[
 	("decide", "weigh the options of"),
 ];
 
-pub(crate) fn verb(tool: &str, class: PermissionClass) -> &'static str {
+pub fn verb(tool: &str, class: PermissionClass) -> &'static str {
 	VERBS
 		.iter()
 		.find(|(name, _)| *name == tool)
@@ -231,22 +234,7 @@ pub(crate) fn verb(tool: &str, class: PermissionClass) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-	use super::super::SHELL;
 	use super::*;
-	use crate::loop_v1::catalog::ROOT_NATIVE_TOOL_NAMES;
-
-	#[test]
-	fn every_tool_of_ours_has_a_class() {
-		let mut unclassified = Vec::new();
-		for name in ROOT_NATIVE_TOOL_NAMES.iter().copied() {
-			if class_of(name).is_none() {
-				unclassified.push(name);
-			}
-		}
-		assert!(unclassified.is_empty(), "{unclassified:?}");
-		assert_eq!(class_of(SHELL), Some(PermissionClass::Run));
-		assert_eq!(class_of("some_mcp_tool"), None);
-	}
 
 	#[test]
 	fn every_class_has_a_group_name() {

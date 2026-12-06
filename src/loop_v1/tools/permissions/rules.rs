@@ -7,7 +7,7 @@ use std::{
 };
 
 use super::SHELL;
-use super::classes::{CLASSES, Group, PermissionClass};
+use refinery_base::{CLASSES, Group, PermissionClass};
 /// What happens when the root model calls a tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Rule {

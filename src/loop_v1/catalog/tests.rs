@@ -3,6 +3,7 @@ use crate::loop_v1::mcp::{DEFAULT_MCP_SERVERS, McpServerSpec};
 use crate::loop_v1::model::ModelSpec;
 use crate::loop_v1::swarm::{OrchestratorMode, SwarmConfig};
 use crate::loop_v1::tools::workspace;
+use refinery_base::{PermissionClass, SHELL, class_of};
 
 fn tool_names(role: &str) -> Vec<String> {
 	build_subagent_tool_server(role)
@@ -452,4 +453,17 @@ fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
 		);
 	}
 	assert!(pack_mountable.contains(&"escalate_blocker"));
+}
+
+#[test]
+fn every_tool_of_ours_has_a_class() {
+	let mut unclassified = Vec::new();
+	for name in ROOT_NATIVE_TOOL_NAMES.iter().copied() {
+		if class_of(name).is_none() {
+			unclassified.push(name);
+		}
+	}
+	assert!(unclassified.is_empty(), "{unclassified:?}");
+	assert_eq!(class_of(SHELL), Some(PermissionClass::Run));
+	assert_eq!(class_of("some_mcp_tool"), None);
 }
