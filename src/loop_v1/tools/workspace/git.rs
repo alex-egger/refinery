@@ -6,7 +6,7 @@ use std::{
 };
 
 /// Process-wide lock protecting `.git/worktrees` and branch ref mutations across concurrent tasks.
-pub(super) static GIT_ADMIN_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+pub(crate) static GIT_ADMIN_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
 /// Run a synchronous `git` command in `cwd` and return trimmed stdout on `0` exit status.
 pub(crate) fn run_git(cwd: &std::path::Path, args: &[&str]) -> Result<String, String> {

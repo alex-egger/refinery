@@ -7,11 +7,12 @@ use std::{
 };
 
 use super::{
+	RepoLayout,
 	git::{GIT_ADMIN_LOCK, run_git},
 	naming::{REFINERY_BRANCH, launch_instance_id, sanitize_slug},
 	repo::{REFINERY_DIR_NAME, ensure_git_exclude, resolve_repo_layout},
 	status::{head_commit_sha, summarize_status, worktree_status},
-	types::{RepoLayout, TaskWorktree},
+	types::TaskWorktree,
 };
 
 /// Create a fresh isolated Git worktree on branch `loop/task-<slug>` starting at the host's `HEAD`.

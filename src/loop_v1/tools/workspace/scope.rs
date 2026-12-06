@@ -192,7 +192,7 @@ impl TaskScope {
 		SO: AsRef<str>,
 		SR: AsRef<str>,
 	{
-		let host = crate::loop_v1::tools::workspace::workspace_root();
+		let host = super::workspace_root();
 		Self::try_for_workspace(&host, owns, reads)
 	}
 
@@ -536,7 +536,7 @@ pub fn path_in_scope(host_workspace: &Path, changed: &str, scopes: &[String]) ->
 
 /// Canonicalize a user-facing task path relative to the configured crate root.
 pub fn normalize_task_scope_path(path: &str) -> String {
-	let host = crate::loop_v1::tools::workspace::workspace_root();
+	let host = super::workspace_root();
 	let repo_path = normalize_repo_scope_path(&host, path);
 	let Ok(layout) = resolve_repo_layout(&host) else {
 		return repo_path;

@@ -132,7 +132,7 @@ mod tests {
 		std::fs::write(tmp.join("src/other/b.rs"), "pub fn b() {}\n").unwrap();
 		let canon = tmp.canonicalize_plain().unwrap();
 
-		let scope = crate::loop_v1::swarm::worktree::TaskScope::try_for_workspace(
+		let scope = crate::loop_v1::tools::workspace::TaskScope::try_for_workspace(
 			&canon,
 			["src/owned"],
 			Vec::<String>::new(),
@@ -142,7 +142,7 @@ mod tests {
 		collect_scoped_rust_files(&canon, &canon, &scope, &mut files);
 		assert_eq!(files, vec!["src/owned/a.rs".to_string()]);
 
-		let docs_only = crate::loop_v1::swarm::worktree::TaskScope::try_for_workspace(
+		let docs_only = crate::loop_v1::tools::workspace::TaskScope::try_for_workspace(
 			&canon,
 			["src/owned/notes.md"],
 			Vec::<String>::new(),

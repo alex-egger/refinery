@@ -8,18 +8,18 @@
 //!   so isolated commits succeed in headless/CI environments without global Git identity setup.
 
 mod commit;
-mod git;
 mod lease;
 mod naming;
 mod provision;
 mod registry;
-mod repo;
-mod scope;
 mod status;
 #[cfg(test)]
 mod test_support;
 mod types;
 
+use crate::loop_v1::tools::workspace::{git, repo, scope};
+
+pub use crate::loop_v1::tools::workspace::RepoLayout;
 pub use commit::{
 	commit_worktree_changes, host_patch_checkpoint_eligible, inspect_uncommitted_worktree,
 	land_verified_host_patch, take_worktree_commit_snapshot, validate_host_patch_message,
@@ -44,7 +44,7 @@ pub use types::{
 	HostPatchOutcome, HostPatchPlan, HostPatchVerification, ManagedWorktreeInfo,
 	WorktreeMergeClass,
 };
-pub use types::{RepoLayout, TaskWorktree, WorktreeCommitOutcome};
+pub use types::{TaskWorktree, WorktreeCommitOutcome};
 
 pub(crate) use git::run_git;
 pub(crate) use naming::REFINERY_BRANCH;

@@ -8,8 +8,7 @@ use std::{
 };
 
 use super::{
-	commit::WorktreeRevisionSnapshot, git::run_git, repo::resolve_repo_layout,
-	types::RepoLayout,
+	RepoLayout, commit::WorktreeRevisionSnapshot, git::run_git, repo::resolve_repo_layout,
 };
 
 const MAX_FINGERPRINT_BYTES: u64 = 16 * 1024 * 1024;

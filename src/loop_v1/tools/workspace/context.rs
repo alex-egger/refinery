@@ -2,8 +2,8 @@
 
 use std::{path::PathBuf, sync::Arc};
 
+use super::TaskScope;
 use crate::loop_v1::paths::CanonicalizeExt;
-use crate::loop_v1::swarm::worktree::TaskScope;
 use crate::loop_v1::tools::session::current_session_workspace;
 use refinery_base::AutonomyEnvelope;
 

@@ -11,12 +11,19 @@
 
 mod anchors;
 mod context;
+pub(crate) mod git;
 mod glob;
 mod io;
+mod layout;
 pub(crate) mod policy;
+pub(crate) mod repo;
 mod resolve;
+pub(crate) mod scope;
 mod target_dir;
 mod verify;
+
+#[cfg(test)]
+mod scope_tests;
 
 pub(crate) use anchors::*;
 
@@ -61,7 +68,8 @@ use std::{
 };
 
 use super::session::current_session_workspace;
-pub(crate) use crate::loop_v1::swarm::worktree::TaskScope;
+pub use layout::RepoLayout;
+pub(crate) use scope::TaskScope;
 
 /// Directory names skipped by default in recursive directory listings, checkpoints, and `grep`.
 pub(crate) const IGNORED_DIRS: &[&str] = &[
