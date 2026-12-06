@@ -7,7 +7,7 @@
 //! Thin facade over focused submodules; re-exports preserve the paths used by callers.
 
 mod analysis;
-mod config;
+pub(crate) use refinery_base::compaction as config;
 mod engine;
 mod protect;
 mod render;
