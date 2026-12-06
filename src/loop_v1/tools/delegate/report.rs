@@ -609,6 +609,7 @@ pub(super) fn single_result(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::loop_v1::tools::delegate::COUNTER_TEST_LOCK;
 	use crate::loop_v1::tools::delegate::state::SUBAGENT_RECORDS;
 
 	const IDS: [usize; 3] = [910_001, 910_002, 910_003];
@@ -664,6 +665,7 @@ mod tests {
 
 	#[test]
 	fn compact_human_status_keeps_pool_counts_and_bounded_table_rows() {
+		let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 		install_records();
 		let compact = status(
 			Some("all"),
@@ -697,6 +699,7 @@ mod tests {
 
 	#[test]
 	fn compact_status_json_omits_prompt_and_reports_omissions() {
+		let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 		install_records();
 		let compact = status(
 			Some("completed"),
