@@ -6,7 +6,7 @@
 
 pub(crate) mod cloud;
 mod fetch;
-pub(crate) mod r#gen;
+pub(crate) mod generate;
 pub(crate) mod local;
 pub(crate) mod read;
 pub(crate) use refinery_base::zip;
@@ -335,7 +335,7 @@ fn approval_with(
 	if tool != "image_gen" {
 		return None;
 	}
-	let args: r#gen::ImageGenArgs = serde_json::from_str(args).ok()?;
+	let args: generate::ImageGenArgs = serde_json::from_str(args).ok()?;
 	let prompt = args.prompt.trim();
 	let plan = planned(
 		cloud,
@@ -351,7 +351,7 @@ fn approval_with(
 		.map(str::trim)
 		.filter(|path| !path.is_empty())
 		.map(str::to_string)
-		.unwrap_or_else(|| r#gen::default_path(prompt));
+		.unwrap_or_else(|| generate::default_path(prompt));
 	Some(format!(
 		"{} · {path} · {}",
 		one_line(prompt, 100),
