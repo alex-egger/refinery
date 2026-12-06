@@ -10,6 +10,7 @@ description: The books, and what they mean for the run. Load for "runway", "burn
 - Cash or accrual. GAAP, IFRS or tax basis. Audited, reviewed or management accounts. The period, the currency, the fiscal year.
 - Say which one every figure is. A management number and an audited one can differ by more than the change you are asked about.
 - Tie out before you analyse. `csv_profile` on the ledger export, then one whole script, run once, that reconciles the export's totals to the statements. The command waits for the user's approval. A difference found here is the finding, not an obstacle.
+- A public company's filings: `edgar_filing` at the SEC by ticker, CIK or name, for one form or for all of them, the recent ones, about a year. It needs `edgar_contact` in the configuration, which is the SEC's condition for a program, and the answer gives the link to each document. A workbook: `xlsx_read` for a range of a sheet.
 
 ## The statements
 

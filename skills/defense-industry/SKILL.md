@@ -20,6 +20,8 @@ description: Who makes what: a defense contractor's product lines, capacity and 
 1. The public record of awards: the spending database and the contract announcements, by recipient, agency and code. One award, one line: the instrument, the amount, the date, and what it was for as the announcement says.
 2. A ceiling is not an obligation. An announced potential value is not money spent.
 3. `contract_lookup` reads the awards themselves: by recipient, awarding agency or NAICS code, in a fiscal year, largest first. Contracts and orders only, and the window is by action date.
+4. `edgar_filing` for the company's own filings at the SEC: the 10-K, the 10-Q and the proxy, each with the link to its document. It needs `edgar_contact` in the configuration. Backlog and revenue are read from the filing, not from a release about it.
+5. `country_profile` for a customer's numbers: military expenditure in current dollars and as a share of GDP, and GDP, each value with its year.
 
 ## Capacity and the supply chain
 

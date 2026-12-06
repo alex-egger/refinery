@@ -24,7 +24,7 @@ description: A contract, a statute, a regulation or a dispute, read from the pri
 - The case law: the holding, the court, the year, the citation with a pinpoint. `web_fetch` and `docs_search` to find it.
 - The hierarchy: a constitution over a statute, a statute over a regulation, a binding court over a persuasive one. Say which a source is.
 - Commentary last, and named as commentary.
-- The public record: `congress_search` for a bill by its title, `govinfo_search` for a public law, a Federal Register notice or a hearing, and `crs_search` for a CRS report. Each answer gives the page to fetch: the primary text is read there, not in the answer.
+- The public record: `congress_search` for a bill by its title, `govinfo_search` for a public law, a Federal Register notice or a hearing, and `crs_search` for a CRS report, and `case_lookup` for a case by its citation or its docket number through CourtListener, which needs a token in the configuration. Each answer gives the page to fetch: the primary text is read there, not in the answer. A case found is not a case still good law: its later treatment is not looked up here.
 
 ## A contract
 

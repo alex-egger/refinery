@@ -490,7 +490,7 @@ impl Tool for IocCheck {
 /// One request to NVD at a time, each the pause after the last.
 static NVD: Mutex<Option<Instant>> = Mutex::const_new(None);
 
-async fn nvd(url: &Url) -> Result<http::Answer, ToolExecutionError> {
+pub(super) async fn nvd(url: &Url) -> Result<http::Answer, ToolExecutionError> {
 	let mut last = NVD.lock().await;
 	if let Some(read_at) = *last
 		&& let Some(wait) = NVD_PAUSE.checked_sub(read_at.elapsed())
@@ -504,29 +504,29 @@ async fn nvd(url: &Url) -> Result<http::Answer, ToolExecutionError> {
 
 /// CISA's catalog of known exploited vulnerabilities, by its own names.
 #[derive(Debug, Clone, Default, Deserialize)]
-struct Kev {
+pub(super) struct Kev {
 	#[serde(default, rename = "catalogVersion")]
-	version: String,
+	pub(super) version: String,
 	#[serde(default)]
-	vulnerabilities: Vec<KevEntry>,
+	pub(super) vulnerabilities: Vec<KevEntry>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-struct KevEntry {
+pub(super) struct KevEntry {
 	#[serde(default, rename = "cveID")]
-	cve: String,
+	pub(super) cve: String,
 	#[serde(default, rename = "vendorProject")]
-	vendor: String,
+	pub(super) vendor: String,
 	#[serde(default)]
-	product: String,
+	pub(super) product: String,
 	#[serde(default, rename = "vulnerabilityName")]
-	name: String,
+	pub(super) name: String,
 	#[serde(default, rename = "dateAdded")]
-	added: String,
+	pub(super) added: String,
 	#[serde(default, rename = "dueDate")]
-	due: String,
+	pub(super) due: String,
 	#[serde(default, rename = "knownRansomwareCampaignUse")]
-	ransomware: String,
+	pub(super) ransomware: String,
 }
 
 /// A source's lines, or why it did not answer.
@@ -545,36 +545,87 @@ fn take(
 	}
 }
 
-/// What the known-exploited list says of a CVE.
-async fn exploited(cve: &str, endpoints: &Endpoints) -> Result<String, ToolExecutionError> {
+/// CISA's catalog of known exploited vulnerabilities, read once a day.
+pub(super) async fn catalog(endpoints: &Endpoints) -> Result<Kev, ToolExecutionError> {
 	let url = under(&endpoints.kev, "")?;
 	let body = http::daily(&url, "application/json", http::CAP, KEV_FRESH).await?;
-	let kev: Kev = serde_json::from_slice(&body).map_err(|error| {
+	serde_json::from_slice(&body).map_err(|error| {
 		ToolExecutionError::other(format!("the answer is not CISA's shape: {error}"))
-	})?;
-	Ok(
-		match kev.vulnerabilities.iter().find(|entry| entry.cve == cve) {
-			Some(entry) => format!(
-				"known exploited: yes · on CISA's known-exploited list since {} · federal action due {} · ransomware use: {} · {}",
-				date_of(&entry.added).unwrap_or(""),
-				date_of(&entry.due).unwrap_or(""),
-				if entry.ransomware.is_empty() {
-					"not stated".to_string()
-				} else {
-					entry.ransomware.clone()
-				},
-				cut(
-					&format!("{} {}: {}", entry.vendor, entry.product, entry.name),
-					160
-				)
-			),
-			None => format!(
-				"known exploited: not on CISA's known-exploited list (catalog {}, {} entries)",
-				kev.version,
-				kev.vulnerabilities.len()
-			),
-		},
-	)
+	})
+}
+
+/// What the known-exploited list says of a CVE.
+pub(super) fn kev_line(cve: &str, kev: &Kev) -> String {
+	match kev.vulnerabilities.iter().find(|entry| entry.cve == cve) {
+		Some(entry) => format!(
+			"known exploited: yes · on CISA's known-exploited list since {} · federal action due {} · ransomware use: {} · {}",
+			date_of(&entry.added).unwrap_or_default(),
+			date_of(&entry.due).unwrap_or_default(),
+			if entry.ransomware.is_empty() {
+				"not stated".to_string()
+			} else {
+				entry.ransomware.clone()
+			},
+			cut(
+				&format!("{} {}: {}", entry.vendor, entry.product, entry.name),
+				160
+			)
+		),
+		None => format!(
+			"known exploited: not on CISA's known-exploited list (catalog {}, {} entries)",
+			kev.version,
+			kev.vulnerabilities.len()
+		),
+	}
+}
+
+/// What the known-exploited list says of a CVE.
+async fn exploited(cve: &str, endpoints: &Endpoints) -> Result<String, ToolExecutionError> {
+	let kev = catalog(endpoints).await?;
+	Ok(kev_line(cve, &kev))
+}
+
+/// The score to read, as the end of a line: the primary one of the newest CVSS version, with
+/// its vector; `none scored` when the record has none.
+pub(super) fn cvss(cve: &Value) -> String {
+	// The primary score of the newest version is the one to read.
+	let scored = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30"]
+		.iter()
+		.find_map(|group| {
+			cve["metrics"][*group]
+				.as_array()
+				.filter(|items| !items.is_empty())
+				.map(|items| {
+					items
+						.iter()
+						.find(|item| item["type"] == "Primary")
+						.unwrap_or(&items[0])
+				})
+		})
+		.or_else(|| {
+			cve["metrics"]["cvssMetricV2"]
+				.as_array()
+				.and_then(|items| items.first())
+		});
+	let Some(score) = scored else {
+		return " · CVSS: none scored".to_string();
+	};
+	let data = &score["cvssData"];
+	// Version 2 carries no severity word of its own.
+	let severity = data["baseSeverity"].as_str().unwrap_or("");
+	let space = if severity.is_empty() { "" } else { " " };
+	let mut out = format!(
+		" · CVSS {} {}{space}{severity}",
+		data["version"].as_str().unwrap_or(""),
+		data["baseScore"]
+	);
+	if let Some(vector) = data["vectorString"]
+		.as_str()
+		.filter(|vector| !vector.is_empty())
+	{
+		out.push_str(&format!(" · {vector}"));
+	}
+	out
 }
 
 /// The record NVD keeps.
@@ -600,44 +651,7 @@ async fn record(cve: &str, endpoints: &Endpoints) -> Result<String, ToolExecutio
 		date_of(&text("lastModified")).unwrap_or(""),
 		text("vulnStatus")
 	);
-	// The primary score of the newest version is the one to read.
-	let scored = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30"]
-		.iter()
-		.find_map(|group| {
-			cve["metrics"][*group]
-				.as_array()
-				.filter(|items| !items.is_empty())
-				.map(|items| {
-					items
-						.iter()
-						.find(|item| item["type"] == "Primary")
-						.unwrap_or(&items[0])
-				})
-		})
-		.or_else(|| {
-			cve["metrics"]["cvssMetricV2"]
-				.as_array()
-				.and_then(|items| items.first())
-		});
-	if let Some(score) = scored {
-		let data = &score["cvssData"];
-		// Version 2 carries no severity word of its own.
-		let severity = data["baseSeverity"].as_str().unwrap_or("");
-		let space = if severity.is_empty() { "" } else { " " };
-		out.push_str(&format!(
-			" · CVSS {} {}{space}{severity}",
-			data["version"].as_str().unwrap_or(""),
-			data["baseScore"]
-		));
-		if let Some(vector) = data["vectorString"]
-			.as_str()
-			.filter(|vector| !vector.is_empty())
-		{
-			out.push_str(&format!(" · {vector}"));
-		}
-	} else {
-		out.push_str(" · CVSS: none scored");
-	}
+	out.push_str(&cvss(cve));
 	let weaknesses: Vec<&str> = cve["weaknesses"]
 		.as_array()
 		.into_iter()

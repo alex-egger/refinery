@@ -8,6 +8,7 @@ description: A line's production data: throughput, yield, OEE, downtime, unit co
 ## What one row is
 
 - `csv_profile` on every file. State what one row is (a unit, a machine-hour, a shift, a work order), the time zone and the unit of measure.
+- A workbook: `xlsx_read` for a range of a sheet, as a table.
 - Good units against units started, planned against unplanned downtime. These pairs get mixed; say which one a number is.
 
 ## The numbers a plant runs on
@@ -16,6 +17,7 @@ description: A line's production data: throughput, yield, OEE, downtime, unit co
 - First-pass yield counts what was right the first time. Rolled throughput yield multiplies the steps, and is always the lower. Name the steps.
 - OEE is availability × performance × quality. Give the three parts, and the ideal cycle time the performance part assumes.
 - Capability (Cpk) needs a stable process and a measurement system that can see the spread. Report the sample size, and do not report capability on a process that is drifting.
+- A control chart first: `spc_chart` on one numeric column of a CSV, with a `subgroup` column when the rows are samples taken together. It gives the centre line, the limits from the file's own variation, the points beyond them, runs of eight on one side and trends of six. A signal is a reason to look for a cause, not a verdict; and no capability is read from a chart whose limits do not hold.
 
 ## Losses and cost
 

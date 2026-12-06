@@ -27,6 +27,7 @@ description: The other side's decisive point in a game scenario or a historical 
 ## Tables
 
 - An order of battle or a score sheet in the workspace: `xlsx_read` for a range of a spreadsheet, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.
+- A country's spending beside its economy: `country_profile` for military expenditure in current dollars and as a share of GDP, and GDP, six years, each value with its year. The series lag; say the year with the figure.
 
 ## Sources and citations
 

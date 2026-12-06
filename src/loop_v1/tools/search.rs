@@ -264,6 +264,22 @@ pub(crate) async fn search_in(
 	Ok(out)
 }
 
+/// The hits of a search for another tool, from the source `auto` would ask: a keyed one when a
+/// key is set, else DuckDuckGo.
+pub(crate) async fn hits_for(
+	query: &str,
+	site: Option<&str>,
+	limit: usize,
+	endpoints: &Endpoints,
+	keys: &Keys,
+) -> Result<Vec<Hit>, ToolExecutionError> {
+	let backend = [Backend::Brave, Backend::Tavily]
+		.into_iter()
+		.find(|backend| backend.key().is_some_and(|key| keys.get(key).is_some()))
+		.unwrap_or(Backend::DuckDuckGo);
+	backend.run(query, site, None, limit, endpoints, keys).await
+}
+
 fn cut(text: &str, max: usize) -> String {
 	let mut cut: String = text.chars().take(max).collect();
 	if cut.chars().count() < text.chars().count() {

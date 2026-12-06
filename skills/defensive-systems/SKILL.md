@@ -32,6 +32,7 @@ description: Protective systems as the public record has them: air and missile d
 ## Tables
 
 - A layer table, a magazine count or a cost comparison: `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.
+- A country's spending beside its economy: `country_profile` for military expenditure in current dollars and as a share of GDP, and GDP, six years, each value with its year. The series lag; say the year with the figure.
 
 ## Sources and citations
 

@@ -10,6 +10,7 @@ description: A standoff munition as the public record has it: the program of rec
 1. The munition, its variant and its service. A figure for one variant is not a figure for the family.
 2. Find the program of record: the budget request's line for it, procurement and research, the service's fact sheet, the program's own documents. Name each, with its fiscal year and page.
 3. Say which of four things a claim is about: the requirement, the program of record, the budget line, the press story.
+4. A justification book (an R-2 for the program element, a P-5 and a P-40 for the line item): `skill load budget-walk`, and read the line from the appropriation down.
 
 ## A figure and its conditions
 
@@ -21,6 +22,7 @@ description: A standoff munition as the public record has it: the program of rec
 1. Buys by fiscal year from the budget documents: quantity, cost per unit in then-year and constant dollars, the cumulative inventory. `xlsx_read` for a range of a spreadsheet in the workspace, `csv_profile` for a CSV, then one whole script run once. The command waits for the user's approval.
 2. A planned buy, an appropriated buy and a delivered lot are three numbers with three dates.
 3. Test and evaluation as a program fact: what the budget document reports about the schedule. Nothing more.
+4. A country's spending beside its economy: `country_profile` for military expenditure in current dollars and as a share of GDP, and GDP, six years, each value with its year. The series lag; say the year with the figure.
 
 ## Proliferation and use
 

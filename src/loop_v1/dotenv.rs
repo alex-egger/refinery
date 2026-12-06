@@ -136,17 +136,21 @@ pub struct Keys {
 	pub virustotal: Option<String>,
 	pub sam_gov: Option<String>,
 	pub courtlistener: Option<String>,
+	/// Not a key, but kept with them: who the SEC may contact about this program's requests,
+	/// which its fair access rule asks every automated client to declare in its User-Agent.
+	pub edgar_contact: Option<String>,
 }
 
 impl Keys {
 	/// Each key with the variable a shell can set it in.
-	pub(crate) const VARIABLES: [(&'static str, &'static str); 6] = [
+	pub(crate) const VARIABLES: [(&'static str, &'static str); 7] = [
 		("brave", "BRAVE_API_KEY"),
 		("tavily", "TAVILY_API_KEY"),
 		("api_data_gov", "API_DATA_GOV_KEY"),
 		("virustotal", "VIRUSTOTAL_API_KEY"),
 		("sam_gov", "SAM_GOV_API_KEY"),
 		("courtlistener", "COURTLISTENER_API_KEY"),
+		("edgar_contact", "EDGAR_CONTACT"),
 	];
 
 	/// The names of the keys that are set.
@@ -167,6 +171,7 @@ impl Keys {
 			"virustotal" => self.virustotal.as_deref(),
 			"sam_gov" => self.sam_gov.as_deref(),
 			"courtlistener" => self.courtlistener.as_deref(),
+			"edgar_contact" => self.edgar_contact.as_deref(),
 			_ => None,
 		}
 	}
@@ -187,6 +192,7 @@ impl Keys {
 			"virustotal" => self.virustotal = Some(value),
 			"sam_gov" => self.sam_gov = Some(value),
 			"courtlistener" => self.courtlistener = Some(value),
+			"edgar_contact" => self.edgar_contact = Some(value),
 			_ => {}
 		}
 	}
@@ -218,6 +224,7 @@ impl Keys {
 			&mut self.virustotal,
 			&mut self.sam_gov,
 			&mut self.courtlistener,
+			&mut self.edgar_contact,
 		] {
 			if key.as_deref().is_some_and(str::is_empty) {
 				*key = None;
