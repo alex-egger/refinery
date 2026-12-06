@@ -60,7 +60,7 @@ pub struct PaletteCommand {
 	pub action: WorkbenchAction,
 }
 
-pub fn palette_commands() -> [PaletteCommand; 16] {
+pub fn palette_commands() -> [PaletteCommand; 17] {
 	[
 		PaletteCommand {
 			label: "/help",
@@ -147,6 +147,12 @@ pub fn palette_commands() -> [PaletteCommand; 16] {
 			action: WorkbenchAction::Command("/dossier".to_string()),
 		},
 		PaletteCommand {
+			label: "/redteam",
+			command: "/redteam",
+			hint: "four stances, one report",
+			action: WorkbenchAction::Command("/redteam".to_string()),
+		},
+		PaletteCommand {
 			label: "/usage",
 			command: "/usage",
 			hint: "spend and refusals",
@@ -184,6 +190,7 @@ mod tests {
 			"/ach",
 			"/watch",
 			"/dossier",
+			"/redteam",
 			"/usage",
 			"/v",
 		] {

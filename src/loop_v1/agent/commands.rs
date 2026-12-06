@@ -46,6 +46,7 @@ mod memory;
 mod parsing;
 mod paste;
 mod permissions;
+mod redteam;
 mod skills;
 mod sources;
 mod status;
@@ -160,6 +161,7 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Ach(arg) => ach::handle_ach_command(tui, arg).await?,
 		ParsedCommand::Watch(arg) => watch::handle_watch_command(tui, arg).await?,
 		ParsedCommand::Dossier(arg) => dossier::handle_dossier_command(tui, arg).await?,
+		ParsedCommand::Redteam(arg) => redteam::handle_redteam_command(tui, arg)?,
 		ParsedCommand::Status => status::handle_status_command(tui)?,
 		ParsedCommand::Tools => {
 			let mcp_label = if mcp_connected.is_empty() {

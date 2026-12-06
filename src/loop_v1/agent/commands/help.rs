@@ -88,6 +88,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("/redteam <file|text>     ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — four stances argue against your document; the ranked report lands when done",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("/usage                   ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — what this run's model calls took, and what was refused",
