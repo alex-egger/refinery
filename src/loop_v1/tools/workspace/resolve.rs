@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use rig::tool::ToolExecutionError;
 
 use crate::loop_v1::paths::CanonicalizeExt;
-use crate::loop_v1::session::current_session_workspace;
+use crate::loop_v1::tools::session::current_session_workspace;
 
 use super::{SwarmTaskContext, TASK_WORKSPACE_CTX, workspace_root};
 #[cfg(test)]

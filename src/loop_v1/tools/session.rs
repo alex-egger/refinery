@@ -7,12 +7,13 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use crate::loop_v1::{
-	budget::{SharedBudget, active_budget, with_session_budget, with_session_budget_sync},
-	tools::workspace::{
-		SwarmTaskContext, TaskScope, current_interactive_session, current_task_context,
-		with_optional_interactive_session, with_optional_interactive_session_sync,
-	},
+use refinery_base::config::{
+	SharedBudget, active_budget, with_session_budget, with_session_budget_sync,
+};
+
+use crate::loop_v1::tools::workspace::{
+	SwarmTaskContext, TaskScope, current_interactive_session, current_task_context,
+	with_optional_interactive_session, with_optional_interactive_session_sync,
 };
 
 /// Cloneable, `Send + 'static` state owned by one interactive session.
@@ -126,13 +127,11 @@ where
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::loop_v1::{
-		budget::BudgetConfig,
-		tools::workspace::{
-			active_task_scope, active_verify_tracker, current_task_context,
-			with_task_workspace, workspace_root,
-		},
+	use crate::loop_v1::tools::workspace::{
+		active_task_scope, active_verify_tracker, current_task_context, with_task_workspace,
+		workspace_root,
 	};
+	use refinery_base::config::BudgetConfig;
 
 	#[tokio::test]
 	async fn spawned_scope_inherits_origin_budget_and_stable_workspace() {
@@ -226,11 +225,11 @@ mod tests {
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 	async fn overlapping_tabs_keep_independent_budgets_and_verification_trackers() {
 		let barrier = Arc::new(tokio::sync::Barrier::new(2));
-		let budget_a = Arc::new(SharedBudget::new(crate::loop_v1::budget::BudgetConfig {
+		let budget_a = Arc::new(SharedBudget::new(BudgetConfig {
 			max_session_cost_usd: Some(5.0),
 			..Default::default()
 		}));
-		let budget_b = Arc::new(SharedBudget::new(crate::loop_v1::budget::BudgetConfig {
+		let budget_b = Arc::new(SharedBudget::new(BudgetConfig {
 			max_session_cost_usd: Some(9.0),
 			..Default::default()
 		}));

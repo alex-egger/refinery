@@ -89,6 +89,7 @@ pub(crate) mod rss;
 pub(crate) mod sam;
 pub(crate) mod sanctions;
 pub(crate) mod search;
+pub(crate) mod session;
 pub(crate) mod shell;
 pub(crate) mod spc;
 #[cfg(test)]
