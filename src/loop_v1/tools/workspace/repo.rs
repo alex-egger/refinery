@@ -7,10 +7,10 @@ use std::{
 	sync::atomic::{AtomicU8, Ordering},
 };
 
-use super::{git::run_git, types::RepoLayout};
+use super::{git::run_git, layout::RepoLayout};
 
 pub(super) const WORKTREES_DIR_NAME: &str = ".loop-worktrees";
-pub(super) const REFINERY_DIR_NAME: &str = "_refinery";
+pub(crate) const REFINERY_DIR_NAME: &str = "_refinery";
 
 /// Whether `dir` is inside a git repository at all. A directory with no `git` above it, or no
 /// `git` to ask, is not one.
@@ -32,7 +32,7 @@ pub fn workspace_is_git_repo() -> bool {
 		GIT_PRESENT => true,
 		GIT_ABSENT => false,
 		_ => {
-			let present = is_git_repo(&crate::loop_v1::tools::workspace::WORKSPACE_ROOT);
+			let present = is_git_repo(&super::WORKSPACE_ROOT);
 			WORKSPACE_GIT.store(
 				if present { GIT_PRESENT } else { GIT_ABSENT },
 				Ordering::Relaxed,
@@ -46,7 +46,7 @@ pub fn workspace_is_git_repo() -> bool {
 pub fn resolve_repo_layout(host_workspace: &Path) -> Result<RepoLayout, String> {
 	static HOST_LAYOUT: std::sync::OnceLock<Result<RepoLayout, String>> =
 		std::sync::OnceLock::new();
-	if host_workspace == crate::loop_v1::tools::workspace::WORKSPACE_ROOT.as_path() {
+	if host_workspace == super::WORKSPACE_ROOT.as_path() {
 		return HOST_LAYOUT
 			.get_or_init(|| resolve_repo_layout_uncached(host_workspace))
 			.clone();
@@ -93,7 +93,7 @@ fn resolve_repo_layout_uncached(host_workspace: &Path) -> Result<RepoLayout, Str
 }
 
 /// Ensure `.loop-worktrees/` is present in `<git-common-dir>/info/exclude` so untracked noise never appears.
-pub(super) fn ensure_git_exclude(layout: &RepoLayout) {
+pub(crate) fn ensure_git_exclude(layout: &RepoLayout) {
 	let info_dir = layout.git_common_dir.join("info");
 	if fs::create_dir_all(&info_dir).is_err() {
 		return;
@@ -127,9 +127,7 @@ mod tests {
 		fs::create_dir_all(&plain).unwrap();
 		assert!(!is_git_repo(&plain));
 		let _ = fs::remove_dir_all(&plain);
-		assert!(is_git_repo(
-			&crate::loop_v1::tools::workspace::WORKSPACE_ROOT
-		));
+		assert!(is_git_repo(&super::super::WORKSPACE_ROOT));
 		assert!(workspace_is_git_repo());
 	}
 }
