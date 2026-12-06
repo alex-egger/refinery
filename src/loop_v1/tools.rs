@@ -133,10 +133,10 @@ pub(crate) use registry::{ROOT_NATIVE_TOOL_NAMES, native_tool_schema_bytes};
 #[cfg(test)]
 pub(super) use root_set::GIT_REQUIRED_TOOL_NAMES;
 #[cfg(test)]
-pub(crate) use root_set::{MAYOR_NATIVE_TOOL_NAMES, root_allowed_tool_names, root_tools};
+pub(crate) use root_set::{MAYOR_NATIVE_TOOL_NAMES, root_allowed_tool_names};
 pub(crate) use root_set::{
 	ToolSchemaCostEstimate, estimate_active_tools_schema_cost, native_count,
-	root_allowed_tool_names_for_model,
+	root_allowed_tool_names_for_model, root_tools,
 };
 pub(crate) use tool_pack::{ToolPackRequest, compile};
 pub(crate) use tool_registry::{

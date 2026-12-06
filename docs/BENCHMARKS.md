@@ -25,7 +25,7 @@ cargo run --release --locked -- bench --json
 | `prune` | `prune_messages_with_options` over a synthetic history of 402 messages (user text, assistant text, ~4 KB tool results), built with the same message shapes the prune tests use. |
 | `convoy` | `validate_convoy_specs` over 200 tasks with two pairwise-disjoint `touch_paths` each. |
 | `render` | `markdown_to_owned_lines` plus `wrap_lines_to_rows` at width 110 on a ~200-line document with headings, lists, a table, and code fences. |
-| `tokens` | `estimate_context_accounting` over the same 402-message history: history analysis plus active tool schemas. The system prompt alone is 3,005 tokens, reported once as a fixed number. |
+| `tokens` | `estimate_context_accounting` over the same 402-message history: history analysis plus active tool schemas. The fixed cost of a root request, the prompt and the tool schemas, is reported once under the table. |
 | `recall` | `recall_in` over a store of 1,000 notes in a temporary file, for the query "cargo test commit". Two of the notes hold every word and four hundred hold two, so the search ranks twice: by every word, then by pairs. The store is built once outside the timed section and the file is removed after. |
 | `source_search` | `source_search_in` over a store of 1,000 pages in a temporary file, for the query "radar acquisition range". Eight pages hold every word and three hundred hold one or two. The store is built once outside the timed section and removed after. |
 | `ioc_extract` | `extract` over 200 KB of text in which every kind of indicator is scattered: addresses from the blocks kept for documentation, hosts under `.test`, URLs, three kinds of hash and CVE identifiers. |
@@ -54,7 +54,7 @@ source_search   1000 pages, 8 found                    582     615 us     709 us
 ioc_extract     200090 bytes, 4090 indicators          109    3.38 ms    3.51 ms
 ach             20 rows, 6 columns, 4 lines           3048     112 us     125 us
 
-system prompt + tool schemas: 3005 tokens (fixed, not timed)
+system prompt + tool schemas: 13035 tokens (fixed, not timed: the prompt 3005, 35 tools' schemas 10030)
 ```
 
 Machine: AMD Ryzen AI 9 HX 370 w/ Radeon 890M, 12 cores / 24 threads, Linux x86_64,
@@ -70,10 +70,13 @@ of text read for indicators, 4,090 of them found. Mounting the 76 native tools t
 
 The three rows the second wave added — a search over a thousand stored pages, 615 µs; 200 KB of
 text read for indicators, 3.38 ms; an ACH matrix of twenty rows by six columns laid out and read
-for what would change its leader, 112 µs — sit where the rest do, and a role still costs bytes
-in the prompt and no time in a tool call: the system prompt with the tool schemas is 3,005
-tokens, against 2,626 when the last run was recorded and 2,560 when the table was first
-recorded.
+for what would change its leader, 112 µs — sit where the rest do.
+
+The fixed cost of a root request is counted in both its parts under the table: the prompt's text
+is 3,005 tokens, and the 35 tools a Standard root session is offered on the default model add
+10,030 in their schemas, 13,035 together. The figure recorded here before — 2,560, then 2,626,
+then 3,005 — was the prompt's text alone: the row said "with the tool schemas" and counted only
+the prompt. It counts both now.
 
 ## Start and memory
 
