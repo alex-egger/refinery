@@ -43,6 +43,8 @@ pub(crate) mod paths;
 mod prompt_invariant;
 pub mod proofpatch;
 pub(crate) mod session;
+#[cfg(test)]
+mod skill_invariant;
 pub(crate) mod skills;
 
 pub(crate) mod swarm;

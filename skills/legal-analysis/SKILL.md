@@ -21,7 +21,7 @@ description: A contract, a statute, a regulation or a dispute, read from the pri
 ## Sources, in order
 
 - The primary text: a statute's section and subsection, a regulation's paragraph, a contract's clause and its defined terms. `read_file` and `grep` on the contract and the correspondence; `pdf_read` for a filing, an exhibit or a scanned statute.
-- The case law: the holding, the court, the year, the citation with a pinpoint. `web_fetch` and `docs_search` to find it.
+- The case law: the holding, the court, the year, the citation with a pinpoint. `web_fetch` to find it.
 - The hierarchy: a constitution over a statute, a statute over a regulation, a binding court over a persuasive one. Say which a source is.
 - Commentary last, and named as commentary.
 
@@ -43,7 +43,7 @@ description: A contract, a statute, a regulation or a dispute, read from the pri
 
 - Quote, do not paraphrase, the words a conclusion turns on.
 - A conclusion says what it rests on and what it does not.
-- Where the question cannot be answered from what is public, say so and call `escalate_blocker(summary, details)`.
+- Where the question cannot be answered from what is public, say so and escalate.
 
 ## Report
 

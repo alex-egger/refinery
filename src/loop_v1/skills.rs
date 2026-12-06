@@ -28,7 +28,7 @@ const MAX_BODY_BYTES: u64 = 32 * 1024;
 /// How much of a `SKILL.md` is read to learn its name and description.
 const MAX_META_BYTES: u64 = 64 * 1024;
 /// How much of a description the prompt's index carries.
-const INDEX_DESCRIPTION_CHARS: usize = 120;
+pub(crate) const INDEX_DESCRIPTION_CHARS: usize = 120;
 /// Files beside the method that one `load` lists.
 const MAX_LISTED_FILES: usize = 40;
 /// The file that makes a folder a skill.
@@ -108,6 +108,24 @@ fn cut(text: &str, max_chars: usize) -> String {
 		cut.push('…');
 		cut
 	}
+}
+
+/// The native tools a text names: a backticked span that is exactly a tool the registry mounts.
+///
+/// Prompts and methods also backtick parameter and field names (`compact`, `symbol`, `ranges`),
+/// so a span counts only when the root registry has a tool by that name.
+pub(crate) fn native_tools_named(text: &str) -> std::collections::BTreeSet<&'static str> {
+	text.split('`')
+		.skip(1)
+		.step_by(2)
+		.map(str::trim)
+		.filter_map(|span| {
+			crate::loop_v1::tools::ROOT_NATIVE_TOOL_NAMES
+				.iter()
+				.find(|name| **name == span)
+				.copied()
+		})
+		.collect()
 }
 
 /// What a skill is called: what a folder, a `name:` line and a task's `skills` list agree on.
@@ -593,19 +611,57 @@ impl Tool for SkillTool {
 		_ctx: &mut ToolContext,
 		args: Self::Args,
 	) -> Result<String, Self::Error> {
+		// The budget hook records what the last completion turn was allowed to call; before the
+		// first turn there is nothing to check a method against.
+		let exposed = crate::loop_v1::budget::active_budget().effective_active_tools();
 		exec_in(
 			args,
 			&crate::loop_v1::tools::workspace::workspace_root(),
 			crate::loop_v1::dotenv::user_config_dir().map(|dir| dir.join("skills")),
+			exposed.as_deref(),
 		)
 	}
 }
 
-/// The tool's answer for `workspace`, with the user's skills folder named.
+/// Refuse a method that tells its reader to call a tool the reader is not given.
+///
+/// `skill load` runs in the root session, whose exposed set is the orchestrator mode, the model
+/// ceiling and the environment. A Mayor is given `skill` and no `csv_profile`, so a method built
+/// on profiling a table would send it to a tool that answers "withheld by the active role/model
+/// tool policy" on every call.
+pub(crate) fn check_exposure(
+	name: &str,
+	body: &str,
+	exposed: &[String],
+) -> Result<(), ToolExecutionError> {
+	let missing: Vec<&str> = native_tools_named(body)
+		.iter()
+		.copied()
+		.filter(|tool| !exposed.iter().any(|given| given.as_str() == *tool))
+		.collect();
+	if missing.is_empty() {
+		return Ok(());
+	}
+	let owner = crate::loop_v1::swarm::specialist_role_for_skill(name)
+		.map(|owner| {
+			format!(
+				" Its method belongs to the `{owner}` role: delegate the work with `delegate_task`."
+			)
+		})
+		.unwrap_or_default();
+	Err(ToolExecutionError::other(format!(
+		"skill `{name}` names tools this session is not given: {}.{owner}",
+		missing.join(", ")
+	)))
+}
+
+/// The tool's answer for `workspace`, with the user's skills folder named. `exposed` is what the
+/// session's model can call, when that is known; `None` checks nothing.
 pub(crate) fn exec_in(
 	args: SkillArgs,
 	workspace: &Path,
 	user_dir: Option<PathBuf>,
+	exposed: Option<&[String]>,
 ) -> Result<String, ToolExecutionError> {
 	let action = args.action.as_deref().map(str::trim).unwrap_or("list");
 	let discovery = discover_in(workspace, user_dir);
@@ -642,6 +698,9 @@ pub(crate) fn exec_in(
 			let skill = find(&discovery.skills, name)
 				.ok_or_else(|| ToolExecutionError::other(unknown_skill(name, &discovery)))?;
 			let body = skill.body()?;
+			if let Some(exposed) = exposed {
+				check_exposure(&skill.name, &body, exposed)?;
+			}
 			mark_loaded(skill);
 			let files = skill.files();
 			let beside = if files.is_empty() {
@@ -693,7 +752,7 @@ mod tests {
 
 	/// Without the user's own skills folder, so a developer's skills never leak into a test.
 	fn exec_with(args: SkillArgs, workspace: &Path) -> Result<String, ToolExecutionError> {
-		exec_in(args, workspace, None)
+		exec_in(args, workspace, None, None)
 	}
 
 	fn section(workspace: &Path) -> String {
@@ -702,6 +761,28 @@ mod tests {
 
 	fn bodies_of(workspace: &Path, names: &[String]) -> Result<String, String> {
 		bodies_in(workspace, None, names)
+	}
+
+	#[test]
+	fn a_method_naming_a_tool_the_session_lacks_is_refused() {
+		let exposed = vec!["read_file".to_string(), "skill".to_string()];
+		let error = check_exposure("data-analysis", "`csv_profile` reads a CSV", &exposed)
+			.unwrap_err()
+			.to_string();
+		assert!(
+			error.starts_with(
+				"skill `data-analysis` names tools this session is not given: csv_profile."
+			),
+			"{error}"
+		);
+		assert!(
+			error.ends_with(
+				"Its method belongs to the `analyst` role: delegate the work with `delegate_task`."
+			),
+			"{error}"
+		);
+		let given = vec!["csv_profile".to_string()];
+		assert!(check_exposure("data-analysis", "`csv_profile` reads a CSV", &given).is_ok());
 	}
 
 	static TAKE_TURNS: std::sync::Mutex<()> = std::sync::Mutex::new(());

@@ -567,6 +567,8 @@ pub(super) fn prepare_subagent_launch(
 	let installed =
 		crate::loop_v1::skills::discover(&crate::loop_v1::tools::workspace::workspace_root());
 	let mut skills: Vec<String> = Vec::new();
+	// What each method tells its reader to call, so the pack can be checked against it below.
+	let mut skill_tools: Vec<(String, std::collections::BTreeSet<&'static str>)> = Vec::new();
 	for name in spec
 		.skills
 		.iter()
@@ -576,10 +578,18 @@ pub(super) fn prepare_subagent_launch(
 		if skills.iter().any(|known| known == name) {
 			continue;
 		}
-		crate::loop_v1::skills::find(&installed.skills, name).ok_or_else(|| {
-			ToolExecutionError::other(crate::loop_v1::skills::unknown_skill(name, &installed))
-		})?;
+		let skill =
+			crate::loop_v1::skills::find(&installed.skills, name).ok_or_else(|| {
+				ToolExecutionError::other(crate::loop_v1::skills::unknown_skill(
+					name, &installed,
+				))
+			})?;
+		let named = skill
+			.body()
+			.map(|body| crate::loop_v1::skills::native_tools_named(&body))
+			.unwrap_or_default();
 		skills.push(name.to_string());
+		skill_tools.push((name.to_string(), named));
 	}
 
 	let swarm_cfg = swarm_config_snapshot();
@@ -654,6 +664,26 @@ pub(super) fn prepare_subagent_launch(
 			missing_tools.join(", ")
 		)));
 	}
+	// A method may only go to a role that is given what it names: a pack without `csv_profile`
+	// cannot run a method built on profiling a table, and the worker would be told to call a tool
+	// that answers "withheld by the active role/model tool policy".
+	for (name, named) in &skill_tools {
+		let missing: Vec<&str> = named
+			.iter()
+			.copied()
+			.filter(|tool| !available_tools.contains(*tool))
+			.collect();
+		if !missing.is_empty() {
+			let owner = crate::loop_v1::swarm::specialist_role_for_skill(name)
+				.map(|owner| format!(" Its method belongs to the `{owner}` role."))
+				.unwrap_or_default();
+			return Err(ToolExecutionError::other(format!(
+				"skill `{name}` names tools the `{role}` role is not given: {}.{owner}",
+				missing.join(", ")
+			)));
+		}
+	}
+
 	let limits = resolve_subagent_usage_limits(
 		max_turns,
 		spec.max_tokens,

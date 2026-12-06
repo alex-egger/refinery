@@ -19,8 +19,8 @@ description: Whether a system is vulnerable, and what it exposes. Load for "CVE"
 
 ## Your own tools
 
-- `shell` can run a scanner that is installed: `nmap`, `nuclei`, `semgrep`, `grype`, `trufflehog`, `whois`. Every command waits for the user's approval, so make each one worth approving.
-- Only on what the task names as the user's own, or asks to have reviewed. A host the task does not name is not touched: say so and call `escalate_blocker(summary, details)`.
+- A scanner that is installed can be run: `nmap`, `nuclei`, `semgrep`, `grype`, `trufflehog`, `whois`. Every command waits for the user's approval, so make each one worth approving.
+- Only on what the task names as the user's own, or asks to have reviewed. A host the task does not name is not touched: say so and escalate.
 - Read a scanner's own help before its flags. Record the exact command next to each finding, so that it can be run again.
 - A scanner that is not installed: say which, and what it would have told you.
 
