@@ -19,13 +19,16 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
-// Facade re-exports preserve the original `swarm::persistence::*` paths.
+#[cfg(test)]
+pub(crate) use manager::initialize;
+#[cfg(not(test))]
+pub(crate) use manager::is_initialized;
 #[cfg(test)]
 pub(crate) use manager::reset_for_tests;
-#[allow(unused_imports)]
 pub(crate) use manager::{
-	PersistenceHealth, RecoveryReport, health, health_error, initialize,
-	initialize_from_workspace, is_initialized, persist_snapshot,
+	PersistenceHealth, RecoveryReport, health, health_error, initialize_from_workspace,
+	persist_snapshot,
 };
-#[allow(unused_imports)]
-pub(crate) use schema::{ConvoyStore, SNAPSHOT_VERSION};
+pub(crate) use schema::ConvoyStore;
+#[cfg(test)]
+pub(crate) use schema::SNAPSHOT_VERSION;

@@ -3,15 +3,10 @@
 use ratatui::text::Line;
 use serde_json::{Value, json};
 
-#[allow(unused_imports)]
 pub(super) use super::swarm_jobs::{
-	SwarmJobMessage, SwarmJobResult, SwarmJobShutdown, clear_job_sink, job_sink,
-	prune_job_handles, session_has_live_swarm_jobs, set_job_sink, shutdown_swarm_jobs,
-	spawn_swarm_job,
+	SwarmJobMessage, SwarmJobResult, clear_job_sink, job_sink, prune_job_handles,
+	session_has_live_swarm_jobs, set_job_sink, shutdown_swarm_jobs, spawn_swarm_job,
 };
-#[cfg(test)]
-#[allow(unused_imports)]
-pub(super) use super::swarm_jobs::{swarm_job_future, track_job_handle, tracked_job_count};
 
 use crate::loop_v1::proofpatch::{compile_change_spec, load_change_spec};
 use crate::{

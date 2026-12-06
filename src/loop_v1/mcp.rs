@@ -194,9 +194,9 @@ impl McpHub {
 	}
 
 	/// Cancel all live MCP connections concurrently with a bounded deadline per
-	/// service. Returns names that did not close in time so callers can log them
-	/// without blocking TUI exit or `/mcp reload` on an unresponsive subprocess.
-	#[allow(dead_code)]
+	/// service. Returns names that did not close in time. The loop closes the connections it
+	/// owns through [`Self::shutdown_clients`]; this is the tests' way in.
+	#[cfg(test)]
 	pub async fn shutdown(self) -> Vec<String> {
 		Self::shutdown_clients(self.clients).await
 	}

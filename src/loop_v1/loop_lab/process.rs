@@ -33,8 +33,6 @@ pub(crate) struct ProcessOutput {
 	pub stdout_truncated: bool,
 	pub stderr_truncated: bool,
 	pub timed_out: bool,
-	#[allow(dead_code)]
-	pub duration_ms: u64,
 }
 
 impl ProcessOutput {
@@ -261,7 +259,6 @@ pub(crate) fn run_process(request: ProcessRequest<'_>) -> Result<ProcessOutput, 
 		stdout_truncated,
 		stderr_truncated,
 		timed_out,
-		duration_ms: start.elapsed().as_millis().min(u64::MAX as u128) as u64,
 	})
 }
 

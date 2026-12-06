@@ -57,7 +57,6 @@ fn paused_report(convoy_id: &str) -> String {
 
 /// Resume one Convoy and drive only its currently ready Refinery candidates and pending work.
 /// There is deliberately no process-startup or all-Convoy scan.
-#[allow(dead_code)] // Consumed by the next control-plane wave.
 pub(crate) async fn resume_convoy(env: &Env, convoy_id: &str) -> Result<String, String> {
 	control::resume_convoy(convoy_id);
 	let advancement = control::advancement_lock(convoy_id);

@@ -214,12 +214,6 @@ impl SwarmControl {
 			}),
 		}
 	}
-
-	/// Render any serializable value as pretty-printed JSON.
-	pub fn render_pretty_json<T: Serialize>(value: &T) -> Result<String, String> {
-		serde_json::to_string_pretty(value)
-			.map_err(|e| format!("JSON serialization error: {e}"))
-	}
 }
 
 /// Read and validate JSON payload text from an input reader (such as stdin).
@@ -260,7 +254,8 @@ pub fn parse_cli_payload(args: &[String]) -> Result<String, String> {
 	}
 }
 
-/// Helper for executing a headless payload string and returning (stdout_json, is_success).
+/// Run a headless payload string and return `(stdout_json, is_success)`. For the tests.
+#[cfg(test)]
 pub async fn execute_headless_str(raw: &str) -> (String, bool) {
 	let value: Value = match serde_json::from_str(raw) {
 		Ok(v) => v,

@@ -5,7 +5,6 @@
 //! clean. Unknown (legacy, unjournalled) unlanded tips remain a hard refusal.
 
 use std::{
-	path::PathBuf,
 	sync::atomic::{AtomicU64, Ordering},
 	time::{SystemTime, UNIX_EPOCH},
 };
@@ -163,8 +162,8 @@ pub(in crate::loop_v1::swarm) fn reset_refinery_tip(
 	Ok(())
 }
 
-/// List backup refs, newest first (used by recovery summaries and crash tests).
-#[allow(dead_code)]
+/// List backup refs, newest first. For the recovery tests.
+#[cfg(test)]
 pub(in crate::loop_v1::swarm) fn list_backup_refs(
 	layout: &RepoLayout,
 ) -> Result<Vec<(String, String)>, String> {
@@ -185,8 +184,11 @@ pub(in crate::loop_v1::swarm) fn list_backup_refs(
 		.collect())
 }
 
-/// Absolute path of the dedicated Refinery worktree (managed by the worktree module).
-#[allow(dead_code)]
-pub(in crate::loop_v1::swarm) fn refinery_worktree_path(layout: &RepoLayout) -> PathBuf {
+/// Absolute path of the dedicated Refinery worktree (managed by the worktree module). For the
+/// recovery tests.
+#[cfg(test)]
+pub(in crate::loop_v1::swarm) fn refinery_worktree_path(
+	layout: &RepoLayout,
+) -> std::path::PathBuf {
 	layout.worktrees_base.join(REFINERY_WORKTREE_DIR)
 }

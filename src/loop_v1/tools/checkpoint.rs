@@ -57,8 +57,6 @@ struct CachedBlob {
 pub struct WorkspaceCheckpoint {
 	pub name: String,
 	pub root: PathBuf,
-	#[allow(dead_code)]
-	pub created_at: SystemTime,
 	pub files: CheckpointFilesMap,
 	pub total_bytes: usize,
 	/// Exact package build-input identity captured with the bytes, when complete and knowable.
@@ -336,7 +334,6 @@ impl CheckpointManager {
 		let cp = WorkspaceCheckpoint {
 			name: checkpoint_name,
 			root: active_root.clone(),
-			created_at: SystemTime::now(),
 			files,
 			total_bytes,
 			source_revision,
@@ -1395,7 +1392,6 @@ mod tests {
 		let live = WorkspaceCheckpoint {
 			name: "live".to_string(),
 			root: WORKSPACE_ROOT.clone(),
-			created_at: SystemTime::now(),
 			files: live_files,
 			total_bytes: 0,
 			source_revision: None,

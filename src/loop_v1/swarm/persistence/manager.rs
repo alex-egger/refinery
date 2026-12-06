@@ -215,10 +215,9 @@ pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, String
 	Ok(report)
 }
 
-/// Production probe used to decide whether convoy writes are durable.
-/// Unit tests replace this with a thread-local switch so persistence tests do not affect
-/// unrelated tests, hence the function is intentionally unused in test builds.
-#[cfg_attr(test, allow(dead_code))]
+/// Probe used to decide whether convoy writes are durable. Unit tests replace the store it
+/// reads with a thread-local one, so persistence tests do not affect unrelated tests.
+#[cfg(not(test))]
 pub(crate) fn is_initialized() -> bool {
 	with_manager(|_| ()).is_some()
 }

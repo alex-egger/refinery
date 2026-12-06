@@ -167,14 +167,15 @@ where
 	Ok(out)
 }
 
-#[allow(dead_code)]
 impl TaskScope {
+	#[cfg(test)]
 	pub fn unrestricted() -> Self {
 		Self::default()
 	}
 
 	/// A scope whose reads stay unrestricted (unless narrowed by `reads`) but whose every
-	/// write is denied, independent of `owns`.
+	/// write is denied, independent of `owns`. For the tests.
+	#[cfg(test)]
 	pub fn read_only() -> Self {
 		Self {
 			owns: Vec::new(),
@@ -183,6 +184,7 @@ impl TaskScope {
 		}
 	}
 
+	#[cfg(test)]
 	pub fn try_new<IO, IR, SO, SR>(owns: IO, reads: IR) -> Result<Self, String>
 	where
 		IO: IntoIterator<Item = SO>,
@@ -212,14 +214,6 @@ impl TaskScope {
 		})
 	}
 
-	pub fn from_optional(
-		owns: Option<&[String]>,
-		reads: Option<&[String]>,
-	) -> Result<Self, String> {
-		let host = crate::loop_v1::tools::workspace::workspace_root();
-		Self::from_optional_for_workspace(&host, owns, reads)
-	}
-
 	pub fn from_optional_for_workspace(
 		host_workspace: &Path,
 		owns: Option<&[String]>,
@@ -240,11 +234,6 @@ impl TaskScope {
 	#[inline]
 	pub fn has_explicit_owns(&self) -> bool {
 		!self.owns.is_empty()
-	}
-
-	#[inline]
-	pub fn has_explicit_reads(&self) -> bool {
-		!self.reads.is_empty()
 	}
 
 	/// Effective readable entries when read access is restricted (`reads ∪ owns`), or empty if unrestricted.
@@ -311,6 +300,8 @@ impl TaskScope {
 	}
 
 	/// Check read access for an arbitrary user/repo path relative to `host_workspace`.
+	/// For the tests.
+	#[cfg(test)]
 	pub fn allows_read(&self, host_workspace: &Path, raw_path: &str) -> bool {
 		match normalize_scope_entry_for_workspace(host_workspace, raw_path) {
 			Ok(Some(rel)) => self.allows_read_rel(&rel),
@@ -320,6 +311,8 @@ impl TaskScope {
 	}
 
 	/// Check write access for an arbitrary user/repo path relative to `host_workspace`.
+	/// For the tests.
+	#[cfg(test)]
 	pub fn allows_write(&self, host_workspace: &Path, raw_path: &str) -> bool {
 		match normalize_scope_entry_for_workspace(host_workspace, raw_path) {
 			Ok(Some(rel)) => self.allows_write_rel(&rel),
@@ -346,11 +339,15 @@ impl TaskScope {
 	}
 
 	/// Returns `true` when `self` (parent scope) contains `child` on both read and write axes.
+	/// For the tests.
+	#[cfg(test)]
 	pub fn contains(&self, child: &Self) -> bool {
 		self.ensure_contains(child).is_ok()
 	}
 
 	/// Validate that `child` does not widen `self` on either read or write access.
+	/// For the tests.
+	#[cfg(test)]
 	pub fn ensure_contains(&self, child: &Self) -> Result<(), String> {
 		self.ensure_contains_with_mode(child, true)
 	}

@@ -60,19 +60,16 @@ pub(crate) static COUNTER_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::ne
 pub use control::{cancel_all_subagents, cancel_subagent, steer_subagent};
 pub(crate) use outcome::WorkerOutcome;
 pub use shutdown::shutdown_subagents;
-#[allow(unused_imports)]
-pub(crate) use spec::{
-	PreparedSubagentLaunch, discard_unspawned_subagent, prepare_subagent, spawn_subagent,
-};
-#[allow(unused_imports)]
-pub use spec::{SubagentSpec, enqueue_subagent};
+/// What `prepare_subagent` worked out, for the tests.
+#[cfg(test)]
+pub(crate) use spec::PreparedSubagentLaunch;
+pub use spec::SubagentSpec;
+pub(crate) use spec::{discard_unspawned_subagent, prepare_subagent, spawn_subagent};
 #[cfg(test)]
 pub(crate) use spec::{reset_test_launch_probe, test_drive_starts, test_spawn_calls};
-#[allow(unused_imports)]
 pub use state::{
 	SubagentNotification, SubagentRecord, active_subagent_count, completed_subagent_count,
 	failed_subagent_count, get_subagent_record, list_subagent_records, queued_subagent_count,
 	subscribe_subagent_events,
 };
-#[allow(unused_imports)]
 pub use tool::{DelegateTask, DelegateTaskArgs};

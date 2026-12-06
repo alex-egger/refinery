@@ -21,19 +21,5 @@ impl crate::loop_v1::AgentLoop {
 	}
 }
 
-// Kept as one stable facade: in-crate tests and sibling modules import the canonical names here
-// rather than reaching into private implementation modules.
-#[allow(unused_imports)]
-pub(crate) use cli::{run_lab_agent_cli, run_lab_cli};
-#[allow(unused_imports)]
-pub(crate) use compare::{
-	LabCaseComparison, LabComparison, compare_reports, parse_comparison_json,
-};
-#[allow(unused_imports)]
-pub(crate) use model::{
-	AcceptanceRecord, AgentTelemetry, CandidateConfig, FixtureEvidence, LabCase, LabRunReport,
-	LabSuite, RunSummary, TrialRecord, candidate_fingerprint, honest_cost_per_verified,
-	parse_candidate_config_json, parse_candidate_config_toml, parse_lab_run_report_json,
-	parse_lab_run_report_toml, parse_lab_suite_json, parse_lab_suite_toml,
-	parse_trial_record_json, suite_fingerprint, validate_report,
-};
+pub(crate) use compare::compare_reports;
+pub(crate) use model::{candidate_fingerprint, suite_fingerprint};

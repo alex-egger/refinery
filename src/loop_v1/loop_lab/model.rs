@@ -1101,15 +1101,6 @@ pub(crate) fn parse_lab_suite_toml(raw: &str) -> Result<LabSuite, String> {
 	Ok(suite)
 }
 
-#[allow(dead_code)]
-pub(crate) fn parse_lab_suite_json(raw: &str) -> Result<LabSuite, String> {
-	ensure_bounded_raw(raw)?;
-	let mut suite: LabSuite = serde_json::from_str(raw)
-		.map_err(|error| format!("invalid LabSuite JSON: {error}"))?;
-	suite.validate()?;
-	Ok(suite)
-}
-
 pub(crate) fn parse_candidate_config_toml(raw: &str) -> Result<CandidateConfig, String> {
 	ensure_bounded_raw(raw)?;
 	let mut candidate: CandidateConfig = toml::from_str(raw)
@@ -1118,28 +1109,10 @@ pub(crate) fn parse_candidate_config_toml(raw: &str) -> Result<CandidateConfig, 
 	Ok(candidate)
 }
 
-#[allow(dead_code)]
-pub(crate) fn parse_candidate_config_json(raw: &str) -> Result<CandidateConfig, String> {
-	ensure_bounded_raw(raw)?;
-	let mut candidate: CandidateConfig = serde_json::from_str(raw)
-		.map_err(|error| format!("invalid CandidateConfig JSON: {error}"))?;
-	candidate.validate()?;
-	Ok(candidate)
-}
-
 pub(crate) fn parse_lab_run_report_json(raw: &str) -> Result<LabRunReport, String> {
 	ensure_bounded_raw(raw)?;
 	let report: LabRunReport = serde_json::from_str(raw)
 		.map_err(|error| format!("invalid LabRunReport JSON: {error}"))?;
-	report.validate()?;
-	Ok(report)
-}
-
-#[allow(dead_code)]
-pub(crate) fn parse_lab_run_report_toml(raw: &str) -> Result<LabRunReport, String> {
-	ensure_bounded_raw(raw)?;
-	let report: LabRunReport =
-		toml::from_str(raw).map_err(|error| format!("invalid LabRunReport TOML: {error}"))?;
 	report.validate()?;
 	Ok(report)
 }
@@ -1155,15 +1128,6 @@ pub(crate) fn candidate_fingerprint(candidate: &CandidateConfig) -> Result<Strin
 }
 
 /// Strict, bounded parse for a single externally supplied trial record.
-#[allow(dead_code)]
-pub(crate) fn parse_trial_record_json(raw: &str) -> Result<TrialRecord, String> {
-	ensure_bounded_raw(raw)?;
-	let trial: TrialRecord = serde_json::from_str(raw)
-		.map_err(|error| format!("invalid TrialRecord JSON: {error}"))?;
-	trial.validate()?;
-	Ok(trial)
-}
-
 impl FromStr for LabSuite {
 	type Err = String;
 

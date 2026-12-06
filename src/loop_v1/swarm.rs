@@ -40,25 +40,17 @@ pub(crate) mod config;
 pub(crate) mod prompts;
 pub(crate) mod types;
 
-#[allow(unused_imports)]
-pub(crate) use contract::{
-	AutonomyEnvelope, EvidenceKind, EvidenceReceipt, TaskContract, default_task_contract,
-	resolve_child_envelope, validate_no_amplification,
-};
-#[allow(unused_imports)]
-pub(crate) use task_packet::{ContextEntry, ContextKind, ContextManifest, TaskPacket};
-
-// Facade re-exports preserve the pre-split `crate::loop_v1::swarm::*` paths; some names are
-// consumed only through their new submodule paths.
-#[allow(unused_imports)]
-pub(crate) use config::{GLOBAL_SWARM_CONFIG, swarm_config_snapshot, update_swarm_config};
-#[allow(unused_imports)]
+pub(crate) use config::{swarm_config_snapshot, update_swarm_config};
+pub(crate) use contract::EvidenceKind;
+#[cfg(test)]
+pub(crate) use contract::EvidenceReceipt;
 pub(crate) use escalate::EscalateBlocker;
-#[allow(unused_imports)]
+#[cfg(test)]
+pub(crate) use prompts::MAYOR_SYSTEM_PROMPT;
 pub(crate) use prompts::{
-	ESCALATION_SIGNAL_PREFIX, MAYOR_SYSTEM_PROMPT, mayor_allowed_tool_names,
-	orchestrator_system_prompt, subagent_role_preamble,
+	ESCALATION_SIGNAL_PREFIX, mayor_allowed_tool_names, orchestrator_system_prompt,
+	subagent_role_preamble,
 };
-#[allow(unused_imports)]
-pub(crate) use types::{DEFAULT_MAX_SWARM_DEPTH, MAX_SWARM_DEPTH_CEILING};
+#[cfg(test)]
+pub(crate) use types::MAX_SWARM_DEPTH_CEILING;
 pub use types::{OrchestratorMode, SwarmConfig, SwarmRole};

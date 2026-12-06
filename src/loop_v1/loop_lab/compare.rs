@@ -10,8 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::model::{
-	LAB_SCHEMA_VERSION, LabRunReport, MAX_RAW_INPUT_BYTES, TrialRecord,
-	honest_cost_per_verified, validate_report,
+	LAB_SCHEMA_VERSION, LabRunReport, TrialRecord, honest_cost_per_verified, validate_report,
 };
 
 /// Comparison schema version, emitted for stable downstream JSON consumers.
@@ -446,28 +445,6 @@ pub(crate) fn compare_reports(
 		passed,
 		diagnostics,
 	})
-}
-
-/// Strict, bounded parse of a previously emitted comparison document.
-#[allow(dead_code)]
-pub(crate) fn parse_comparison_json(raw: &str) -> Result<LabComparison, String> {
-	if raw.len() > MAX_RAW_INPUT_BYTES {
-		return Err(format!(
-			"input document exceeds the {MAX_RAW_INPUT_BYTES}-byte limit"
-		));
-	}
-	let comparison: LabComparison = serde_json::from_str(raw)
-		.map_err(|error| format!("invalid LabComparison JSON: {error}"))?;
-	if comparison.schema_version != COMPARISON_SCHEMA_VERSION {
-		return Err(format!(
-			"unsupported LabComparison schema_version {}; expected {COMPARISON_SCHEMA_VERSION}",
-			comparison.schema_version
-		));
-	}
-	if !comparison.passed && comparison.diagnostics.is_empty() {
-		return Err("failed comparison must record at least one diagnostic".to_string());
-	}
-	Ok(comparison)
 }
 
 #[cfg(test)]

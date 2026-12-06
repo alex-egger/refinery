@@ -34,17 +34,6 @@ pub struct HostWriteLease {
 	lock_file: Option<File>,
 }
 
-#[allow(dead_code)]
-impl HostWriteLease {
-	pub fn task_id(&self) -> usize {
-		self.task_id
-	}
-
-	pub fn lease_key(&self) -> &Path {
-		&self.lease_key
-	}
-}
-
 impl Drop for HostWriteLease {
 	fn drop(&mut self) {
 		if let Ok(mut leases) = ACTIVE_HOST_LEASES.lock()

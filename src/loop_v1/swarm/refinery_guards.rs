@@ -18,8 +18,9 @@ pub(super) use acceptance::acceptance_gate;
 pub(super) use host::{
 	ensure_host_tree_clean, ensure_refinery_crate_root, host_status_summary,
 };
-#[allow(unused_imports)]
 pub(super) use preservation::{
 	backup_refinery_tip, ensure_refinery_branch_is_landable, ensure_refinery_worktree_clean,
-	list_backup_refs, refinery_tip, refinery_worktree_path, reset_refinery_tip,
+	refinery_tip, reset_refinery_tip,
 };
+#[cfg(test)]
+pub(super) use preservation::{list_backup_refs, refinery_worktree_path};

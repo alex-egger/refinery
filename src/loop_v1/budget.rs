@@ -16,7 +16,6 @@ mod notify;
 #[cfg(test)]
 mod tests;
 
-#[allow(unused_imports)] // Stable facade path; not referenced directly inside the crate.
 pub use config::SharedBudget;
 pub use config::{
 	BudgetConfig, DEFAULT_ORCHESTRATOR_MAX_TURNS, DEFAULT_SUBAGENT_MAX_TURNS,
