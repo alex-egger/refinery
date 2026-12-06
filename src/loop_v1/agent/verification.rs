@@ -10,7 +10,7 @@ use ratatui::{
 use crate::{
 	Result,
 	loop_v1::{
-		tools::workspace_pending_verification,
+		catalog::workspace_pending_verification,
 		tui::{
 			InlineTui,
 			theme::{ACCENT_WARN, TEXT_BODY},

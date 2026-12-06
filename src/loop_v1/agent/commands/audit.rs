@@ -22,6 +22,7 @@ use crate::{
 	Result,
 	loop_v1::{
 		budget::SubagentRunLimits,
+		catalog::{ToolPackRequest, compile},
 		dotenv::Env,
 		session::{SessionScope, spawn_with_session_scope},
 		swarm::{
@@ -30,7 +31,7 @@ use crate::{
 			subagent_role_preamble,
 		},
 		tools::{
-			ToolPackRequest, civil_from_days, compile,
+			civil_from_days,
 			workspace::{current_interactive_session, workspace_root},
 		},
 		tui::{

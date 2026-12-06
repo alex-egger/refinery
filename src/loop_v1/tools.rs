@@ -48,91 +48,56 @@
 //! - `memory::dossier`: the entities a stored source states, and the relations one source
 //!   states between them (`dossier_add`, `dossier_link`, `dossier_query`), in
 //!   [`crate::loop_v1::memory`].
-//! - [`registry`]: the one list of the native tools, written once, and what it derives:
-//!   the root names, the schema byte table, and the root server.
-//! - [`root_set`]: which tools a session is offered: the Standard and Mayor ceilings and
-//!   the root allowlists.
-//! - [`tool_registry`]: [`ToolRegistry`], its MCP connections, and the workspace status
-//!   helpers the UI reads.
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
 pub(crate) mod ach;
-mod advisory;
+pub(crate) mod advisory;
 pub(crate) mod approval;
-mod ast_query;
-mod attack;
+pub(crate) mod ast_query;
+pub(crate) mod attack;
 pub(crate) mod cargo;
 pub(crate) mod checkpoint;
-mod code_context;
-mod country;
-mod data;
+pub(crate) mod code_context;
+pub(crate) mod country;
+pub(crate) mod data;
 pub(crate) mod data_env;
-mod datasheet;
+pub(crate) mod datasheet;
 use refinery_base::dates;
 pub(crate) mod diff;
-mod feeds;
-mod find_symbol;
+pub(crate) mod feeds;
+pub(crate) mod find_symbol;
 pub(crate) mod fs_read;
-mod fs_write;
+pub(crate) mod fs_write;
 pub(crate) mod grep;
-mod host_audit;
+pub(crate) mod host_audit;
 pub(crate) mod http;
-mod inspect_crate;
+pub(crate) mod inspect_crate;
 pub(crate) mod ioc;
 mod kept;
-mod library;
-mod mail;
-mod osint;
-mod osint_lookup;
+pub(crate) mod library;
+pub(crate) mod mail;
+pub(crate) mod osint;
+pub(crate) mod osint_lookup;
 pub(crate) mod outline;
-mod pdf;
+pub(crate) mod pdf;
 pub(crate) mod permissions;
 mod process_tree;
-pub(crate) mod profiles;
-mod public_record;
-mod refactor;
-#[macro_use]
-mod registry;
-mod root_set;
-mod rss;
-mod sam;
-mod sanctions;
-mod search;
+pub(crate) mod public_record;
+pub(crate) mod refactor;
+pub(crate) mod rss;
+pub(crate) mod sam;
+pub(crate) mod sanctions;
+pub(crate) mod search;
 pub(crate) mod shell;
-mod spc;
-#[cfg(test)]
-mod tests;
+pub(crate) mod spc;
 #[cfg(test)]
 mod tests_workflow;
-pub(crate) mod tool_pack;
-mod tool_registry;
 pub(crate) mod watch;
-mod wayback;
-mod web;
+pub(crate) mod wayback;
+pub(crate) mod web;
 pub(crate) mod workspace;
 mod xml;
 
 /// The date of a count of days, for the memory file's timestamps.
 pub(crate) use osint::civil_from_days;
-
-pub(crate) use registry::NATIVE_TOOL_COUNT;
-#[cfg(test)]
-pub(super) use registry::root_tool_server;
-#[cfg(test)]
-pub(crate) use registry::{ROOT_NATIVE_TOOL_NAMES, native_tool_schema_bytes};
-#[cfg(test)]
-pub(super) use root_set::GIT_REQUIRED_TOOL_NAMES;
-#[cfg(test)]
-pub(crate) use root_set::{MAYOR_NATIVE_TOOL_NAMES, root_allowed_tool_names};
-pub(crate) use root_set::{
-	ToolSchemaCostEstimate, estimate_active_tools_schema_cost, native_count,
-	root_allowed_tool_names_for_model, root_tools,
-};
-pub(crate) use tool_pack::{ToolPackRequest, compile};
-pub(crate) use tool_registry::{
-	ToolRegistry, workspace_display_name, workspace_pending_verification,
-	workspace_unverified_count,
-};
-#[cfg(test)]
-pub(crate) use tool_registry::{build_subagent_tool_server, build_subagent_tool_server_at};

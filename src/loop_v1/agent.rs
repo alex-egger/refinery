@@ -38,6 +38,7 @@ use rig::Agent;
 
 use crate::loop_v1::{
 	LOCAL_SYSTEM_PROMPT, SYSTEM_PROMPT,
+	catalog::ToolRegistry,
 	dotenv::{Env, Provider},
 	local::LocalServer,
 	model::{ModelSpec, build_agent},
@@ -45,7 +46,7 @@ use crate::loop_v1::{
 		orchestrator_system_prompt, persistence::RecoveryReport, swarm_config_snapshot,
 		worktree::workspace_is_git_repo,
 	},
-	tools::{ToolRegistry, workspace::workspace_root},
+	tools::workspace::workspace_root,
 };
 
 /// Compose the orchestrator prompt from an explicit snapshot. Shared by startup, MCP schema
@@ -112,9 +113,9 @@ mod tests {
 		session_prompt_for,
 	};
 	use crate::loop_v1::{
+		catalog::native_count,
 		dotenv::Env,
 		swarm::{MAYOR_SYSTEM_PROMPT, OrchestratorMode, SwarmConfig},
-		tools::native_count,
 	};
 
 	#[test]

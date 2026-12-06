@@ -1,7 +1,7 @@
 //! Prompt/tool exposure invariant: a prompt may only name tools its reader can actually call.
 //!
 //! The prompts are hand-written Markdown; the tools a session exposes are computed by
-//! [`crate::loop_v1::tools::root_tools`] from the orchestrator mode, the model ceiling and the
+//! [`crate::loop_v1::catalog::root_tools`] from the orchestrator mode, the model ceiling and the
 //! environment. Nothing kept the two in step, so `src/system.md` could tell the model to run
 //! `cargo_check` and `append_file` while the Standard-mode ceiling withheld both, and every such
 //! call came back "withheld by the active role/model tool policy".
@@ -17,12 +17,12 @@ use std::collections::BTreeSet;
 
 use crate::loop_v1::{
 	LOCAL_SYSTEM_PROMPT, SYSTEM_PROMPT,
-	model::ModelSpec,
-	swarm::{MAYOR_SYSTEM_PROMPT, OrchestratorMode, SwarmConfig},
-	tools::{
+	catalog::{
 		MAYOR_NATIVE_TOOL_NAMES, NATIVE_TOOL_COUNT, ROOT_NATIVE_TOOL_NAMES, profiles,
 		root_tools,
 	},
+	model::ModelSpec,
+	swarm::{MAYOR_SYSTEM_PROMPT, OrchestratorMode, SwarmConfig},
 };
 
 /// Every hosted model preset that can drive a root session, plus one custom ID.

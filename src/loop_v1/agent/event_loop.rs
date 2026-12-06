@@ -12,13 +12,14 @@ use tokio::{runtime::Runtime, sync::mpsc, time};
 use crate::{
 	Result,
 	loop_v1::{
+		catalog::{native_count, workspace_display_name},
 		dotenv::{Env, Provider},
 		local::LocalServer,
 		model::ModelSpec,
 		session::with_session_scope_sync,
 		swarm::persistence,
 		swarm::worktree::workspace_is_git_repo,
-		tools::{native_count, workspace::workspace_root, workspace_display_name},
+		tools::workspace::workspace_root,
 		tui::{
 			BootState, ComposerAction, InlineTui, KeyRoute,
 			theme::{ACCENT_ERR, BRAND_CYAN, TEXT_BODY, TEXT_DIM, TEXT_MUTED},

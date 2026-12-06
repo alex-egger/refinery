@@ -16,6 +16,7 @@ use rig::{
 
 use crate::loop_v1::{
 	budget::{BudgetEnforcementHook, BudgetStepEvent, SubagentRunLimits, active_budget},
+	catalog::tool_pack::mount_tool,
 	dotenv::Env,
 	llm_retry::{GLOBAL_RATE_PACER, LlmErrorKind, classify_llm_error, compute_backoff_delay},
 	model::{ModelSpec, build_agent_with_hook},
@@ -27,12 +28,9 @@ use crate::loop_v1::{
 			normalize_repo_changed_path, take_worktree_commit_snapshot,
 		},
 	},
-	tools::{
-		tool_pack::mount_tool,
-		workspace::{
-			SwarmTaskContext, WORKSPACE_ROOT, WorkerVerificationState,
-			current_interactive_session, with_task_workspace,
-		},
+	tools::workspace::{
+		SwarmTaskContext, WORKSPACE_ROOT, WorkerVerificationState,
+		current_interactive_session, with_task_workspace,
 	},
 };
 

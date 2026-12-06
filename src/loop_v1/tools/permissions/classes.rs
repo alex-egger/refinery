@@ -233,14 +233,12 @@ pub(crate) fn verb(tool: &str, class: PermissionClass) -> &'static str {
 mod tests {
 	use super::super::SHELL;
 	use super::*;
+	use crate::loop_v1::catalog::ROOT_NATIVE_TOOL_NAMES;
 
 	#[test]
 	fn every_tool_of_ours_has_a_class() {
 		let mut unclassified = Vec::new();
-		for name in crate::loop_v1::tools::ROOT_NATIVE_TOOL_NAMES
-			.iter()
-			.copied()
-		{
+		for name in ROOT_NATIVE_TOOL_NAMES.iter().copied() {
 			if class_of(name).is_none() {
 				unclassified.push(name);
 			}

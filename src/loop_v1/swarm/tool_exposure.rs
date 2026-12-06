@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use rig::tool::server::ToolServerHandle;
 use serde::{Deserialize, Serialize};
 
+use crate::loop_v1::catalog::profiles;
 use crate::loop_v1::mcp::select_mcp_tool_names;
 use crate::loop_v1::swarm::delegate::{build_planned_server, compile_role_tools};
 
@@ -156,10 +157,8 @@ pub fn compile_exposure_plan_for_model(
 		policy,
 		worker_mcp_ceiling,
 	);
-	plan.native_tools = crate::loop_v1::tools::profiles::filter_model_tools(
-		model,
-		plan.native_tools.iter().map(String::as_str),
-	);
+	plan.native_tools =
+		profiles::filter_model_tools(model, plan.native_tools.iter().map(String::as_str));
 	plan
 }
 
@@ -216,6 +215,9 @@ pub fn narrow_child_policy(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::loop_v1::catalog::{
+		estimate_active_tools_schema_cost, root_allowed_tool_names, root_tools,
+	};
 	use crate::loop_v1::mcp::publish_shared_mcp_catalog;
 	use rig::tool::DynamicTool;
 	use std::collections::BTreeMap;
@@ -445,7 +447,7 @@ mod tests {
 		setup_mock_catalog();
 		let cfg = crate::loop_v1::swarm::SwarmConfig::default();
 		let exposure = vec!["time".to_string()];
-		let allowed = crate::loop_v1::tools::root_allowed_tool_names(
+		let allowed = root_allowed_tool_names(
 			crate::loop_v1::swarm::OrchestratorMode::Standard,
 			&cfg,
 			&exposure,
@@ -455,7 +457,7 @@ mod tests {
 		assert!(!allowed.contains(&"search_text".to_string()));
 		assert!(!allowed.contains(&"search_news".to_string()));
 
-		let cost = crate::loop_v1::tools::estimate_active_tools_schema_cost(&allowed);
+		let cost = estimate_active_tools_schema_cost(&allowed);
 		assert_eq!(cost.mcp_active_count, 1);
 		assert_eq!(cost.mcp_withheld_count, 2);
 		assert!(cost.mcp_schema_bytes > 0);
@@ -472,7 +474,7 @@ mod tests {
 		// Case 1: Root MCP has both "time" and "ddgs".
 		// In Mayor mode, "ddgs" must be excluded because Mayor allowlist doesn't permit it.
 		let root_both = vec!["time".to_string(), "ddgs".to_string()];
-		let allowed_both = crate::loop_v1::tools::root_allowed_tool_names(
+		let allowed_both = root_allowed_tool_names(
 			crate::loop_v1::swarm::OrchestratorMode::Mayor,
 			&cfg,
 			&root_both,
@@ -483,7 +485,7 @@ mod tests {
 		// Case 2: Root MCP only has "ddgs".
 		// Intersection with Mayor's "time" allowlist is empty -> 0 MCP tools allowed.
 		let root_ddgs = vec!["ddgs".to_string()];
-		let allowed_ddgs = crate::loop_v1::tools::root_allowed_tool_names(
+		let allowed_ddgs = root_allowed_tool_names(
 			crate::loop_v1::swarm::OrchestratorMode::Mayor,
 			&cfg,
 			&root_ddgs,
@@ -492,11 +494,8 @@ mod tests {
 		assert!(!allowed_ddgs.contains(&"search_text".to_string()));
 
 		// Case 3: Root MCP empty (legacy expose-all) -> Mayor allowlist governs unchanged.
-		let allowed_default = crate::loop_v1::tools::root_allowed_tool_names(
-			crate::loop_v1::swarm::OrchestratorMode::Mayor,
-			&cfg,
-			&[],
-		);
+		let allowed_default =
+			root_allowed_tool_names(crate::loop_v1::swarm::OrchestratorMode::Mayor, &cfg, &[]);
 		assert!(allowed_default.contains(&"get_current_time".to_string()));
 		assert!(!allowed_default.contains(&"search_text".to_string()));
 	}
@@ -504,7 +503,7 @@ mod tests {
 	#[test]
 	fn budget_soft_landing_narrows_active_tools_to_empty() {
 		let empty_tools: Vec<String> = Vec::new();
-		let cost = crate::loop_v1::tools::estimate_active_tools_schema_cost(&empty_tools);
+		let cost = estimate_active_tools_schema_cost(&empty_tools);
 		assert_eq!(cost.total_active_count, 0);
 		assert_eq!(cost.total_schema_bytes, 0);
 		assert_eq!(cost.total_schema_tokens, 0);
@@ -515,7 +514,7 @@ mod tests {
 		setup_mock_catalog();
 		let cfg = crate::loop_v1::swarm::SwarmConfig::default();
 		// Inside a git repository, on a machine that can draw an image.
-		let allowed = crate::loop_v1::tools::root_tools(
+		let allowed = root_tools(
 			crate::loop_v1::swarm::OrchestratorMode::Standard,
 			&cfg,
 			&[],
@@ -531,7 +530,7 @@ mod tests {
 		assert_eq!(allowed.len(), 38);
 
 		// With nothing to draw with, the image tool goes and nothing else does.
-		let no_images = crate::loop_v1::tools::root_tools(
+		let no_images = root_tools(
 			crate::loop_v1::swarm::OrchestratorMode::Standard,
 			&cfg,
 			&[],

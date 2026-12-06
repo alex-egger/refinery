@@ -4,11 +4,9 @@ use serde::Serialize;
 
 use crate::loop_v1::{
 	build_info::{self, BuildProvenance, SourceRevision, compare_source_revisions},
+	catalog::NATIVE_TOOL_COUNT,
 	swarm::{EvidenceKind, worktree::ManagedWorktreeInfo},
-	tools::{
-		NATIVE_TOOL_COUNT,
-		workspace::{VerificationTracker, WORKSPACE_VERIFY},
-	},
+	tools::workspace::{VerificationTracker, WORKSPACE_VERIFY},
 };
 
 use super::DETAIL_HINT;

@@ -1,5 +1,13 @@
-//! The one list of the native tools, and what it derives: the root names, the schema byte
-//! table, and the root server's mount chain.
+//! Which tools exist, and which a session, a model or a role is offered: the one list of the
+//! native tools and what it derives, the model ceilings, the root sets, and the running
+//! registry that mounts them.
+//!
+//! Submodules:
+//! - [`profiles`]: intersection-only native tool ceilings for model presets.
+//! - [`root_set`]: the Standard and Mayor ceilings and the root allowlists.
+//! - [`tool_pack`]: the deterministic compiler of a role and a depth into tool names.
+//! - [`tool_registry`]: [`ToolRegistry`], its MCP connections, and the workspace status
+//!   helpers the UI reads.
 
 use std::{collections::BTreeMap, sync::LazyLock};
 
@@ -23,9 +31,9 @@ use crate::loop_v1::agent::prune::json_serialized_len;
 /// for no written reason: it is how the base had them; `child_only` marks a tool a child
 /// sandbox mounts that the root never offers — no tool is pack-only today, so it holds no
 /// entry and is kept for the first one. A `macro_rules!` is in scope only from its
-/// definition on, in the crate's module order, so the list lives in `registry`: `tools.rs`
-/// declares `#[macro_use] mod registry;` before `mod root_set;`, `mod tool_registry;` and
-/// `mod tool_pack;`, the other modules that expand it.
+/// definition on, in the crate's module order, so the list lives here, in `catalog.rs`,
+/// before the `mod` declarations of [`profiles`], [`root_set`], [`tool_pack`] and
+/// [`tool_registry`], the other modules that expand it.
 macro_rules! native_tools {
 	($mac:ident, $recv:tt, $cmp:tt) => {
 		$mac!(
@@ -190,6 +198,32 @@ macro_rules! mount_root {
 		$recv$($calls)*.run()
 	};
 }
+
+// The children are declared here, after the last `macro_rules!` above: a `macro_rules!` is
+// in scope only from its definition on, in the module's textual order, and `tool_pack` and
+// the tests expand these.
+pub(crate) mod profiles;
+pub(crate) mod root_set;
+#[cfg(test)]
+mod tests;
+pub(crate) mod tool_pack;
+pub(crate) mod tool_registry;
+
+#[cfg(test)]
+pub(crate) use root_set::{
+	GIT_REQUIRED_TOOL_NAMES, MAYOR_NATIVE_TOOL_NAMES, root_allowed_tool_names,
+};
+pub(crate) use root_set::{
+	ToolSchemaCostEstimate, estimate_active_tools_schema_cost, native_count,
+	root_allowed_tool_names_for_model, root_tools,
+};
+pub(crate) use tool_pack::{ToolPackRequest, compile};
+pub(crate) use tool_registry::{
+	ToolRegistry, workspace_display_name, workspace_pending_verification,
+	workspace_unverified_count,
+};
+#[cfg(test)]
+pub(crate) use tool_registry::{build_subagent_tool_server, build_subagent_tool_server_at};
 
 pub(crate) fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 	let server = ToolServer::new().dynamic_tools(tools);

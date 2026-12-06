@@ -6,6 +6,7 @@ use crate::{
 	Result,
 	loop_v1::{
 		budget::GLOBAL_BUDGET,
+		catalog::ToolRegistry,
 		dotenv::{Env, Provider},
 		local::LocalServer,
 		mcp::McpBootEvent,
@@ -14,7 +15,6 @@ use crate::{
 			update_swarm_config,
 			worktree::workspace_is_git_repo,
 		},
-		tools::ToolRegistry,
 	},
 };
 

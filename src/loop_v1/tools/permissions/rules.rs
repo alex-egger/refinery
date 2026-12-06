@@ -133,6 +133,7 @@ pub(crate) fn answered() -> Vec<(String, Rule)> {
 mod tests {
 	use super::super::{SHELL, class_of};
 	use super::*;
+	use crate::loop_v1::catalog::ROOT_NATIVE_TOOL_NAMES;
 
 	/// The answers are one table for the whole process, so the tests that change it take turns.
 	static TAKE_TURNS: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -171,10 +172,7 @@ mod tests {
 	fn an_answer_for_everything_leaves_the_shell_alone() {
 		let _turn = turn();
 		answer(&Group::All, Rule::Allow);
-		for name in crate::loop_v1::tools::ROOT_NATIVE_TOOL_NAMES
-			.iter()
-			.copied()
-		{
+		for name in ROOT_NATIVE_TOOL_NAMES.iter().copied() {
 			let class = class_of(name).unwrap();
 			if name == SHELL {
 				assert_eq!(rule_for(name, class), Rule::Ask, "the shell always asks");

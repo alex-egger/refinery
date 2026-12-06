@@ -28,6 +28,7 @@ pub(crate) mod agent;
 pub(crate) use refinery_base::base64;
 pub mod bench;
 pub(crate) mod budget;
+pub(crate) mod catalog;
 pub(crate) mod clipboard;
 pub(crate) mod decide;
 pub(crate) mod dotenv;

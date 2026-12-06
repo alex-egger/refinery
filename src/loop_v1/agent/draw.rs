@@ -3,8 +3,8 @@
 use crate::{
 	Result,
 	loop_v1::{
+		catalog::workspace_unverified_count,
 		session::with_session_scope_sync,
-		tools::workspace_unverified_count,
 		tui::{InlineTui, StatusSnapshot},
 	},
 };
