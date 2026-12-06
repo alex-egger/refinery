@@ -87,6 +87,8 @@ pub(crate) enum ToolPackKind {
 	KillChain,
 	BuildChain,
 	ArsenalOs,
+	Incentives,
+	FirstPrinciples,
 }
 
 /// A compiled, ordered list of native tool names with no server state attached.
@@ -785,6 +787,55 @@ const ARSENAL_OS_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
+/// Who is paid into doing what, and a campaign as the record describes it: the filings, the
+/// awards and a table of one's own, a mail's headers and its indicators, and the ATT&CK
+/// techniques the pattern names.
+const INCENTIVES_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"csv_profile",
+	"xlsx_read",
+	"pdf_read",
+	"email_headers",
+	"attack_lookup",
+	"ioc_extract",
+	"ioc_check",
+	"web_search",
+	"web_fetch",
+	"docs_search",
+	"wayback_fetch",
+	"source_search",
+	"source_open",
+	"library_search",
+	"contract_lookup",
+	"congress_search",
+	"crs_search",
+	"shell",
+	"escalate_blocker",
+];
+/// A problem taken apart to what must hold: the code-reading tools, the compiler and the
+/// suite, a script behind the user's approval, and the documentation.
+const FIRST_PRINCIPLES_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"file_outline",
+	"code_context",
+	"grep",
+	"find_symbol",
+	"ast_query",
+	"inspect_crate",
+	"cargo_check",
+	"cargo_test",
+	"web_fetch",
+	"docs_search",
+	"web_search",
+	"source_search",
+	"source_open",
+	"library_search",
+	"shell",
+	"escalate_blocker",
+];
 
 /// Compile a request into a deterministic pack.
 ///
@@ -839,6 +890,10 @@ pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 			SwarmRole::KillChain => (ToolPackKind::KillChain, KILL_CHAIN_TOOLS),
 			SwarmRole::BuildChain => (ToolPackKind::BuildChain, BUILD_CHAIN_TOOLS),
 			SwarmRole::ArsenalOs => (ToolPackKind::ArsenalOs, ARSENAL_OS_TOOLS),
+			SwarmRole::Incentives => (ToolPackKind::Incentives, INCENTIVES_TOOLS),
+			SwarmRole::FirstPrinciples => {
+				(ToolPackKind::FirstPrinciples, FIRST_PRINCIPLES_TOOLS)
+			}
 			_ => (ToolPackKind::Research, RESEARCH_TOOLS),
 		}
 	};
@@ -1112,6 +1167,8 @@ mod tests {
 			"aerospace",
 			"kill_chain",
 			"build_chain",
+			"incentives",
+			"first_principles",
 		] {
 			assert!(
 				!has(role, "advisory_lookup")
@@ -1165,6 +1222,8 @@ mod tests {
 			"kill_chain",
 			"build_chain",
 			"arsenal_os",
+			"incentives",
+			"first_principles",
 		] {
 			assert!(
 				!has(role, "flight_track") && !has(role, "ship_track"),
@@ -1196,6 +1255,8 @@ mod tests {
 			"aerospace",
 			"kill_chain",
 			"arsenal_os",
+			"incentives",
+			"first_principles",
 		] {
 			assert!(
 				!has(role, "sam_lookup"),
@@ -1361,6 +1422,8 @@ mod tests {
 			("f2t2ea", ToolPackKind::KillChain),
 			("buildchain", ToolPackKind::BuildChain),
 			("factory_software", ToolPackKind::ArsenalOs),
+			("social_engineer", ToolPackKind::Incentives),
+			("firstprinciples", ToolPackKind::FirstPrinciples),
 		] {
 			assert_eq!(pack(alias, 0, 4).kind, kind, "{alias}");
 		}
