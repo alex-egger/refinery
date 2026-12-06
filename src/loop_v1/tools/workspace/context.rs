@@ -30,7 +30,7 @@ pub(crate) struct SwarmTaskContext {
 	pub convoy_id: Option<String>,
 	pub convoy_task_id: Option<String>,
 	pub branch: Option<String>,
-	pub tool_policy: Option<crate::loop_v1::swarm::types::tool_exposure::TaskToolPolicy>,
+	pub tool_policy: Option<super::policy::TaskToolPolicy>,
 }
 
 impl SwarmTaskContext {
