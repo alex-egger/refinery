@@ -159,6 +159,36 @@ fn data_gov(keys: &Keys) -> (String, &'static str) {
 	}
 }
 
+/// What api.data.gov says of a key it will not take, with what to do about it. `None` when the
+/// refusal is about something else. The shared demo key, past its limit, has answered both ways
+/// from this machine: told to wait, and refused as unauthorized.
+fn key_trouble(
+	service: &str,
+	how: &str,
+	own: bool,
+	status: u16,
+	body: &str,
+) -> Option<String> {
+	if status == 429 || body.contains("OVER_RATE_LIMIT") {
+		return Some(format!(
+			"{service} is limiting {how}: wait a while, or set `api_data_gov` in [keys]"
+		));
+	}
+	let unknown = status == 403
+		&& (body.contains("API_KEY_UNAUTHORIZED") || body.contains("API_KEY_INVALID"));
+	if !unknown {
+		return None;
+	}
+	let advice = if own {
+		"check at api.data.gov that the key is signed in to this API"
+	} else {
+		"the shared demo key is spent or paused for now, so wait a while, or set `api_data_gov` in [keys]"
+	};
+	Some(format!(
+		"{service} would not take {how} (403, the key is not authorized for this API): {advice}"
+	))
+}
+
 // ---------------------------------------------------------------------------------------
 // contract_lookup
 // ---------------------------------------------------------------------------------------
@@ -494,10 +524,11 @@ pub(crate) async fn congress_search_in(
 		}
 	};
 	if !answer.ok() {
-		if answer.status == 429 {
-			return Err(ToolExecutionError::other(format!(
-				"congress.gov is limiting {how}: wait a while, or set `api_data_gov` in [keys]"
-			)));
+		// A source that refuses sometimes says the key back.
+		let said = crate::loop_v1::keys::redacted(&String::from_utf8_lossy(&answer.body));
+		let own = keys.get("api_data_gov").is_some();
+		if let Some(trouble) = key_trouble("congress.gov", how, own, answer.status, &said) {
+			return Err(ToolExecutionError::other(trouble));
 		}
 		return Err(http::refused(&answer));
 	}
@@ -701,10 +732,9 @@ async fn govinfo_search_with(
 	if !answer.ok() {
 		// A source that refuses sometimes says the key back.
 		let said = crate::loop_v1::keys::redacted(&String::from_utf8_lossy(&answer.body));
-		if answer.status == 429 || said.contains("OVER_RATE_LIMIT") {
-			return Err(ToolExecutionError::other(format!(
-				"GovInfo is limiting {how}: wait, or set `api_data_gov` in [keys]"
-			)));
+		let own = keys.get("api_data_gov").is_some();
+		if let Some(trouble) = key_trouble("GovInfo", how, own, answer.status, &said) {
+			return Err(ToolExecutionError::other(trouble));
 		}
 		return Err(http::refused(&answer));
 	}
@@ -1593,6 +1623,9 @@ mod tests {
 {"congress":119,"introducedDate":"2026-01-06","latestAction":{"actionDate":"2026-12-03","text":"Read twice and referred to the Committee on Armed Services."},"number":"45","originChamber":"Senate","title":"A bill to establish a missile defense review, and for other purposes","type":"S","updateDate":"2026-12-03","url":"https://api.congress.gov/v3/bill/119/s/45?format=json"}
 ],"pagination":{"count":20377,"next":"https://api.congress.gov/v3/bill/119?offset=3"},"request":{"congress":"119","contentType":"application/json","format":"json"}}"#;
 
+	/// What api.data.gov answered the shared demo key on 2026-12-06, a minute after a 429.
+	const UNAUTHORIZED: &str = r#"{"error":{"code":"API_KEY_UNAUTHORIZED","message":"The api_key supplied is not authorized to access the given service. Contact us for assistance: https://api.data.gov:443"}}"#;
+
 	const GOVINFO: &str = r#"{"count":3717,"offsetMark":"AoE/abc","results":[
 {"title":"Public Law 118-5","packageId":"PLAW-118-5","granuleId":"PLAW-118-5","lastModified":"2024-04-01T00:00:00Z","governmentAuthor":["Congress","House of Representatives"],"dateIssued":"2024-03-23","collectionCode":"PLAW","download":{"pdfLink":"https://api.govinfo.gov/packages/PLAW-118-5/pdf/PLAW-118-5"}},
 {"title":"Hearing: Hypersonics","packageId":"CHRG-118hhrg","granuleId":"CHRG-118hhrg","dateIssued":"2024-06-01","collectionCode":"CHRG","download":{}}
@@ -1896,6 +1929,12 @@ LSB10336,reports/LSB10336.json,ij,2026-12-03,"The Department's Authority to Expa
 				"application/json",
 				r#"{"message":"too many requests for FAKEGOVKEY0123456789"}"#,
 			),
+			standin::route(
+				"/bill-unauthorized/119",
+				403,
+				"application/json",
+				UNAUTHORIZED,
+			),
 		]);
 		let keys = Keys {
 			api_data_gov: Some("FAKEGOVKEY0123456789".to_string()),
@@ -1929,6 +1968,45 @@ LSB10336,reports/LSB10336.json,ij,2026-12-03,"The Department's Authority to Expa
 			"{limited}"
 		);
 		assert!(!limited.contains("FAKEGOVKEY"), "{limited}");
+
+		// Past its limit, the shared key is sometimes refused as unauthorized instead.
+		let refused_base = || Endpoints {
+			congress: format!("{base}/bill-unauthorized"),
+			..Endpoints::live()
+		};
+		let refused = congress_search_in(
+			&search("missile", None),
+			&refused_base(),
+			&Keys::default(),
+			"2026-12-05",
+		)
+		.await
+		.expect_err("unauthorized")
+		.to_string();
+		assert!(
+			refused.contains(
+				"congress.gov would not take the demo key, which is slow and limited (403, the \
+				 key is not authorized for this API): the shared demo key is spent or paused for \
+				 now"
+			),
+			"{refused}"
+		);
+		let refused = congress_search_in(
+			&search("missile", None),
+			&refused_base(),
+			&keys,
+			"2026-12-05",
+		)
+		.await
+		.expect_err("unauthorized")
+		.to_string();
+		assert!(
+			refused.contains(
+				"would not take the `api_data_gov` key (403, the key is not authorized for this \
+				 API): check at api.data.gov"
+			) && !refused.contains("FAKEGOVKEY"),
+			"{refused}"
+		);
 	}
 
 	#[tokio::test]
@@ -1979,6 +2057,12 @@ LSB10336,reports/LSB10336.json,ij,2026-12-03,"The Department's Authority to Expa
 				429,
 				"application/json",
 				r#"{"error":{"code":"OVER_RATE_LIMIT","message":"You have exceeded your rate limit for FAKEGOVKEY0123456789"}}"#,
+			),
+			standin::route(
+				"/govinfo-unauthorized",
+				403,
+				"application/json",
+				UNAUTHORIZED,
 			),
 		]);
 		let args = GovinfoSearchArgs {
@@ -2041,6 +2125,30 @@ LSB10336,reports/LSB10336.json,ij,2026-12-03,"The Department's Authority to Expa
 			"{busy}"
 		);
 		assert!(!busy.contains("FAKEGOVKEY"), "{busy}");
+
+		let refused = govinfo_search_in(
+			&GovinfoSearchArgs {
+				query: "hypersonic".to_string(),
+				collection: None,
+				limit: None,
+			},
+			&Endpoints {
+				govinfo: format!("{base}/govinfo-unauthorized"),
+				..Endpoints::live()
+			},
+			&keys,
+		)
+		.await
+		.expect_err("unauthorized")
+		.to_string();
+		assert!(
+			refused.contains(
+				"GovInfo would not take the `api_data_gov` key (403, the key is not \
+							 authorized for this API)"
+			),
+			"{refused}"
+		);
+		assert!(!refused.contains("FAKEGOVKEY"), "{refused}");
 	}
 
 	#[tokio::test]
