@@ -138,6 +138,22 @@ impl Default for WatchConfig {
 	}
 }
 
+/// What a wargame runs to. A game spends on every turn and every side; the cap is what stops it,
+/// and the game says so when it stops there.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct WargameConfig {
+	/// The most one game may spend, in dollars (`max_cost_usd` in `[wargame]`). A scenario may
+	/// name its own.
+	pub max_cost_usd: f64,
+}
+
+impl Default for WargameConfig {
+	fn default() -> Self {
+		Self { max_cost_usd: 1.0 }
+	}
+}
+
 /// A key for each lookup that can use one. Every lookup works without its key and says which
 /// source answered; a key adds one, or lifts a limit.
 ///
@@ -309,6 +325,9 @@ pub struct Env {
 	/// Memory settings (`[memory]` in a config file).
 	#[serde(default)]
 	pub memory: MemoryConfig,
+	/// What a wargame runs to (`[wargame]` in a config file).
+	#[serde(default)]
+	pub wargame: WargameConfig,
 	/// Keys for the lookups that can use one (`[keys]` in a config file).
 	#[serde(default)]
 	pub keys: Keys,

@@ -47,7 +47,9 @@ pub(crate) mod skills;
 pub(crate) mod swarm;
 pub(crate) mod tools;
 pub(crate) mod tui;
+pub(crate) mod wargame;
 
 pub use agent::AgentLoop;
 pub mod headless;
 pub use memory::run_memory_cli;
+pub use wargame::run_wargame_cli;
