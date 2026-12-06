@@ -12,10 +12,11 @@ use crate::{
 	Result,
 	loop_v1::{
 		decide::{RealLeaves, run_job, slug},
+		memory::{Opened, open, take_notice},
 		session::{SessionScope, spawn_with_session_scope},
 		tui::{
 			InlineTui,
-			theme::{TEXT_BODY, TEXT_DIM},
+			theme::{ACCENT_ERR, TEXT_BODY, TEXT_DIM},
 		},
 	},
 };
@@ -27,6 +28,13 @@ pub(super) async fn handle_decide_command(tui: &mut InlineTui, arg: &str) -> Res
 	let question = arg.trim();
 	if question.is_empty() {
 		return usage(tui);
+	}
+	// The run weighs its decisions in the memory file, so the file is opened here, before the
+	// job starts, the way `/sources` opens it: a run with none says why on a card instead of
+	// failing a background job with "the memory file is not open in this run".
+	if let Opened::Off(reason) = open().await {
+		let _ = take_notice();
+		return tui.commit_system_note("decide", off_lines(&reason));
 	}
 	let title = format!("decide · {}", slug::draft(question));
 	tui.commit_system_note("decide", started_lines(question))?;
@@ -88,6 +96,14 @@ fn usage(tui: &mut InlineTui) -> Result<()> {
 	)
 }
 
+/// The card a run without a memory file gets: the file is off for this run, and this is why.
+fn off_lines(reason: &str) -> Vec<Line<'static>> {
+	vec![Line::from(Span::styled(
+		reason.to_string(),
+		Style::default().fg(ACCENT_ERR),
+	))]
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -103,5 +119,16 @@ mod tests {
 		);
 		assert!(said.contains("decisions/"), "{said}");
 		assert!(said.contains("\"build or buy?\" is running"), "{said}");
+	}
+
+	#[test]
+	fn a_run_without_the_memory_file_says_why_instead_of_failing_later() {
+		let lines = off_lines(
+			"`[memory] enabled = false` in the configuration: no note is \
+		 saved, and this run is not recorded",
+		);
+		assert_eq!(lines.len(), 1);
+		let said = lines[0].to_string();
+		assert!(said.contains("[memory] enabled = false"), "{said}");
 	}
 }
