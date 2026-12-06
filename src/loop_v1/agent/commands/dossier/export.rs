@@ -43,9 +43,12 @@ pub(super) async fn export(
 		let sources = source_lines(store, &entities, &relations).await;
 		("the dossier".to_string(), entities, relations, sources)
 	} else {
-		let start = resolve_entity(store, name, "dossier_add")
-			.await
-			.map_err(|error| AnyError::from(error.to_string()))?;
+		// A name the user gave that resolves to nothing is a card, not a crash: an `Err` out of
+		// a slash command is fatal to the terminal.
+		let start = match resolve_entity(store, name, "dossier_add").await {
+			Ok(start) => start,
+			Err(error) => return tui.commit_error(&error.to_string()),
+		};
 		let hood = store
 			.dossier_neighbourhood(start, 1)
 			.await
@@ -66,10 +69,19 @@ pub(super) async fn export(
 		return tui.commit_error("nothing is kept in the dossier yet: an entity is added from a stored source, with dossier_add");
 	}
 	let markdown = export_markdown(&title, &entities, &relations, &sources);
-	let path =
-		resolve_workspace_path(file).map_err(|error| AnyError::from(error.to_string()))?;
-	std::fs::write(&path, &markdown)
-		.map_err(|error| AnyError::from(format!("cannot write '{file}': {error}")))?;
+	// A file the user named that cannot be resolved or written is a card, not a crash: an `Err`
+	// out of a slash command is fatal to the terminal.
+	let path = match resolve_workspace_path(file) {
+		Ok(path) => path,
+		Err(error) => {
+			return tui.commit_error(&format!(
+				"'{file}' is not a file this workspace holds ({error})"
+			));
+		}
+	};
+	if let Err(error) = std::fs::write(&path, &markdown) {
+		return tui.commit_error(&format!("cannot write '{file}': {error}"));
+	}
 	tui.commit_system_note(
 		&format!("dossier export · {file}"),
 		vec![

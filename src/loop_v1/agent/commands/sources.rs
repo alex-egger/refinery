@@ -45,11 +45,20 @@ pub(super) async fn handle_sources_command(tui: &mut InlineTui, arg: &str) -> Re
 				"`/sources check <file>` takes a report in the workspace, written in Markdown",
 			);
 		}
-		let path = resolve_workspace_path(file)
-			.map_err(|error| crate::AnyError::from(error.to_string()))?;
-		let text = std::fs::read_to_string(&path).map_err(|error| {
-			crate::AnyError::from(format!("cannot read '{file}': {error}"))
-		})?;
+		// A file the user named and that cannot be resolved or read is a card, not a crash: an
+		// `Err` out of a slash command is fatal to the terminal.
+		let path = match resolve_workspace_path(file) {
+			Ok(path) => path,
+			Err(error) => {
+				return tui.commit_error(&format!(
+					"'{file}' is not a report this workspace holds ({error})"
+				));
+			}
+		};
+		let text = match std::fs::read_to_string(&path) {
+			Ok(text) => text,
+			Err(error) => return tui.commit_error(&format!("cannot read '{file}': {error}")),
+		};
 		let found = check_citations(&store, &text).await;
 		return commit_check(tui, file, &found);
 	}

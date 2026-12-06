@@ -297,17 +297,19 @@ async fn export(tui: &mut InlineTui, tab: SessionId, file: &str) -> Result<()> {
 	let Some(row) = row else {
 		return tui.commit_error("there is no game's row in the memory file to export");
 	};
-	let path = resolve_workspace_write_path(file).map_err(|error| {
-		crate::AnyError::from(format!(
-			"`{file}` is not a file this workspace \
-		                                          holds ({error})"
-		))
-	})?;
-	log::export_game_file(&store, &row, &path)
-		.await
-		.map_err(|error| {
-			crate::AnyError::from(format!("cannot write '{}': {error}", path.display()))
-		})?;
+	// A file the user named that cannot be resolved or written is a card, not a crash: an `Err`
+	// out of a slash command is fatal to the terminal.
+	let path = match resolve_workspace_write_path(file) {
+		Ok(path) => path,
+		Err(error) => {
+			return tui.commit_error(&format!(
+				"`{file}` is not a file this workspace holds ({error})"
+			));
+		}
+	};
+	if let Err(error) = log::export_game_file(&store, &row, &path).await {
+		return tui.commit_error(&format!("cannot write '{}': {error}", path.display()));
+	}
 	tui.commit_system_note(
 		"game",
 		vec![body(&format!(

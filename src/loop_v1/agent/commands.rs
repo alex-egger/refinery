@@ -111,7 +111,15 @@ pub(super) async fn handle_slash_command(
 					],
 				)?;
 			} else {
-				let spec: ModelSpec = arg.parse().map_err(crate::AnyError::from)?;
+				// An identifier the run cannot take is a card, not a crash: an `Err` out of a
+				// slash command is fatal to the terminal.
+				let spec: ModelSpec = match arg.parse() {
+					Ok(spec) => spec,
+					Err(error) => {
+						tui.commit_error(&format!("'{arg}' is not a model: {error}"))?;
+						return Ok(SlashOutcome::Continue);
+					}
+				};
 				// The server on this machine serves one model. Anywhere else it is a fresh
 				// start away, with no key to remove.
 				if provider == Provider::Local && spec != ModelSpec::Local {

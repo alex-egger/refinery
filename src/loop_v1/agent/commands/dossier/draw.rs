@@ -29,9 +29,12 @@ pub(super) async fn draw(
 	store: &std::sync::Arc<crate::loop_v1::memory::Store>,
 	word: &str,
 ) -> Result<()> {
-	let start = resolve_entity(store, word, "dossier_add")
-		.await
-		.map_err(|error| AnyError::from(error.to_string()))?;
+	// A name that resolves to nothing is a card, not a crash: an `Err` out of a slash command is
+	// fatal to the terminal.
+	let start = match resolve_entity(store, word, "dossier_add").await {
+		Ok(start) => start,
+		Err(error) => return tui.commit_error(&error.to_string()),
+	};
 	let hood = store
 		.dossier_neighbourhood(start, 1)
 		.await
