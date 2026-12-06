@@ -159,6 +159,7 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"find_symbol",
 	"delegate_task",
 	"swarm_orchestrate",
+	"escalate_blocker",
 	"cargo_check",
 	"cargo_fmt",
 	"cargo_test",
@@ -278,6 +279,7 @@ pub(crate) const MAYOR_NATIVE_TOOL_NAMES: &[&str] = &[
 	"checkpoint_workspace",
 	"delegate_task",
 	"swarm_orchestrate",
+	"escalate_blocker",
 	"web_fetch",
 	"docs_search",
 	"csv_profile",
@@ -797,6 +799,7 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(find_symbol::FindSymbol)
 		.tool(delegate::DelegateTask)
 		.tool(SwarmOrchestrate)
+		.tool(EscalateBlocker)
 		.tool(cargo::CargoCheck)
 		.tool(cargo::CargoFmt)
 		.tool(cargo::CargoTest)
