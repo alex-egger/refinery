@@ -37,6 +37,7 @@
 //! - [`ach`]: the analysis of competing hypotheses in the file (`ach`).
 //! - [`decide`]: a decision weighed in the file — its options, its criteria and their
 //!   weights, a score per pair with its reason, the register and the points (`decide`).
+//! - [`host_audit`]: this host telling on itself, layer by layer, read-only (`host_audit`).
 //! - [`search`]: the web through several sources (`web_search`).
 //! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
 //! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
@@ -81,6 +82,7 @@ mod find_symbol;
 pub(crate) mod fs_read;
 mod fs_write;
 pub(crate) mod grep;
+mod host_audit;
 mod host_patch;
 mod http;
 pub(crate) mod image_gen;
@@ -136,6 +138,7 @@ pub(crate) use root_set::{
 	ToolSchemaCostEstimate, estimate_active_tools_schema_cost, native_count,
 	root_allowed_tool_names_for_model,
 };
+pub(crate) use tool_pack::{ToolPackRequest, compile};
 pub(crate) use tool_registry::{
 	ToolRegistry, workspace_display_name, workspace_pending_verification,
 	workspace_unverified_count,

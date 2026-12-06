@@ -104,6 +104,7 @@ macro_rules! native_tools {
 				root(crate::loop_v1::tools::pdf::PdfRead),
 				root(crate::loop_v1::tools::image_read::ImageRead),
 				root(crate::loop_v1::tools::pdf::PdfWrite),
+				root(crate::loop_v1::tools::host_audit::HostAudit),
 				root(crate::loop_v1::tools::shell::Shell),
 				root_only(crate::loop_v1::tools::image_gen::ImageGen),
 		)

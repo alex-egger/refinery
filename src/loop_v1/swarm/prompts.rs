@@ -8,11 +8,12 @@ use crate::loop_v1::{
 		BUILD_CHAIN_ANALYSIS, CFO_STRATEGY, CI_ANALYSIS, COLLECTION, COUNTERAIR_ANALYSIS,
 		CYBER_REVIEW, DATA_ANALYSIS, DEFENSE_ANALYSIS, DEFENSE_INDUSTRY, DEFENSIVE_SYSTEMS,
 		DRONE_ANALYSIS, FIRST_PRINCIPLES_ENGINEERING, GEOPOLITICAL_ANALYSIS, HARDWARE_DESIGN,
-		HUNTER_SEEKER, INCENTIVES_ANALYSIS, INFRASTRUCTURE_ANALYSIS, ISR_ANALYSIS,
-		KILL_CHAIN_ANALYSIS, LAND_WARFARE_ANALYSIS, LEGAL_ANALYSIS, LOGISTICS_ANALYSIS,
-		LOITERING_MUNITIONS, LOW_OBSERVABLES, MARITIME_ANALYSIS, MISSILE_ANALYSIS,
-		MUNITIONS_ANALYSIS, OSINT_METHOD, PRODUCTION_ANALYSIS, PYTHON_REVIEW, QUANT_RESEARCH,
-		RADAR_ANALYSIS, RUST_REVIEW, SMALL_ARMS_ANALYSIS, SONAR_ANALYSIS, TACTICS_ANALYSIS,
+		HOST_INTEGRITY, HUNTER_SEEKER, INCENTIVES_ANALYSIS, INFRASTRUCTURE_ANALYSIS,
+		ISR_ANALYSIS, KILL_CHAIN_ANALYSIS, LAND_WARFARE_ANALYSIS, LEGAL_ANALYSIS,
+		LOGISTICS_ANALYSIS, LOITERING_MUNITIONS, LOW_OBSERVABLES, MARITIME_ANALYSIS,
+		MISSILE_ANALYSIS, MUNITIONS_ANALYSIS, OSINT_METHOD, PRODUCTION_ANALYSIS,
+		PYTHON_REVIEW, QUANT_RESEARCH, RADAR_ANALYSIS, RUST_REVIEW, SMALL_ARMS_ANALYSIS,
+		SONAR_ANALYSIS, TACTICS_ANALYSIS,
 	},
 	swarm::types::{SwarmConfig, SwarmRole},
 	tools::data_env,
@@ -454,6 +455,14 @@ const FIRST_PRINCIPLES: Specialist = Specialist {
 	machine: Some(data_env::rust_and_python_summary),
 };
 
+const BLUE_TEAM: Specialist = Specialist {
+	title: "Blue Team Analyst",
+	brief: "read this machine, layer by layer, for what should not be running, listening or starting on its own; every layer is the machine telling on itself, and no read of it calls a machine clean",
+	tools: "`host_audit` reads the host itself: what listens and what connects out, the processes and where they run from, what starts by itself, the accounts, the kernel and boot, the logins, what changed lately, the trust anchors and the proxy variables, and the distribution's own package check, each read-only and none of it a proof the machine is clean; `attack_lookup` gives the technique a finding matches, `advisory_lookup` reads a vulnerability in full, `ioc_extract` pulls the indicators out of a text and `ioc_check` says what public sources publish about one; `read_file`, `read_directory` and `grep` read what a finding points at, `pdf_read` opens a report and `csv_profile` a table, `web_search` finds and `web_fetch` keeps what the public sources say, and `shell` runs a scanner, one command the user approves at a time",
+	method: HOST_INTEGRITY,
+	machine: Some(data_env::defense_summary),
+};
+
 /// The specialist's own entry; `None` for every other role.
 fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
 	for_each_specialist!(specialist_lookup, role)
@@ -560,6 +569,7 @@ mod tests {
 				FIRST_PRINCIPLES_ENGINEERING,
 				"cargo_check",
 			),
+			(SwarmRole::BlueTeam, HOST_INTEGRITY, "host_audit"),
 			(
 				SwarmRole::Aerospace,
 				AEROSPACE_ENGINEERING,
@@ -717,9 +727,9 @@ mod tests {
 		/// What the terse prose came to, with twelve specialists in its roster: the ceiling it held.
 		const TERSE_BYTES: usize = 2912;
 		/// What the names added to the roster cost, by which the ceiling was re-based: the eleven
-		/// of the first batch, the four asked for on 2026-12-06 after them, and the two asked
-		/// for on 2026-12-05 after those.
-		const ROSTER_BYTES: usize = 247;
+		/// of the first batch, the four asked for on 2026-12-06 after them, the two asked
+		/// for on 2026-12-05 after those, and `blue_team`, asked for on 2026-12-06.
+		const ROSTER_BYTES: usize = 258;
 		let contract = MAYOR_SYSTEM_PROMPT;
 		let ratio = contract.len() * 100 / PRECOMPRESSION_BYTES;
 		assert!(

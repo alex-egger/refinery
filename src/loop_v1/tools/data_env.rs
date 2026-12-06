@@ -18,6 +18,23 @@ pub(crate) static DATA_ENV: LazyLock<DataEnv> = LazyLock::new(detect);
 /// The scanners a cyber review can run when the user has them.
 const SCANNERS: &[&str] = &["nmap", "nuclei", "semgrep", "grype", "trufflehog", "whois"];
 
+/// The defensive host tools a blue team read can run when the user has them: the scanners,
+/// the integrity checkers and the boot-state readers.
+const DEFENSE_TOOLS: &[&str] = &[
+	"clamscan",
+	"rkhunter",
+	"chkrootkit",
+	"lynis",
+	"aide",
+	"osquery",
+	"arch-audit",
+	"debsums",
+	"rpm",
+	"mokutil",
+	"bootctl",
+	"efibootmgr",
+];
+
 /// What a Rust review can run when the user has it.
 const RUST_TOOLS: &[&str] = &[
 	"rustc",
@@ -123,6 +140,12 @@ pub(crate) fn security_summary() -> String {
 	installed(SCANNERS)
 }
 
+/// Which defensive host tools are installed, for the blue team analyst's prompt: the
+/// scanners, the integrity checkers and the boot-state readers. Looked up, never run.
+pub(crate) fn defense_summary() -> String {
+	installed(DEFENSE_TOOLS)
+}
+
 /// Which Rust tools are installed, for the Rust expert's prompt.
 pub(crate) fn rust_summary() -> String {
 	installed(RUST_TOOLS)
@@ -159,6 +182,7 @@ mod tests {
 	fn every_tool_is_named_whichever_are_installed() {
 		for (text, tools) in [
 			(security_summary(), SCANNERS),
+			(defense_summary(), DEFENSE_TOOLS),
 			(rust_summary(), RUST_TOOLS),
 			(python_summary(), PYTHON_TOOLS),
 		] {
