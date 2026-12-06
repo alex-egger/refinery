@@ -20,6 +20,9 @@ fn main() -> ExitCode {
 			"memory" => {
 				return refinery::loop_v1::run_memory_cli(&args[2..]);
 			}
+			"wargame" => {
+				return refinery::loop_v1::run_wargame_cli(&args[2..]);
+			}
 			"proofpatch" => {
 				return refinery::loop_v1::proofpatch::run_proofpatch_cli(&args[2..]);
 			}
@@ -29,7 +32,7 @@ fn main() -> ExitCode {
 			}
 			"--help" | "-h" | "help" => {
 				println!(
-					"refinery\n  refinery headless --help\n  refinery swarm --help\n  refinery proofpatch --help\n  refinery lab --help\n  refinery bench --help\n  refinery memory --help"
+					"refinery\n  refinery headless --help\n  refinery swarm --help\n  refinery proofpatch --help\n  refinery lab --help\n  refinery bench --help\n  refinery memory --help\n  refinery wargame --help"
 				);
 				return ExitCode::SUCCESS;
 			}
