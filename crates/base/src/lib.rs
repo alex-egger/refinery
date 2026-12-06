@@ -24,10 +24,12 @@ pub use budget::config;
 pub mod build_info;
 mod cache_dir;
 pub use cache_dir::cache_dir;
+pub mod compaction;
 pub mod dates;
 mod json;
 pub use json::json_serialized_len;
 pub mod llm_retry;
+pub mod local;
 mod model_spec;
 pub use model_spec::{
 	ANTHROPIC_DEFAULT_MODEL, ANTHROPIC_MODELS, CHEAP_MODEL, DEFAULT_MODEL, GLM_5_3,
@@ -45,6 +47,7 @@ mod tool_class;
 pub use tool_class::{CLASSES, Group, PermissionClass, SHELL, class_of, verb};
 mod usage;
 pub use usage::TurnUsageSummary;
+pub mod verbosity;
 pub mod workspace;
 pub use workspace::WORKSPACE_ROOT;
 pub mod zip;

@@ -79,27 +79,13 @@ const PLATFORM: &str = if cfg!(all(target_arch = "x86_64", target_os = "linux"))
 const MODEL_REPO: &str = "LiquidAI/LFM2.5-1.2B-Instruct-GGUF";
 /// What a server refinery started names the model it serves.
 const OWNED_MODEL_ID: &str = "default";
-/// The port the server is looked for on, and started on. `REFINERY_LOCAL_PORT` moves it.
-const DEFAULT_PORT: u16 = 18421;
+pub(crate) use refinery_base::local::{base_url, port};
 /// Past this, more threads made the model slower rather than faster.
 const MAX_THREADS: usize = 12;
 /// How long a starting server gets. The first start downloads the model.
 const START_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// The engine's log is started over once it passes this.
 const LOG_LIMIT: u64 = 1024 * 1024;
-
-/// The port for the server on this machine.
-pub(crate) fn port() -> u16 {
-	std::env::var("REFINERY_LOCAL_PORT")
-		.ok()
-		.and_then(|value| value.trim().parse().ok())
-		.unwrap_or(DEFAULT_PORT)
-}
-
-/// `http://127.0.0.1:<port>/v1`: where a client talks to the server.
-pub(crate) fn base_url() -> String {
-	format!("http://127.0.0.1:{}/v1", port())
-}
 
 fn engine_dir() -> Option<PathBuf> {
 	cache_dir().map(|cache| cache.join("engine").join(PLATFORM))
@@ -454,6 +440,7 @@ fn hex(bytes: &[u8]) -> String {
 mod tests {
 	use super::*;
 
+	use refinery_base::local::DEFAULT_PORT;
 	use std::io::{Read, Write};
 
 	#[tokio::test]

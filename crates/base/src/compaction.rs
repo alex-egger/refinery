@@ -251,7 +251,7 @@ impl<'de> Deserialize<'de> for CompactionConfig {
 }
 
 /// Process-wide, lock-protected runtime configuration for compaction.
-pub struct CompactionRuntime(pub(super) RwLock<CompactionConfig>);
+pub struct CompactionRuntime(pub RwLock<CompactionConfig>);
 
 /// Global compaction configuration installed from `.env.toml` at startup.
 pub static GLOBAL_COMPACTION: LazyLock<CompactionRuntime> =
