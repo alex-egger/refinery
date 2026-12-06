@@ -6,8 +6,9 @@ use crate::{
 	Result,
 	loop_v1::{
 		build_info::{self, BuildProvenance},
+		catalog::NATIVE_TOOL_COUNT,
 		swarm::worktree::{head_commit_sha, resolve_repo_layout},
-		tools::{NATIVE_TOOL_COUNT, workspace::WORKSPACE_ROOT},
+		tools::workspace::WORKSPACE_ROOT,
 		tui::InlineTui,
 	},
 };

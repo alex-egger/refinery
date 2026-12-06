@@ -18,12 +18,10 @@ use std::{
 
 use crate::loop_v1::{
 	agent::context_estimate::estimate_system_prompt_cost,
+	catalog::{estimate_active_tools_schema_cost, root_tools},
 	model::ModelSpec,
 	swarm::{OrchestratorMode, SwarmConfig},
-	tools::{
-		estimate_active_tools_schema_cost, root_tools,
-		workspace::{WORKSPACE_ROOT, split_file_lines},
-	},
+	tools::workspace::{WORKSPACE_ROOT, split_file_lines},
 };
 
 use cases::{

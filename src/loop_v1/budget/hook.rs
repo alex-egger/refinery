@@ -13,6 +13,8 @@ use rig::{
 };
 use tokio::sync::mpsc;
 
+use crate::loop_v1::catalog::root_allowed_tool_names_for_model;
+
 use crate::loop_v1::{
 	agent::prune::{GLOBAL_COMPACTION, PruneOptions, prune_messages_in_place_with_options},
 	llm_retry::GLOBAL_RATE_PACER,
@@ -312,7 +314,7 @@ impl AgentHook for BudgetEnforcementHook {
 					let HookScope::Orchestrator { model } = &self.scope else {
 						unreachable!("orchestrator scope checked above")
 					};
-					let tools = crate::loop_v1::tools::root_allowed_tool_names_for_model(
+					let tools = root_allowed_tool_names_for_model(
 						swarm_cfg.mode,
 						&swarm_cfg,
 						&root_mcp,
@@ -347,7 +349,7 @@ impl AgentHook for BudgetEnforcementHook {
 			if let HookScope::Orchestrator { model } = &self.scope {
 				let swarm_cfg = swarm_config_snapshot();
 				let root_mcp = crate::loop_v1::mcp::root_mcp_exposure();
-				let allowed = crate::loop_v1::tools::root_allowed_tool_names_for_model(
+				let allowed = root_allowed_tool_names_for_model(
 					swarm_cfg.mode,
 					&swarm_cfg,
 					&root_mcp,

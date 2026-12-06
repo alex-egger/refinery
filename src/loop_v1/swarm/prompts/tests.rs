@@ -123,7 +123,7 @@ fn mayor_allowlist_excludes_direct_write_and_heavy_cargo_tools() {
 /// A specialist is told of a tool only when its pack holds it.
 #[test]
 fn a_specialist_is_told_only_of_tools_its_pack_holds() {
-	use crate::loop_v1::tools::{ROOT_NATIVE_TOOL_NAMES, build_subagent_tool_server_at};
+	use crate::loop_v1::catalog::{ROOT_NATIVE_TOOL_NAMES, build_subagent_tool_server_at};
 	for role in SwarmRole::EVERY {
 		let Some(said) = specialist(*role) else {
 			continue;

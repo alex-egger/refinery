@@ -25,7 +25,7 @@ mod spec;
 mod state;
 mod tool;
 
-use crate::loop_v1::tools::tool_pack;
+use crate::loop_v1::catalog::tool_pack;
 
 pub(crate) fn compile_role_tools(
 	role: &str,

@@ -3,10 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{
-	profiles,
-	registry::{ROOT_NATIVE_TOOL_NAMES, native_tool_schema_bytes},
-};
+use super::{ROOT_NATIVE_TOOL_NAMES, native_tool_schema_bytes, profiles};
 use crate::loop_v1::{
 	mcp::{catalog_mcp_schema_metrics, root_exposed_mcp_tool_names, select_mcp_tool_names},
 	model::ModelSpec,

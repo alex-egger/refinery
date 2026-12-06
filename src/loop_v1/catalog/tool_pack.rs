@@ -14,8 +14,6 @@ use rig::tool::server::ToolServer;
 #[cfg(test)]
 use rig::tool::server::ToolServerHandle;
 
-#[cfg(test)]
-use super::{code_context, find_symbol, fs_read, grep, outline, pdf, web};
 use crate::loop_v1::swarm::SwarmRole;
 #[cfg(test)]
 use crate::loop_v1::swarm::delegate;
@@ -24,6 +22,8 @@ use crate::loop_v1::swarm::specialists::{
 };
 #[cfg(test)]
 use crate::loop_v1::swarm::{EscalateBlocker, orchestrate::SwarmOrchestrate};
+#[cfg(test)]
+use crate::loop_v1::tools::{code_context, find_symbol, fs_read, grep, outline, pdf, web};
 use defense::{
 	AERIAL_TOOLS, AEROSPACE_TOOLS, AIR_SUPREMACY_TOOLS, ARSENAL_OS_TOOLS, COUNTERINTEL_TOOLS,
 	DEFENSE_TOOLS, DEFENSIVE_TOOLS, DRONE_TOOLS, HUNTER_TOOLS, INDUSTRY_TOOLS,

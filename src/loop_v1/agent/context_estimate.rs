@@ -6,13 +6,14 @@ use crate::loop_v1::{
 	SYSTEM_PROMPT,
 	agent::prune::{ContextTokenBreakdown, analyze_context_tokens},
 	budget::active_budget,
+	catalog::{
+		ToolSchemaCostEstimate, estimate_active_tools_schema_cost,
+		root_allowed_tool_names_for_model,
+	},
 	mcp::root_mcp_exposure,
 	model::ModelSpec,
 	swarm::{orchestrator_system_prompt, swarm_config_snapshot},
-	tools::{
-		ToolSchemaCostEstimate, estimate_active_tools_schema_cost,
-		root_allowed_tool_names_for_model, workspace::current_task_context,
-	},
+	tools::workspace::current_task_context,
 };
 
 /// Breakdown of the assembled system prompt size and token estimate.

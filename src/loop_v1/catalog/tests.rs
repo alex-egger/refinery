@@ -1,8 +1,8 @@
-use super::registry::NATIVE_TOOL_SCHEMA_BYTES;
 use super::*;
 use crate::loop_v1::mcp::{DEFAULT_MCP_SERVERS, McpServerSpec};
 use crate::loop_v1::model::ModelSpec;
 use crate::loop_v1::swarm::{OrchestratorMode, SwarmConfig};
+use crate::loop_v1::tools::workspace;
 
 fn tool_names(role: &str) -> Vec<String> {
 	build_subagent_tool_server(role)

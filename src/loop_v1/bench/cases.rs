@@ -14,6 +14,7 @@ use crate::loop_v1::{
 		context_estimate::estimate_context_accounting,
 		prune::{PruneOptions, prune_messages_with_options},
 	},
+	catalog::ToolRegistry,
 	memory::{
 		AchEvidence, AchHypothesis, AchMatrix, AchRating, Kind, NewSource, Origin, RecallArgs,
 		Scope, SourceSearchArgs, Store, Unit, recall_in, source_search_in,
@@ -21,7 +22,6 @@ use crate::loop_v1::{
 	model::ModelSpec,
 	swarm::convoy::{ConvoyTaskSpec, validate_convoy_specs},
 	tools::{
-		ToolRegistry,
 		ach::{diagnostics, layout},
 		diff::{DiffStatus, FileDiff, build_hunks, compute_line_diff},
 		fs_read::{ReadFile, ReadFileArgs},

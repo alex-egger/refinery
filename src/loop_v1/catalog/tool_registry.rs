@@ -8,9 +8,8 @@ use tokio::sync::mpsc;
 
 #[cfg(test)]
 use super::tool_pack;
-use super::{
-	registry::root_tool_server, root_set::root_allowed_tool_names_for_model, workspace,
-};
+use super::{root_set::root_allowed_tool_names_for_model, root_tool_server};
+use crate::loop_v1::tools::workspace;
 use crate::{
 	Result,
 	loop_v1::{
