@@ -24,15 +24,18 @@ mod shutdown;
 mod spec;
 mod state;
 mod tool;
+
+use crate::loop_v1::tools::tool_pack;
+
 pub(crate) fn compile_role_tools(
 	role: &str,
 	depth: usize,
 	max_depth: usize,
 	may_delegate: bool,
 ) -> &'static [&'static str] {
-	let req = super::tool_pack::ToolPackRequest::new(role, depth, max_depth)
+	let req = tool_pack::ToolPackRequest::new(role, depth, max_depth)
 		.with_may_delegate(may_delegate);
-	super::tool_pack::compile(&req).names
+	tool_pack::compile(&req).names
 }
 
 pub(crate) fn build_planned_server(
@@ -46,7 +49,7 @@ pub(crate) fn build_planned_server(
 	};
 	let mut server = rig::tool::server::ToolServer::new().dynamic_tools(dynamic_tools);
 	for name in native_tools {
-		server = super::tool_pack::mount_tool(server, name);
+		server = tool_pack::mount_tool(server, name);
 	}
 	server.run()
 }

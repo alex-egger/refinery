@@ -15,7 +15,7 @@ use crate::{
 	Result,
 	loop_v1::{
 		agent::{session, swarm_commands},
-		tools::delegate::{SubagentNotification, SubagentRecord, get_subagent_record},
+		swarm::delegate::{SubagentNotification, SubagentRecord, get_subagent_record},
 		tui::{
 			InlineTui,
 			theme::{ACCENT_OK, ACCENT_WARN, TEXT_DIM, TEXT_MUTED},

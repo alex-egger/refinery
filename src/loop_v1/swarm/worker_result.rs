@@ -1,7 +1,7 @@
 //! Bounded structured result capture from delegated workers.
 //!
 //! The worker contract is unchanged: the runner still returns the raw final text as
-//! [`WorkerOutcome::Completed`](crate::loop_v1::tools::delegate::WorkerOutcome::Completed).
+//! [`WorkerOutcome::Completed`](crate::loop_v1::swarm::delegate::WorkerOutcome::Completed).
 //! Parsing happens at the finish/report boundary. A missing, malformed, or invalid
 //! `[[WORKER_RESULT]]` section simply yields a bounded concise fallback summary, so output
 //! validity never affects Convoy DAG completion in this slice.

@@ -26,7 +26,7 @@ use crate::{
 		mentions::shell_preamble,
 		model::ModelSpec,
 		session::SessionScope,
-		tools::delegate,
+		swarm::delegate,
 		tui::{
 			Composer, InlineTui, SessionId, Verbosity,
 			theme::{ACCENT_OK, BRAND_CYAN, TEXT_BODY, format_tokens},

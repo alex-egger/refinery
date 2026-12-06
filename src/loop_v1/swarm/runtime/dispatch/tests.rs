@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use crate::loop_v1::tools::delegate::COUNTER_TEST_LOCK;
+use crate::loop_v1::swarm::delegate::COUNTER_TEST_LOCK;
 
 use super::{dispatch_ready_wave, dispatch_ready_wave_automatic, dispatch_spec, probe};
 use crate::loop_v1::swarm::runtime::control::{
@@ -8,6 +8,11 @@ use crate::loop_v1::swarm::runtime::control::{
 };
 use crate::loop_v1::{
 	dotenv::Env,
+	swarm::delegate::{
+		SubagentNotification, failed_subagent_count, get_subagent_record,
+		reset_test_launch_probe, subscribe_subagent_events, test_drive_starts,
+		test_spawn_calls,
+	},
 	swarm::{
 		contract::AutonomyEnvelope,
 		convoy::{
@@ -15,11 +20,6 @@ use crate::loop_v1::{
 			get_convoy, list_escalations,
 		},
 		swarm_config_snapshot,
-	},
-	tools::delegate::{
-		SubagentNotification, failed_subagent_count, get_subagent_record,
-		reset_test_launch_probe, subscribe_subagent_events, test_drive_starts,
-		test_spawn_calls,
 	},
 };
 

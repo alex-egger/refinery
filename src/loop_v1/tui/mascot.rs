@@ -167,7 +167,7 @@ impl Mascot {
 			Some(turn) => {
 				if matches!(turn.live, LivePart::Backoff { .. }) {
 					Mood::Sleeping
-				} else if crate::loop_v1::tools::delegate::active_subagent_count() > 0 {
+				} else if crate::loop_v1::swarm::delegate::active_subagent_count() > 0 {
 					Mood::Watching
 				} else if !turn.active_tools.is_empty() {
 					Mood::Working

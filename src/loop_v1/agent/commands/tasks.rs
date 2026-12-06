@@ -25,7 +25,7 @@ pub(super) fn handle_tasks_command(arg: &str, tui: &mut InlineTui) -> Result<Sla
 	if sub.starts_with("cancel") {
 		let target = sub.strip_prefix("cancel").unwrap_or("").trim();
 		if target.eq_ignore_ascii_case("all") {
-			let cnt = crate::loop_v1::tools::delegate::cancel_all_subagents();
+			let cnt = crate::loop_v1::swarm::delegate::cancel_all_subagents();
 			tui.commit_system_note(
 				"subagent cancellation",
 				vec![Line::from(Span::styled(
@@ -34,7 +34,7 @@ pub(super) fn handle_tasks_command(arg: &str, tui: &mut InlineTui) -> Result<Sla
 				))],
 			)?;
 		} else if let Ok(id) = target.parse::<usize>() {
-			let cancelled = crate::loop_v1::tools::delegate::cancel_subagent(id);
+			let cancelled = crate::loop_v1::swarm::delegate::cancel_subagent(id);
 			if cancelled {
 				tui.commit_system_note(
 					"subagent cancellation",
@@ -61,7 +61,7 @@ pub(super) fn handle_tasks_command(arg: &str, tui: &mut InlineTui) -> Result<Sla
 		if let Ok(id) = id_str.parse::<usize>()
 			&& !directive.is_empty()
 		{
-			match crate::loop_v1::tools::delegate::steer_subagent(id, directive) {
+			match crate::loop_v1::swarm::delegate::steer_subagent(id, directive) {
 				Ok(_) => {
 					tui.commit_system_note(
 						"subagent steering",
@@ -94,7 +94,7 @@ pub(super) fn handle_tasks_command(arg: &str, tui: &mut InlineTui) -> Result<Sla
 			sub.strip_prefix("show").unwrap_or("").trim()
 		};
 		if let Ok(id) = rest.parse::<usize>() {
-			if let Some(r) = crate::loop_v1::tools::delegate::get_subagent_record(id) {
+			if let Some(r) = crate::loop_v1::swarm::delegate::get_subagent_record(id) {
 				let mut lines = Vec::new();
 				lines.push(Line::from(vec![Span::styled(
 					format!(
@@ -147,11 +147,11 @@ pub(super) fn handle_tasks_command(arg: &str, tui: &mut InlineTui) -> Result<Sla
 		return Ok(SlashOutcome::Continue);
 	}
 
-	let records = crate::loop_v1::tools::delegate::list_subagent_records();
-	let active = crate::loop_v1::tools::delegate::active_subagent_count();
-	let queued = crate::loop_v1::tools::delegate::queued_subagent_count();
-	let completed = crate::loop_v1::tools::delegate::completed_subagent_count();
-	let failed = crate::loop_v1::tools::delegate::failed_subagent_count();
+	let records = crate::loop_v1::swarm::delegate::list_subagent_records();
+	let active = crate::loop_v1::swarm::delegate::active_subagent_count();
+	let queued = crate::loop_v1::swarm::delegate::queued_subagent_count();
+	let completed = crate::loop_v1::swarm::delegate::completed_subagent_count();
+	let failed = crate::loop_v1::swarm::delegate::failed_subagent_count();
 
 	if records.is_empty() {
 		tui.commit_system_note(

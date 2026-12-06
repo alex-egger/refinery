@@ -263,7 +263,7 @@ impl AgentLoop {
 
 		let mut frame_timer = time::interval(Duration::from_millis(33));
 		frame_timer.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
-		let mut subagent_events = crate::loop_v1::tools::delegate::subscribe_subagent_events();
+		let mut subagent_events = crate::loop_v1::swarm::delegate::subscribe_subagent_events();
 		// The watches that are due run on their own tick, in a task, and land as a card. `0`
 		// turns the tick off, so the interval exists only when one is wanted; the first tick of
 		// an interval is immediate, and the first look waits the interval out instead.
@@ -704,8 +704,8 @@ impl AgentLoop {
 							&& closed_stream_resync.as_mut().is_some_and(|tracker| {
 								tracker.poll_resync(
 									Instant::now(),
-									crate::loop_v1::tools::delegate::active_subagent_count(),
-									crate::loop_v1::tools::delegate::queued_subagent_count(),
+									crate::loop_v1::swarm::delegate::active_subagent_count(),
+									crate::loop_v1::swarm::delegate::queued_subagent_count(),
 								)
 							})
 						{
@@ -743,7 +743,7 @@ impl AgentLoop {
 		swarm_commands::clear_job_sink();
 		let _ = swarm_commands::shutdown_swarm_jobs(Duration::from_secs(2)).await;
 		let _ =
-			crate::loop_v1::tools::delegate::shutdown_subagents(Duration::from_secs(2)).await;
+			crate::loop_v1::swarm::delegate::shutdown_subagents(Duration::from_secs(2)).await;
 		let _ = self.registry.shutdown().await;
 
 		let message_count = sessions.iter().map(|state| state.messages.len()).sum();

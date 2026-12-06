@@ -65,7 +65,7 @@ pub(crate) fn build_live_preview_rows(
 
 	let (lead, detail): (Vec<Line<'static>>, Vec<Line<'static>>) = match &turn.live {
 		LivePart::None => {
-			let records = crate::loop_v1::tools::delegate::list_subagent_records();
+			let records = crate::loop_v1::swarm::delegate::list_subagent_records();
 			let live: Vec<_> = records
 				.iter()
 				.filter(|r| matches!(r.status.as_str(), "running" | "queued"))

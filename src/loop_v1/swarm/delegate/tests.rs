@@ -1772,7 +1772,7 @@ async fn convoy_touch_paths_become_child_write_scope() {
 	assert!(err.to_string().contains("scope"), "{err}");
 
 	discard_unspawned_subagent(
-		crate::loop_v1::tools::delegate::PreparedSubagentLaunch {
+		crate::loop_v1::swarm::delegate::PreparedSubagentLaunch {
 			task_id: child_id,
 			spec: SubagentSpec::default(),
 			prepared: child,
