@@ -22,10 +22,11 @@ pub(crate) static SYSTEM_PROMPT: &str = include_str!("./system.md");
 /// answered, not asked for again.
 pub(crate) static LOCAL_SYSTEM_PROMPT: &str = include_str!("./local_system.md");
 
-pub mod build_info;
+pub(crate) use base::build_info;
 
 pub(crate) mod agent;
-pub(crate) mod base64;
+mod base;
+pub(crate) use base::base64;
 pub mod bench;
 pub(crate) mod budget;
 pub(crate) mod clipboard;
@@ -33,14 +34,14 @@ pub(crate) mod decide;
 pub(crate) mod dotenv;
 pub(crate) mod image;
 pub(crate) mod keys;
-pub(crate) mod llm_retry;
+pub(crate) use base::llm_retry;
 pub(crate) mod local;
 pub(crate) mod loop_lab;
 pub(crate) mod mcp;
 pub(crate) mod memory;
 pub(crate) mod mentions;
 pub(crate) mod model;
-pub(crate) mod paths;
+pub(crate) use base::paths;
 #[cfg(test)]
 mod prompt_invariant;
 pub mod proofpatch;

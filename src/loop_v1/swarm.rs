@@ -28,7 +28,6 @@ pub(crate) mod orchestrate_create;
 pub(crate) mod persistence;
 pub(crate) mod refinery;
 pub(crate) mod refinery_guards;
-pub(crate) mod role_launch;
 pub(crate) mod runtime;
 pub(crate) mod task_packet;
 pub(crate) mod tool_exposure;
@@ -38,7 +37,8 @@ pub(crate) mod worktree;
 
 pub(crate) mod config;
 pub(crate) mod prompts;
-pub(crate) mod specialists;
+pub(crate) use crate::loop_v1::base::role_launch;
+pub(crate) use crate::loop_v1::base::specialists;
 pub(crate) mod types;
 
 pub(crate) use config::{swarm_config_snapshot, update_swarm_config};
@@ -54,4 +54,39 @@ pub(crate) use prompts::{
 };
 #[cfg(test)]
 pub(crate) use types::MAX_SWARM_DEPTH_CEILING;
-pub use types::{OrchestratorMode, SwarmConfig, SwarmRole};
+pub(crate) use types::{OrchestratorMode, SwarmConfig, SwarmRole};
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn the_tables_agree_and_no_name_is_listed_twice() {
+		for role in SwarmRole::EVERY {
+			let canonical = role.as_str();
+			assert_eq!(SwarmRole::parse(canonical), *role, "{canonical}");
+			assert!(
+				crate::loop_v1::swarm::role_launch::CANONICAL_ROLE_NAMES.contains(&canonical),
+				"{canonical} is missing from the canonical names"
+			);
+			assert_eq!(
+				role.is_specialist(),
+				!matches!(
+					role,
+					SwarmRole::Research
+						| SwarmRole::Polecat
+						| SwarmRole::ConvoyLead
+						| SwarmRole::RigLead
+				),
+				"{canonical}"
+			);
+		}
+		let names: Vec<&str> = SwarmRole::ALIASES.iter().map(|(name, _)| *name).collect();
+		let mut sorted = names.clone();
+		sorted.sort_unstable();
+		sorted.dedup();
+		assert_eq!(names.len(), sorted.len(), "{names:?}");
+		for (name, role) in SwarmRole::ALIASES {
+			assert!(SwarmRole::EVERY.contains(role), "alias {name}");
+		}
+	}
+}

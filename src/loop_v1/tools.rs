@@ -73,6 +73,7 @@ mod country;
 mod data;
 pub(crate) mod data_env;
 mod datasheet;
+#[path = "base/dates.rs"]
 mod dates;
 pub(crate) mod decide;
 pub(crate) mod delegate;
