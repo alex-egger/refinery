@@ -11,7 +11,7 @@ pub(crate) use catalog::{
 	set_root_mcp_exposure,
 };
 pub use hub::{McpBootEvent, McpHub};
-pub use spec::{DEFAULT_MCP_SERVERS, McpServerSpec};
+pub use spec::McpServerSpec;
 
 mod catalog;
 mod hub;

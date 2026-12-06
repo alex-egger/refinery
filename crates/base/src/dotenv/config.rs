@@ -7,14 +7,12 @@ use serde::Deserialize;
 
 use crate::{
 	Result,
-	loop_v1::{
-		agent::prune::{CompactionConfig, CompactionMode},
-		budget::BudgetConfig,
-		mcp::{DEFAULT_MCP_SERVERS, McpServerSpec},
-		model::{ANTHROPIC_DEFAULT_MODEL, ModelSpec, OPENAI_DEFAULT_MODEL},
-		swarm::SwarmConfig,
-		tui::Verbosity,
-	},
+	budget::config::BudgetConfig,
+	compaction::{CompactionConfig, CompactionMode},
+	mcp::spec::{DEFAULT_MCP_SERVERS, McpServerSpec},
+	model_spec::{ANTHROPIC_DEFAULT_MODEL, ModelSpec, OPENAI_DEFAULT_MODEL},
+	roles::SwarmConfig,
+	verbosity::Verbosity,
 };
 
 use super::load;
@@ -31,7 +29,7 @@ pub enum Provider {
 	#[default]
 	#[serde(alias = "openai-compatible")]
 	Compatible,
-	/// The model on this machine ([`crate::loop_v1::local`]): what no key at all comes to, and
+	/// The model on this machine: what no key at all comes to, and
 	/// what `provider = "local"` asks for.
 	#[serde(alias = "liquid")]
 	Local,
@@ -178,7 +176,7 @@ impl Keys {
 	}
 
 	/// A key by its name in the table, when it is set.
-	pub(crate) fn get(&self, name: &str) -> Option<&str> {
+	pub fn get(&self, name: &str) -> Option<&str> {
 		match name {
 			"brave" => self.brave.as_deref(),
 			"tavily" => self.tavily.as_deref(),
@@ -214,7 +212,7 @@ impl Keys {
 
 	/// `text` with every key of this set that is in it taken out. A source that refuses a
 	/// request sometimes says the key back.
-	pub(crate) fn redact(&self, text: &str) -> String {
+	pub fn redact(&self, text: &str) -> String {
 		let mut out = text.to_string();
 		for key in self.values() {
 			// A few characters could be anything; a key worth hiding is longer.
@@ -340,7 +338,7 @@ impl Env {
 
 	/// Parse [`Env`] from the TOML text of one config file, normalizing top-level keys
 	/// case-insensitively. [`Env::new`] layers several files instead; this reads one.
-	#[cfg(test)]
+	#[cfg(any(test, feature = "test-support"))]
 	pub fn from_toml_str(raw: &str) -> Result<Self> {
 		let env = Self::from_table(normalize_table(toml::from_str(raw)?))?;
 		if env.api_key.trim().is_empty() && env.provider != Provider::Local {
@@ -417,6 +415,8 @@ pub(super) fn normalize_table(table: toml::Table) -> toml::Table {
 mod tests {
 	use super::*;
 
+	use crate::roles::OrchestratorMode;
+
 	#[test]
 	fn parses_git_native_swarm_startup_configuration() {
 		let env = Env::from_toml_str(
@@ -433,10 +433,7 @@ mod tests {
 			"#,
 		)
 		.unwrap();
-		assert_eq!(
-			env.swarm.mode,
-			crate::loop_v1::swarm::OrchestratorMode::Mayor
-		);
+		assert_eq!(env.swarm.mode, OrchestratorMode::Mayor);
 		assert_eq!(env.swarm.max_depth, 3);
 		assert!(env.swarm.auto_worktree);
 		assert!(env.swarm.auto_refinery);

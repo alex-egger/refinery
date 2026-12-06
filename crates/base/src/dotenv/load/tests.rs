@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::super::config::normalize_table;
 use super::parse::parse_dotenv;
+use crate::verbosity::Verbosity;
 
 static TEMP_DIR_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -202,7 +203,7 @@ fn the_model_follows_the_key() {
 	let settings = table("model = \"kimi\"\nverbosity = \"compact\"");
 	let env = assemble(None, Some(("user", &settings)), None, &named).unwrap();
 	assert_eq!(env.model, ModelSpec::Custom("gpt-custom".to_string()));
-	assert_eq!(env.verbosity, crate::loop_v1::tui::Verbosity::Compact);
+	assert_eq!(env.verbosity, Verbosity::Compact);
 
 	// A preset in the settings is an OpenRouter ID, which does not fit the key's provider.
 	let env = assemble(None, Some(("user", &settings)), None, &openai).unwrap();
@@ -300,7 +301,7 @@ fn local_can_be_asked_for_over_a_key_that_is_there() {
 	assert_eq!(env.provider, Provider::Local);
 	assert_eq!(env.source, "user (provider = local)");
 	assert_eq!(env.budget.max_turns, 3);
-	assert_eq!(env.verbosity, crate::loop_v1::tui::Verbosity::Compact);
+	assert_eq!(env.verbosity, Verbosity::Compact);
 }
 
 #[test]

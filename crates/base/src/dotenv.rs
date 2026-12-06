@@ -4,7 +4,7 @@
 //! `[swarm]` layer: the user's config file first, then the project's `.env.toml` on top of it.
 //! The key is different, since only one can be used: the first place that holds one decides the
 //! provider. The order is listed in the `load` module. Where no key turns up at all, the model on
-//! this machine is used ([`crate::loop_v1::local`]).
+//! this machine is used.
 //!
 //! Committed templates such as `.env.toml.example` are never discovered or read.
 //!
@@ -16,16 +16,16 @@ mod config;
 mod load;
 
 pub use config::{Env, Keys, Provider};
-pub(crate) use load::key_lookup_message;
+pub use load::key_lookup_message;
 
 /// Where this OS keeps the user's refinery configuration: `%APPDATA%\refinery`,
 /// `~/Library/Application Support/refinery`, or `$XDG_CONFIG_HOME/refinery`.
-pub(crate) fn user_config_dir() -> Option<PathBuf> {
+pub fn user_config_dir() -> Option<PathBuf> {
 	load::user_config_dir()
 }
 
 /// Where this OS keeps the user's refinery data: `%LOCALAPPDATA%\refinery`,
 /// `~/Library/Application Support/refinery`, or `$XDG_DATA_HOME/refinery`.
-pub(crate) fn user_data_dir() -> Option<PathBuf> {
+pub fn user_data_dir() -> Option<PathBuf> {
 	load::user_data_dir()
 }
