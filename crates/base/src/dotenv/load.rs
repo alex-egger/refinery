@@ -10,7 +10,7 @@
 //!    variable already exported wins over the file's.
 //! 4. The user's config file: `config.toml` in refinery's config directory, or `~/.env.toml`.
 //! 5. `OPENAI_API_KEY`, then `ANTHROPIC_API_KEY`, already in the environment.
-//! 6. None of those: the model on this machine ([`crate::loop_v1::local`]), which needs no key.
+//! 6. None of those: the model on this machine, which needs no key.
 //!    `provider = "local"` in a file, or `REFINERY_PROVIDER=local`, goes straight there.
 //!
 //! `REFINERY_IMAGE_MODEL` names the image model `image_gen` draws with in the cloud, for one
@@ -33,15 +33,13 @@ use std::{
 	path::{Path, PathBuf},
 };
 
-use super::{Env, Provider};
-use crate::loop_v1::paths::CanonicalizeExt;
+use super::{Env, Keys, Provider};
+use crate::paths::CanonicalizeExt;
 use crate::{
 	Result,
-	loop_v1::{
-		agent::prune::{CompactionConfig, CompactionMode},
-		local,
-		model::ModelSpec,
-	},
+	compaction::{CompactionConfig, CompactionMode},
+	local,
+	model_spec::ModelSpec,
 };
 
 mod parse;
@@ -49,8 +47,9 @@ mod search;
 mod sources;
 
 use parse::{read_dotenv, read_table};
+pub use search::key_lookup_message;
 use search::{display_path, search_dirs, user_config_path};
-pub(crate) use search::{key_lookup_message, user_config_dir, user_data_dir};
+pub(crate) use search::{user_config_dir, user_data_dir};
 use sources::{ANTHROPIC, Exported, OPENAI, REFINERY, Vars, from_env, from_file};
 #[cfg(test)]
 mod tests;
@@ -132,7 +131,7 @@ fn assemble(
 		table.contains_key("compaction") || table.contains_key("compaction_mode");
 	let mut env = Env::from_table(table)?;
 	// A key the files do not name can be exported, or stand in the project's `.env`.
-	for (name, variable) in crate::loop_v1::dotenv::Keys::VARIABLES {
+	for (name, variable) in Keys::VARIABLES {
 		if env.keys.get(name).is_none()
 			&& let Some(value) = exported
 				.get(variable)

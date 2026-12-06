@@ -2,9 +2,11 @@
 
 use std::borrow::Cow;
 
+#[cfg(test)]
+pub(crate) use refinery_base::{ANTHROPIC_DEFAULT_MODEL, OPENAI_DEFAULT_MODEL};
 pub(crate) use refinery_base::{
-	ANTHROPIC_DEFAULT_MODEL, ANTHROPIC_MODELS, CHEAP_MODEL, DEFAULT_MODEL, GLM_5_3,
-	LOCAL_MODEL, ModelSpec, OPENAI_DEFAULT_MODEL, OPENAI_MODELS, TurnUsageSummary,
+	ANTHROPIC_MODELS, CHEAP_MODEL, DEFAULT_MODEL, GLM_5_3, LOCAL_MODEL, ModelSpec,
+	OPENAI_MODELS, TurnUsageSummary,
 };
 use rig::{
 	Agent, AgentBuilder, DynModel,

@@ -3,19 +3,19 @@
 
 use std::sync::{Arc, RwLock};
 
-use crate::loop_v1::dotenv::{Env, Keys};
+use crate::dotenv::{Env, Keys};
 
 static KEYS: RwLock<Option<Arc<Keys>>> = RwLock::new(None);
 
 /// Read the configuration, once. Before that, and in a run that was never configured, there are
 /// none.
-pub(crate) fn configure(env: &Env) {
+pub fn configure(env: &Env) {
 	*KEYS.write().unwrap_or_else(|error| error.into_inner()) =
 		Some(Arc::new(env.keys.clone()));
 }
 
 /// The keys of this run.
-pub(crate) fn keys() -> Arc<Keys> {
+pub fn keys() -> Arc<Keys> {
 	KEYS.read()
 		.unwrap_or_else(|error| error.into_inner())
 		.clone()
@@ -24,25 +24,25 @@ pub(crate) fn keys() -> Arc<Keys> {
 
 /// `text` with every key of this run that is in it taken out. A source that refuses a request
 /// sometimes says the key back.
-pub(crate) fn redacted(text: &str) -> String {
+pub fn redacted(text: &str) -> String {
 	keys().redact(text)
 }
 
-#[cfg(test)]
-pub(crate) fn set_for_tests(keys: Keys) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_for_tests(keys: Keys) {
 	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
 	*KEYS.write().unwrap_or_else(|error| error.into_inner()) = Some(Arc::new(keys));
 }
 
-#[cfg(test)]
-pub(crate) fn reset_for_tests() {
+#[cfg(any(test, feature = "test-support"))]
+pub fn reset_for_tests() {
 	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
 	*KEYS.write().unwrap_or_else(|error| error.into_inner()) = None;
 }
 
 /// The one set of keys is shared by every test, so those that change it take turns.
-#[cfg(test)]
-pub(crate) static TAKEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[cfg(any(test, feature = "test-support"))]
+pub static TAKEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests {

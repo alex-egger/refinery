@@ -71,7 +71,7 @@ pub(super) fn display_path(path: &Path, cwd: &Path) -> String {
 }
 
 /// Where an API key can be put, for a session that cannot use the model on this machine.
-pub(crate) fn key_lookup_message() -> String {
+pub fn key_lookup_message() -> String {
 	let config_dir = user_config_dir()
 		.map(|dir| dir.display().to_string())
 		.unwrap_or_else(|| "<config directory>".to_string());

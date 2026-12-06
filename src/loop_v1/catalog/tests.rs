@@ -1,9 +1,9 @@
 use super::*;
-use crate::loop_v1::mcp::{DEFAULT_MCP_SERVERS, McpServerSpec};
+use crate::loop_v1::mcp::McpServerSpec;
 use crate::loop_v1::model::ModelSpec;
 use crate::loop_v1::swarm::{OrchestratorMode, SwarmConfig};
 use crate::loop_v1::tools::workspace;
-use refinery_base::{PermissionClass, SHELL, class_of};
+use refinery_base::{PermissionClass, SHELL, class_of, spec::DEFAULT_MCP_SERVERS};
 
 fn tool_names(role: &str) -> Vec<String> {
 	build_subagent_tool_server(role)
