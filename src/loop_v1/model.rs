@@ -1,6 +1,6 @@
 //! Strongly-typed model presets (`ModelSpec`), client construction, and token/cost accounting.
 
-use std::{fmt, str::FromStr};
+use std::{borrow::Cow, fmt, str::FromStr};
 
 use rig::{
 	Agent, AgentBuilder, DynModel,
@@ -197,14 +197,15 @@ fn builder(
 }
 
 /// Construct a configured subagent [`rig::Agent`] with an explicit turn limit and lifecycle hook.
-/// `agent` is its role, which is what the ledger records its calls under.
+/// `agent` is the label the ledger records its calls under: a role's name, or a side's own in a
+/// game, so `/usage` reads `blue` and not `side-1`.
 pub fn build_agent_with_hook<H>(
 	env: &Env,
 	model_spec: &ModelSpec,
 	system_prompt: &str,
 	tool_server: ToolServerHandle,
 	engine_max_turns: usize,
-	agent: &'static str,
+	agent: impl Into<Cow<'static, str>>,
 	hook: H,
 ) -> Agent
 where

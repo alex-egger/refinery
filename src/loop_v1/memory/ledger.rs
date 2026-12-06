@@ -5,6 +5,7 @@
 //! be written is dropped for the rest of the run; it never stops the run.
 
 use std::{
+	borrow::Cow,
 	collections::HashMap,
 	sync::Arc,
 	time::{Duration, Instant},
@@ -355,15 +356,15 @@ fn outcome_of(outcome: &Result<Answered, rig::ErrorReport>) -> Outcome {
 
 /// Rides on every agent, the root's and each worker's, and writes what the run takes and does.
 pub(crate) struct LedgerHook {
-	/// `root`, or the role of the worker it rides on.
-	agent: &'static str,
+	/// `root`, or the label of the worker it rides on: a role, or a side's own name in a game.
+	agent: Cow<'static, str>,
 	model: String,
 }
 
 impl LedgerHook {
-	pub(crate) fn new(agent: &'static str, model: &ModelSpec) -> Self {
+	pub(crate) fn new(agent: impl Into<Cow<'static, str>>, model: &ModelSpec) -> Self {
 		Self {
-			agent,
+			agent: agent.into(),
 			model: model.as_str().to_string(),
 		}
 	}
@@ -386,7 +387,7 @@ impl LedgerHook {
 			return;
 		};
 		if let Err(error) = store
-			.model_request(session, self.agent, &self.model, usage, started.elapsed())
+			.model_request(session, &self.agent, &self.model, usage, started.elapsed())
 			.await
 		{
 			fail("a model call could not be recorded in it", error);
@@ -411,7 +412,7 @@ impl LedgerHook {
 			.tool_run(
 				session,
 				ToolCall {
-					agent: self.agent,
+					agent: &self.agent,
 					tool: &mark.tool,
 					class,
 					outcome,

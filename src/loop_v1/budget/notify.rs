@@ -1,6 +1,6 @@
 //! Budget-exhaustion warnings, tail notices, steering directives, and escalation signals.
 
-use crate::loop_v1::swarm::ESCALATION_SIGNAL_PREFIX;
+use crate::loop_v1::swarm::{ESCALATION_SIGNAL_PREFIX, FINAL_MARKER};
 
 /// Warning used when a session-spend cap is already exhausted before the first turn.
 pub(super) fn session_start_reason(live_cost: f64, cap: f64) -> String {
@@ -66,4 +66,21 @@ pub(super) fn append_notice(existing: &mut Option<String>, addition: &str) {
 /// Whether a tool result carries the swarm escalation sentinel that stops a turn.
 pub(super) fn is_escalation_signal(text: &str) -> bool {
 	text.starts_with(ESCALATION_SIGNAL_PREFIX)
+}
+
+/// Whether a tool result is a briefed run's report: it carries [`FINAL_MARKER`], and the run stops
+/// there with the text after the marker as the report, the way an escalation stops a worker.
+pub(super) fn is_final_report(text: &str) -> bool {
+	text.starts_with(FINAL_MARKER)
+}
+
+/// A run stopped on [`FINAL_MARKER`]: the marker and everything after it, as the run's answer.
+///
+/// A hook's stop reaches the runner as a cancelled prompt whose reason carries the tool result,
+/// so the marker is recovered out of that text rather than out of a successful answer.
+pub(crate) fn final_report_of(raw: &str) -> Option<String> {
+	raw.split_once(FINAL_MARKER).map(|(before, after)| {
+		let _ = before;
+		format!("{FINAL_MARKER}{after}")
+	})
 }

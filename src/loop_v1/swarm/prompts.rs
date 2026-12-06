@@ -24,6 +24,10 @@ pub(crate) static MAYOR_SYSTEM_PROMPT: &str = include_str!("../../mayor_system.m
 /// terminates the worker's turn cleanly without burning extra completion tokens.
 pub(crate) const ESCALATION_SIGNAL_PREFIX: &str = "[[SWARM_ESCALATION_TRIGGERED]]:";
 
+/// Sentinel prefix a briefed run's ending tool puts on its result: what follows the marker is the
+/// run's report, and the budget hook stops the run there instead of spending another turn.
+pub(crate) const FINAL_MARKER: &str = "[[FINAL]]:";
+
 /// Compose the stable orchestrator preamble. The Mayor contract is conditional so `config mode`
 /// can switch policy dynamically without rebuilding the provider agent.
 pub(crate) fn orchestrator_system_prompt(base: &str, startup: &SwarmConfig) -> String {

@@ -59,6 +59,7 @@ mod tests;
 pub(crate) static COUNTER_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub use control::{cancel_all_subagents, cancel_subagent, steer_subagent};
 pub(crate) use outcome::WorkerOutcome;
+pub(crate) use runner::{Brief, run_briefed};
 pub use shutdown::shutdown_subagents;
 /// What `prepare_subagent` worked out, for the tests.
 #[cfg(test)]
