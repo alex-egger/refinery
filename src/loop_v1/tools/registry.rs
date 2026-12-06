@@ -15,9 +15,10 @@ use crate::loop_v1::agent::prune::json_serialized_len;
 /// [`ROOT_NATIVE_TOOL_NAMES`], the schema byte table, the root server's mount chain, and the
 /// per-name mount in [`tool_pack`](super::tool_pack). `root` marks a tool in the root lists
 /// that a child sandbox's pack can also name; `root_only` marks the four that had no
-/// `mount_tool` arm at base — [`commit_host_patch`](super::host_patch) because its doc says
-/// an explicit user request lands the host workspace itself, never a scoped subagent's
-/// worktree, [`image_gen`](super::image_gen) because it is offered only when something can
+/// `mount_tool` arm at base — [`commit_host_patch`](crate::loop_v1::swarm::host_patch) because
+/// its doc says an explicit user request lands the host workspace itself, never a scoped
+/// subagent's worktree, [`image_gen`](crate::loop_v1::image::r#gen) because it is offered only
+/// when something can
 /// draw with it and the pack compiler reads only the request, and `recall` and `remember`
 /// for no written reason: it is how the base had them; `child_only` marks a tool a child
 /// sandbox mounts that the root never offers — no tool is pack-only today, so it holds no
@@ -102,11 +103,11 @@ macro_rules! native_tools {
 				root(crate::loop_v1::tools::library::LibraryAdd),
 				root(crate::loop_v1::tools::library::XlsxRead),
 				root(crate::loop_v1::tools::pdf::PdfRead),
-				root(crate::loop_v1::tools::image_read::ImageRead),
+				root(crate::loop_v1::image::read::ImageRead),
 				root(crate::loop_v1::tools::pdf::PdfWrite),
 				root(crate::loop_v1::tools::host_audit::HostAudit),
 				root(crate::loop_v1::tools::shell::Shell),
-				root_only(crate::loop_v1::tools::image_gen::ImageGen),
+				root_only(crate::loop_v1::image::r#gen::ImageGen),
 		)
 	};
 }

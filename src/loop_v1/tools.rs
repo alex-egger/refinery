@@ -11,7 +11,6 @@
 //! - [`refactor`]: Comment- and string-safe multi-file identifier rename (`refactor_rename`).
 //! - [`ast_query`]: AST-aware Rust code query, signature extraction, and validation (`ast_query`).
 //! - [`cargo`]: `serde`-parsed `cargo_check`/`clippy`, `cargo_test`, `cargo_fmt`, and `cargo_verify`.
-//! - [`image_gen`]: an image drawn into the workspace (`image_gen`), on this machine or in the cloud.
 //! - [`data`]: a profile of a workspace CSV or TSV (`csv_profile`).
 //! - [`osint`]: what a name publishes about itself (`dns_lookup`, `tls_cert`, `http_headers`).
 //! - [`osint_lookup`]: who a name, a network and an address are registered to (`rdap_lookup`,
@@ -45,7 +44,6 @@
 //!   (`watch`).
 //! - [`library`]: files of the workspace kept as sources (`library_add`, `library_search`) and a
 //!   window of a spreadsheet (`xlsx_read`).
-//! - [`image_read`]: what a picture of the workspace shows, said by a model that sees.
 //! - [`http`], [`xml`] and [`dates`]: what the tools that reach the web share.
 //! - `memory::tools`: notes kept from earlier sessions (`recall`, `remember`), in
 //!   [`crate::loop_v1::memory`].
@@ -82,9 +80,7 @@ pub(crate) mod fs_read;
 mod fs_write;
 pub(crate) mod grep;
 mod host_audit;
-mod http;
-pub(crate) mod image_gen;
-pub(crate) mod image_read;
+pub(crate) mod http;
 mod inspect_crate;
 pub(crate) mod ioc;
 mod kept;
