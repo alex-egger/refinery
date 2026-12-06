@@ -409,21 +409,16 @@ mod tests {
 
 	#[test]
 	fn a_game_closes_with_why_what_where_and_what_to_watch() {
-		let lines = drawn(&finished_lines(
-			"played out",
-			"",
-			2,
-			0.4,
-			Some(std::path::Path::new("/work/wargames/strait-2026-12-06.md")),
-			2,
-		));
+		// The path is shown as this platform writes it, and the line is read the same way.
+		let log = std::path::Path::new("/work/wargames/strait-2026-12-06.md");
+		let lines = drawn(&finished_lines("played out", "", 2, 0.4, Some(log), 2));
 		assert!(
 			lines[0].contains("the game is over: played out · 2 turns played · $0.4000 spent"),
 			"{}",
 			lines[0]
 		);
 		assert!(
-			lines[1].contains("the log is written to /work/wargames/strait-2026-12-06.md"),
+			lines[1].contains(&format!("the log is written to {}", log.display())),
 			"{}",
 			lines[1]
 		);

@@ -147,7 +147,8 @@ impl Scratch {
 			std::env::temp_dir().join(format!("refinery-decide-{tag}-{}", std::process::id()));
 		let _ = std::fs::remove_dir_all(&path);
 		std::fs::create_dir_all(&path).unwrap();
-		Self(path.canonicalize().unwrap())
+		// Through the crate's own canonicaliser, which leaves Windows' verbatim prefix out.
+		Self(crate::loop_v1::paths::canonicalize(&path).unwrap())
 	}
 
 	fn path(&self) -> &Path {
