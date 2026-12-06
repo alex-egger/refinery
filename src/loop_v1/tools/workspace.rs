@@ -13,6 +13,7 @@ mod anchors;
 mod context;
 mod glob;
 mod io;
+pub(crate) mod policy;
 mod resolve;
 mod target_dir;
 mod verify;
