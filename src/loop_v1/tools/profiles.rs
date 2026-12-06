@@ -139,6 +139,8 @@ const COMPACT: &[&str] = &[
 	"xlsx_read",
 	"source_search",
 	"source_open",
+	"ach",
+	"decide",
 	"pdf_read",
 	"image_gen",
 	"shell",
