@@ -14,6 +14,9 @@ use super::{
 	inspect_crate, ioc, library, mail, osint, osint_lookup, outline, pdf, public_record,
 	refactor, rss, sam, sanctions, search, shell, spc, watch, wayback, web,
 };
+use crate::loop_v1::swarm::specialists::{
+	for_each_specialist, pack_kind_enum, pack_specialist_match,
+};
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
 /// Inputs that fully determine a compiled pack (no ambient state).
@@ -43,53 +46,14 @@ impl ToolPackRequest {
 	}
 }
 
-/// The mutually exclusive sandboxes used by child subagents: three by tier, and one for each
-/// specialist.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ToolPackKind {
+// The whole pack-kind enum, generated from the one specialist list: the three tier kinds
+// below, then one sandbox per specialist from `swarm::specialists`.
+for_each_specialist!(pack_kind_enum,
+{
 	Lead,
 	Polecat,
 	Research,
-	Analyst,
-	Osint,
-	Quant,
-	Defense,
-	Cyber,
-	Drone,
-	Manufacturing,
-	Hardware,
-	Geopolitics,
-	Legal,
-	Cfo,
-	Collector,
-	Missile,
-	Industry,
-	Loitering,
-	Hunter,
-	Aerial,
-	Maritime,
-	AirSupremacy,
-	Land,
-	Surveillance,
-	Counterintel,
-	Logistics,
-	Infrastructure,
-	Defensive,
-	Radar,
-	Sonar,
-	Stealth,
-	Rust,
-	Python,
-	SmallArms,
-	Munitions,
-	Tactics,
-	Aerospace,
-	KillChain,
-	BuildChain,
-	ArsenalOs,
-	Incentives,
-	FirstPrinciples,
-}
+});
 
 /// A compiled, ordered list of native tool names with no server state attached.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -852,58 +816,15 @@ const FIRST_PRINCIPLES_TOOLS: &[&str] = &[
 /// the pack built for it.
 pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 	let role = SwarmRole::parse(&request.role);
-	let (kind, names) = if request.may_delegate
-		&& role.can_orchestrate(request.depth, request.max_depth)
-	{
-		(ToolPackKind::Lead, LEAD_TOOLS)
-	} else if role.mutates_workspace() {
-		(ToolPackKind::Polecat, POLECAT_TOOLS)
-	} else {
-		match role {
-			SwarmRole::Analyst => (ToolPackKind::Analyst, ANALYST_TOOLS),
-			SwarmRole::Osint => (ToolPackKind::Osint, OSINT_TOOLS),
-			SwarmRole::Quant => (ToolPackKind::Quant, QUANT_TOOLS),
-			SwarmRole::Defense => (ToolPackKind::Defense, DEFENSE_TOOLS),
-			SwarmRole::Cyber => (ToolPackKind::Cyber, CYBER_TOOLS),
-			SwarmRole::Drone => (ToolPackKind::Drone, DRONE_TOOLS),
-			SwarmRole::Manufacturing => (ToolPackKind::Manufacturing, MANUFACTURING_TOOLS),
-			SwarmRole::Hardware => (ToolPackKind::Hardware, HARDWARE_TOOLS),
-			SwarmRole::Geopolitics => (ToolPackKind::Geopolitics, GEOPOLITICS_TOOLS),
-			SwarmRole::Legal => (ToolPackKind::Legal, LEGAL_TOOLS),
-			SwarmRole::Cfo => (ToolPackKind::Cfo, CFO_TOOLS),
-			SwarmRole::Collector => (ToolPackKind::Collector, COLLECTOR_TOOLS),
-			SwarmRole::Missile => (ToolPackKind::Missile, MISSILE_TOOLS),
-			SwarmRole::Industry => (ToolPackKind::Industry, INDUSTRY_TOOLS),
-			SwarmRole::Loitering => (ToolPackKind::Loitering, LOITERING_TOOLS),
-			SwarmRole::Hunter => (ToolPackKind::Hunter, HUNTER_TOOLS),
-			SwarmRole::Aerial => (ToolPackKind::Aerial, AERIAL_TOOLS),
-			SwarmRole::Maritime => (ToolPackKind::Maritime, MARITIME_TOOLS),
-			SwarmRole::AirSupremacy => (ToolPackKind::AirSupremacy, AIR_SUPREMACY_TOOLS),
-			SwarmRole::Land => (ToolPackKind::Land, LAND_TOOLS),
-			SwarmRole::Surveillance => (ToolPackKind::Surveillance, SURVEILLANCE_TOOLS),
-			SwarmRole::Counterintel => (ToolPackKind::Counterintel, COUNTERINTEL_TOOLS),
-			SwarmRole::Logistics => (ToolPackKind::Logistics, LOGISTICS_TOOLS),
-			SwarmRole::Infrastructure => (ToolPackKind::Infrastructure, INFRASTRUCTURE_TOOLS),
-			SwarmRole::Defensive => (ToolPackKind::Defensive, DEFENSIVE_TOOLS),
-			SwarmRole::Radar => (ToolPackKind::Radar, RADAR_TOOLS),
-			SwarmRole::Sonar => (ToolPackKind::Sonar, SONAR_TOOLS),
-			SwarmRole::Stealth => (ToolPackKind::Stealth, STEALTH_TOOLS),
-			SwarmRole::Rust => (ToolPackKind::Rust, RUST_TOOLS),
-			SwarmRole::Python => (ToolPackKind::Python, PYTHON_TOOLS),
-			SwarmRole::SmallArms => (ToolPackKind::SmallArms, SMALL_ARMS_TOOLS),
-			SwarmRole::Munitions => (ToolPackKind::Munitions, MUNITIONS_TOOLS),
-			SwarmRole::Tactics => (ToolPackKind::Tactics, TACTICS_TOOLS),
-			SwarmRole::Aerospace => (ToolPackKind::Aerospace, AEROSPACE_TOOLS),
-			SwarmRole::KillChain => (ToolPackKind::KillChain, KILL_CHAIN_TOOLS),
-			SwarmRole::BuildChain => (ToolPackKind::BuildChain, BUILD_CHAIN_TOOLS),
-			SwarmRole::ArsenalOs => (ToolPackKind::ArsenalOs, ARSENAL_OS_TOOLS),
-			SwarmRole::Incentives => (ToolPackKind::Incentives, INCENTIVES_TOOLS),
-			SwarmRole::FirstPrinciples => {
-				(ToolPackKind::FirstPrinciples, FIRST_PRINCIPLES_TOOLS)
-			}
-			_ => (ToolPackKind::Research, RESEARCH_TOOLS),
-		}
-	};
+	let (kind, names) =
+		if request.may_delegate && role.can_orchestrate(request.depth, request.max_depth) {
+			(ToolPackKind::Lead, LEAD_TOOLS)
+		} else if role.mutates_workspace() {
+			(ToolPackKind::Polecat, POLECAT_TOOLS)
+		} else {
+			// Each specialist to its own sandbox, from the one list; every other role reads.
+			for_each_specialist!(pack_specialist_match, role)
+		};
 	CompiledToolPack { kind, names }
 }
 

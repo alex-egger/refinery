@@ -2,6 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::specialists::{
+	for_each_specialist, swarm_role_aliases, swarm_role_as_str, swarm_role_default_max_turns,
+	swarm_role_default_model, swarm_role_enum,
+};
+#[cfg(test)]
+use super::specialists::{swarm_role_every, swarm_role_is_specialist};
 use crate::loop_v1::model::ModelSpec;
 
 pub(crate) use super::tool_exposure;
@@ -42,10 +48,10 @@ impl OrchestratorMode {
 	}
 }
 
-/// Multi-tier swarm agent roles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SwarmRole {
+// The whole role enum, generated from the one specialist list: the four core roles below keep
+// their tier docs, and every specialist arrives from `super::specialists`.
+for_each_specialist!(swarm_role_enum,
+{
 	/// Read-only reconnaissance scout (leaf tier).
 	Research,
 	/// Isolated Git-worktree code implementation & local check worker (leaf tier; alias `engineer`).
@@ -54,327 +60,39 @@ pub enum SwarmRole {
 	ConvoyLead,
 	/// High-tier epic orchestrator: decomposes Rigs into Convoys and manages Convoy Leads.
 	RigLead,
-	/// Data analyst (leaf tier): profiles a workspace's CSV or TSV and runs pandas or polars on
-	/// it through `shell`, every command behind the user's approval.
-	Analyst,
-	/// Open-source intelligence specialist (leaf tier): DNS, certificate and HTTP lookups plus
-	/// the public web.
-	Osint,
-	/// Quantitative / financial analyst (leaf tier): the analyst's tools and method, turned to
-	/// prices, returns, volatility and backtests.
-	Quant,
-	/// Defense specialist (leaf tier): programs, budgets and doctrine from public documents.
-	Defense,
-	/// Cyber specialist (leaf tier): public advisories, what a host exposes, and the scanners
-	/// the user has installed, each command behind the user's approval.
-	Cyber,
-	/// Drone warfare specialist (leaf tier): uncrewed systems in conflict, from open sources.
-	Drone,
-	/// Manufacturing and industrial production specialist (leaf tier): a line's data, with the
-	/// analyst's tools.
-	Manufacturing,
-	/// Hardware and product design engineer (leaf tier): a requirement, a trade study, the parts,
-	/// the tolerances and the cost, with the datasheets.
-	Hardware,
-	/// Geopolitical analyst (leaf tier): a region, an actor, a conflict or a decision, from the
-	/// public record.
-	Geopolitics,
-	/// Legal analyst (leaf tier): a contract, a statute, a regulation or a dispute, from the
-	/// primary sources. Never legal advice.
-	Legal,
-	/// Accounting and CFO strategist (leaf tier): the statements, the runway, the unit economics
-	/// and the covenants.
-	Cfo,
-	/// Collector (leaf tier): a question researched across the web, the Wayback Machine and feeds,
-	/// handed back as sources to cite.
-	Collector,
-	/// Cruise missile analyst (leaf tier): standoff munitions as the public record has them,
-	/// the program of record, the budget line, inventory and use in open reporting.
-	Missile,
-	/// Defense industry analyst (leaf tier): who makes what, from the filings, the releases
-	/// and the public record of awards. Nothing it says is investment advice.
-	Industry,
-	/// Loitering munitions analyst (leaf tier): the families as published, a cost against
-	/// the cost of stopping it, and counter-UAS as doctrine describes it.
-	Loitering,
-	/// Hunter-seeker advisor (leaf tier): the other side's decisive point in a game scenario
-	/// or a historical case, and the indicators that would show it.
-	Hunter,
-	/// Aviation specialist (leaf tier): a crewed aircraft's published performance, missions,
-	/// availability and cost per flight hour.
-	Aerial,
-	/// Maritime warfare specialist (leaf tier): platform classes, fleets, shipbuilding budgets,
-	/// sea lanes and chokepoints, from the public record.
-	Maritime,
-	/// Air supremacy analyst (leaf tier): the counter-air problem, air defence layers, and
-	/// the arithmetic of sorties and refuelling.
-	AirSupremacy,
-	/// Land warfare specialist (leaf tier): formations from public tables of organization,
-	/// doctrine, logistics arithmetic and historical cases.
-	Land,
-	/// Surveillance and reconnaissance specialist (leaf tier): collection plans, a sensor's
-	/// published coverage, and the indicators a collection watches.
-	Surveillance,
-	/// Counterintelligence analyst (leaf tier): the threat as the public record documents it.
-	/// It profiles no one and runs no operation.
-	Counterintel,
-	/// Supply chain and logistics specialist (leaf tier): lift, throughput and days of supply
-	/// from published rates, and the industrial base through public awards.
-	Logistics,
-	/// Critical infrastructure specialist (leaf tier): an asset as its regulators and
-	/// operators publish it: its capacity, its dependencies and the rules it answers to.
-	Infrastructure,
-	/// Defensive systems specialist (leaf tier): air and missile defence, counter-drone and
-	/// hardening, as the public record has them.
-	Defensive,
-	/// Radar specialist (leaf tier): a radar from published specifications and textbook physics.
-	Radar,
-	/// Sonar specialist (leaf tier): undersea sensing from published specifications and
-	/// textbook physics.
-	Sonar,
-	/// Low observables specialist (leaf tier): signatures as the open literature has them, and
-	/// what a reduction is worth.
-	Stealth,
-	/// Rust expert (leaf tier): a crate read and its faults named, each with the change that
-	/// would fix it. No edit is made.
-	Rust,
-	/// Python expert (leaf tier): a project read and its faults named, each with the change
-	/// that would fix it. No edit is made.
-	Python,
-	/// Small arms analyst (leaf tier): small arms as the public record has them. Nothing is
-	/// designed.
-	SmallArms,
-	/// Munitions analyst (leaf tier): conventional ammunition at the depth of a published fact
-	/// sheet.
-	Munitions,
-	/// Tactics analyst (leaf tier): doctrine as it is published, a historical case, and a
-	/// side's move in a scenario or a game.
-	Tactics,
-	/// Aerospace engineer (leaf tier): an aircraft or a spacecraft as its designer sees it,
-	/// from published figures. No weapon is designed.
-	Aerospace,
-	/// Kill chain analyst (leaf tier): the loop from a sensor to an effector as public doctrine
-	/// describes it. No real operation is planned and nothing real is targeted.
-	KillChain,
-	/// Build chain analyst (leaf tier): define, design, source, assemble, test and deploy, from
-	/// the public record.
-	BuildChain,
-	/// Arsenal OS analyst (leaf tier): the software that runs a factory loop, as it is published.
-	ArsenalOs,
-	/// Incentives and social engineering analyst (leaf tier): who is paid, promoted or
-	/// frightened into doing what, and a campaign as the public record describes it. It profiles
-	/// no person and drafts no message meant to deceive one.
-	Incentives,
-	/// First principles engineer (leaf tier): a problem, or a piece of Python or Rust, taken
-	/// apart to what must hold, and the smallest thing that holds it. It writes no file.
-	FirstPrinciples,
-}
+});
 
 impl SwarmRole {
 	/// Every name a role answers to, in the order the schemas list them: a canonical name,
 	/// then its aliases. One table, so that a parser, a schema and a refusal cannot disagree.
-	pub const ALIASES: &'static [(&'static str, Self)] = &[
-		("research", Self::Research),
-		("polecat", Self::Polecat),
-		("engineer", Self::Polecat),
-		("worker", Self::Polecat),
-		("impl", Self::Polecat),
-		("convoy_lead", Self::ConvoyLead),
-		("convoy-lead", Self::ConvoyLead),
-		("lead", Self::ConvoyLead),
-		("planner", Self::ConvoyLead),
-		("rig_lead", Self::RigLead),
-		("rig-lead", Self::RigLead),
-		("epic_lead", Self::RigLead),
-		("architect", Self::RigLead),
-		("analyst", Self::Analyst),
-		("data_analyst", Self::Analyst),
-		("data-analyst", Self::Analyst),
-		("analytics", Self::Analyst),
-		("osint", Self::Osint),
-		("osint_specialist", Self::Osint),
-		("osint-specialist", Self::Osint),
-		("quant", Self::Quant),
-		("quant_analyst", Self::Quant),
-		("quant-analyst", Self::Quant),
-		("financial_analyst", Self::Quant),
-		("financial-analyst", Self::Quant),
-		("finance", Self::Quant),
-		("defense", Self::Defense),
-		("defense_specialist", Self::Defense),
-		("defense-specialist", Self::Defense),
-		("defence", Self::Defense),
-		("military", Self::Defense),
-		("cyber", Self::Cyber),
-		("cyber_specialist", Self::Cyber),
-		("cyber-specialist", Self::Cyber),
-		("security", Self::Cyber),
-		("drone", Self::Drone),
-		("drone_warfare", Self::Drone),
-		("drone-warfare", Self::Drone),
-		("uas", Self::Drone),
-		("manufacturing", Self::Manufacturing),
-		("manufacturing_specialist", Self::Manufacturing),
-		("manufacturing-specialist", Self::Manufacturing),
-		("industrial", Self::Manufacturing),
-		("production", Self::Manufacturing),
-		("hardware", Self::Hardware),
-		("hardware_engineer", Self::Hardware),
-		("electrical", Self::Hardware),
-		("electrical_engineer", Self::Hardware),
-		("ee", Self::Hardware),
-		("product_design", Self::Hardware),
-		("practical_engineering", Self::Hardware),
-		("geopolitics", Self::Geopolitics),
-		("geopolitical", Self::Geopolitics),
-		("geopolitical_analyst", Self::Geopolitics),
-		("international_relations", Self::Geopolitics),
-		("foreign_policy", Self::Geopolitics),
-		("legal", Self::Legal),
-		("law", Self::Legal),
-		("lawyer", Self::Legal),
-		("attorney", Self::Legal),
-		("legal_analyst", Self::Legal),
-		("cfo", Self::Cfo),
-		("accounting", Self::Cfo),
-		("accountant", Self::Cfo),
-		("cfo_strategist", Self::Cfo),
-		("controller", Self::Cfo),
-		("corporate_finance", Self::Cfo),
-		("collector", Self::Collector),
-		("missile", Self::Missile),
-		("cruise", Self::Missile),
-		("cruise_missile", Self::Missile),
-		("industry", Self::Industry),
-		("weapons_manufacturer", Self::Industry),
-		("contractor", Self::Industry),
-		("loitering", Self::Loitering),
-		("loitering_munitions", Self::Loitering),
-		("hunter", Self::Hunter),
-		("hunter_seeker", Self::Hunter),
-		("aerial", Self::Aerial),
-		("aviation", Self::Aerial),
-		("aircraft", Self::Aerial),
-		("air", Self::Aerial),
-		("maritime", Self::Maritime),
-		("naval", Self::Maritime),
-		("navy", Self::Maritime),
-		("sea", Self::Maritime),
-		("air_supremacy", Self::AirSupremacy),
-		("air_superiority", Self::AirSupremacy),
-		("counterair", Self::AirSupremacy),
-		("sead", Self::AirSupremacy),
-		("land", Self::Land),
-		("ground", Self::Land),
-		("ground_warfare", Self::Land),
-		("tactician", Self::Land),
-		("surveillance", Self::Surveillance),
-		("isr", Self::Surveillance),
-		("reconnaissance", Self::Surveillance),
-		("collection", Self::Surveillance),
-		("counterintel", Self::Counterintel),
-		("ci", Self::Counterintel),
-		("counterintelligence", Self::Counterintel),
-		("logistics", Self::Logistics),
-		("supply", Self::Logistics),
-		("supply_chain", Self::Logistics),
-		("infrastructure", Self::Infrastructure),
-		("critical_infrastructure", Self::Infrastructure),
-		("infra", Self::Infrastructure),
-		("defensive", Self::Defensive),
-		("defensive_systems", Self::Defensive),
-		("air_defense", Self::Defensive),
-		("air_defence", Self::Defensive),
-		("c_uas", Self::Defensive),
-		("radar", Self::Radar),
-		("radar_systems", Self::Radar),
-		("sonar", Self::Sonar),
-		("sonar_systems", Self::Sonar),
-		("underwater_acoustics", Self::Sonar),
-		("stealth", Self::Stealth),
-		("low_observables", Self::Stealth),
-		("signature_management", Self::Stealth),
-		("rust", Self::Rust),
-		("rust_engineer", Self::Rust),
-		("python", Self::Python),
-		("python_engineer", Self::Python),
-		("py", Self::Python),
-		("small_arms", Self::SmallArms),
-		("smallarms", Self::SmallArms),
-		("firearms", Self::SmallArms),
-		("munitions", Self::Munitions),
-		("ordnance", Self::Munitions),
-		("ammunition", Self::Munitions),
-		("tactics", Self::Tactics),
-		("tactical", Self::Tactics),
-		("aerospace", Self::Aerospace),
-		("spacecraft", Self::Aerospace),
-		("kill_chain", Self::KillChain),
-		("killchain", Self::KillChain),
-		("f2t2ea", Self::KillChain),
-		("sensor_to_shooter", Self::KillChain),
-		("kill_web", Self::KillChain),
-		("build_chain", Self::BuildChain),
-		("buildchain", Self::BuildChain),
-		("arsenal_os", Self::ArsenalOs),
-		("arsenalos", Self::ArsenalOs),
-		("factory_software", Self::ArsenalOs),
-		("incentives", Self::Incentives),
-		("incentive", Self::Incentives),
-		("social_engineering", Self::Incentives),
-		("social_engineer", Self::Incentives),
-		("first_principles", Self::FirstPrinciples),
-		("firstprinciples", Self::FirstPrinciples),
-		("first_principles_engineer", Self::FirstPrinciples),
-	];
+	pub const ALIASES: &'static [(&'static str, Self)] = for_each_specialist!(swarm_role_aliases,
+		{
+			("research", Self::Research),
+			("polecat", Self::Polecat),
+			("engineer", Self::Polecat),
+			("worker", Self::Polecat),
+			("impl", Self::Polecat),
+			("convoy_lead", Self::ConvoyLead),
+			("convoy-lead", Self::ConvoyLead),
+			("lead", Self::ConvoyLead),
+			("planner", Self::ConvoyLead),
+			("rig_lead", Self::RigLead),
+			("rig-lead", Self::RigLead),
+			("epic_lead", Self::RigLead),
+			("architect", Self::RigLead),
+		}
+	);
 
 	/// Every role, in the order the schemas list them. For the tests that walk them all.
 	#[cfg(test)]
-	pub const EVERY: &'static [Self] = &[
-		Self::Research,
-		Self::Polecat,
-		Self::ConvoyLead,
-		Self::RigLead,
-		Self::Analyst,
-		Self::Osint,
-		Self::Quant,
-		Self::Defense,
-		Self::Cyber,
-		Self::Drone,
-		Self::Manufacturing,
-		Self::Hardware,
-		Self::Geopolitics,
-		Self::Legal,
-		Self::Cfo,
-		Self::Collector,
-		Self::Missile,
-		Self::Industry,
-		Self::Loitering,
-		Self::Hunter,
-		Self::Aerial,
-		Self::Maritime,
-		Self::AirSupremacy,
-		Self::Land,
-		Self::Surveillance,
-		Self::Counterintel,
-		Self::Logistics,
-		Self::Infrastructure,
-		Self::Defensive,
-		Self::Radar,
-		Self::Sonar,
-		Self::Stealth,
-		Self::Rust,
-		Self::Python,
-		Self::SmallArms,
-		Self::Munitions,
-		Self::Tactics,
-		Self::Aerospace,
-		Self::KillChain,
-		Self::BuildChain,
-		Self::ArsenalOs,
-		Self::Incentives,
-		Self::FirstPrinciples,
-	];
+	pub const EVERY: &'static [Self] = for_each_specialist!(swarm_role_every,
+		{
+			Self::Research,
+			Self::Polecat,
+			Self::ConvoyLead,
+			Self::RigLead,
+		}
+	);
 
 	/// The role a name answers to. A name that is not a table's is the Scout's.
 	pub fn parse(raw: &str) -> Self {
@@ -389,96 +107,11 @@ impl SwarmRole {
 	/// walk them all.
 	#[cfg(test)]
 	pub fn is_specialist(self) -> bool {
-		matches!(
-			self,
-			Self::Analyst
-				| Self::Osint
-				| Self::Quant
-				| Self::Defense
-				| Self::Cyber
-				| Self::Drone
-				| Self::Manufacturing
-				| Self::Hardware
-				| Self::Geopolitics
-				| Self::Legal
-				| Self::Cfo
-				| Self::Collector
-				| Self::Missile
-				| Self::Industry
-				| Self::Loitering
-				| Self::Hunter
-				| Self::Aerial
-				| Self::Maritime
-				| Self::AirSupremacy
-				| Self::Land
-				| Self::Surveillance
-				| Self::Counterintel
-				| Self::Logistics
-				| Self::Infrastructure
-				| Self::Defensive
-				| Self::Radar
-				| Self::Sonar
-				| Self::Stealth
-				| Self::Rust
-				| Self::Python
-				| Self::SmallArms
-				| Self::Munitions
-				| Self::Tactics
-				| Self::Aerospace
-				| Self::KillChain
-				| Self::BuildChain
-				| Self::ArsenalOs
-				| Self::Incentives
-				| Self::FirstPrinciples
-		)
+		for_each_specialist!(swarm_role_is_specialist, self)
 	}
 
 	pub fn as_str(self) -> &'static str {
-		match self {
-			Self::Research => "research",
-			Self::Polecat => "polecat",
-			Self::ConvoyLead => "convoy_lead",
-			Self::RigLead => "rig_lead",
-			Self::Analyst => "analyst",
-			Self::Osint => "osint",
-			Self::Quant => "quant",
-			Self::Defense => "defense",
-			Self::Cyber => "cyber",
-			Self::Drone => "drone",
-			Self::Manufacturing => "manufacturing",
-			Self::Hardware => "hardware",
-			Self::Geopolitics => "geopolitics",
-			Self::Legal => "legal",
-			Self::Cfo => "cfo",
-			Self::Collector => "collector",
-			Self::Missile => "missile",
-			Self::Industry => "industry",
-			Self::Loitering => "loitering",
-			Self::Hunter => "hunter",
-			Self::Aerial => "aerial",
-			Self::Maritime => "maritime",
-			Self::AirSupremacy => "air_supremacy",
-			Self::Land => "land",
-			Self::Surveillance => "surveillance",
-			Self::Counterintel => "counterintel",
-			Self::Logistics => "logistics",
-			Self::Infrastructure => "infrastructure",
-			Self::Defensive => "defensive",
-			Self::Radar => "radar",
-			Self::Sonar => "sonar",
-			Self::Stealth => "stealth",
-			Self::Rust => "rust",
-			Self::Python => "python",
-			Self::SmallArms => "small_arms",
-			Self::Munitions => "munitions",
-			Self::Tactics => "tactics",
-			Self::Aerospace => "aerospace",
-			Self::KillChain => "kill_chain",
-			Self::BuildChain => "build_chain",
-			Self::ArsenalOs => "arsenal_os",
-			Self::Incentives => "incentives",
-			Self::FirstPrinciples => "first_principles",
-		}
+		for_each_specialist!(swarm_role_as_str, self)
 	}
 
 	/// Returns `true` if this role mutates source files and should run in an isolated Git worktree.
@@ -494,98 +127,12 @@ impl SwarmRole {
 
 	/// Default model tier when no explicit model override is specified.
 	pub fn default_model(self, cfg: &SwarmConfig) -> ModelSpec {
-		match self {
-			Self::RigLead | Self::ConvoyLead => cfg.lead_model.clone(),
-			Self::Polecat | Self::Research => cfg.worker_model.clone(),
-			Self::Analyst
-			| Self::Osint
-			| Self::Quant
-			| Self::Defense
-			| Self::Cyber
-			| Self::Drone
-			| Self::Hardware
-			| Self::Geopolitics
-			| Self::Legal
-			| Self::Cfo
-			| Self::Collector
-			| Self::Missile
-			| Self::Industry
-			| Self::Loitering
-			| Self::Hunter
-			| Self::Aerial
-			| Self::Maritime
-			| Self::AirSupremacy
-			| Self::Land
-			| Self::Surveillance
-			| Self::Counterintel
-			| Self::Logistics
-			| Self::Infrastructure
-			| Self::Defensive
-			| Self::Radar
-			| Self::Sonar
-			| Self::Stealth
-			| Self::Rust
-			| Self::Python
-			| Self::SmallArms
-			| Self::Munitions
-			| Self::Tactics
-			| Self::Aerospace
-			| Self::KillChain
-			| Self::BuildChain
-			| Self::ArsenalOs
-			| Self::Incentives
-			| Self::FirstPrinciples
-			| Self::Manufacturing => cfg.lead_model.clone(),
-		}
+		for_each_specialist!(swarm_role_default_model, self, cfg)
 	}
 
 	/// Default turn budget tuned per tier so atomic Polecats stay crisp and fast.
 	pub fn default_max_turns(self, fallback_subagent_turns: usize) -> usize {
-		match self {
-			Self::RigLead => fallback_subagent_turns.max(80),
-			Self::ConvoyLead => fallback_subagent_turns.max(60),
-			Self::Polecat => fallback_subagent_turns.clamp(25, 60),
-			Self::Research
-			| Self::Analyst
-			| Self::Osint
-			| Self::Quant
-			| Self::Defense
-			| Self::Cyber
-			| Self::Drone
-			| Self::Hardware
-			| Self::Geopolitics
-			| Self::Legal
-			| Self::Cfo
-			| Self::Collector
-			| Self::Missile
-			| Self::Industry
-			| Self::Loitering
-			| Self::Hunter
-			| Self::Aerial
-			| Self::Maritime
-			| Self::AirSupremacy
-			| Self::Land
-			| Self::Surveillance
-			| Self::Counterintel
-			| Self::Logistics
-			| Self::Infrastructure
-			| Self::Defensive
-			| Self::Radar
-			| Self::Sonar
-			| Self::Stealth
-			| Self::Rust
-			| Self::Python
-			| Self::SmallArms
-			| Self::Munitions
-			| Self::Tactics
-			| Self::Aerospace
-			| Self::KillChain
-			| Self::BuildChain
-			| Self::ArsenalOs
-			| Self::Incentives
-			| Self::FirstPrinciples
-			| Self::Manufacturing => fallback_subagent_turns.clamp(20, 40),
-		}
+		for_each_specialist!(swarm_role_default_max_turns, self, fallback_subagent_turns)
 	}
 }
 

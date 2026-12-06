@@ -38,6 +38,7 @@ pub(crate) mod worktree;
 
 pub(crate) mod config;
 pub(crate) mod prompts;
+pub(crate) mod specialists;
 pub(crate) mod types;
 
 pub(crate) use config::{swarm_config_snapshot, update_swarm_config};

@@ -1,5 +1,6 @@
 //! Orchestrator/subagent prompt contracts, Mayor tool policy, and escalation signalling.
 
+use super::specialists::{for_each_specialist, specialist_lookup};
 use crate::loop_v1::{
 	mcp::select_mcp_tool_names,
 	skills::{
@@ -121,47 +122,11 @@ pub(crate) fn subagent_role_preamble(
 			"You are a **Scout** (canonical `research`, read-only) at Depth {depth}/{max_depth}.\n\
 			 - You have no write/Cargo-mutation or orchestration tools; use surgical reads and `cargo_check` only.\n\
 			 - Locate symbols, signatures, file outlines, and exact lines. Return a dense report citing paths, `LINE#HASH` spans, and type contracts.\n\
-			 - If reconnaissance cannot proceed, call `escalate_blocker(summary, details)` instead of guessing."
+			- If reconnaissance cannot proceed, call `escalate_blocker(summary, details)` instead of guessing."
 		),
-		SwarmRole::Analyst
-		| SwarmRole::Osint
-		| SwarmRole::Quant
-		| SwarmRole::Defense
-		| SwarmRole::Cyber
-		| SwarmRole::Drone
-		| SwarmRole::Manufacturing
-		| SwarmRole::Hardware
-		| SwarmRole::Geopolitics
-		| SwarmRole::Legal
-		| SwarmRole::Cfo
-		| SwarmRole::Collector
-		| SwarmRole::Missile
-		| SwarmRole::Industry
-		| SwarmRole::Loitering
-		| SwarmRole::Hunter
-		| SwarmRole::Aerial
-		| SwarmRole::Maritime
-		| SwarmRole::AirSupremacy
-		| SwarmRole::Land
-		| SwarmRole::Surveillance
-		| SwarmRole::Counterintel
-		| SwarmRole::Logistics
-		| SwarmRole::Infrastructure
-		| SwarmRole::Defensive
-		| SwarmRole::Radar
-		| SwarmRole::Sonar
-		| SwarmRole::Stealth
-		| SwarmRole::Rust
-		| SwarmRole::Python
-		| SwarmRole::SmallArms
-		| SwarmRole::Munitions
-		| SwarmRole::Tactics
-		| SwarmRole::Aerospace
-		| SwarmRole::KillChain
-		| SwarmRole::BuildChain
-		| SwarmRole::ArsenalOs
-		| SwarmRole::Incentives
-		| SwarmRole::FirstPrinciples => specialist_preamble(role, depth, max_depth),
+		// Every other role is a specialist, and `specialist()` below is generated from the one
+		// list of them: the read-only leaves that carry a method.
+		_ => specialist_preamble(role, depth, max_depth),
 	}
 }
 
@@ -490,49 +455,7 @@ const FIRST_PRINCIPLES: Specialist = Specialist {
 
 /// The specialist's own entry; `None` for every other role.
 fn specialist(role: SwarmRole) -> Option<&'static Specialist> {
-	match role {
-		SwarmRole::Analyst => Some(&ANALYST),
-		SwarmRole::Quant => Some(&QUANT),
-		SwarmRole::Osint => Some(&OSINT),
-		SwarmRole::Defense => Some(&DEFENSE),
-		SwarmRole::Cyber => Some(&CYBER),
-		SwarmRole::Drone => Some(&DRONE),
-		SwarmRole::Manufacturing => Some(&MANUFACTURING),
-		SwarmRole::Hardware => Some(&HARDWARE),
-		SwarmRole::Geopolitics => Some(&GEOPOLITICS),
-		SwarmRole::Legal => Some(&LEGAL),
-		SwarmRole::Cfo => Some(&CFO),
-		SwarmRole::Collector => Some(&COLLECTOR),
-		SwarmRole::Missile => Some(&MISSILE),
-		SwarmRole::Industry => Some(&INDUSTRY),
-		SwarmRole::Loitering => Some(&LOITERING),
-		SwarmRole::Hunter => Some(&HUNTER),
-		SwarmRole::Aerial => Some(&AERIAL),
-		SwarmRole::Maritime => Some(&MARITIME),
-		SwarmRole::AirSupremacy => Some(&AIRSUPREMACY),
-		SwarmRole::Land => Some(&LAND),
-		SwarmRole::Surveillance => Some(&SURVEILLANCE),
-		SwarmRole::Counterintel => Some(&COUNTERINTEL),
-		SwarmRole::Logistics => Some(&LOGISTICS),
-		SwarmRole::Infrastructure => Some(&INFRASTRUCTURE),
-		SwarmRole::Defensive => Some(&DEFENSIVE),
-		SwarmRole::Radar => Some(&RADAR),
-		SwarmRole::Sonar => Some(&SONAR),
-		SwarmRole::Stealth => Some(&STEALTH),
-		SwarmRole::Rust => Some(&RUST),
-		SwarmRole::Python => Some(&PYTHON),
-		SwarmRole::SmallArms => Some(&SMALL_ARMS),
-		SwarmRole::Munitions => Some(&MUNITIONS),
-		SwarmRole::Tactics => Some(&TACTICS),
-		SwarmRole::Aerospace => Some(&AEROSPACE),
-		SwarmRole::KillChain => Some(&KILL_CHAIN),
-		SwarmRole::BuildChain => Some(&BUILD_CHAIN),
-		SwarmRole::ArsenalOs => Some(&ARSENAL_OS),
-		SwarmRole::Incentives => Some(&INCENTIVES),
-		SwarmRole::FirstPrinciples => Some(&FIRST_PRINCIPLES),
-
-		_ => None,
-	}
+	for_each_specialist!(specialist_lookup, role)
 }
 
 /// How a specialist is named: its canonical name, then its aliases, from the one table.

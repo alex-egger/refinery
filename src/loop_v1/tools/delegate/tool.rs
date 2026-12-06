@@ -6,7 +6,11 @@ use rig::tool::ToolExecutionError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::loop_v1::{dotenv::Env, swarm::SwarmRole, tools::workspace::current_task_context};
+use crate::loop_v1::{
+	dotenv::Env,
+	swarm::{SwarmRole, specialists::DELEGATE_ROLE_ENUM},
+	tools::workspace::current_task_context,
+};
 
 use super::control::{cancel_all_subagents, cancel_subagent, steer_subagent};
 use super::report::{self, ReportOptions};
@@ -140,7 +144,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"role": {
 					"type": "string",
-					"enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics", "infrastructure", "defensive", "radar", "sonar", "stealth", "rust", "python", "small_arms", "munitions", "tactics", "aerospace", "kill_chain", "build_chain", "arsenal_os", "incentives", "first_principles"],
+					"enum": DELEGATE_ROLE_ENUM,
 					"description": "Specialists read-only; polecat/engineer read/write; leads orchestrate"
 				},
 				"model": {
@@ -200,7 +204,7 @@ impl rig::tool::Tool for DelegateTask {
 						"required": ["prompt"],
 						"properties": {
 							"prompt": { "type": "string", "description": "Subtask prompt" },
-							"role": { "type": "string", "enum": ["research", "polecat", "engineer", "convoy_lead", "rig_lead", "analyst", "osint", "quant", "defense", "cyber", "drone", "manufacturing", "hardware", "geopolitics", "legal", "cfo", "collector", "missile", "industry", "loitering", "hunter", "aerial", "maritime", "air_supremacy", "land", "surveillance", "counterintel", "logistics", "infrastructure", "defensive", "radar", "sonar", "stealth", "rust", "python", "small_arms", "munitions", "tactics", "aerospace", "kill_chain", "build_chain", "arsenal_os", "incentives", "first_principles"] },
+							"role": { "type": "string", "enum": DELEGATE_ROLE_ENUM },
 							"model": { "type": "string", "description": "Override; blank uses role default" },
 							"max_turns": { "type": "integer", "description": "Max turns (default 120, max 1000)" },
 							"max_tokens": { "type": "integer", "description": "Token budget (overrides default)" },
