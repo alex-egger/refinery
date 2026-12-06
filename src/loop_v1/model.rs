@@ -252,19 +252,6 @@ impl TurnUsageSummary {
 		}
 	}
 
-	#[allow(dead_code)]
-	/// Percentage of prompt tokens served directly from the provider's prompt cache (0..=100).
-	pub fn cache_hit_percent(&self) -> Option<u8> {
-		let cached = self.cached_tokens?;
-		let inp = self.input_tokens.unwrap_or(0);
-		let total = cached + inp;
-		if total > 0 {
-			Some(((cached as f64 / total as f64) * 100.0).round() as u8)
-		} else {
-			None
-		}
-	}
-
 	/// Add this turn's cost and token usage into running session totals.
 	pub fn accumulate(&self, session_cost: &mut f64, session_tokens: &mut u64) {
 		if let Some(c) = self.turn_cost {

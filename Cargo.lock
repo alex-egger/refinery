@@ -3064,7 +3064,6 @@ dependencies = [
  "pdf-extract",
  "printpdf",
  "quick-xml",
- "quote",
  "ratatui",
  "ratatui-core",
  "ratatui-crossterm",

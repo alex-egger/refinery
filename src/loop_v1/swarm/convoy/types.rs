@@ -93,13 +93,7 @@ pub enum ConvoyUpdateRejected {
 	},
 }
 
-impl ConvoyUpdateRejected {
-	/// True when the caller held a stale generation rather than a missing task.
-	#[allow(dead_code)]
-	pub fn is_stale(&self) -> bool {
-		matches!(self, Self::StaleAttempt { .. } | Self::StaleSubagent { .. })
-	}
-}
+impl ConvoyUpdateRejected {}
 
 impl std::fmt::Display for ConvoyUpdateRejected {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

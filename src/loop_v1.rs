@@ -50,5 +50,4 @@ pub(crate) mod tui;
 
 pub use agent::AgentLoop;
 pub mod headless;
-pub use headless::SwarmControl;
 pub use memory::run_memory_cli;

@@ -60,8 +60,8 @@ pub fn grep_compact(
 	)
 }
 
-#[allow(dead_code)] // compatibility entry point for in-crate harness callers
-/// Backward-compatible entry point (no compact mode) retained for in-crate harness callers.
+/// The entry point without the compact mode, for the workflow tests.
+#[cfg(test)]
 pub fn grep(
 	pattern: String,
 	path: Option<String>,

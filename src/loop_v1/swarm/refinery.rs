@@ -36,8 +36,8 @@ mod verifier;
 mod tests;
 
 pub use batch::run_refinery_batch;
-// Kept crate-visible for in-crate verifier injection (including integration tests).
-#[allow(unused_imports)]
+/// For the tests, which inject their own verifier.
+#[cfg(test)]
 pub(crate) use batch::run_refinery_with_verifier;
 pub(super) use types::VerifyFn;
 pub use types::{RefineryCandidate, RefineryOutcome};

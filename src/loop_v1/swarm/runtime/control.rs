@@ -65,7 +65,6 @@ fn control_for(convoy_id: &str) -> Arc<ConvoyControl> {
 
 /// Pause new automatic claims and Refinery admissions. Existing workers and admitted Refinery
 /// batches are not cancelled or awaited.
-#[allow(dead_code)] // Consumed by the next control-plane wave.
 pub(crate) fn pause_convoy(convoy_id: &str) -> ConvoySupervisorState {
 	let control = control_for(convoy_id);
 	let mut state = control
@@ -89,7 +88,6 @@ pub(super) fn resume_convoy(convoy_id: &str) -> ConvoySupervisorState {
 }
 
 /// Inspect process-local supervision. Unknown Convoys intentionally default to running.
-#[allow(dead_code)] // Consumed by the next control-plane wave.
 pub(crate) fn convoy_supervisor_status(convoy_id: &str) -> ConvoySupervisorState {
 	let controls = CONTROLS.lock().unwrap_or_else(|error| error.into_inner());
 	controls

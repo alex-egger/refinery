@@ -257,5 +257,4 @@ pub(crate) fn evidence_report(
 	})
 }
 
-#[allow(dead_code)]
 fn _acceptance_is_default_constructible(_: Acceptance) {}

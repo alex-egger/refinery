@@ -11,23 +11,23 @@ pub(super) mod state;
 mod types;
 mod validation;
 
-#[allow(unused_imports)]
 pub use escalations::{
 	list_escalations, record_assignment_escalation, record_escalation,
 	record_escalation_checked, resolve_escalation,
 };
-#[allow(unused_imports)]
 pub use ops::{
 	claim_ready_wave, collect_refinery_candidates, create_convoy, current_assignment_task,
-	current_convoy_task, get_convoy, list_convoys, try_update_convoy_task, update_convoy_task,
-	update_current_assignment_task, update_current_convoy_task,
-	update_current_convoy_task_for_subagent,
+	get_convoy, list_convoys, update_current_assignment_task, update_current_convoy_task,
 };
+/// Unchecked task writes and the reason one is refused, for the tests.
+#[cfg(test)]
+pub use ops::{current_convoy_task, try_update_convoy_task, update_convoy_task};
 pub use prompt::compose_convoy_task_prompt;
-#[allow(unused_imports)]
+#[cfg(test)]
+pub use types::ConvoyUpdateRejected;
 pub use types::{
 	Convoy, ConvoyAssignment, ConvoyTask, ConvoyTaskHistory, ConvoyTaskSpec, ConvoyTaskStatus,
-	ConvoyUpdateRejected, EscalationRecord,
+	EscalationRecord,
 };
 pub use validation::{touch_paths_overlap, validate_convoy_specs};
 

@@ -40,12 +40,6 @@ pub struct TaskToolPolicy {
 }
 
 impl TaskToolPolicy {
-	/// Returns true if both native and MCP policies are unconstrained / omitted.
-	#[allow(dead_code)]
-	pub fn is_empty(&self) -> bool {
-		self.native_tools.is_none() && self.mcp_tools.is_none()
-	}
-
 	/// Sanitize, trim, dedup, and enforce bounds on policy entries.
 	pub fn sanitized(mut self) -> Self {
 		self.native_tools = self.native_tools.map(|list| {
@@ -217,16 +211,6 @@ pub fn narrow_child_policy(
 			mcp_tools,
 		})
 	}
-}
-
-/// Compute the strict intersection of existing and incoming active tool lists.
-#[allow(dead_code)]
-pub fn intersect_active_tools(existing: &[String], incoming: &[String]) -> Vec<String> {
-	existing
-		.iter()
-		.filter(|t| incoming.contains(t))
-		.cloned()
-		.collect()
 }
 
 #[cfg(test)]
@@ -405,14 +389,6 @@ mod tests {
 				.native_tools
 				.contains(&"write_file".to_string())
 		);
-	}
-
-	#[test]
-	fn active_tools_merge_is_intersection_only() {
-		let set_a = vec!["read_file".into(), "grep".into(), "cargo_check".into()];
-		let set_b = vec!["grep".into(), "cargo_check".into(), "write_file".into()];
-		let merged = intersect_active_tools(&set_a, &set_b);
-		assert_eq!(merged, vec!["grep".to_string(), "cargo_check".to_string()]);
 	}
 
 	#[test]

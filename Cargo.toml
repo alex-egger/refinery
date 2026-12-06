@@ -49,7 +49,6 @@ scraper = "0.25"
 url = "2"
 pdf-extract = "0.12.1"
 printpdf = { version = "0.7.0", default-features = false }
-quote = "1.0.47"
 # Reading CSV for `csv_profile`. Pure Rust.
 csv = "1"
 # DNS for `dns_lookup`: a resolver that asks the system's nameservers itself, in Rust. No TLS

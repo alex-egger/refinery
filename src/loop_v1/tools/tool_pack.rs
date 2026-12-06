@@ -4,7 +4,9 @@
 //! [`SwarmRole`] predicates. No config, ambient task context, or tool-server
 //! state is consulted here, so equal requests always compile to equal packs.
 
-use rig::tool::server::{ToolServer, ToolServerHandle};
+use rig::tool::server::ToolServer;
+#[cfg(test)]
+use rig::tool::server::ToolServerHandle;
 
 use super::{
 	ach, advisory, ast_query, attack, cargo, checkpoint, code_context, country, data,
@@ -844,8 +846,8 @@ pub(crate) fn compile(request: &ToolPackRequest) -> CompiledToolPack {
 }
 
 impl CompiledToolPack {
-	/// Mount the compiled names, in order, onto a fresh recursion-free server.
-	#[allow(dead_code)]
+	/// Mount the compiled names, in order, onto a fresh recursion-free server. For the tests.
+	#[cfg(test)]
 	pub(crate) fn build_server(&self) -> ToolServerHandle {
 		let mut server = ToolServer::new();
 		for &name in self.names {
@@ -1385,11 +1387,24 @@ mod tests {
 			let compiled = pack(role.as_str(), 1, 4);
 			assert_eq!(compiled_names(&compiled), snapshot_names(&compiled));
 		}
-		// The legacy lead builder is the behavior gate for the lead ordering.
-		let legacy = super::super::lead::build();
-		let legacy_snapshot = legacy.snapshot();
-		let legacy_names: Vec<String> = legacy_snapshot.names().map(str::to_string).collect();
-		assert_eq!(compiled_names(&pack("lead", 1, 4)), legacy_names);
+		// The lead's order is pinned by a list of its tools: it was the first pack, and its prompt
+		// names them in this order.
+		use rig::tool::Tool;
+		let lead = [
+			fs_read::ReadDirectory::NAME,
+			fs_read::ReadFile::NAME,
+			outline::FileOutline::NAME,
+			code_context::CodeContext::NAME,
+			grep::Grep::NAME,
+			find_symbol::FindSymbol::NAME,
+			delegate::DelegateTask::NAME,
+			SwarmOrchestrate::NAME,
+			EscalateBlocker::NAME,
+			web::WebFetch::NAME,
+			web::DocsSearch::NAME,
+			pdf::PdfRead::NAME,
+		];
+		assert_eq!(compiled_names(&pack("lead", 1, 4)), lead);
 	}
 
 	#[test]

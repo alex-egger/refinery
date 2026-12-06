@@ -331,7 +331,7 @@ impl Env {
 
 	/// Parse [`Env`] from the TOML text of one config file, normalizing top-level keys
 	/// case-insensitively. [`Env::new`] layers several files instead; this reads one.
-	#[cfg_attr(not(test), allow(dead_code))]
+	#[cfg(test)]
 	pub fn from_toml_str(raw: &str) -> Result<Self> {
 		let env = Self::from_table(normalize_table(toml::from_str(raw)?))?;
 		if env.api_key.trim().is_empty() && env.provider != Provider::Local {

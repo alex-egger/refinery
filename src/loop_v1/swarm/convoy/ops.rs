@@ -196,8 +196,8 @@ pub fn claim_ready_wave(convoy_id: &str) -> Result<Vec<(Convoy, ConvoyTask)>, St
 }
 
 /// Fallible counterpart of [`update_convoy_task`]: returns an explicit durability error instead of
-/// silently leaving an unpersisted memory-only mutation.
-#[allow(dead_code)]
+/// silently leaving an unpersisted memory-only mutation. For the tests.
+#[cfg(test)]
 pub fn try_update_convoy_task<F: FnOnce(&mut ConvoyTask)>(
 	convoy_id: &str,
 	task_id: &str,
@@ -212,12 +212,9 @@ pub fn try_update_convoy_task<F: FnOnce(&mut ConvoyTask)>(
 	})
 }
 
-/// Mutate a specific task inside `convoy_id`. Unchecked; prefer the generation-fenced APIs.
-///
-/// This legacy infallible facade returns `None` on a persistence failure; the failure is recorded
-/// as a sticky health error surfaced by orchestration results and the TUI. Prefer
-/// [`try_update_convoy_task`] when the caller can propagate errors.
-#[allow(dead_code)]
+/// Mutate a specific task inside `convoy_id`, unchecked. For the tests: a test holds no
+/// generation to fence with, and reads a persistence failure as `None`.
+#[cfg(test)]
 pub fn update_convoy_task<F: FnOnce(&mut ConvoyTask)>(
 	convoy_id: &str,
 	task_id: &str,

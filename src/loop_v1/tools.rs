@@ -76,9 +76,6 @@ mod ioc;
 mod kept;
 mod library;
 mod mail;
-// Kept as the legacy lead-pack behavior gate exercised by tool_pack tests.
-#[allow(dead_code)]
-mod lead;
 mod osint;
 mod osint_lookup;
 pub(crate) mod outline;
