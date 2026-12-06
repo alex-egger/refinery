@@ -61,9 +61,9 @@ CREATE TABLE game_moves (
     action       TEXT    NOT NULL,
     -- The side's note to itself, shown later to that side alone.
     private_note TEXT    NOT NULL DEFAULT '',
-    -- The outcome the side argued its move would have.
+    -- The referee's word on the move: `ok`, `part` or `fail`, empty until ruled.
     outcome      TEXT    NOT NULL DEFAULT '',
-    -- The referee's word: `ok`, `part` or `fail`, empty until ruled, with the reason.
+    -- The reason the referee gave with the word.
     ruling       TEXT    NOT NULL DEFAULT '',
     ruling_reason TEXT   NOT NULL DEFAULT '',
     made_at      TEXT    NOT NULL
