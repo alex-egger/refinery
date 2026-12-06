@@ -266,14 +266,20 @@ impl Composer {
 			"ops" => ComposerAction::Command(CMD_OPS.to_string()),
 
 			"clear" | "reset" | "new" => ComposerAction::Command("/clear".to_string()),
-			other => {
-				let normalized = other.trim_start_matches('/');
-				if rest.is_empty() {
-					ComposerAction::Command(format!("/{normalized}"))
-				} else {
-					ComposerAction::Command(format!("/{normalized} {rest}"))
+			// Any other verb the command table names goes to its command, with what follows it.
+			other => match crate::loop_v1::command_table::lookup_ex(other) {
+				Some(spec) if spec.answered_by_host() => {
+					ComposerAction::Command(with_rest(spec.name, rest))
 				}
-			}
+				_ => {
+					let normalized = other.trim_start_matches('/');
+					if rest.is_empty() {
+						ComposerAction::Command(format!("/{normalized}"))
+					} else {
+						ComposerAction::Command(format!("/{normalized} {rest}"))
+					}
+				}
+			},
 		}
 	}
 

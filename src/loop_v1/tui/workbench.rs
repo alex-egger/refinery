@@ -24,7 +24,7 @@ use super::theme::{BRAND_CYAN, DRAWER_BORDER, TEXT_DIM, TEXT_MUTED};
 mod command;
 mod transcript;
 
-pub use command::{PaletteCommand, WorkbenchAction, palette_commands};
+pub use command::{PaletteCommand, WorkbenchAction, palette_command};
 pub use transcript::TranscriptBuffer;
 
 /// Stable tab/session identity. Session 1 is the always-present main tab.
@@ -166,15 +166,9 @@ impl PaletteState {
 	}
 
 	pub fn matches(&self) -> Vec<PaletteCommand> {
-		let needle = self.query.to_ascii_lowercase();
-		palette_commands()
+		crate::loop_v1::command_table::search(&self.query)
 			.into_iter()
-			.filter(|cmd| {
-				needle.is_empty()
-					|| cmd.label.to_ascii_lowercase().contains(&needle)
-					|| cmd.command.to_ascii_lowercase().contains(&needle)
-					|| cmd.hint.to_ascii_lowercase().contains(&needle)
-			})
+			.map(palette_command)
 			.collect()
 	}
 
@@ -1361,11 +1355,15 @@ mod tests {
 			);
 		}
 		let matches = wb.palette().matches();
-		assert_eq!(matches.len(), 1);
-		assert_eq!(matches[0].command, "/convoy list");
+		assert_eq!(
+			matches.len(),
+			2,
+			"the convoy command, and the swarm one whose summary names convoys"
+		);
+		assert_eq!(matches[0].command, "/convoy");
 		assert_eq!(
 			wb.route_key(key(KeyCode::Enter, KeyModifiers::NONE)),
-			KeyRoute::Action(WorkbenchAction::Command("/convoy list".to_string()))
+			KeyRoute::Action(WorkbenchAction::Command("/convoy".to_string()))
 		);
 		assert!(!wb.palette().open);
 	}

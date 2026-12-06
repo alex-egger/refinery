@@ -1,6 +1,9 @@
-//! Workbench actions and palette command catalogue.
+//! Workbench actions and the palette, which is the command table.
 
-use crate::loop_v1::tools::approval::ApprovalDecision;
+use crate::loop_v1::{
+	command_table::{CommandId, CommandSpec},
+	tools::approval::ApprovalDecision,
+};
 
 use super::{CMD_PALETTE, CMD_TAB_NEW, CMD_TAB_NEXT, CMD_TAB_PREV, SessionId};
 
@@ -60,106 +63,38 @@ pub struct PaletteCommand {
 	pub action: WorkbenchAction,
 }
 
-pub fn palette_commands() -> [PaletteCommand; 12] {
-	[
-		PaletteCommand {
-			label: "/help",
-			command: "/help",
-			hint: "keys & commands",
-			action: WorkbenchAction::Command("/help".to_string()),
+/// One palette entry for a table command. The workbench answers its own commands through
+/// `handle_command`, so an entry is a command string the host routes back there.
+pub fn palette_command(spec: &CommandSpec) -> PaletteCommand {
+	PaletteCommand {
+		label: spec.name,
+		command: spec.name,
+		hint: spec.summary,
+		action: match spec.id {
+			CommandId::Palette => WorkbenchAction::OpenPalette,
+			CommandId::Ops => WorkbenchAction::ToggleOps,
+			_ => WorkbenchAction::Command(spec.name.to_string()),
 		},
-		PaletteCommand {
-			label: "/tab new",
-			command: "/tabnew",
-			hint: "new session tab",
-			action: WorkbenchAction::NewTab(None),
-		},
-		PaletteCommand {
-			label: "/tasks",
-			command: "/tasks",
-			hint: "task list",
-			action: WorkbenchAction::Command("/tasks".to_string()),
-		},
-		PaletteCommand {
-			label: "/convoy list",
-			command: "/convoy list",
-			hint: "shared convoy DAG",
-			action: WorkbenchAction::Command("/convoy list".to_string()),
-		},
-		PaletteCommand {
-			label: "/queue",
-			command: "/queue",
-			hint: "queued prompts",
-			action: WorkbenchAction::Command("/queue".to_string()),
-		},
-		PaletteCommand {
-			label: "/budget",
-			command: "/budget",
-			hint: "spend & limits",
-			action: WorkbenchAction::Command("/budget".to_string()),
-		},
-		PaletteCommand {
-			label: "/verify",
-			command: "/verify",
-			hint: "verify workspace",
-			action: WorkbenchAction::Command("/verify".to_string()),
-		},
-		PaletteCommand {
-			label: "/permissions",
-			command: "/permissions",
-			hint: "which tools ask",
-			action: WorkbenchAction::Command("/permissions".to_string()),
-		},
-		PaletteCommand {
-			label: "/skills",
-			command: "/skills",
-			hint: "installed skills",
-			action: WorkbenchAction::Command("/skills".to_string()),
-		},
-		PaletteCommand {
-			label: "/memory",
-			command: "/memory",
-			hint: "saved notes",
-			action: WorkbenchAction::Command("/memory".to_string()),
-		},
-		PaletteCommand {
-			label: "/usage",
-			command: "/usage",
-			hint: "spend and refusals",
-			action: WorkbenchAction::Command("/usage".to_string()),
-		},
-		PaletteCommand {
-			label: "/v",
-			command: "/v",
-			hint: "cycle verbosity",
-			action: WorkbenchAction::Command("/v".to_string()),
-		},
-	]
+	}
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::loop_v1::command_table::COMMANDS;
 
 	#[test]
-	fn palette_catalogue_has_all_vertical_slice_commands() {
-		let cmds = palette_commands();
-		let labels: Vec<_> = cmds.iter().map(|c| c.label).collect();
-		for expected in [
-			"/help",
-			"/tab new",
-			"/tasks",
-			"/convoy list",
-			"/queue",
-			"/budget",
-			"/verify",
-			"/permissions",
-			"/skills",
-			"/memory",
-			"/usage",
-			"/v",
-		] {
-			assert!(labels.contains(&expected), "missing {expected}");
+	fn the_palette_is_the_whole_command_table() {
+		let cmds: Vec<PaletteCommand> = COMMANDS.iter().map(palette_command).collect();
+		assert_eq!(cmds.len(), COMMANDS.len());
+		for (cmd, spec) in cmds.iter().zip(COMMANDS) {
+			assert_eq!(cmd.label, spec.name);
+			assert_eq!(cmd.hint, spec.summary);
+			assert!(
+				cmd.action.as_command().is_some(),
+				"{} has no wire form the host can route",
+				spec.name
+			);
 		}
 	}
 
