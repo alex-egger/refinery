@@ -1,6 +1,6 @@
 // Runtime-only captured-checkpoint helpers share this module; suppress build-script dead-code warnings.
 #[allow(dead_code)]
-#[path = "src/loop_v1/build_info/fingerprint.rs"]
+#[path = "src/loop_v1/base/build_info/fingerprint.rs"]
 mod fingerprint;
 
 use std::{

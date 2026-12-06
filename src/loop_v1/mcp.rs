@@ -15,6 +15,7 @@ pub use spec::{DEFAULT_MCP_SERVERS, McpServerSpec};
 
 mod catalog;
 mod hub;
+#[path = "base/mcp/spec.rs"]
 mod spec;
 
 /// Normalize a configured server name into a stable identifier for the

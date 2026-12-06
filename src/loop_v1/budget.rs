@@ -9,6 +9,7 @@
 //! - [`notify`]: budget warnings, synthesis notices, and escalation signaling.
 
 mod accounting;
+#[path = "base/budget/config.rs"]
 mod config;
 mod hook;
 mod limits;

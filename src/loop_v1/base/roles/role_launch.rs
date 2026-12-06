@@ -1,7 +1,7 @@
 //! Role parsing for delegated subagent launches and Convoy task creation.
 
-use super::SwarmRole;
 use super::specialists::{canonical_role_names, for_each_specialist};
+use super::types::SwarmRole;
 
 /// Accepted user-facing role names paired with their canonical launch role.
 ///

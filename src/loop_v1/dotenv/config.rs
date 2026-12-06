@@ -745,4 +745,66 @@ mod tests {
 			Env::from_toml_str(&[base.as_str(), "[mcp]", "lazy = false"].join("\n")).unwrap();
 		assert!(!eager.mcp.lazy);
 	}
+
+	#[test]
+	fn parses_disabled_servers_env_vars_and_defaults() {
+		let src = r#"
+			personal = "sk-test"
+			or_url = "https://example.test/v1"
+
+			[[mcp_servers]]
+			name = "enabled"
+			command = "mcp-enabled --flag"
+
+			[mcp_servers.env]
+			API_TOKEN = "secret-123"
+			REGION = "eu-west"
+
+			[[mcp_servers]]
+			name = "off"
+			command = "mcp-off"
+			disabled = true
+		"#;
+		let env = Env::from_toml_str(src).unwrap();
+		let servers = env.effective_mcp_servers();
+		assert_eq!(servers.len(), 2);
+		assert_eq!(servers[0].name, "enabled");
+		assert_eq!(servers[0].command, "mcp-enabled --flag");
+		assert!(!servers[0].disabled);
+		assert_eq!(
+			servers[0].env.get("API_TOKEN").map(String::as_str),
+			Some("secret-123")
+		);
+		assert_eq!(
+			servers[0].env.get("REGION").map(String::as_str),
+			Some("eu-west")
+		);
+		assert!(servers[1].disabled);
+		assert!(servers[1].env.is_empty());
+
+		let defaults = Env::from_toml_str(
+			r#"
+			personal = "sk-test"
+			or_url = "https://example.test/v1"
+			"#,
+		)
+		.unwrap();
+		assert_eq!(defaults.effective_mcp_servers(), DEFAULT_MCP_SERVERS);
+		assert!(
+			defaults
+				.effective_mcp_servers()
+				.iter()
+				.all(|s| !s.disabled && s.env.is_empty())
+		);
+
+		let disabled_all = Env::from_toml_str(
+			r#"
+			personal = "sk-test"
+			or_url = "https://example.test/v1"
+			mcp_servers = []
+			"#,
+		)
+		.unwrap();
+		assert!(disabled_all.effective_mcp_servers().is_empty());
+	}
 }
