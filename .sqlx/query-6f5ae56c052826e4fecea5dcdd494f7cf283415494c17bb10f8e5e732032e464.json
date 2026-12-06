@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO api_calls (day, source, calls) VALUES ('1999-01-01', 'sam_gov', 5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "6f5ae56c052826e4fecea5dcdd494f7cf283415494c17bb10f8e5e732032e464"
+}

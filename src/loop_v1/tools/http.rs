@@ -74,6 +74,8 @@ pub(crate) struct Sent {
 	pub status: u16,
 	pub final_url: String,
 	pub content_type: String,
+	/// What a source with an allowance says is left of it for this address, when it says.
+	pub remaining: Option<String>,
 	stream: Pin<Box<dyn futures::Stream<Item = reqwest::Result<bytes::Bytes>> + Send>>,
 }
 
@@ -87,7 +89,12 @@ pub(crate) async fn send(
 		.header("accept", accept)
 		.send()
 		.await
-		.map_err(|e| ToolExecutionError::other(format!("request failed: {e}")))?;
+		// An address can hold a key, so the error's words are read through the keys.
+		.map_err(|e| {
+			ToolExecutionError::other(crate::loop_v1::keys::redacted(&format!(
+				"request failed: {e}"
+			)))
+		})?;
 	let final_url = response.url().to_string();
 	let status = response.status().as_u16();
 	let content_type = response
@@ -98,10 +105,16 @@ pub(crate) async fn send(
 		.chars()
 		.take(120)
 		.collect::<String>();
+	let remaining = response
+		.headers()
+		.get("x-rate-limit-remaining")
+		.and_then(|value| value.to_str().ok())
+		.map(str::to_string);
 	Ok(Sent {
 		status,
 		final_url,
 		content_type,
+		remaining,
 		stream: Box::pin(response.bytes_stream()),
 	})
 }
@@ -113,6 +126,7 @@ pub(crate) async fn read(sent: Sent, cap: usize) -> Result<Answer, ToolExecution
 		final_url,
 		content_type,
 		mut stream,
+		..
 	} = sent;
 	let mut body = Vec::new();
 	let mut truncated = false;
@@ -142,11 +156,22 @@ pub(crate) async fn get(
 	accept: &str,
 	headers: &[(&str, &str)],
 ) -> Result<Answer, ToolExecutionError> {
+	Ok(counted(url, accept, headers).await?.0)
+}
+
+/// One GET as [`get`], with what the source says is left of its allowance for this address.
+pub(crate) async fn counted(
+	url: &Url,
+	accept: &str,
+	headers: &[(&str, &str)],
+) -> Result<(Answer, Option<String>), ToolExecutionError> {
 	let mut request = client()?.get(url.as_str());
 	for (name, value) in headers {
 		request = request.header(*name, *value);
 	}
-	read(send(request, accept).await?, CAP).await
+	let sent = send(request, accept).await?;
+	let remaining = sent.remaining.clone();
+	Ok((read(sent, CAP).await?, remaining))
 }
 
 /// One POST with a JSON body.
@@ -181,6 +206,17 @@ pub(crate) async fn daily(
 	cap: usize,
 	fresh_for: Duration,
 ) -> Result<Arc<Vec<u8>>, ToolExecutionError> {
+	daily_with(url, accept, cap, fresh_for, &[]).await
+}
+
+/// [`daily`], carrying the headers a source asks every request to bring.
+pub(crate) async fn daily_with(
+	url: &Url,
+	accept: &str,
+	cap: usize,
+	fresh_for: Duration,
+	headers: &[(&str, &str)],
+) -> Result<Arc<Vec<u8>>, ToolExecutionError> {
 	let asked = url.to_string();
 	let kept = DAILY
 		.lock()
@@ -191,7 +227,11 @@ pub(crate) async fn daily(
 	if let Some(body) = kept {
 		return Ok(body);
 	}
-	let answer = read(send(client()?.get(url.as_str()), accept).await?, cap).await?;
+	let mut request = client()?.get(url.as_str());
+	for (name, value) in headers {
+		request = request.header(*name, *value);
+	}
+	let answer = read(send(request, accept).await?, cap).await?;
 	if !answer.ok() {
 		return Err(refused(&answer));
 	}
@@ -305,6 +345,7 @@ pub(crate) mod standin {
 		pub content_type: &'static str,
 		pub body: String,
 		pub location: Option<String>,
+		pub headers: Vec<(&'static str, &'static str)>,
 	}
 
 	/// A route that answers `body`.
@@ -320,6 +361,16 @@ pub(crate) mod standin {
 			content_type,
 			body: body.to_string(),
 			location: None,
+			headers: Vec::new(),
+		}
+	}
+
+	impl Route {
+		/// The same route, answering with one header more, as a source that says what is left of
+		/// an allowance does.
+		pub(crate) fn with_header(mut self, name: &'static str, value: &'static str) -> Self {
+			self.headers.push((name, value));
+			self
 		}
 	}
 
@@ -369,24 +420,30 @@ pub(crate) mod standin {
 							route.status,
 							route.content_type.to_string(),
 							route.body.clone(),
-							route.location.clone(),
+							route
+								.location
+								.clone()
+								.map(|to| format!("Location: {to}\r\n"))
+								.unwrap_or_default()
+								+ &route
+									.headers
+									.iter()
+									.map(|(name, value)| format!("{name}: {value}\r\n"))
+									.collect::<String>(),
 						)
 					})
 					.unwrap_or((
 						404,
 						"text/plain".to_string(),
 						"nothing here".to_string(),
-						None,
+						String::new(),
 					));
-				let location = answer
-					.3
-					.map(|to| format!("Location: {to}\r\n"))
-					.unwrap_or_default();
 				let _ = write!(
 					stream,
-					"HTTP/1.1 {} X\r\nContent-Type: {}\r\n{location}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
+					"HTTP/1.1 {} X\r\nContent-Type: {}\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
 					answer.0,
 					answer.1,
+					answer.3,
 					answer.2.len(),
 					answer.2
 				);

@@ -21,6 +21,7 @@ description: A naval platform class, a fleet plan, a shipbuilding budget, a sea 
 
 1. Sea lanes, chokepoints and exclusive economic zones as published charts, law of the sea instruments and open analysis describe them. A width, a depth and a traffic figure come with their source and date.
 2. A closure or a hazard is reported as the notice says it: who issued it, when, and what it covers.
+3. What is on the water in a box of sea: `ship_track` for the vessels broadcasting AIS there, or one merchant vessel's positions by its MMSI, with the feed named in the answer. It is what receivers heard, not a complete picture. Traffic through a chokepoint may be counted from it; no armed force's unit is followed, and no track of one is built.
 
 ## Kinds of warfare
 

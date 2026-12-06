@@ -20,7 +20,8 @@ description: Uncrewed systems and their use in conflict, from the public record.
 
 - From published doctrine, after-action reporting and open analysis (RUSI, CSIS, RAND, official releases). Give each a date: this changes fast, and last year's report can be wrong this year.
 - Describe tactics at the level the open sources publish them.
-- Who fields them and who is paid to build them: `contract_lookup` for the awards by recipient or by industry code, `crs_search` for a Congressional Research Service report on the type or on counter-UAS, and `country_profile` for a country's military spending beside its GDP, each value with its year. A lookup's answer is not kept as a source: `web_fetch` what you will cite.
+- Who fields them and who is paid to build them: `contract_lookup` for the awards by recipient or by industry code, `sam_lookup` for a solicitation still open on the type, `crs_search` for a Congressional Research Service report on the type or on counter-UAS, and `country_profile` for a country's military spending beside its GDP, each value with its year. A lookup's answer is not kept as a source: `web_fetch` what you will cite.
+- What is in the air over a place as receivers hear it: `flight_track` for the aircraft broadcasting ADS-B within a radius. It is a sample of traffic with the feed's name on it, not a survey: a small UAS rarely broadcasts, and neither does much military traffic. Cite a count with its time, and follow no aircraft.
 
 ## Your own tools
 

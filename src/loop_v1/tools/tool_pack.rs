@@ -8,9 +8,9 @@ use rig::tool::server::{ToolServer, ToolServerHandle};
 
 use super::{
 	advisory, ast_query, attack, cargo, checkpoint, code_context, country, data, datasheet,
-	delegate, diff, find_symbol, fs_read, fs_write, grep, inspect_crate, ioc, library, mail,
-	osint, osint_lookup, outline, pdf, public_record, refactor, rss, sanctions, search, shell,
-	spc, wayback, web,
+	delegate, diff, feeds, find_symbol, fs_read, fs_write, grep, inspect_crate, ioc, library,
+	mail, osint, osint_lookup, outline, pdf, public_record, refactor, rss, sam, sanctions,
+	search, shell, spc, wayback, web,
 };
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
@@ -184,6 +184,8 @@ const OSINT_TOOLS: &[&str] = &[
 	"pdf_read",
 	"source_search",
 	"source_open",
+	"flight_track",
+	"ship_track",
 	"shell",
 	"escalate_blocker",
 ];
@@ -204,11 +206,32 @@ const DEFENSE_TOOLS: &[&str] = &[
 	"govinfo_search",
 	"crs_search",
 	"country_profile",
+	"sam_lookup",
 	"shell",
 	"escalate_blocker",
 ];
-/// Drone warfare analysis works from the same documents and the same tables.
-const DRONE_TOOLS: &[&str] = DEFENSE_TOOLS;
+/// Drone warfare analysis works from the same documents and the same tables, and reads what
+/// is in the air over a place.
+const DRONE_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"web_fetch",
+	"docs_search",
+	"pdf_read",
+	"source_search",
+	"source_open",
+	"library_search",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"sam_lookup",
+	"flight_track",
+	"shell",
+	"escalate_blocker",
+];
 /// A cyber review adds the code under review, the lookups that show what a host exposes, and
 /// what the public sources say of an indicator.
 const CYBER_TOOLS: &[&str] = &[
@@ -268,7 +291,8 @@ const GEOPOLITICS_TOOLS: &[&str] = &[
 	"escalate_blocker",
 ];
 /// A legal read is a contract, a statute and the cases about it, with the correspondence beside,
-/// a name screened against the sanctions lists, and bills, published documents and CRS reports.
+/// a name screened against the sanctions lists and against SAM.gov's exclusions, and bills,
+/// published documents and CRS reports.
 const LEGAL_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -284,6 +308,7 @@ const LEGAL_TOOLS: &[&str] = &[
 	"govinfo_search",
 	"crs_search",
 	"case_lookup",
+	"sam_lookup",
 	"shell",
 	"escalate_blocker",
 ];
@@ -384,16 +409,75 @@ const AERIAL_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
-/// A naval platform class, a fleet and a shipbuilding budget: documents, tables and a script.
-const MARITIME_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
-/// The counter-air problem works from the same documents and the same arithmetic.
-const AIR_SUPREMACY_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
+/// A naval platform class, a fleet and a shipbuilding budget: documents, tables and a script,
+/// and the vessels in a box of sea as they broadcast themselves.
+const MARITIME_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"ship_track",
+	"shell",
+	"escalate_blocker",
+];
+/// The counter-air problem works from the same documents and the same arithmetic, and the
+/// aircraft over a place as they broadcast themselves.
+const AIR_SUPREMACY_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"flight_track",
+	"shell",
+	"escalate_blocker",
+];
 /// A formation, its doctrine and its supply: the same.
 const LAND_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
-/// A collection plan is built from doctrine, fact sheets and a table.
-const SURVEILLANCE_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
-/// Lift and throughput: published rates, an inventory in the workspace, a script, and a
-/// supplier screened against the sanctions lists.
+/// A collection plan is built from doctrine, fact sheets and a table, and reads what is in
+/// the air and on the water now.
+const SURVEILLANCE_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"flight_track",
+	"ship_track",
+	"shell",
+	"escalate_blocker",
+];
+/// Lift and throughput: published rates, an inventory in the workspace, a script, a supplier
+/// screened against the sanctions lists, a shipment's vessel followed by its MMSI, and a
+/// solicitation read at SAM.gov.
 const LOGISTICS_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -410,13 +494,16 @@ const LOGISTICS_TOOLS: &[&str] = &[
 	"govinfo_search",
 	"crs_search",
 	"country_profile",
+	"ship_track",
+	"sam_lookup",
 	"shell",
 	"escalate_blocker",
 ];
 /// A program of record: the budget line, the fact sheet, and the buys by year.
 const MISSILE_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
-/// A company: its filings, its backlog, the public record of its awards, its country's
-/// indicators, and its name and its suppliers' screened against the sanctions lists.
+/// A company: its filings, its backlog, the public record of its awards, its registration and
+/// its exclusions at SAM.gov, its country's indicators, and its name and its suppliers'
+/// screened against the sanctions lists.
 const INDUSTRY_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -434,6 +521,7 @@ const INDUSTRY_TOOLS: &[&str] = &[
 	"crs_search",
 	"country_profile",
 	"edgar_filing",
+	"sam_lookup",
 	"shell",
 	"escalate_blocker",
 ];
@@ -619,6 +707,9 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"datasheet_lookup" => server.tool(datasheet::DatasheetLookup),
 		"edgar_filing" => server.tool(public_record::EdgarFiling),
 		"spc_chart" => server.tool(spc::SpcChart),
+		"flight_track" => server.tool(feeds::FlightTrack),
+		"ship_track" => server.tool(feeds::ShipTrack),
+		"sam_lookup" => server.tool(sam::SamLookup),
 		"skill" => server.tool(crate::loop_v1::skills::SkillTool),
 		"source_search" => server.tool(crate::loop_v1::memory::SourceSearch),
 		"source_open" => server.tool(crate::loop_v1::memory::SourceOpen),
@@ -806,6 +897,57 @@ mod tests {
 					&& !has(role, "spc_chart")
 					&& !has(role, "edgar_filing"),
 				"{role} has a lookup it was not built for"
+			);
+		}
+	}
+
+	#[test]
+	fn the_feeds_and_sam_gov_reach_the_packs_that_read_them() {
+		let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);
+		// The feeds go where a picture of what is moving is wanted.
+		for role in ["osint", "counterintel", "surveillance"] {
+			assert!(
+				has(role, "flight_track") && has(role, "ship_track"),
+				"{role}"
+			);
+		}
+		assert!(has("drone", "flight_track"), "drone lacks flight_track");
+		assert!(
+			!has("drone", "ship_track"),
+			"a drone's question is not a vessel's position"
+		);
+		assert!(has("air_supremacy", "flight_track"));
+		assert!(has("maritime", "ship_track") && has("logistics", "ship_track"));
+		for role in [
+			"land",
+			"missile",
+			"loitering",
+			"hunter",
+			"radar",
+			"sonar",
+			"stealth",
+		] {
+			assert!(
+				!has(role, "flight_track") && !has(role, "ship_track"),
+				"{role} reads no feed"
+			);
+		}
+		// SAM.gov's key allows about ten calls a day, so it goes only where a solicitation, a
+		// registration or an exclusion is read.
+		for role in ["defense", "drone", "logistics", "industry", "legal"] {
+			assert!(has(role, "sam_lookup"), "{role} lacks sam_lookup");
+		}
+		for role in [
+			"osint",
+			"counterintel",
+			"cyber",
+			"analyst",
+			"quant",
+			"collector",
+		] {
+			assert!(
+				!has(role, "sam_lookup"),
+				"{role} would spend the day's calls for nothing"
 			);
 		}
 	}

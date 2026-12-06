@@ -140,6 +140,11 @@ pub(crate) struct Hit {
 	pub excerpt: String,
 }
 
+/// Today, as `2026-12-06`, by the UTC date: the day a daily allowance is counted in.
+fn today() -> String {
+	super::now().get(..10).unwrap_or_default().to_string()
+}
+
 impl Store {
 	/// Keep a source and its units, and return its number. One that came with no unit gets an
 	/// empty one, so that every source can be pointed into.
@@ -264,6 +269,35 @@ impl Store {
 				.await?
 				.count,
 		)
+	}
+
+	/// What a source with a daily allowance has spent today, by the UTC date.
+	pub(crate) async fn spent(&self, source: &str) -> sqlx::Result<i64> {
+		let today = today();
+		Ok(sqlx::query!(
+			r#"SELECT calls FROM api_calls WHERE day = ?1 AND source = ?2"#,
+			today,
+			source
+		)
+		.fetch_optional(&self.pool)
+		.await?
+		.map(|row| row.calls)
+		.unwrap_or(0))
+	}
+
+	/// Count `calls` against a source's day.
+	pub(crate) async fn spend(&self, source: &str, calls: i64) -> sqlx::Result<()> {
+		let today = today();
+		sqlx::query!(
+			r#"INSERT INTO api_calls (day, source, calls) VALUES (?1, ?2, ?3)
+			   ON CONFLICT(day, source) DO UPDATE SET calls = calls + excluded.calls"#,
+			today,
+			source,
+			calls
+		)
+		.execute(&self.pool)
+		.await?;
+		Ok(())
 	}
 
 	/// The sources with a unit that matches `pattern`, the best first and once each, named by that
@@ -809,5 +843,26 @@ mod tests {
 		);
 		assert_eq!(pattern("the and of"), None);
 		assert_eq!(escape_like("a_b%c"), "a\\_b\\%c");
+	}
+
+	#[sqlx::test]
+	async fn a_daily_allowance_is_counted_by_its_day_and_its_source(pool: SqlitePool) {
+		let store = Store::on(pool, "/work/app");
+		assert_eq!(store.spent("sam_gov").await.unwrap(), 0);
+		for _ in 0..8 {
+			store.spend("sam_gov", 1).await.unwrap();
+		}
+		store.spend("another", 3).await.unwrap();
+		assert_eq!(store.spent("sam_gov").await.unwrap(), 8);
+		assert_eq!(store.spent("another").await.unwrap(), 3);
+		// Another day is another count.
+		sqlx::query!(
+			r#"INSERT INTO api_calls (day, source, calls) VALUES ('1999-01-01', 'sam_gov', 5)"#
+		)
+		.execute(&store.pool)
+		.await
+		.unwrap();
+		assert_eq!(store.spent("sam_gov").await.unwrap(), 8);
+		assert_eq!(today().len(), 10);
 	}
 }

@@ -25,6 +25,7 @@ description: A contract, a statute, a regulation or a dispute, read from the pri
 - The hierarchy: a constitution over a statute, a statute over a regulation, a binding court over a persuasive one. Say which a source is.
 - Commentary last, and named as commentary.
 - The public record: `congress_search` for a bill by its title, `govinfo_search` for a public law, a Federal Register notice or a hearing, and `crs_search` for a CRS report, and `case_lookup` for a case by its citation or its docket number through CourtListener, which needs a token in the configuration. Each answer gives the page to fetch: the primary text is read there, not in the answer. A case found is not a case still good law: its later treatment is not looked up here.
+- Registration and exclusion: `sam_lookup` for who is registered in SAM.gov and who is excluded from federal work, by UEI or by legal name. It needs the `sam_gov` key in the configuration. An exclusion record is reported with its agency, its dates and whether it has ended; none found is not a clearance, and SAM.gov's list is one of several.
 
 ## A contract
 

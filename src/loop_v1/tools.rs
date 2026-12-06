@@ -30,6 +30,10 @@
 //! - [`country`]: a country's indicators from the World Bank (`country_profile`).
 //! - [`datasheet`]: a part's datasheet, read from its first page (`datasheet_lookup`).
 //! - [`spc`]: a control chart for one column of a workspace CSV (`spc_chart`).
+//! - [`feeds`]: what the aircraft and the vessels around a place broadcast, from ADS-B and
+//!   AIS (`flight_track`, `ship_track`).
+//! - [`sam`]: SAM.gov's opportunities, registrations and exclusions, each call counted
+//!   against a day's (`sam_lookup`).
 //! - [`search`]: the web through several sources (`web_search`).
 //! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
 //! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
@@ -56,6 +60,7 @@ mod datasheet;
 mod dates;
 pub(crate) mod delegate;
 pub(crate) mod diff;
+mod feeds;
 mod find_symbol;
 pub(crate) mod fs_read;
 mod fs_write;
@@ -84,6 +89,7 @@ pub(crate) mod profiles;
 mod public_record;
 mod refactor;
 mod rss;
+mod sam;
 mod sanctions;
 mod search;
 pub(crate) mod shell;
@@ -127,7 +133,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 64;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 67;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -180,6 +186,9 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"datasheet_lookup",
 	"edgar_filing",
 	"spc_chart",
+	"flight_track",
+	"ship_track",
+	"sam_lookup",
 	"skill",
 	"recall",
 	"remember",
@@ -470,48 +479,16 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 			json_serialized_len(&rig::tool::tool_definition(&spc::SpcChart)),
 		);
 		m.insert(
-			"contract_lookup",
-			json_serialized_len(&rig::tool::tool_definition(&public_record::ContractLookup)),
+			"flight_track",
+			json_serialized_len(&rig::tool::tool_definition(&feeds::FlightTrack)),
 		);
 		m.insert(
-			"congress_search",
-			json_serialized_len(&rig::tool::tool_definition(&public_record::CongressSearch)),
+			"ship_track",
+			json_serialized_len(&rig::tool::tool_definition(&feeds::ShipTrack)),
 		);
 		m.insert(
-			"govinfo_search",
-			json_serialized_len(&rig::tool::tool_definition(&public_record::GovinfoSearch)),
-		);
-		m.insert(
-			"crs_search",
-			json_serialized_len(&rig::tool::tool_definition(&public_record::CrsSearch)),
-		);
-		m.insert(
-			"attack_lookup",
-			json_serialized_len(&rig::tool::tool_definition(&attack::AttackLookup)),
-		);
-		m.insert(
-			"advisory_lookup",
-			json_serialized_len(&rig::tool::tool_definition(&advisory::AdvisoryLookup)),
-		);
-		m.insert(
-			"case_lookup",
-			json_serialized_len(&rig::tool::tool_definition(&public_record::CaseLookup)),
-		);
-		m.insert(
-			"country_profile",
-			json_serialized_len(&rig::tool::tool_definition(&country::CountryProfile)),
-		);
-		m.insert(
-			"datasheet_lookup",
-			json_serialized_len(&rig::tool::tool_definition(&datasheet::DatasheetLookup)),
-		);
-		m.insert(
-			"edgar_filing",
-			json_serialized_len(&rig::tool::tool_definition(&public_record::EdgarFiling)),
-		);
-		m.insert(
-			"spc_chart",
-			json_serialized_len(&rig::tool::tool_definition(&spc::SpcChart)),
+			"sam_lookup",
+			json_serialized_len(&rig::tool::tool_definition(&sam::SamLookup)),
 		);
 		m.insert(
 			"skill",
@@ -811,28 +788,9 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(datasheet::DatasheetLookup)
 		.tool(public_record::EdgarFiling)
 		.tool(spc::SpcChart)
-		.tool(public_record::ContractLookup)
-		.tool(public_record::CongressSearch)
-		.tool(public_record::GovinfoSearch)
-		.tool(public_record::CrsSearch)
-		.tool(attack::AttackLookup)
-		.tool(advisory::AdvisoryLookup)
-		.tool(public_record::CaseLookup)
-		.tool(country::CountryProfile)
-		.tool(datasheet::DatasheetLookup)
-		.tool(public_record::EdgarFiling)
-		.tool(spc::SpcChart)
-		.tool(public_record::ContractLookup)
-		.tool(public_record::CongressSearch)
-		.tool(public_record::GovinfoSearch)
-		.tool(public_record::CrsSearch)
-		.tool(attack::AttackLookup)
-		.tool(advisory::AdvisoryLookup)
-		.tool(public_record::CaseLookup)
-		.tool(country::CountryProfile)
-		.tool(datasheet::DatasheetLookup)
-		.tool(public_record::EdgarFiling)
-		.tool(spc::SpcChart)
+		.tool(feeds::FlightTrack)
+		.tool(feeds::ShipTrack)
+		.tool(sam::SamLookup)
 		.tool(crate::loop_v1::skills::SkillTool)
 		.tool(crate::loop_v1::memory::Recall)
 		.tool(crate::loop_v1::memory::Remember)
