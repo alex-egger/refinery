@@ -77,6 +77,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				Span::styled("/watch [run [name]]   ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — the watches and when each is next due; run one, or everything due",
+				Style::default().fg(TEXT_BODY),
+			),
+			]),
+			Line::from(vec![
+				Span::styled("/dossier [export|remove]", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — the entities a source states and their links; export them; remove one",
 					Style::default().fg(TEXT_BODY),
 				),
 			]),

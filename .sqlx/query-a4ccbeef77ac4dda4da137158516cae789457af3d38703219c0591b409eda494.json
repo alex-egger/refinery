@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT id FROM dossier_relations\n\t\t\tWHERE from_id = ?1 AND to_id = ?2 AND verb = ?3 AND source_id = ?4\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "dossier_relations",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a4ccbeef77ac4dda4da137158516cae789457af3d38703219c0591b409eda494"
+}

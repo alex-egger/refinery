@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM dossier_relations WHERE from_id = ?1 OR to_id = ?1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "1b345efb2f107ec7d9d2b5270cc63861cc1c651742981c3ab6fa369380460e3d"
+}

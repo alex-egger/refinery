@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tINSERT INTO dossier_entities (kind, name, note, source_id, added_at)\n\t\t\tVALUES (?1, ?2, ?3, ?4, ?5)\n\t\t\tRETURNING id AS \"id!: i64\"\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "dossier_entities",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e97f6da4061a3744a8d1e61a6fd70ee8092ffe091415dd5f01b862e6efaa07a1"
+}

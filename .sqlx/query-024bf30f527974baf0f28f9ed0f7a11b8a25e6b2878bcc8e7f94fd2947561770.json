@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT e.id, e.kind, e.name, e.note, e.source_id, e.added_at\n\t\t\tFROM dossier_entities_fts\n\t\t\tJOIN dossier_entities e ON e.id = dossier_entities_fts.rowid\n\t\t\tWHERE dossier_entities_fts MATCH ?1\n\t\t\tORDER BY bm25(dossier_entities_fts)\n\t\t\tLIMIT ?2\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "dossier_entities",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dossier_entities",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dossier_entities",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "note",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dossier_entities",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "name": "source_id",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "dossier_entities",
+            "name": "source_id"
+          }
+        }
+      },
+      {
+        "name": "added_at",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dossier_entities",
+            "name": "added_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "024bf30f527974baf0f28f9ed0f7a11b8a25e6b2878bcc8e7f94fd2947561770"
+}

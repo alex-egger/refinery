@@ -287,8 +287,8 @@ const HARDWARE_TOOLS: &[&str] = &[
 	"escalate_blocker",
 ];
 /// Geopolitical analysis reads what defense reads, screens a name against the sanctions lists,
-/// reads bills, published documents and CRS reports, and argues its assessments in an ACH
-/// matrix.
+/// reads bills, published documents and CRS reports, argues its assessments in an ACH matrix,
+/// and keeps who it read about in the dossier.
 const GEOPOLITICS_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -299,6 +299,9 @@ const GEOPOLITICS_TOOLS: &[&str] = &[
 	"sanctions_check",
 	"source_search",
 	"source_open",
+	"dossier_add",
+	"dossier_link",
+	"dossier_query",
 	"congress_search",
 	"govinfo_search",
 	"crs_search",
@@ -406,9 +409,10 @@ const DEFENSE_SEARCH_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
-/// A counterintelligence read is an OSINT read, and its assessment is argued in an ACH matrix.
-/// The method names no one a suspect on open evidence, so the matrix weighs hypotheses, never
-/// people.
+/// A counterintelligence read is an OSINT read, plus the dossier: profiling is where its
+/// entities are named, and every one of them is held to its stored source. Its assessment is
+/// argued in an ACH matrix. The method names no one a suspect on open evidence, so the matrix
+/// weighs hypotheses, never people.
 const COUNTERINTEL_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -428,6 +432,9 @@ const COUNTERINTEL_TOOLS: &[&str] = &[
 	"pdf_read",
 	"source_search",
 	"source_open",
+	"dossier_add",
+	"dossier_link",
+	"dossier_query",
 	"flight_track",
 	"ship_track",
 	"ach",
@@ -971,6 +978,9 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"source_search" => server.tool(crate::loop_v1::memory::SourceSearch),
 		"source_open" => server.tool(crate::loop_v1::memory::SourceOpen),
 		"ach" => server.tool(ach::Ach),
+		"dossier_add" => server.tool(crate::loop_v1::memory::DossierAdd),
+		"dossier_link" => server.tool(crate::loop_v1::memory::DossierLink),
+		"dossier_query" => server.tool(crate::loop_v1::memory::DossierQuery),
 		"web_search" => server.tool(search::WebSearch),
 		"wayback_fetch" => server.tool(wayback::WaybackFetch),
 		"wayback_lookup" => server.tool(wayback::WaybackLookup),
@@ -1262,6 +1272,22 @@ mod tests {
 				!has(role, "sam_lookup"),
 				"{role} would spend the day's calls for nothing"
 			);
+		}
+	}
+
+	#[test]
+	fn the_dossier_reaches_the_packs_that_name_who_they_read_about() {
+		let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);
+		// The two packs whose reports name entities keep them, each held to its stored source.
+		for role in ["counterintel", "geopolitics"] {
+			for name in ["dossier_add", "dossier_link", "dossier_query"] {
+				assert!(has(role, name), "{role} lacks {name}");
+			}
+		}
+		// Nothing is inferred: the packs that only read keep no entities of their own.
+		for role in ["osint", "defense", "cyber", "analyst", "collector"] {
+			assert!(!has(role, "dossier_add"), "{role} has dossier_add");
+			assert!(!has(role, "dossier_query"), "{role} has dossier_query");
 		}
 	}
 

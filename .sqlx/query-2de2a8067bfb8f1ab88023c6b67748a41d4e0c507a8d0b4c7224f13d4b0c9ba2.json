@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tINSERT INTO dossier_aliases (entity_id, alias) VALUES (?1, ?2)\n\t\t\tON CONFLICT (entity_id, alias) DO NOTHING\n\t\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "2de2a8067bfb8f1ab88023c6b67748a41d4e0c507a8d0b4c7224f13d4b0c9ba2"
+}

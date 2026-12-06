@@ -46,6 +46,9 @@
 //! - [`http`], [`xml`] and [`dates`]: what the tools that reach the web share.
 //! - `memory::tools`: notes kept from earlier sessions (`recall`, `remember`), in
 //!   [`crate::loop_v1::memory`].
+//! - `memory::dossier`: the entities a stored source states, and the relations one source
+//!   states between them (`dossier_add`, `dossier_link`, `dossier_query`), in
+//!   [`crate::loop_v1::memory`].
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
@@ -195,6 +198,9 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"source_search",
 	"source_open",
 	"ach",
+	"dossier_add",
+	"dossier_link",
+	"dossier_query",
 	"web_search",
 	"wayback_fetch",
 	"wayback_lookup",
@@ -526,6 +532,24 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 			json_serialized_len(&rig::tool::tool_definition(&ach::Ach)),
 		);
 		m.insert(
+			"dossier_add",
+			json_serialized_len(&rig::tool::tool_definition(
+				&crate::loop_v1::memory::DossierAdd,
+			)),
+		);
+		m.insert(
+			"dossier_link",
+			json_serialized_len(&rig::tool::tool_definition(
+				&crate::loop_v1::memory::DossierLink,
+			)),
+		);
+		m.insert(
+			"dossier_query",
+			json_serialized_len(&rig::tool::tool_definition(
+				&crate::loop_v1::memory::DossierQuery,
+			)),
+		);
+		m.insert(
 			"web_search",
 			json_serialized_len(&rig::tool::tool_definition(&search::WebSearch)),
 		);
@@ -812,6 +836,9 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(crate::loop_v1::memory::SourceSearch)
 		.tool(crate::loop_v1::memory::SourceOpen)
 		.tool(ach::Ach)
+		.tool(crate::loop_v1::memory::DossierAdd)
+		.tool(crate::loop_v1::memory::DossierLink)
+		.tool(crate::loop_v1::memory::DossierQuery)
 		.tool(search::WebSearch)
 		.tool(wayback::WaybackFetch)
 		.tool(wayback::WaybackLookup)

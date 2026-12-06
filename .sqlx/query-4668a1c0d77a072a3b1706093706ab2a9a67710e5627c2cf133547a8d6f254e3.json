@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM dossier_aliases WHERE entity_id = ?1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "4668a1c0d77a072a3b1706093706ab2a9a67710e5627c2cf133547a8d6f254e3"
+}
