@@ -34,6 +34,7 @@
 //!   AIS (`flight_track`, `ship_track`).
 //! - [`sam`]: SAM.gov's opportunities, registrations and exclusions, each call counted
 //!   against a day's (`sam_lookup`).
+//! - [`ach`]: the analysis of competing hypotheses in the file (`ach`).
 //! - [`search`]: the web through several sources (`web_search`).
 //! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
 //! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
@@ -46,6 +47,7 @@
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 
+pub(crate) mod ach;
 mod advisory;
 pub(crate) mod approval;
 mod ast_query;
@@ -131,7 +133,7 @@ use crate::{
 	},
 };
 /// Number of built-in tools mounted in [`ToolRegistry`]. Active model/role schemas are narrower.
-pub(crate) const NATIVE_TOOL_COUNT: usize = 68;
+pub(crate) const NATIVE_TOOL_COUNT: usize = 69;
 
 /// Canonical native tools mounted in the root ToolRegistry in mounting order.
 /// Mounting is not exposure: `root_allowed_tool_names_for_model` applies the active profile.
@@ -192,6 +194,7 @@ pub(crate) const ROOT_NATIVE_TOOL_NAMES: &[&str] = &[
 	"remember",
 	"source_search",
 	"source_open",
+	"ach",
 	"web_search",
 	"wayback_fetch",
 	"wayback_lookup",
@@ -518,6 +521,10 @@ static NATIVE_TOOL_SCHEMA_BYTES: LazyLock<BTreeMap<&'static str, usize>> =
 			)),
 		);
 		m.insert(
+			"ach",
+			json_serialized_len(&rig::tool::tool_definition(&ach::Ach)),
+		);
+		m.insert(
 			"web_search",
 			json_serialized_len(&rig::tool::tool_definition(&search::WebSearch)),
 		);
@@ -799,6 +806,7 @@ fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 		.tool(crate::loop_v1::memory::Remember)
 		.tool(crate::loop_v1::memory::SourceSearch)
 		.tool(crate::loop_v1::memory::SourceOpen)
+		.tool(ach::Ach)
 		.tool(search::WebSearch)
 		.tool(wayback::WaybackFetch)
 		.tool(wayback::WaybackLookup)

@@ -7,10 +7,10 @@
 use rig::tool::server::{ToolServer, ToolServerHandle};
 
 use super::{
-	advisory, ast_query, attack, cargo, checkpoint, code_context, country, data, datasheet,
-	delegate, diff, feeds, find_symbol, fs_read, fs_write, grep, image_read, inspect_crate,
-	ioc, library, mail, osint, osint_lookup, outline, pdf, public_record, refactor, rss, sam,
-	sanctions, search, shell, spc, wayback, web,
+	ach, advisory, ast_query, attack, cargo, checkpoint, code_context, country, data,
+	datasheet, delegate, diff, feeds, find_symbol, fs_read, fs_write, grep, image_read,
+	inspect_crate, ioc, library, mail, osint, osint_lookup, outline, pdf, public_record,
+	refactor, rss, sam, sanctions, search, shell, spc, wayback, web,
 };
 use crate::loop_v1::swarm::{EscalateBlocker, SwarmRole, orchestrate::SwarmOrchestrate};
 
@@ -283,7 +283,8 @@ const HARDWARE_TOOLS: &[&str] = &[
 	"escalate_blocker",
 ];
 /// Geopolitical analysis reads what defense reads, screens a name against the sanctions lists,
-/// and reads bills, published documents and CRS reports.
+/// reads bills, published documents and CRS reports, and argues its assessments in an ACH
+/// matrix.
 const GEOPOLITICS_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
@@ -298,6 +299,7 @@ const GEOPOLITICS_TOOLS: &[&str] = &[
 	"govinfo_search",
 	"crs_search",
 	"country_profile",
+	"ach",
 	"shell",
 	"escalate_blocker",
 ];
@@ -400,8 +402,34 @@ const DEFENSE_SEARCH_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
-/// A counterintelligence read is an OSINT read.
-const COUNTERINTEL_TOOLS: &[&str] = OSINT_TOOLS;
+/// A counterintelligence read is an OSINT read, and its assessment is argued in an ACH matrix.
+/// The method names no one a suspect on open evidence, so the matrix weighs hypotheses, never
+/// people.
+const COUNTERINTEL_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"web_search",
+	"web_fetch",
+	"docs_search",
+	"dns_lookup",
+	"tls_cert",
+	"http_headers",
+	"rdap_lookup",
+	"cert_history",
+	"host_profile",
+	"ioc_extract",
+	"ioc_check",
+	"email_headers",
+	"sanctions_check",
+	"pdf_read",
+	"source_search",
+	"source_open",
+	"flight_track",
+	"ship_track",
+	"ach",
+	"shell",
+	"escalate_blocker",
+];
 /// An aircraft is read like a part: its fact sheet, its budget line, a table of hours and costs.
 const AERIAL_TOOLS: &[&str] = &[
 	"read_directory",
@@ -563,8 +591,28 @@ const LOITERING_TOOLS: &[&str] = &[
 	"shell",
 	"escalate_blocker",
 ];
-/// The other side's decisive point: the scenario, the published history, and a table.
-const HUNTER_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
+/// The other side's decisive point: the scenario, the published history, a table, and the ACH
+/// matrix its indicators are argued in.
+const HUNTER_TOOLS: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"csv_profile",
+	"xlsx_read",
+	"web_search",
+	"web_fetch",
+	"docs_search",
+	"source_search",
+	"source_open",
+	"pdf_read",
+	"contract_lookup",
+	"congress_search",
+	"govinfo_search",
+	"crs_search",
+	"country_profile",
+	"ach",
+	"shell",
+	"escalate_blocker",
+];
 /// An asset of critical infrastructure: a filing, a register, a table, an owner screened
 /// against the sanctions lists, and a bill or a regulation by keyword.
 const INFRASTRUCTURE_TOOLS: &[&str] = &[
@@ -865,6 +913,7 @@ pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
 		"skill" => server.tool(crate::loop_v1::skills::SkillTool),
 		"source_search" => server.tool(crate::loop_v1::memory::SourceSearch),
 		"source_open" => server.tool(crate::loop_v1::memory::SourceOpen),
+		"ach" => server.tool(ach::Ach),
 		"web_search" => server.tool(search::WebSearch),
 		"wayback_fetch" => server.tool(wayback::WaybackFetch),
 		"wayback_lookup" => server.tool(wayback::WaybackLookup),
@@ -1067,6 +1116,17 @@ mod tests {
 					&& !has(role, "edgar_filing"),
 				"{role} has a lookup it was not built for"
 			);
+		}
+	}
+
+	#[test]
+	fn the_matrix_reaches_the_packs_that_argue_an_assessment() {
+		let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);
+		for role in ["counterintel", "geopolitics", "hunter"] {
+			assert!(has(role, "ach"), "{role} lacks ach");
+		}
+		for role in ["osint", "defense", "legal", "logistics", "collector"] {
+			assert!(!has(role, "ach"), "{role} has ach");
 		}
 	}
 

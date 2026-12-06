@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT e.number, e.text, e.source_id AS \"source_id: i64\",\n                   s.title AS \"source_title: String\"\n            FROM ach_evidence e\n            LEFT JOIN sources s ON s.id = e.source_id\n            WHERE e.matrix_id = ?1\n            ORDER BY e.number\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "number",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ach_evidence",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "name": "text",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ach_evidence",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "source_id: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ach_evidence",
+            "name": "source_id"
+          }
+        }
+      },
+      {
+        "name": "source_title: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "34866a580867fdcf0ffc5ba6a2e3adcaf402f2a89969246931c821dd13e47583"
+}

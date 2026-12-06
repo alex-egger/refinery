@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO ach_hypotheses (matrix_id, number, text) VALUES (?1, ?2, ?3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "b444326505b4fde96cfd9f5d0e885135a8f4feb67c9d7ca4b0e897935b351aff"
+}

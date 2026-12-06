@@ -63,6 +63,7 @@ const FULL: &[&str] = &[
 	"remember",
 	"source_search",
 	"source_open",
+	"ach",
 	"web_search",
 	"wayback_fetch",
 	"wayback_lookup",

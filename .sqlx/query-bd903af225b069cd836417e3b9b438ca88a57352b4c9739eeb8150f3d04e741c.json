@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT e.number AS \"evidence: i64\", h.number AS \"hypothesis: i64\",\n                   r.score AS \"score: i64\", r.note, r.set_by AS \"by: String\"\n            FROM ach_ratings r\n            JOIN ach_evidence e ON e.id = r.evidence_id\n            JOIN ach_hypotheses h ON h.id = r.hypothesis_id\n            WHERE r.matrix_id = ?1\n            ORDER BY e.number, h.number\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "evidence: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ach_evidence",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "name": "hypothesis: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ach_hypotheses",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "name": "score: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ach_ratings",
+            "name": "score"
+          }
+        }
+      },
+      {
+        "name": "note",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ach_ratings",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "name": "by: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ach_ratings",
+            "name": "set_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bd903af225b069cd836417e3b9b438ca88a57352b4c9739eeb8150f3d04e741c"
+}

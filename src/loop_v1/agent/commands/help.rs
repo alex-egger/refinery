@@ -67,6 +67,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				),
 			]),
 			Line::from(vec![
+				Span::styled("/ach [rate m e h score]  ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — the competing-hypotheses matrix, its totals, and your override of a rating",
+					Style::default().fg(TEXT_BODY),
+				),
+			]),
+			Line::from(vec![
 				Span::styled("/usage                   ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — what this run's model calls took, and what was refused",
