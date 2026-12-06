@@ -359,7 +359,7 @@ mod tests {
 			.connect("sqlite::memory:")
 			.await
 			.unwrap();
-		sqlx::migrate!().run(&pool).await.unwrap();
+		crate::loop_v1::memory::MIGRATOR.run(&pool).await.unwrap();
 		install_for_tests(Arc::new(Store::on(pool.clone(), "/work/app")));
 		pool
 	}

@@ -46,7 +46,7 @@ async fn opened() -> Arc<Store> {
 		.connect("sqlite::memory:")
 		.await
 		.unwrap();
-	sqlx::migrate!().run(&pool).await.unwrap();
+	crate::loop_v1::memory::MIGRATOR.run(&pool).await.unwrap();
 	let store = Arc::new(Store::on(pool, "/work/app"));
 	install_for_tests(Arc::clone(&store));
 	store
@@ -555,7 +555,7 @@ async fn live_watch_feed() {
 		.connect("sqlite::memory:")
 		.await
 		.unwrap();
-	sqlx::migrate!().run(&pool).await.unwrap();
+	crate::loop_v1::memory::MIGRATOR.run(&pool).await.unwrap();
 	let store = Arc::new(Store::on(pool, "/work/app"));
 	store
 		.add_watch(

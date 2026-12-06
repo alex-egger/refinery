@@ -281,7 +281,7 @@ async fn the_hook_writes_through_the_installed_file_and_never_opens_one() {
 		.connect("sqlite::memory:")
 		.await
 		.unwrap();
-	sqlx::migrate!().run(&pool).await.unwrap();
+	crate::loop_v1::memory::MIGRATOR.run(&pool).await.unwrap();
 	let store = Arc::new(Store::on(pool, "/work/app"));
 	install_for_tests(Arc::clone(&store));
 	hook.model_call(&usage(0.5), Some(Instant::now())).await;
