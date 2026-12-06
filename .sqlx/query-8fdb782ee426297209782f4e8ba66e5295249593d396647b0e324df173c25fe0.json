@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT side_id, name, objective, can, cannot, label\n\t\t\t   FROM game_sides WHERE game_id = ?1 ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "side_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_sides",
+            "name": "side_id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_sides",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "objective",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_sides",
+            "name": "objective"
+          }
+        }
+      },
+      {
+        "name": "can",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_sides",
+            "name": "can"
+          }
+        }
+      },
+      {
+        "name": "cannot",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_sides",
+            "name": "cannot"
+          }
+        }
+      },
+      {
+        "name": "label",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_sides",
+            "name": "label"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8fdb782ee426297209782f4e8ba66e5295249593d396647b0e324df173c25fe0"
+}

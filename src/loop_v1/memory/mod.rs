@@ -14,6 +14,13 @@
 mod ach;
 mod cite;
 mod cli;
+// The games' rows are written by the engine and read by `refinery wargame`; the write half is
+// the TUI's `/game` step to reach, so its not-yet-called warnings are stilled at the module.
+#[allow(
+	dead_code,
+	reason = "the wargame's engine and its TUI step write games through these"
+)]
+mod games;
 mod ledger;
 mod notes;
 mod source_tools;
@@ -26,6 +33,10 @@ pub(crate) use ach::AchMatrix;
 #[cfg(test)]
 pub(crate) use ach::{AchEvidence, AchHypothesis, AchRating};
 pub(crate) use cite::{Checked, check as check_citations};
+pub(crate) use games::{
+	Analysis, BrokenAssumption, GameRow, Indicator, NewGame, NewMove, NewSide, RulingWord,
+	StoredMove, StoredSide,
+};
 pub(crate) use ledger::{LedgerHook, ToolMarks};
 pub(crate) use source_tools::{SourceOpen, SourceSearch};
 pub(crate) use sources::{NewSource, Origin, Source, Stored, Unit, blocks, pattern};

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE games SET finished_at = ?2, stop_reason = ?3, cost_usd = ?4\n\t\t\t   WHERE id = ?1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "7bd9b383bfe1a4e5bab0971c373988b4eec9c9554ca2b5a0bc40b50da997e7fe"
+}
