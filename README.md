@@ -163,7 +163,7 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
 - **The harness stays out of a tool call's way.** Mounting the tool registry took 85 µs in the recorded bench run,
   reading an 83 KB file 0.33 ms, a grep at its cap of 200 matches 0.6 ms, pruning a 400-message
   history 0.54 ms, and a search over a thousand saved notes 0.54 ms. `refinery bench` times these
-  and six more on your own tree, with no model and no key:
+  and nine more on your own tree, with no model and no key:
 
   ```bash
   cargo run --release --locked -- bench

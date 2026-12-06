@@ -141,7 +141,7 @@ pub struct Found {
 }
 
 impl Found {
-	fn count(&self) -> usize {
+	pub(crate) fn count(&self) -> usize {
 		self.ipv4.len()
 			+ self.ipv6.len()
 			+ self.domains.len()

@@ -30,10 +30,9 @@ mod sources;
 mod tools;
 mod watches;
 
-pub(crate) use ach::AchMatrix;
-// The cells are named by the tests that build a matrix by hand; the code passes the matrix whole.
-#[cfg(test)]
-pub(crate) use ach::{AchEvidence, AchHypothesis, AchRating};
+// The cells are named by the tests and by the bench, which build a matrix by hand; the tools
+// pass the matrix whole.
+pub(crate) use ach::{AchEvidence, AchHypothesis, AchMatrix, AchRating};
 pub(crate) use cite::{Checked, check as check_citations};
 pub(crate) use decisions::Decision;
 // The pieces a decision is made of are named by the tests that build one by hand; the code
@@ -49,7 +48,7 @@ pub(crate) use games::{
 	StoredMove, StoredSide,
 };
 pub(crate) use ledger::{LedgerHook, ToolMarks};
-pub(crate) use source_tools::{SourceOpen, SourceSearch};
+pub(crate) use source_tools::{SourceOpen, SourceSearch, SourceSearchArgs, source_search_in};
 pub(crate) use sources::{NewSource, Origin, Source, Stored, Unit, blocks, pattern};
 pub(crate) use tools::{Recall, RecallArgs, Remember, recall_in};
 pub(crate) use watches::{Seen, Watch, WatchKind};

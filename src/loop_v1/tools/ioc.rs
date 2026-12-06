@@ -14,5 +14,6 @@ mod nvd;
 
 pub use check::IocCheck;
 pub use extract::IocExtract;
+pub(crate) use extract::extract;
 pub(super) use extract::text_or_file;
 pub(super) use nvd::{KevEntry, catalog, cvss, kev_line, nvd};
