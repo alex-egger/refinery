@@ -5,9 +5,9 @@ two frontmatter lines and a way of working. It is not a prompt that is always on
 carry an index of what is installed, one line per skill, and a whole method goes in only when it is
 loaded. A specialist starts with its own.
 
-Forty-one come compiled in: thirty-nine are specialists' methods, one each, and two — `budget-walk`
-and `matrix-game` — no role carries, loaded when the work names them. This is the cyber review's,
-shortened:
+Forty-five come compiled in: forty are specialists' methods, one each, and five — `budget-walk`,
+`matrix-game`, `white-cell`, `cyber-tabletop` and `red-team` — no role carries, loaded when the
+work names them. This is the cyber review's, shortened:
 
 ```text
 ---
@@ -54,6 +54,9 @@ model having to guess.
 | `collection` | "find sources on", "what is known about", "research this" | A question becomes sub-questions; primary sources before commentary; a load-bearing claim has two independent sources, and every claim a date |
 | `budget-walk` | a justification book, a program element, "walk this budget" | The appropriation, the budget activity, the program element and the line item, in then-year and constant dollars; no role carries it — a specialist loads it when it meets the book |
 | `matrix-game` | "argue a move", "make your move", "wargame turn" | One move, four parts: intent, argument from the givens, the action a film would show, the outcome claimed and the assumption under it; no role carries it — a side of a wargame loads it when its scenario names it |
+| `white-cell` | "rule a move", "referee a wargame", "white cell", "grade the move" | A ruling is about the move as argued: `ok`, `part` or `fail`, one reason a ruling, in words the table can be checked against; a referee does not play, scores no side, and improves no move. No role carries it — the `/game auto` leaf of a wargame runs under it |
+| `cyber-tabletop` | "cyber tabletop", "detection game", "argue a red or blue move" | A side's move runs four parts on the scenario's own fictional system: the ATT&CK technique, the telemetry it would leave, the control that meets it or the gap it leaves, and what an analyst would see. No role carries it — a side of a cyber tabletop loads it when its scenario names it |
+| `red-team` | "red team", "critique this plan", "what breaks this" | Four stances argue against a document the user owns — the adversary's strongest move, every assumption with its evidence, the second- and third-order effects, the steelman — each critique carrying its claims, its sources and what would answer it. No role carries it — `/redteam` runs four leaves under it, one stance each |
 | `missile-analysis` | "cruise missile", "standoff", "MTCR", "TLAM" | The program of record as the public record has it; published figures with the conditions they were measured under |
 | `defense-industry` | "who makes", "backlog", "contractor", "prime" | Who makes what from the filings and the releases; nothing it says is investment advice |
 | `loitering-munitions` | "loitering munition", "kamikaze drone", "counter-UAS cost" | The families as published, a munition's cost against stopping it, with a source for both |
@@ -145,6 +148,7 @@ read-only specialist at Depth 1/4.
 | `arsenal_os` | `arsenalos`, `factory_software` | `arsenal-os-analysis` |
 | `incentives` | `incentive`, `social_engineering`, `social_engineer` | `incentives-analysis` |
 | `first_principles` | `firstprinciples`, `first_principles_engineer` | `first-principles-engineering` |
+| `blue_team` | `blueteam`, `blue`, `defender`, `host_defense`, `host_integrity`, `soc` | `host-integrity` |
 
 Every specialist is read-only: it cannot edit a file or delegate. It runs on the configured lead
 model, and its own tool pack decides what it reads — the packs are in
@@ -155,8 +159,11 @@ that is already installed, and every command waits for your `y` with the command
 The "On this machine" line is looked up when the prompt is built and nothing is ever run to find
 it. Thirty-one specialists get one sentence on whether Python, `uv` and `polars` are on `PATH`;
 the Rust expert's is on the Rust tools, the Python expert's on the Python tools, and
-`first_principles`' on both; the cyber specialist's is on the six scanners. Four — `osint`,
-`drone`, `counterintel` and `incentives` — get none.
+`first_principles`' on both; the cyber specialist's is on the six scanners, and the blue-team
+analyst's is on the twelve defensive ones — the rootkit and antivirus scanners, the
+distribution's integrity checks, and the boot and Secure Boot readers. Four — `osint`, `drone`,
+`counterintel` and `incentives` — get
+none.
 
 The methods draw lines of their own, stated in each `SKILL.md` under `## Rules`: public sources
 only; no exploit code and no scanning a third party; nothing that designs or improves a weapon or
@@ -165,7 +172,12 @@ the depth of a published fact sheet, and the aerospace method refuses anything t
 integrates a weapon; the counterintelligence method names no one a suspect on open evidence; the
 incentives method profiles no person and drafts no message meant to deceive one; a legal read is
 not legal advice, and says at the top when a lawyer is needed; nothing in the books is smoothed;
-and the defense-industry method says nothing it states is investment advice.
+and the defense-industry method says nothing it states is investment advice. The red-team method
+argues and does not execute — no
+working exploit, no instructions for attacking a real system, no real person as a target, and a
+critique of a defense names the fix — and the host-integrity method reads this machine only,
+changes nothing, prints no secret, and ends every answer on the sentence that no run of it calls
+a machine clean.
 
 ## Loading one
 
@@ -211,8 +223,8 @@ skill stays in these instructions until refinery closes.
 (the whole method)
 ```
 
-A line is the description cut at 120 characters. The forty-one built-ins come to about 5,800
-characters, about 1,450 tokens at the four characters a token the harness counts; a loaded method
+A line is the description cut at 120 characters. The forty-five built-ins come to about 6,400
+characters, about 1,600 tokens at the four characters a token the harness counts; a loaded method
 is in the prompt only for as long as the run is open.
 
 `/skills` in the TUI shows the same list: the name, its source, ` · loaded`, and a problem line

@@ -19,7 +19,7 @@ src/
     ├── agent.rs                # Tokio select! loop, concurrent tab turns, prompt queue, TUI frames, bounded shutdown
     ├── agent/
     │   ├── commands.rs         # Slash/:ex dispatcher and turn-safe compaction entry points
-    │   ├── commands/           # budget, compaction, help, memory, parsing, permissions, skills, sources, watch, ach, dossier, summary, tasks, tests
+    │   ├── commands/           # budget, compaction, help, memory, parsing, permissions, skills, sources, watch, ach, dossier, redteam, decide, audit, wargame, game, summary, tasks, tests
     │   ├── turn.rs / turn/     # Streaming turn state machine, retry sleep, stream helpers
     │   ├── prune.rs            # Tombstoning, compaction modes, token budgets
     │   ├── event_loop.rs       # The session loop's arms: MCP toggles, skill rebuilds, the watch tick
@@ -36,9 +36,11 @@ src/
     ├── headless.rs / headless/ # Short-lived CLI facade (`refinery swarm`) and split test suite (offline status, config, creation)
     ├── skills.rs              # Skills: built-in, user, workspace; the index in the prompt and the `skill` tool
     ├── prompt_invariant.rs     # The guard: a shipped prompt may only name tools its reader can call
-    ├── memory/                # One SQLite file: notes.rs, ledger.rs, sources.rs, cite.rs, watches.rs, ach.rs, dossier.rs, games.rs, source_tools.rs, cli.rs
-    ├── wargame.rs / wargame/   # The matrix game: scenario.rs, briefing.rs, engine/ (machine, ruling, side, after_action), tools.rs, log.rs, cli.rs
-    ├── tools.rs                # ToolRegistry: 74 native tools + dynamic MCP tools; `ROOT_NATIVE_TOOL_NAMES` is the canonical list
+    ├── memory/                # One SQLite file: notes.rs, ledger.rs, sources.rs, cite.rs, watches.rs, ach.rs, dossier.rs, decisions.rs, games.rs, source_tools.rs, cli.rs
+    ├── redteam.rs + redteam/   # `/redteam`: four stance leaves, a synthesis, the report and its card
+    ├── decide.rs + decide/     # `/decide`: the draft, challenge and score leaves over the `decide` tool
+    ├── wargame.rs / wargame/   # The matrix game: scenario.rs, briefing.rs, engine/ (machine, ruling, side, white_cell, after_action), tabs.rs (the game a tab holds, and its white-cell hand-off), tools.rs, log.rs, cli.rs
+    ├── tools.rs                # ToolRegistry: 76 native tools + dynamic MCP tools; the one list is `ROOT_NATIVE_TOOL_NAMES` in `tools/registry.rs`
     ├── tools/
     │   ├── workspace.rs        # Canonical path sandbox, LINE#HASH, secret guard, verify flag
     │   ├── fs_read.rs / outline.rs / grep.rs / diff.rs / find_symbol.rs / inspect_crate.rs
@@ -46,6 +48,8 @@ src/
     │   ├── host_patch.rs       # Root-only verified/checkpointed host commit; fixed Git operations
     │   ├── cargo.rs            # cargo_check/clippy/test/fmt/verify with anchored diagnostics
     │   ├── delegate.rs + delegate/  # Background subagent pool, briefed runs, control, outcome, shutdown
+    │   ├── decide.rs + decide/ # The `decide` tool: the weighing, the layout, and the watch a decision point became
+    │   ├── host_audit.rs + host_audit/  # `host_audit`: this machine read layer by layer, read-only
     │   ├── tool_pack.rs        # Which native tools each role is given, by pack; `mount_tool`
     │   ├── permissions/        # The approval classes: `classes.rs` holds `CLASS_TABLE` and `VERBS`
     │   ├── web.rs + web/       # `web_fetch` (kept as a source) and `docs_search`
@@ -77,7 +81,7 @@ src/
     │   ├── worktree/           # Provisioning, commit, registry, guarded prune, scope checks
     │   ├── escalate.rs         # Worker blocker tool and turn-stop signal
     │   └── witness.rs          # Stall/loop detection
-    └── tui.rs / tui/           # Inline viewport, boot animation, chrome, composer, render, state
+    └── tui.rs / tui/           # Inline viewport, boot animation, chrome, composer, render, state; game.rs (a game's tables, asks and closing lines)
 ```
 
 Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.example`, `.gitignore`.
@@ -95,13 +99,13 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
 3. **Add or extend a tool** under `src/loop_v1/tools/`, a file or a directory a tool: implement `rig::tool::Tool`,
    keep the JSON schema minimal, resolve every path via
    `tools::workspace::resolve_workspace_path`, and never read/write real credential files
-   (`.env`, `.env.toml`, `config.json`, keys) through tools. Register it in the lists that name
-   a tool: `ROOT_NATIVE_TOOL_NAMES` in `src/loop_v1/tools.rs` (which `NATIVE_TOOL_COUNT`
-   derives, currently **74**), its schema entry in `NATIVE_TOOL_SCHEMA_BYTES`, one `.tool(...)`
-   line in `root_tool_server`, an arm in `tool_pack::mount_tool`, a line in
-   `tools/permissions/classes.rs` for its class, and the model ceilings in `tools/profiles.rs` if a
-   profile should keep it. Then add its name to a pack in `tools/tool_pack.rs` if a role should
-   have it.
+   (`.env`, `.env.toml`, `config.json`, keys) through tools. A tool is one line in
+   `src/loop_v1/tools/registry.rs` — the `native_tools!` list that `ROOT_NATIVE_TOOL_NAMES` and
+   `NATIVE_TOOL_COUNT` (currently **76**) are derived from, with the schema byte table, the root
+   server's mount chain and the per-name mount in `tool_pack` all expanding the same list — plus
+   a line in `tools/permissions/classes.rs` for its class, and the model ceilings in
+   `tools/profiles.rs` if a profile should keep it. Then add its name to a pack in
+   `tools/tool_pack.rs` if a role should have it.
 4. **Add focused tests** in a local `#[cfg(test)] mod tests` (or `tests_workflow.rs` for
    cross-tool behavior). Prefer temp directories with RAII cleanup over mutating the host.
    Offline unit tests must not require a live API key.
@@ -145,7 +149,7 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
   leaves the task `pending` with an inspection note; it never triggers commit, Refinery,
   escalation or next-wave dispatch.
 - **Delegate roles:** `delegate_task` accepts canonical `research`, `polecat`, `convoy_lead`,
-  `rig_lead` plus the thirty-nine specialists, `analyst` through `first_principles`, and their
+  `rig_lead` plus the forty specialists, `analyst` through `blue_team`, and their
   aliases ([docs/SKILLS.md](SKILLS.md) has all of them). `role_launch::parse` rejects unknown
   non-empty names instead of downgrading to `research`
   (blank/absent → research). A specialist is a read-only leaf on the lead model that starts with
@@ -183,7 +187,7 @@ Preconditions:
 Smoke sequence:
 
 1. Launch with `cargo r --release` (or `just run`). Confirm the boot banner reports
-   `.env.toml verified` and shows the expected native tool count (74).
+   `.env.toml verified` and shows the expected native tool count (76).
 2. In the TUI, run `/tools` (native + MCP list), `/model cheap`, `/c`, `/skills`, `/memory`.
 3. Send a **read-only** prompt, e.g. “Use `read_directory` and `read_file` to report the
    `package.name` in `Cargo.toml`; do not edit anything.” Verify a tool call, a cited answer

@@ -57,7 +57,7 @@ The Tool-Pack Compiler is a pure mapping from `(role, depth, max_depth, may_dele
 | Lead | Orchestration-capable lead roles below their depth ceiling with delegation allowed |
 | Polecat | Mutation-capable roles |
 | Research | Read-only roles and orchestration roles at/above their ceiling or denied delegation |
-| One per specialist | each of the thirty-nine, by its own name |
+| One per specialist | each of the forty, by its own name |
 
 The compiler is deterministic: a lead denied delegation or at its depth ceiling falls to the
 read-only research pack, and a specialist always gets the pack built for it. The lists live in
@@ -66,7 +66,7 @@ read-only research pack, and a specialist always gets the pack built for it. The
 aliases, its pack kind and its method, and that one list is where a specialist is registered
 once.
 
-The thirty-nine specialists are read-only leaves, each with its own pack and its own method
+The forty specialists are read-only leaves, each with its own pack and its own method
 ([docs/SKILLS.md](SKILLS.md) has every role, alias and method). Every pack carries
 `source_search` and `source_open`, so a specialist can pull a stored source to cite, its field's
 lookups on top of that, and `shell` and `escalate_blocker` last of all. `shell` runs a script

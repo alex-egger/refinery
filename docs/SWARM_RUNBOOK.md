@@ -3,7 +3,7 @@
 This runbook describes the interactive `refinery` harness and its headless JSON
 control CLI (`refinery swarm '<json>'` / `refinery swarm -`). There is no separate swarm
 daemon: operations run through TUI slash commands, the native `swarm_orchestrate` tool, or the thin
-headless CLI facade. The harness mounts **74 native tools** plus connected MCP tools.
+headless CLI facade. The harness mounts **76 native tools** plus connected MCP tools.
 
 Key locations (all paths are under the repository's **git common dir**, which is `.git`
 for a normal checkout and the shared dir for linked worktrees):
@@ -223,7 +223,7 @@ second task until the first leaves `running`/`ready_for_refinery`). `dispatch` d
 `true`, so set it to `false` to review the DAG first.
 `tasks[].role` is optional and strictly parsed at `create`: omitted/blank → `polecat`. The
 `swarm_orchestrate` schema advertises the canonical names (`research`, `polecat`, `convoy_lead`,
-`rig_lead`, and the thirty-nine specialists, `analyst` through `first_principles`) and every
+`rig_lead`, and the forty specialists, `analyst` through `blue_team`) and every
 supported alias (the workers' and leads' in the next sentence, and each specialist's in
 [docs/SKILLS.md](SKILLS.md): `engineer`, `worker`, `impl`, `convoy-lead`, `lead`, `planner`,
 `rig-lead`, `epic_lead`, `architect`, and each specialist's besides); matching is
@@ -270,7 +270,7 @@ running work.
 | `polecat` | `polecat`, `engineer`, `worker`, `impl` | Yes when `auto_worktree` on | Read tools + `write_file`/`patch_lines`/`move_file`/`delete_file`, `refactor_rename`, `ast_query`, `cargo_verify`, `workspace_diff`, `pdf_write`, `web_fetch`, `docs_search`, `escalate_blocker` | None (leaf; must not delegate) | `worker_model` (`cheap`), 25–60 turns |
 | `convoy_lead` | `convoy_lead`, `convoy-lead`, `lead`, `planner` | No | Read tools (`read_directory`/`read_file`/`file_outline`, `code_context`, `grep`, `find_symbol`), `web_fetch`, `docs_search`, `pdf_read`, `delegate_task`, `swarm_orchestrate`, `escalate_blocker` | Yes while `depth < max_depth` | `lead_model` (`glm`), ≥60 turns |
 | `rig_lead` | `rig_lead`, `rig-lead`, `epic_lead`, `architect` | No | Same lead sandbox as `convoy_lead` | Yes while `depth < max_depth` | `lead_model` (`glm`), ≥80 turns |
-| the thirty-nine specialists | each one's in [docs/SKILLS.md](SKILLS.md) | No | see below | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
+| the forty specialists | each one's in [docs/SKILLS.md](SKILLS.md) | No | see below | None (leaf; must not delegate) | `lead_model` (`glm`), 20–40 turns |
 
 - Convoy task specs use `role_launch::parse_convoy`: omitted/blank → `polecat`, canonical names and
   every alias above are accepted, and unknown non-empty names fail `create` before any state is
@@ -278,7 +278,7 @@ running work.
 - Lead roles are read-only orchestrators: they decompose, delegate, inspect and escalate, but
   never edit source or run `cargo_verify`. Mayor mode also strips direct write/Cargo-mutation
   tools from the host orchestrator.
-- The thirty-nine specialists are read-only leaves on the lead model, with the same turn rule as
+- The forty specialists are read-only leaves on the lead model, with the same turn rule as
   `research`. Each is one entry in the one list, `src/loop_v1/swarm/specialists.rs` — its names,
   its pack kind, its prompt and its method — and starts with its own method
   ([docs/SKILLS.md](SKILLS.md) has every role, alias and method). Every pack carries

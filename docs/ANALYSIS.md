@@ -3,8 +3,9 @@
 refinery's specialists read and report. What this page covers is what their reading lands in:
 a store of dated sources a report can cite by number, a check that the citations hold, a library
 of documents kept where a search can reach them, a set of lookups against the public record and
-the open feeds, a watch that notices what is new, and two analyst's instruments: the competing-
-hypotheses matrix and the dossier. Everything here is written into one SQLite file, `memory.db`,
+the open feeds, a watch that notices what is new, and the analyst's instruments: the competing-
+hypotheses matrix, the dossier, the red team, and the decision weighed. Everything here is
+written into one SQLite file, `memory.db`,
 beside the notes and the ledger; [docs/MEMORY.md](MEMORY.md) covers those. With
 `[memory] enabled = false` none of it runs, and the fetch tools read as they did before.
 
@@ -237,6 +238,52 @@ its own rules, and they are stated where a reader meets them:
 `/dossier export <file>.md [<name>]` writes a Markdown file: the entities, the relations with
 their citations, and a Mermaid graph.
 
+## The red team
+
+`/redteam <file | text>` argues against a document, design or plan of yours: a file of the
+workspace, or the text as it was given. Four leaves start at once, one stance each — the
+adversary states the strongest move against the target, the assumptions stance lists what the
+target rests on and the evidence behind each, the effects stance follows one choice to its
+second and third order, and the steelman restates the target so a fair reader would prefer it
+before saying where it breaks. Each runs on the reading and search tools only, with nothing
+that writes and no shell; each writes its critique as its final answer, with a source beside
+every claim and what would answer the claim beside the source. A fifth leaf, the synthesis,
+ranks what came back by how much the target's author should let each critique change their next
+pass.
+
+The report is written to `redteam/<slug>.md`, and the card the job lands with carries its path
+and the five highest-ranked claims. A stance that failed is named in the report and the rest
+goes on; fewer than three critiques, or a synthesis that fails, fail the job with one sentence
+saying what was spent.
+
+The rules every stance runs under are the method's ([docs/SKILLS.md](SKILLS.md) carries it in
+full): the target is your own document; a critique argues and does not execute — no working
+exploit, no instructions for attacking a real system, no real person as a target; a critique of
+a defense names the fix; public sources, cited; what is inferred is marked as inferred. And the
+line the report ends on: a critique is an argument, not a finding.
+
+## A decision, weighed
+
+`/decide <question>` runs a decision as one background job. The draft leaf opens it in the
+file: a question, two to eight options. It names the criteria and their weights; the challenge
+leaf argues each option at its weakest criterion and files the risks — what could go wrong, how
+likely, what it costs if it lands, what is done about it beforehand — and the decision points,
+what would reopen the decision; the score leaf scores every option against every criterion from
+1 to 5, never without the reason for the score. The challenge and the score run at the same
+time, and a leaf that fails is named in the report while the rest goes on.
+
+`show` lays the weighted totals out, highest first, with the matrix and the scores with their
+reasons beside them, the register, and the points. A pair nobody scored is named as unscored and
+left out of the totals — a missing judgement is never read as a zero. A decision point with
+`watch: true` becomes a search watch named for the decision, run on the watch tick like any
+other.
+
+The job calls `show`, writes `decisions/<slug>.md` — the ranking, the matrix, the register, the
+points, and everything the panel answered — and delivers the ranking, one line an option,
+highest first. The `decide` tool is on the root registry too, so a run of your own can weigh a
+decision without the command. Every answer ends on the line the tool is held to: a score is an
+argument written down with its reason, and not a measurement.
+
 ## What is in the file
 
 | Tables | Hold |
@@ -246,6 +293,7 @@ their citations, and a Mermaid graph.
 | `watches`, `watch_items` | the watches and what a run has already seen |
 | `ach_matrices`, `ach_hypotheses`, `ach_evidence`, `ach_ratings` | the matrices |
 | `dossier_entities`, `dossier_aliases`, `dossier_relations` | the dossier, every row with its source's number |
+| `decisions`, `decision_options`, `decision_criteria`, `decision_scores`, `decision_risks`, `decision_points` | the decisions `/decide` weighs |
 | `games`, `game_sides`, `game_turns`, `game_moves`, `game_indicators` | the wargames ([docs/WARGAMES.md](WARGAMES.md)) |
 
 Every query is checked against the real schema when the crate is built, from the metadata in
@@ -253,4 +301,6 @@ Every query is checked against the real schema when the crate is built, from the
 lives under `src/loop_v1/memory/`: the sources in `sources.rs`, the citation check in `cite.rs`,
 the library tools under `src/loop_v1/tools/library/`, the watches in `src/loop_v1/tools/watch/`
 and `watches.rs`, the matrix in `src/loop_v1/tools/ach/` and `ach.rs`, the dossier in
-`dossier.rs`, and the shell half in `cli.rs`.
+`dossier.rs`, the decisions in `decisions.rs`, and the shell half in `cli.rs`. The red team is
+`src/loop_v1/redteam.rs` with its stances, target and job beside it; the decision job is
+`src/loop_v1/decide.rs`, and the `decide` tool in `src/loop_v1/tools/decide.rs`.

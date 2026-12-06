@@ -1,9 +1,10 @@
 # Wargames
 
 A wargame is a matrix game played in the harness: two to four sides, each argued by a model,
-taking turns over a written scenario, with a referee who rules each move. The scenario file, the
-loop that plays the turns, and the log are in the tree today; the step that puts the referee in
-front of you in the terminal is the one still being built, and the page ends with it.
+taking turns over a written scenario, with a referee who rules each move. The whole of it is in
+the tree today: the scenario file, the loop that plays the turns, the log, and the referee's
+seat in the terminal, where `/wargame` starts a game in your tab and the rulings are lines you
+type — or lines a white-cell leaf writes, when you hand it the table.
 
 Every scenario shipped with refinery is fictional or historical. Nothing in `wargames/` reads as
 planning against a real, current adversary, and the rules every side's instructions carry say
@@ -87,8 +88,7 @@ tokens of reading.
 
 ## The referee
 
-The referee is a person. When a turn's moves are in, the game commits them as a table and
-waits. A ruling is a line:
+When a turn's moves are in, the game commits them as a table and waits. A ruling is a line:
 
 ```text
 1 ok — the givens carry it
@@ -99,7 +99,9 @@ waits. A ruling is a line:
 `<n>`, then `ok`, `part` or `fail`, then the reason. One a line, several a turn. An unruled
 move is asked for again: the game stays at its table until every move there is ruled, and a
 move ruled `fail` for a reason that still stands fails again the same way — the sides are told
-to read the rulings before they argue.
+to read the rulings before they argue. The referee is you at the tab while a table waits, or a
+white-cell leaf when `/game auto` hands it the table; the section at the end of this page has
+both.
 
 ## The cost cap
 
@@ -120,7 +122,11 @@ The harness renders the log as Markdown: the title, a line for the game and its 
 with their objectives and givens, then a table a turn with each move beside its ruling. After
 the last turn, one leaf reads the whole log and writes the after-action through a typed tool:
 the decision points, the assumptions each side held that broke, and the indicators to watch next
-time. Together they are `wargames/<slug>-<date>.md` in the workspace.
+time. Together they are `wargames/<slug>-<date>.md` in the workspace. When a game plays out,
+each indicator of the after-action that a query can be run for becomes a search watch named for
+the game — `strait #3: <the indicator>` — run on the watch tick like any other; the count of
+the watches a game made is in the line it closes with. A game ended with `/game end` writes the
+log with the moves there are and runs no after-action.
 
 From a shell, `refinery wargame` reads the same file for the workspace it is called from:
 
@@ -130,8 +136,7 @@ refinery wargame show <id|slug>        # one game's log, as Markdown
 refinery wargame export <id|slug> <file>   # the same log, written to a file
 ```
 
-Starting a game is the terminal's to do, and that step is being built; a game a shell can see
-has already been played.
+The terminal starts the game: `/wargame <scenario>` in a tab, as the next section says.
 
 ## The `matrix-game` method
 
@@ -159,6 +164,51 @@ for a reason that still stands fails again the same way.
 
 ## The referee in the terminal
 
-The referee today is a person with no seat in the terminal: the loop, the rulings and the log
-are built, and the step that hands you the table and takes your ruling lines is the next one,
-being written now. When it lands it gets its own section here.
+`/wargame <scenario>` starts a game in the tab that asked for it; `<scenario>` is a stem under
+`wargames/` — `strait`, `grid`, `berlin-1961` — or the path of a scenario file in the
+workspace, at most 256 KiB of it. The card it commits names the game, its sides, its turns and
+its cap, and says the two things a person starting a game should read: that after each turn it
+asks you to rule, with the shape of a ruling line, and that starting the game is your approval
+to spend — its sides run until the turns are out or they reach the cap. A second
+`/wargame` in a tab that already has a game running is refused until `/game end` ends the
+first.
+
+Each turn arrives as a table in the transcript: a row a move, with the move's number, its side,
+its intent and its argument, and its ruling with the reason beside it; a move still waiting says
+so in its ruling column, and a side that filed no move is named under the table. While a table
+waits, the next line you send is a ruling and not a prompt — it goes to the game, and nothing
+reaches the model — and the status line under the input box says so:
+`awaiting your ruling (2 left): <n> ok|part|fail - reason`, one a line. A line that is not a
+ruling is refused with the line named, and the game keeps waiting.
+
+`/game` has four actions over the game the tab is playing:
+
+- `/game auto` hands every table from here on to the white cell: a leaf that rules each move
+  still waiting through its one ending tool, `rule`. When it comes up short twice, `auto` stands
+  down and the table is yours again, with the reason it gave up on the line.
+- `/game end` stops the game where it stands: the sides' runs in flight are cancelled, the log
+  is written with the moves there are, and no after-action runs. The line says all three.
+- `/game log` shows the moves so far, a table a turn, or, once the game has ended, the file its
+  log is in.
+- `/game export <file>` writes the rendered log of an ended game to a path in the workspace.
+
+When a game plays out, the line it closes with says why it stopped, how many turns it played
+and what they spent, where the log went, and how many of the after-action's indicators became
+watches.
+
+## The `white-cell` and `cyber-tabletop` methods
+
+Two of the compiled-in methods belong to the game ([docs/SKILLS.md](SKILLS.md) carries each in
+full). `white-cell` is the referee's own method: a ruling is about the move as argued — `ok`
+for a move the givens carry, `part` for one that could happen but overreaches, with the part
+named, `fail` for one that breaks a `cannot` or is not a move at all — one reason a ruling, and
+one only, in words a reader can check against the table. A referee does not play: it never says
+what a side should have done instead, it scores no side, and it does not improve a failed move.
+It is the method the `/game auto` leaf runs under, and the ground truth of a scenario reaches
+the white cell alone — no side and no log ever sees it.
+
+`cyber-tabletop` is how a side argues a move in a cyber tabletop such as `grid`, on the
+fictional system the scenario gives: the technique named by its ATT&CK identifier, the
+telemetry it would leave where the givens say sensors hold it, the control that meets it or the
+gap it leaves open, and what an analyst would see. No exploit code, no command to run, no real
+host and no real target; what the tabletop did not catch is not therefore possible.

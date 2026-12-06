@@ -3,7 +3,7 @@
 [![CI](https://github.com/alex-egger/refinery/actions/workflows/ci.yml/badge.svg)](https://github.com/alex-egger/refinery/actions/workflows/ci.yml)
 
 A coding-agent harness in Rust, built to run on your own machine first: a Ratatui terminal UI over
-a streaming multi-turn agent, seventy-four workspace-sandboxed native tools, and git-worktree-native
+a streaming multi-turn agent, seventy-six workspace-sandboxed native tools, and git-worktree-native
 swarms whose work lands on your branch only after passing a verified merge queue. An API key is
 optional. With none, the model runs on your hardware and nothing leaves the machine.
 
@@ -63,28 +63,33 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## Specialists, skills and memory
 
-- **Thirty-nine specialists, one call away.** `delegate_task` takes a role, and thirty-nine of
+- **Forty specialists, one call away.** `delegate_task` takes a role, and all forty of
   them are read-only analysts: `analyst`, `quant`, `osint`, `defense`, `cyber`, `drone`,
   `manufacturing`, `hardware`, `geopolitics`, `legal`, `cfo`, `collector`, `missile`,
   `industry`, `loitering`, `hunter`, `aerial`, `maritime`, `air_supremacy`, `land`,
   `surveillance`, `counterintel`, `logistics`, `infrastructure`, `defensive`, `radar`, `sonar`,
   `stealth`, `rust`, `python`, `small_arms`, `munitions`, `tactics`, `aerospace`, `kill_chain`,
-  `build_chain`, `arsenal_os`, `incentives` and `first_principles`. Each comes with its own
-  method and its own tools. The cyber specialist reads a host's DNS, certificate and headers,
-  and runs `nmap`, `nuclei` or `semgrep` when one is on the machine, on a host you named and
-  with every command waiting for your `y`. The defense specialist opens a budget book and names
-  the page; the hardware engineer opens a datasheet and a bill of materials; the CFO strategist
-  ties a ledger out before naming a runway; the legal analyst reads a contract against itself
-  and says at the top when it needs a lawyer. A specialist works from public sources, keeps what
+  `build_chain`, `arsenal_os`, `incentives`, `first_principles` and `blue_team`. Each comes with
+  its own method and its own tools. The cyber specialist reads a host's DNS, certificate and
+  headers, and runs `nmap`, `nuclei` or `semgrep` when one is on the machine, on a host you
+  named and with every command waiting for your `y`. The blue-team analyst reads the machine
+  refinery is running on, layer by layer, for what should not be running, listening or starting
+  on its own — changing nothing, reaching no network, and never calling the machine clean
+  ([docs/HOST_AUDIT.md](docs/HOST_AUDIT.md)). The defense specialist opens a budget book and
+  names the page; the hardware engineer opens a datasheet and a bill of materials; the CFO
+  strategist ties a ledger out before naming a runway; the legal analyst reads a contract against
+  itself and says at the top when it needs a lawyer. A specialist works from public sources,
+  keeps what
   it fetched as sources it can cite, and puts a source next to every claim. The weapons-adjacent
   methods hold their own lines: nothing designs or improves a weapon, and the missile,
   loitering-munitions and munitions methods refuse anything past the depth of a published fact
   sheet.
 - **Skills: a method, loaded when a task calls for it.** A skill is a folder with a `SKILL.md`: two
-  lines of front matter, then the method. Forty-one come compiled in — a method a specialist,
+  lines of front matter, then the method. Forty-five come compiled in — a method a specialist,
   from data analysis to a production line's OEE, a contract's clauses, a company's runway and a
-  radar's range equation, plus `budget-walk` for a justification book and `matrix-game` for
-  arguing a move in a wargame — and a folder in
+  radar's range equation, plus `budget-walk` for a justification book, `matrix-game` for
+  arguing a move in a wargame, `white-cell` for ruling one, `cyber-tabletop` for arguing a move
+  in a cyber tabletop and `red-team` for attacking a plan of yours — and a folder in
   `~/.config/refinery/skills/` or `.refinery/skills/` in a project adds your own. The prompt
   carries only their names and a line each; `skill load` puts the whole method into the
   instructions, and a delegated task names the skills it starts with.
@@ -132,6 +137,22 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   source that states it, never inferred. `/dossier <name>` draws the neighbourhood on screen;
   `/dossier export` writes a table and a Mermaid graph; an entity leaves only with the number of
   the source it was added from.
+- **The referee in the terminal.** `/wargame <scenario>` starts a game in your tab: the moves
+  draw as a table, and while one waits for a ruling the next line you send is the ruling and not
+  a prompt — `<n> ok|part|fail - reason`, one a line — or `/game auto` hands the table to a
+  white-cell leaf that rules as argued and stands down when it comes up short twice.
+- **A red team of your own plan.** `/redteam <file | text>` runs four stances against it in
+  parallel — the adversary, the assumptions, the effects, the steelman — and a synthesis ranks
+  their critiques into `redteam/<slug>.md`, a claim a line with its source and what would answer
+  it; the leaves argue and do not execute.
+- **A decision weighed.** `/decide <question>` runs a draft leaf, then a challenge and a score
+  at the same time, shows the weighted totals and writes `decisions/<slug>.md`; every score
+  carries its reason, a pair nobody scored is never read as a zero, and the line the answer ends
+  on is that a score is an argument written down, not a measurement.
+- **A look at your own machine.** `host_audit` reads it in ten layers — what listens, what
+  runs and from where, what starts by itself, what changed lately — changing nothing, never
+  running `sudo`, reaching no network and printing no secret; it is the machine telling on
+  itself, and no run of it calls a machine clean. [docs/HOST_AUDIT.md](docs/HOST_AUDIT.md)
 
 ## Under the hood
 
@@ -145,8 +166,8 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery.** Finished task branches are merged into a staging worktree, verified with
   `fmt`/`check`/`test`, bisected on failure, journaled, and fast-forwarded only from a clean host.
-- **One Rust crate, no `unsafe`.** Edition 2024, on tokio, 134k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,056 tests, and CI runs the gate on Linux,
+- **One Rust crate, no `unsafe`.** Edition 2024, on tokio, 145k lines. The only C in the build is
+  `ring` and the copy of SQLite that comes with sqlx. 1,146 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
@@ -157,13 +178,14 @@ The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge'
 Measured on one laptop: AMD Ryzen AI 9 HX 370, 12 cores / 24 threads, Linux, and the CPU alone for
 every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a recorded run.
 
-- **6 ms to start, 13 MB of memory.** `refinery swarm health` starts, reads its state and exits
-  in about six milliseconds (median of 30 warm runs), and peaks at 12.5 MiB. The release binary is
-  50 MB.
-- **The harness stays out of a tool call's way.** Mounting the tool registry took 85 µs in the recorded bench run,
-  reading an 83 KB file 0.33 ms, a grep at its cap of 200 matches 0.6 ms, pruning a 400-message
-  history 0.54 ms, and a search over a thousand saved notes 0.54 ms. `refinery bench` times these
-  and nine more on your own tree, with no model and no key:
+- **5 ms to start, 14 MB of memory.** `refinery swarm health` starts, reads its state and exits
+  in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The release binary is
+  59 MB.
+- **The harness stays out of a tool call's way.** Mounting the tool registry took 184 µs in the recorded bench run,
+  reading the largest file 0.29 ms, a grep at its cap of 200 matches 0.7 ms, pruning a 400-message
+  history 0.55 ms, a search over a thousand saved notes 0.55 ms, and a search over a thousand
+  stored pages 0.62 ms. `refinery bench` times these
+  and eight more on your own tree, with no model and no key:
 
   ```bash
   cargo run --release --locked -- bench
@@ -255,8 +277,11 @@ This is an early project and these are real:
 - **Screening is not a clearance.** `sanctions_check` answers match, possible match or no match
   against the lists it names, and never "cleared"; a list it did not read is named as not read.
 - **A game is not a forecast.** A wargame's sides argue from the givens a scenario states, and
-  unless the scenario says otherwise they are one model arguing with itself; the referee is a
-  person, and the check on all of it.
+  unless the scenario says otherwise they are one model arguing with itself; the referee is you,
+  or with `/game auto` a leaf that rules the move as argued, and the check on all of it is you.
+- **The host audit is the machine telling on itself.** A compromise at the kernel level can hide
+  from every check a machine makes of itself, and no run of `host_audit` calls a machine clean;
+  what it finds, you decide on.
 - **A feed is what receivers heard.** `flight_track` and `ship_track` show what ADS-B and AIS
   receivers reported: an aircraft or a vessel out of range of every receiver, or transmitting
   nothing, is not in the picture, and each feed's terms travel with the answer.
@@ -266,8 +291,9 @@ This is an early project and these are real:
 
 - [Architecture and module map](docs/ARCHITECTURE.md)
 - [Native tool suite and the `LINE#HASH` protocol](docs/TOOLS.md)
-- [Research and analysis: the sources, the citations, the lookups, watch, ACH, the dossier](docs/ANALYSIS.md)
-- [Wargames: the scenario, the loop, the log](docs/WARGAMES.md)
+- [Research and analysis: the sources, the citations, the lookups, watch, ACH, the dossier, the red team, a decision weighed](docs/ANALYSIS.md)
+- [Wargames: the scenario, the loop, the log, the referee in the terminal](docs/WARGAMES.md)
+- [The host audit: the machine read layer by layer](docs/HOST_AUDIT.md)
 - [Swarms, ProofPatch, Loop Lab, and the headless JSON facade](docs/SWARM.md)
 - [TUI: keybindings, commands, and request resilience](docs/TUI.md)
 - [Configuration](docs/CONFIGURATION.md)

@@ -143,12 +143,19 @@ never prints one, and what a tool says back names a key by its name and has the 
 interval_minutes = 15   # how often the loop runs the watches that are due, while the TUI is open; 0 turns the tick off
 
 [wargame]
-max_cost_usd = 1.0      # what a game runs to; it stops at the cap and says so. A scenario may name its own
+max_cost_usd = 1.0      # what a game runs to by default; it stops at the cap and says so. A scenario may name its own
 ```
 
 There is no daemon behind `[watch]`: the watches run while the TUI is open, on the tick, and
-nothing runs while refinery is closed. [docs/ANALYSIS.md](ANALYSIS.md) covers the watches and
-[docs/WARGAMES.md](WARGAMES.md) the cap.
+nothing runs while refinery is closed. [docs/ANALYSIS.md](ANALYSIS.md) covers the watches.
+
+The TUI reads `[wargame] max_cost_usd` once, when the session starts, and holds it as the
+default cap of a game: `/wargame <scenario>` in a tab runs its sides until the turns are out or
+they reach that figure, and a scenario that names a `max_cost_usd` of its own overrules it. The
+card the command commits shows the cap that will be spent against, because starting the game is
+the approval to spend it. A game that reaches the cap stops there and says so, in the transcript
+and in the log's own line. [docs/WARGAMES.md](WARGAMES.md) is the page for the game; a watch a
+decision point or a finished wargame makes runs on the same tick as your own.
 
 ## Drawing an image
 

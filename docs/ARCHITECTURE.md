@@ -11,7 +11,7 @@ src/
     ├── agent.rs               # Interactive Tokio `select!` loop, prompt queue, TUI frame driver & bounded shutdown
     ├── agent/
     │   ├── commands.rs        # Slash/:ex dispatcher (help, status, model, budget, tasks, swarm, …)
-    │   ├── commands/          # Command handlers: ach, budget, compaction, dossier, help, memory, parsing, paste, permissions, skills, sources, status, summary, tasks, watch
+    │   ├── commands/          # Command handlers: ach, audit, budget, compaction, decide, dossier, game, help, memory, parsing, paste, permissions, redteam, skills, sources, status, summary, tasks, wargame, watch
     │   ├── event_loop.rs      # The session loop's arms: MCP toggles, skill rebuilds, the watch tick
     │   ├── turn.rs            # Streaming multi-turn state machine with `429` backoff & step recovery
     │   ├── turn/              # Stream, rate-limit and tool-step recovery helpers
@@ -46,11 +46,13 @@ src/
     │   ├── escalate.rs        # Worker `escalate_blocker` tool & structured escalation records
     │   ├── formulas.rs        # Built-in Convoy templates (`recon-plan-execute`, …)
     │   └── witness.rs         # Deterministic stall/loop detection for subagents
-    ├── wargame.rs / wargame/  # The matrix game: `scenario.rs`, `briefing.rs`, `engine/` (the state machine, the ruling parser, a side's run, the after-action leaf), `tools.rs` (`make_move`), `log.rs`, `cli.rs`
+    ├── wargame.rs / wargame/  # The matrix game: `scenario.rs`, `briefing.rs`, `engine/` (the state machine, the ruling parser, a side's run, the white cell, the after-action leaf), `tabs.rs` (the game a tab holds, and the white-cell hand-off), `tools.rs` (`make_move`, `rule`), `log.rs`, `cli.rs`
     ├── skills.rs              # Skills: the built-ins, the user's and a workspace's; the index in the prompt, and the `skill` tool
     ├── prompt_invariant.rs    # The guard: a prompt names only tools the configuration that ships it exposes
-    ├── memory/                # One SQLite file: `notes.rs`, `ledger.rs`, `sources.rs`, `cite.rs`, `watches.rs`, `ach.rs`, `dossier.rs`, `games.rs`, `source_tools.rs`, `tools.rs`, `cli.rs`
-    ├── tools.rs               # `ToolRegistry` mounting 74 native tools + dynamic MCP tools; `ROOT_NATIVE_TOOL_NAMES` is the list
+    ├── memory/                # One SQLite file: `notes.rs`, `ledger.rs`, `sources.rs`, `cite.rs`, `watches.rs`, `ach.rs`, `dossier.rs`, `decisions.rs`, `games.rs`, `source_tools.rs`, `tools.rs`, `cli.rs`
+    ├── redteam.rs / redteam/  # `/redteam`: the stances, the target, the job, the report and its card
+    ├── decide.rs / decide/    # `/decide`: the draft, challenge and score leaves, the report, the slug
+    ├── tools.rs               # `ToolRegistry` mounting 76 native tools + dynamic MCP tools; `ROOT_NATIVE_TOOL_NAMES` in `tools/registry.rs` is the list
     ├── tools/
     │   ├── workspace.rs       # Canonical sandboxing, `LineAnchor`/`LineHash`, & `VerificationTracker`
     │   ├── fs_read.rs         # `read_directory` and `read_file` (`ranges`, `tail`, `symbol`)
@@ -76,6 +78,8 @@ src/
     │   ├── permissions/       # The approval classes: `classes.rs` holds `CLASS_TABLE` and `VERBS`
     │   ├── tool_pack.rs       # The tool packs: which native tools each role is given; `mount_tool`
     │   ├── delegate.rs + delegate/  # `delegate_task`: the background subagent pool, briefed runs, its roles and their skills
+    │   ├── decide.rs + decide/  # `decide`: a decision weighed in the memory file, one action at a time
+    │   ├── host_audit.rs + host_audit/  # `host_audit`: this machine read layer by layer, read-only, one layer a file
     │   └── tests_workflow.rs  # End-to-end RAII sandbox integration tests across the tool suite
     ├── tui.rs                 # `InlineTui`: fixed inline viewport, bottom-anchored window, `insert_before` scrollback
     └── tui/
@@ -86,6 +90,7 @@ src/
         ├── mascot.rs          # Ember, the salamander on the window's top rule: a half-block sprite, her crest the status light
         ├── render.rs          # Live region rows, Markdown, JSON/`LINE#HASH` formatters, & cell row wrapping
         ├── scrollback.rs      # Transcript blocks (`commit_*`): prompt, tool call, result, note, footer
+        ├── game.rs            # A wargame in the transcript: the turn's table, the ask for a ruling, the lines that open and close a game
         ├── state.rs           # `Verbosity`, `TurnUiState`, and `StatusSnapshot` models
         ├── theme.rs           # One-accent slate palette, 1/8th-block bars, & the Markdown style sheet
         └── workbench/         # Tabs, command palette, ops drawer (`workbench.rs`) & per-tab transcript buffers

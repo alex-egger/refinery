@@ -43,8 +43,8 @@ or `/permissions reset`. A tool's own answer wins over the one for its class.
 
 | Class | Asks before | Tools |
 | :--- | :--- | :--- |
-| `read` | reading the workspace | `read_directory`, `read_file`, `file_outline`, `code_context`, `grep`, `inspect_crate`, `find_symbol`, `ast_query`, `workspace_diff`, `pdf_read`, `csv_profile`, `spc_chart`, `image_read`, `xlsx_read`, `skill`, `recall`, `source_search`, `source_open`, `library_search`, `dossier_query`, `ioc_extract`, `email_headers` |
-| `write` | changing a file | `create_directory`, `write_file`, `append_file`, `patch_lines`, `move_file`, `delete_file`, `refactor_rename`, `checkpoint_workspace`, `pdf_write`, `image_gen`, `cargo_fmt`, `commit_host_patch`, `remember`, `library_add`, `ach`, `dossier_add`, `dossier_link` |
+| `read` | reading the workspace | `read_directory`, `read_file`, `file_outline`, `code_context`, `grep`, `inspect_crate`, `find_symbol`, `ast_query`, `workspace_diff`, `pdf_read`, `csv_profile`, `spc_chart`, `image_read`, `host_audit`, `xlsx_read`, `skill`, `recall`, `source_search`, `source_open`, `library_search`, `dossier_query`, `ioc_extract`, `email_headers` |
+| `write` | changing a file | `create_directory`, `write_file`, `append_file`, `patch_lines`, `move_file`, `delete_file`, `refactor_rename`, `checkpoint_workspace`, `pdf_write`, `image_gen`, `cargo_fmt`, `commit_host_patch`, `remember`, `library_add`, `ach`, `decide`, `dossier_add`, `dossier_link` |
 | `run` | running a command, a build, tests, or another agent | `shell`, `cargo_check`, `cargo_test`, `cargo_verify`, `delegate_task`, `swarm_orchestrate`, `escalate_blocker` |
 | `network` | reaching the network | `web_fetch`, `docs_search`, `web_search`, `wayback_fetch`, `wayback_lookup`, `feed_read`, `watch`, `dns_lookup`, `tls_cert`, `http_headers`, `rdap_lookup`, `cert_history`, `host_profile`, `ioc_check`, `sanctions_check`, `contract_lookup`, `congress_search`, `govinfo_search`, `crs_search`, `attack_lookup`, `advisory_lookup`, `case_lookup`, `country_profile`, `datasheet_lookup`, `edgar_filing`, `flight_track`, `ship_track`, `sam_lookup` |
 
@@ -161,6 +161,49 @@ told that it has not seen the image.
 Prices, configuration and the engine's platform builds are in
 [CONFIGURATION.md](CONFIGURATION.md).
 
+## A game you referee
+
+`/wargame <scenario>` starts a game in this tab — a stem under `wargames/` (`strait`, `grid`,
+`berlin-1961`) or the path of a scenario file in the workspace. The card it commits names the
+game, its sides, its turns and its cap, and says that starting the game is your approval to
+spend. Each turn arrives as a table: a row a move, with its number, its side, its intent and its
+argument, and its ruling beside it; a move still waiting says so, and a side that filed nothing
+is named under the table. While a table waits, the next line you send is a ruling and not a
+prompt — it goes to the game, and nothing reaches the model — and the status line under the
+input box carries the hint: `awaiting your ruling (2 left): <n> ok|part|fail - reason`, one a
+line. A line that is not a ruling is refused with the line named, and the game keeps waiting.
+
+`/game auto` hands every table from here on to a white-cell leaf whose one ending tool is
+`rule`; when it comes up short twice, `auto` stands down and the table is yours again, with the
+reason on the line. `/game end` stops the sides, writes the log with the moves there are, and
+runs no after-action — the line says all three. `/game log` shows the moves so far, a table a
+turn, or the file the log went to once the game has ended. `/game export <file>` writes that
+log to a path in the workspace. When a game plays out, the line it closes with says why it
+stopped, what it played, what it spent, where the log went and how many of its indicators
+became watches. [docs/WARGAMES.md](WARGAMES.md) has the whole of it.
+
+## Three background jobs
+
+`/redteam <file | text>` commits one line — the target, and where the report will go — and
+starts four leaves in the background, one stance each. When they are done a card lands with the
+report's path, `redteam/<slug>.md`, and the ranked claims, strongest first, five of them, one a
+line. A stance that failed is named in the report, which is written whatever the others said.
+
+`/decide <question>` commits its line and runs three leaves: `decide-draft` opens the decision
+and names the options and the criteria, `decide-challenge` files the risks and the decision
+points, and `decide-score` scores every option against every criterion with its reason. The
+card carries the report's path, `decisions/<slug>.md`, and the ranking, one line an option,
+highest first; an option nobody scored a pair for is named as unscored, and a leaf that failed
+is named at the end.
+
+`/audit [layer…] [question]` commits its card before the work starts: that it reads this
+machine, that what it reads goes to the model on this tab so a local model keeps it here, which
+layers the run starts at, and what it costs at most — two dollars in forty turns. The words
+that name a layer are where the run starts, and the rest travel as its question. When the run
+ends, the card is the report's path, `audits/<date>-<hostname>.md`, and its first lines.
+[docs/HOST_AUDIT.md](HOST_AUDIT.md) is the page for what the audit reads and what it can never
+show.
+
 ## Modal Keybindings
 
 | Mode / Key | Action |
@@ -202,7 +245,7 @@ Prices, configuration and the engine's platform builds are in
 | `/context` (`/tokens`) | — | Inspect context tokens, system prompt & tool schema costs, message distribution, tombstone/folded counts, largest contributors, and watermark limits |
 | `/tab new [title]` · `/tabnext [n]` · `/tabprev [n]` · `/tab switch <id>` · `/tabs` · `/tabclose [id]` | `:tabe`, `:tabn`, `:tabp`, `:tabl` | Create, switch, list, and safely close concurrent tabs (see above) |
 | `/clear` (`/reset`) | `:clear` | Clear conversation history (`:d` clears only the composer draft) |
-| `/swarm` · `/convoy` · `/refinery` | — | Configure swarms, inspect/pause/resume per-Convoy supervisor, create/inspect/dispatch Convoys, run the Refinery |
+| `/swarm` · `/convoy` · `/refinery` | — | Configure swarms, inspect/pause/resume per-Convoy supervisor, create/inspect/dispatch Convoys (`/convoy list`, `/convoy show <id>`), run the Refinery |
 | `/escalations` · `/worktrees` | — | Review blockers and managed Git worktrees (`/worktrees prune` is Mayor-only) |
 | `/tasks [cancel <id>]` (`:tasks`) | — | List or cancel delegated subagents |
 | `/skills` | — | The skills installed, by source, and which of them are loaded ([docs/SKILLS.md](SKILLS.md)) |
@@ -211,6 +254,14 @@ Prices, configuration and the engine's platform builds are in
 | `/watch [run [name]]` | — | The watches, when each is next due; `run` reads what is due now, or one watch by name, and shows what is new ([docs/ANALYSIS.md](ANALYSIS.md)) |
 | `/ach [rate <matrix> <evidence> <hypothesis> <score> [note]]` | — | The latest competing-hypotheses matrix, drawn with the leader marked; `rate` overrides a rating ([docs/ANALYSIS.md](ANALYSIS.md)) |
 | `/dossier <name>`, `/dossier export <file>.md [<name>]`, `/dossier remove <name> <[S#]>` | — | The neighbourhood of an entity, drawn in box characters; the dossier written out as Markdown with a Mermaid graph; an entity removed, only with its source's number ([docs/ANALYSIS.md](ANALYSIS.md)) |
+| `/redteam <file \| text>` | — | A red team of a file of the workspace or of the text as given: four stances argue in the background, the report lands as a card with its path and its five highest-ranked claims ([docs/ANALYSIS.md](ANALYSIS.md)) |
+| `/decide <question>` | — | A decision run in the background: a draft leaf, then a challenge and a score, the totals shown and `decisions/<slug>.md` written ([docs/ANALYSIS.md](ANALYSIS.md)) |
+| `/audit [layer…] [question]` | — | The host audit, as a background job on the `blue_team` specialist; the report lands in `audits/<date>-<hostname>.md` ([docs/HOST_AUDIT.md](HOST_AUDIT.md)) |
+| `/wargame <scenario>` | — | Start a game in this tab, and you rule it; `<scenario>` is a stem under `wargames/` or a scenario file's path ([docs/WARGAMES.md](WARGAMES.md)) |
+| `/game auto` · `/game end` · `/game log` · `/game export <file>` | — | Hand the tables to a white-cell leaf, end the game where it stands, show the moves so far, write the ended log to a workspace path ([docs/WARGAMES.md](WARGAMES.md)) |
+| `/budget` (`/b`, `/limits`) | — | What this session may spend: the turn and session caps, and the spend against them |
+| `/queue` | — | The prompts queued behind a streaming turn |
+| `/verify [clippy] [filter]` | — | Run `cargo verify` (fmt + check + test) over the workspace now |
 | `/usage` | — | What this run's model calls took, how each agent's tool calls ended, and what was refused |
 | `/q` (`/quit`, `/exit`) | `:q`, `ZQ` | Exit the harness and print session token/cost summary |
 

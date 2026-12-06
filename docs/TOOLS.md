@@ -1,6 +1,6 @@
 # Native tool suite and the LINE#HASH protocol
 
-Seventy-four native tools are mounted in the root registry, a tool a file or a directory under
+Seventy-six native tools are mounted in the root registry, a tool a file or a directory under
 `src/loop_v1/tools/`, and the module doc of `tools.rs` lists them by module. Mounting is not
 exposure: the active profile narrows what a session's model sees, and the model on this machine
 keeps its seven.
@@ -33,7 +33,7 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
    - **Automatic Verification Gate**: Mutations to `.rs` / `Cargo.toml` files mark the workspace unverified (surfaced in tool outputs and as `▲ N unverified` on the TUI status line) and automatically trigger a verification pass if a turn concludes with unverified build edits.
 5. **Context Window & Token Optimization**:
    - **Intelligent Tombstoning (`agent/prune.rs`)**: Automatically prunes stale/superseded `read_file` outputs when files are read or modified again, tombstones failed edit traces once resolved by a subsequent successful edit, and compacts stale `grep` searches to prevent dead-weight context.
-   - **Minimized Tool Schemas**: Stripped redundant prompt boilerplate from all 74 native tools to save thousands of tokens on every LLM turn.
+   - **Minimized Tool Schemas**: Stripped redundant prompt boilerplate from all 76 native tools to save thousands of tokens on every LLM turn.
    - **MCP starts off**: No MCP process is spawned at launch. `/mcp` lists the configured servers and which are on; `/mcp on [server|*]` connects them at a safe turn boundary (an alias, `/mcp discover`, still works), reusing their real schemas, merging them deterministically, and rebuilding the active agent; `/mcp off [server|*]` stops them again. To connect servers during boot instead, set `[mcp] lazy = false`. The servers themselves come from `mcp_servers` in the config, or the built-in set when it is omitted.
    - **Bounded model I/O**: `read_file` and `file_outline` cap batches at 12 targets, `grep(compact=true)` returns reusable `LINE#HASH` anchors, narrow `code_context` defaults to definitions, and patch previews return only fresh changed-line anchors.
    - **Revision-aware edits**: `read_file` exposes a full-content `rev`; `patch_lines(expected_rev=...)` rejects stale source before writing and reports old→new revisions, including rollback identity. Successful full verification records `source_rev`; integration status compares it with current source and reports `current`, `stale`, `pending`, or `unrecorded`.
@@ -43,7 +43,7 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
    - **Safe host landing**: after an explicit user request, root-only `commit_host_patch` runs full verification, saves a full checkpoint, rechecks the verified source fingerprint immediately before commit, and commits only the active workspace without stashing or resetting unrelated state.
    - **Subagent usage visibility**: JSON and text reports expose resolved role/model, prompt/completion/cached tokens, provider-cost availability, turns, and budget stop reasons. New delegations default to concise summaries; `delegate_task(action=result)` retrieves full output by default, while `summary_only=true` requests a compact result.
 6. **Delegation and the swarm** (the tools' procedures are [docs/SWARM_RUNBOOK.md](SWARM_RUNBOOK.md)'s):
-   - `delegate_task`: A background subagent under a role — `research`, `polecat` (alias `engineer`), the two leads, or one of the thirty-nine specialists — with its own tool pack, method and budget.
+   - `delegate_task`: A background subagent under a role — `research`, `polecat` (alias `engineer`), the two leads, or one of the forty specialists — with its own tool pack, method and budget.
    - `swarm_orchestrate`: The Convoy surface: create, dispatch, list, show, refinery, escalations, worktrees, config, health.
    - `escalate_blocker`: A worker's way to stop its turn with a structured blocker instead of guessing. Mounted on every child sandbox, never on the host server.
    - `commit_host_patch`: Root-only, after an explicit ask: verified, checkpointed, host-only commit.
@@ -72,6 +72,7 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
    - `library_add`, `library_search`: A PDF, Word, PowerPoint, spreadsheet, text or Markdown file of the workspace kept as a source, a page, slide or sheet at a time, and the search over what is kept.
 10. **Analysis in the file** ([docs/ANALYSIS.md](ANALYSIS.md)):
    - `ach`: The analysis of competing hypotheses: `open` a matrix over a question, add `evidence` a row at a time — no row without the stored source it stands on — `rate` a cell from 2 very inconsistent to -2 very consistent, and `show` totals each hypothesis's inconsistencies.
+   - `decide`: A decision weighed and kept in the file: `open` a question with its options, `criterion` a criterion with its weight, `score` an option against a criterion from 1 to 5 — never without the reason — `risk` a line of the register with its likelihood, impact and mitigation, `decision_point` for what would reopen the decision (one of them can become a search watch named for the decision), and `show` for the weighted totals, the matrix, the register and the points. A pair nobody scored is left out of the totals, never read as a zero. It refuses a score without a reason, an option or a criterion the decision does not hold, and a second decision for a question already kept.
    - `dossier_add`, `dossier_link`, `dossier_query`: Entities and relations, each tied to the stored source that states them; a query walks from a name and answers with what the kept sources say.
 11. **Who a name, a network and an address are**: three tools that read what a name publishes about itself, and three that read who it is registered to. Each is a `network` call at the approval gate; each answer says which source gave it.
    - `dns_lookup`: A domain's A, AAAA, MX, TXT, NS, SOA, CAA or SRV records (a summary of six by default), or the name behind an IP (`PTR`). `resolver` names one in place of the system's.
@@ -87,7 +88,9 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
    - `sanctions_check`: Whether a name is on OFAC's SDN list or the UN's consolidated list, both kept a day under the cache. It answers match, possible match or no match, and never "cleared", and says which lists it read.
    - `advisory_lookup`: One vulnerability by CVE id, or the known-exploited list by words, from NVD and CISA KEV.
    - `attack_lookup`: MITRE ATT&CK for Enterprise by technique id or by words, from its STIX bundle, read once into a small index. It describes behaviour; it does not say who acted.
-13. **The public record**: federal awards, bills, government documents, reports, filings and cases. Each answer says which source and when, and ends with the address to fetch for a citation.
+13. **The machine reads itself** ([docs/HOST_AUDIT.md](HOST_AUDIT.md)): one tool, read-only, and never a proof that anything is clean.
+   - `host_audit`: This machine read, layer by layer, for what should not be running, listening or starting on its own. Actions `listeners`, `processes`, `persistence`, `accounts`, `boot`, `logins`, `changes` (with `days`, 1 to 30, three by default), `trust`, `packages`, and `summary` for the flags of the quick layers in one answer. It reads `/proc` and the filesystem where it can and otherwise runs one of eight system commands by absolute path in a cleared environment. It changes nothing, never runs `sudo`, reaches no network, and never prints a secret. It is the machine telling on itself, and no run of it calls a machine clean; what it reads goes to the model that called it, so a local model keeps it on the machine. On macOS and Windows every action names the `shell` command that does the same, and stops.
+14. **The public record**: federal awards, bills, government documents, reports, filings and cases. Each answer says which source and when, and ends with the address to fetch for a citation.
    - `contract_lookup`: US federal contracts and orders by recipient, agency, NAICS code or fiscal year, from USAspending.
    - `congress_search`: Bills from Congress.gov's v3 API, matched here on titles.
    - `govinfo_search`: The Government Publishing Office's documents, by keyword and optionally by collection.
@@ -97,11 +100,11 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
    - `country_profile`: A country's public indicators from the World Bank, six years with the year each value was measured; an indicator that stopped is shown as stopped, never as zero.
    - `datasheet_lookup`: A part's datasheet: the search finds it, page 1 is shown as the maker wrote it, and the whole PDF is kept as a source.
    - `sam_lookup`: SAM.gov's opportunities, registrations and exclusions, with a key and a budget: at most eight calls a day of its own, answers cached a day, and a refusal that says what is left. No exclusion found is not a clearance.
-14. **The feeds**: what public receivers broadcast, around a place.
+15. **The feeds**: what public receivers broadcast, around a place.
    - `flight_track`: The aircraft ADS-B receivers reported around a point, or one by its callsign or transponder address: position, altitude, speed, course and the age of the report. adsb.fi answers by default, OpenSky second.
    - `ship_track`: The vessels AIS receivers reported, in a bounding box or one by its MMSI, with its track when asked. Open Waters AIS answers by default, Digitraffic for the Baltic.
    - Both answers say which feed answered and when, and that a feed is what receivers heard, not a complete picture.
-15. **Skills and notes**:
+16. **Skills and notes**:
    - `skill`: `list` names the skills installed, `load <name>` puts a whole method into the instructions from the next turn, and `read <name> <path>` opens one file from inside the skill's folder. [docs/SKILLS.md](SKILLS.md)
    - `recall`, `remember`: The model's side of the notes kept in one SQLite file between sessions. [docs/MEMORY.md](MEMORY.md)
 

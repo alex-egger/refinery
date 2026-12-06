@@ -3,8 +3,9 @@
 One SQLite file, `memory.db`, in your data directory: `~/.local/share/refinery` on Linux (or
 `$XDG_DATA_HOME/refinery`), `~/Library/Application Support/refinery` on macOS,
 `%LOCALAPPDATA%\refinery` on Windows. It holds the notes, the ledger, the sources, and what the analysis tools record: the watches and
-what they have seen, the competing-hypotheses matrices, the dossier's entities and relations, and
-the games that have been played. [docs/ANALYSIS.md](ANALYSIS.md) covers those four, and
+what they have seen, the competing-hypotheses matrices, the dossier's entities and relations,
+the decisions `/decide` weighs, and
+the games that have been played. [docs/ANALYSIS.md](ANALYSIS.md) covers those, and
 [docs/WARGAMES.md](WARGAMES.md) the games. In brief:
 
 - **Notes.** What the model chose to keep for a later session: a decision that was made, how
@@ -198,6 +199,22 @@ The shell command's exit code is nonzero when the report does not hold. The chec
 not on truth: a quotation that is in its source can still be made to support a claim it does not
 support.
 
+## Decisions
+
+`/decide` weighs a decision in the file, and what it weighs stays there: the question and the
+options as `open` held them, the criteria with their weights, one score per option and criterion
+with the reason it was given, the register of risks with their likelihood, impact and
+mitigation, and the decision points that would reopen it, each with the watch it became, if one
+was made ([docs/ANALYSIS.md](ANALYSIS.md) is the page for the run itself). The report a run
+writes, `decisions/<slug>.md` under the workspace, is drawn from the same weighing the `show`
+action reads, so the file on disk and the answer in the transcript cannot disagree; the tables
+are read again the next time the question is asked, and a question already kept is not opened
+twice.
+
+Nothing in a decision decides anything: a score is an argument written down with its reason, and
+not a measurement. A pair nobody scored is stored as no score at all, and every read of the
+decision leaves it out of the totals rather than counting it as a zero.
+
 ## What to know
 
 - **Times are UTC.** A note saved in the evening carries the next day's date.
@@ -212,8 +229,8 @@ support.
 - **A write that fails stops the recording for that run,** and the TUI says so once. Nothing of
   the run is lost: the agent goes on.
 - **`.sqlx/` is part of the source.** Every query is a `sqlx` macro, checked against the real
-  schema when the crate is built. The eighty-seven files under `.sqlx/` are what a build with no
-  database reads, and CI never opens one.
+  schema when the crate is built. The hundred and three files under `.sqlx/` are what a build
+  with no database reads, and CI never opens one.
   [docs/DEVELOPMENT.md](DEVELOPMENT.md) says how to regenerate them.
 
 ## Not here yet
@@ -223,12 +240,14 @@ of a prompt, and nothing ages one out. The ledger is a record, with no budget ti
 
 ## For development
 
-The tables are made by the six files under `migrations/`, applied when the file opens. The notes
+The tables are made by the seven files under `migrations/`, applied when the file opens. The notes
 are in `src/loop_v1/memory/notes.rs`, the ledger in `ledger.rs`, the sources in `sources.rs`, the
 citation check in `cite.rs`, the watches in `watches.rs`, the matrices in `ach.rs`, the dossier in
-`dossier.rs`, the games in `games.rs`, the tools for notes in `tools.rs` and for sources in
+`dossier.rs`, the decisions in `decisions.rs`, the games in `games.rs`, the tools for notes in
+`tools.rs` and for sources in
 `source_tools.rs`, `refinery memory` in `cli.rs`, and `/memory` with `/usage` in
-`src/loop_v1/agent/commands/memory.rs` and `/sources`, `/watch`, `/ach` and `/dossier` beside it.
+`src/loop_v1/agent/commands/memory.rs` and `/sources`, `/watch`, `/ach`, `/dossier`, `/redteam`,
+`/decide` and `/audit` beside it.
 
 No test opens the user's file. One that needs a store writes through `#[sqlx::test]` into its own
 database under `target/sqlx/`, or installs a store of its own; with none installed, `open()`
