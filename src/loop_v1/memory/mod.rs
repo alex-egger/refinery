@@ -14,6 +14,7 @@
 mod ach;
 mod cite;
 mod cli;
+mod dossier;
 // The games' rows are written by the engine and read by `refinery wargame`; the write half is
 // the TUI's `/game` step to reach, so its not-yet-called warnings are stilled at the module.
 #[allow(
@@ -33,6 +34,10 @@ pub(crate) use ach::AchMatrix;
 #[cfg(test)]
 pub(crate) use ach::{AchEvidence, AchHypothesis, AchRating};
 pub(crate) use cite::{Checked, check as check_citations};
+pub(crate) use dossier::{
+	DossierAdd, DossierLink, DossierQuery, Neighbour, Neighbourhood, RelationLine,
+	cited_number, resolve_entity,
+};
 pub(crate) use games::{
 	Analysis, BrokenAssumption, GameRow, Indicator, NewGame, NewMove, NewSide, RulingWord,
 	StoredMove, StoredSide,
@@ -42,6 +47,9 @@ pub(crate) use source_tools::{SourceOpen, SourceSearch};
 pub(crate) use sources::{NewSource, Origin, Source, Stored, Unit, blocks, pattern};
 pub(crate) use tools::{Recall, RecallArgs, Remember, recall_in};
 pub(crate) use watches::{Seen, Watch, WatchKind};
+// The rows a test builds a neighbourhood of; the lib itself never names them outside `dossier`.
+#[cfg(test)]
+pub(crate) use dossier::{DossierEntity, DossierRelation};
 
 use std::{
 	collections::HashMap,

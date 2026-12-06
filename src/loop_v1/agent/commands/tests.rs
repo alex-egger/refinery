@@ -316,6 +316,15 @@ mod parsing_tests {
 			parse_slash_command("/watch run coastguard"),
 			ParsedCommand::Watch("run coastguard")
 		);
+		assert_eq!(parse_slash_command("/dossier"), ParsedCommand::Dossier(""));
+		assert_eq!(
+			parse_slash_command("/dossier Ada Kernel"),
+			ParsedCommand::Dossier("Ada Kernel")
+		);
+		assert_eq!(
+			parse_slash_command("/dossier export report.md Ada Kernel"),
+			ParsedCommand::Dossier("export report.md Ada Kernel")
+		);
 		assert_eq!(
 			parse_slash_command("/tasks cancel 3"),
 			ParsedCommand::Tasks("cancel 3")

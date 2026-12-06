@@ -40,6 +40,7 @@ fn switchable(provider: Provider) -> String {
 mod ach;
 mod budget;
 mod compaction;
+mod dossier;
 mod help;
 mod memory;
 mod parsing;
@@ -163,6 +164,7 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Sources(arg) => sources::handle_sources_command(tui, arg).await?,
 		ParsedCommand::Ach(arg) => ach::handle_ach_command(tui, arg).await?,
 		ParsedCommand::Watch(arg) => watch::handle_watch_command(tui, arg).await?,
+		ParsedCommand::Dossier(arg) => dossier::handle_dossier_command(tui, arg).await?,
 		ParsedCommand::Status => status::handle_status_command(tui)?,
 		ParsedCommand::Tools => {
 			let mcp_label = if mcp_connected.is_empty() {
