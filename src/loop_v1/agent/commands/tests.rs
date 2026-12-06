@@ -330,6 +330,11 @@ mod parsing_tests {
 			parse_slash_command("/redteam docs/plan.md"),
 			ParsedCommand::Redteam("docs/plan.md")
 		);
+		assert_eq!(parse_slash_command("/decide"), ParsedCommand::Decide(""));
+		assert_eq!(
+			parse_slash_command("/decide build the fixture, or buy one?"),
+			ParsedCommand::Decide("build the fixture, or buy one?")
+		);
 		assert_eq!(
 			parse_slash_command("/tasks cancel 3"),
 			ParsedCommand::Tasks("cancel 3")

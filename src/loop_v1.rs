@@ -29,6 +29,7 @@ pub(crate) mod base64;
 pub mod bench;
 pub(crate) mod budget;
 pub(crate) mod clipboard;
+pub(crate) mod decide;
 pub(crate) mod dotenv;
 pub(crate) mod image;
 pub(crate) mod keys;

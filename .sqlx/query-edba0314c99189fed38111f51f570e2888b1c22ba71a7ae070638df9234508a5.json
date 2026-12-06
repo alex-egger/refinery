@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO decision_scores (decision_id, option_name, criterion, score, reason,\n                                         scored_at)\n            VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n            ON CONFLICT (decision_id, option_name, criterion) DO UPDATE\n            SET score = excluded.score, reason = excluded.reason, scored_at = excluded.scored_at\n            RETURNING score\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "score",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "decision_scores",
+            "name": "score"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "edba0314c99189fed38111f51f570e2888b1c22ba71a7ae070638df9234508a5"
+}

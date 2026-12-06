@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT trigger_text, options, watch\n            FROM decision_points\n            WHERE decision_id = ?1\n            ORDER BY id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "trigger_text",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_points",
+            "name": "trigger_text"
+          }
+        }
+      },
+      {
+        "name": "options",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_points",
+            "name": "options"
+          }
+        }
+      },
+      {
+        "name": "watch",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_points",
+            "name": "watch"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7599e8bef2b61cfd9817dc74946e76b6ecb476894b7d1ba76a03d2e0e92277a4"
+}

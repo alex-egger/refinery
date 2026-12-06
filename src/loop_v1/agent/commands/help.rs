@@ -91,6 +91,13 @@ pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
 				Span::styled("/redteam <file|text>     ", Style::default().fg(BRAND_CYAN)),
 				Span::styled(
 					" — four stances argue against your document; the ranked report lands when done",
+						Style::default().fg(TEXT_BODY),
+					),
+				]),
+				Line::from(vec![
+				Span::styled("/decide <question>      ", Style::default().fg(BRAND_CYAN)),
+				Span::styled(
+					" — a decision weighed in the background; the ranking lands in decisions/",
 					Style::default().fg(TEXT_BODY),
 				),
 			]),

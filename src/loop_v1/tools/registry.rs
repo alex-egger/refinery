@@ -89,6 +89,7 @@ macro_rules! native_tools {
 				root(crate::loop_v1::memory::SourceSearch),
 				root(crate::loop_v1::memory::SourceOpen),
 				root(crate::loop_v1::tools::ach::Ach),
+				root(crate::loop_v1::tools::decide::Decide),
 				root(crate::loop_v1::memory::DossierAdd),
 				root(crate::loop_v1::memory::DossierLink),
 				root(crate::loop_v1::memory::DossierQuery),

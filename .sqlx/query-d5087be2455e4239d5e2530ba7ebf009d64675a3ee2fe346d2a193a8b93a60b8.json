@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO decision_options (decision_id, number, name) VALUES (?1, ?2, ?3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "d5087be2455e4239d5e2530ba7ebf009d64675a3ee2fe346d2a193a8b93a60b8"
+}

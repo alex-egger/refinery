@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT text, likelihood, impact, mitigation\n            FROM decision_risks\n            WHERE decision_id = ?1\n            ORDER BY id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "text",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_risks",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "likelihood",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_risks",
+            "name": "likelihood"
+          }
+        }
+      },
+      {
+        "name": "impact",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_risks",
+            "name": "impact"
+          }
+        }
+      },
+      {
+        "name": "mitigation",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "decision_risks",
+            "name": "mitigation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e0d81894043cad7d23e351aaf3a015a2309c0a7dbfbf08c8cabb027857763e31"
+}

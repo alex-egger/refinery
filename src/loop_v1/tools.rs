@@ -35,6 +35,8 @@
 //! - [`sam`]: SAM.gov's opportunities, registrations and exclusions, each call counted
 //!   against a day's (`sam_lookup`).
 //! - [`ach`]: the analysis of competing hypotheses in the file (`ach`).
+//! - [`decide`]: a decision weighed in the file — its options, its criteria and their
+//!   weights, a score per pair with its reason, the register and the points (`decide`).
 //! - [`search`]: the web through several sources (`web_search`).
 //! - [`wayback`]: the Wayback Machine (`wayback_fetch`, `wayback_lookup`).
 //! - [`rss`]: the items of a feed, each kept as a source (`feed_read`).
@@ -71,6 +73,7 @@ mod data;
 pub(crate) mod data_env;
 mod datasheet;
 mod dates;
+pub(crate) mod decide;
 pub(crate) mod delegate;
 pub(crate) mod diff;
 mod feeds;

@@ -64,6 +64,7 @@ const FULL: &[&str] = &[
 	"source_search",
 	"source_open",
 	"ach",
+	"decide",
 	"dossier_add",
 	"dossier_link",
 	"dossier_query",

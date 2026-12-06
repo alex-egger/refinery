@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO decision_risks (decision_id, text, likelihood, impact, mitigation,\n                                        added_at)\n            VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "b0beea21d2e32c4e099c040819500746c56201ff990c58eb676e06e7f8a33094"
+}
