@@ -66,7 +66,7 @@ impl AgentLoop {
 		// The keys the lookups can use, named and never printed.
 		crate::loop_v1::keys::configure(&env);
 		// What a picture of the workspace is asked of: read once, the way the keys are.
-		crate::loop_v1::tools::image_read::configure(&env);
+		crate::loop_v1::image::read::configure(&env);
 		// With no provider key the model on this machine serves the session. Starting it can take
 		// a while the first time, so it happens under the splash.
 		let local_server = match env.provider {
