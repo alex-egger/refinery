@@ -32,14 +32,27 @@ impl BenchRun {
 	}
 }
 
-/// The full run: workspace facts, the fixed system-prompt cost, and every benchmark row.
+/// The full run: workspace facts, the fixed cost of a root request, and every benchmark row.
 pub(super) struct BenchReport {
 	pub(super) workspace: PathBuf,
 	pub(super) quick: bool,
 	pub(super) rust_files: usize,
 	pub(super) rust_lines: usize,
 	pub(super) system_prompt_tokens: usize,
+	/// How many tools a Standard root session is offered on the default model.
+	pub(super) root_tool_count: usize,
+	/// The tokens of those tools' schemas.
+	pub(super) tool_schema_tokens: usize,
 	pub(super) runs: Vec<BenchRun>,
+}
+
+/// The line under the table: the fixed cost of a root request, counted in both its parts.
+fn fixed_line(prompt_tokens: usize, tool_count: usize, schema_tokens: usize) -> String {
+	format!(
+		"system prompt + tool schemas: {} tokens (fixed, not timed: the prompt {}, {tool_count} tools' schemas {schema_tokens})",
+		prompt_tokens + schema_tokens,
+		prompt_tokens
+	)
 }
 
 impl BenchReport {
@@ -101,8 +114,12 @@ impl BenchReport {
 		}
 		println!();
 		println!(
-			"system prompt + tool schemas: {} tokens (fixed, not timed)",
-			self.system_prompt_tokens
+			"{}",
+			fixed_line(
+				self.system_prompt_tokens,
+				self.root_tool_count,
+				self.tool_schema_tokens
+			)
 		);
 	}
 
@@ -129,6 +146,8 @@ impl BenchReport {
 			"rust_files": self.rust_files,
 			"rust_lines": self.rust_lines,
 			"system_prompt_tokens": self.system_prompt_tokens,
+			"root_tool_count": self.root_tool_count,
+			"tool_schema_tokens": self.tool_schema_tokens,
 			"benchmarks": benchmarks,
 		});
 		serde_json::to_string_pretty(&value).unwrap_or_else(|_| {
@@ -228,5 +247,15 @@ mod tests {
 		let (median, p95) = median_and_p95(&mut twenty);
 		assert_eq!(median, Duration::from_millis(11));
 		assert_eq!(p95, Duration::from_millis(19));
+	}
+
+	/// The row is named for both parts, so it says both: a prompt's text alone was printed here
+	/// for a while, under this name.
+	#[test]
+	fn the_fixed_cost_is_printed_in_both_its_parts() {
+		assert_eq!(
+			fixed_line(3005, 35, 10030),
+			"system prompt + tool schemas: 13035 tokens (fixed, not timed: the prompt 3005, 35 tools' schemas 10030)"
+		);
 	}
 }

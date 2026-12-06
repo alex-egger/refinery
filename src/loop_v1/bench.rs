@@ -18,7 +18,12 @@ use std::{
 
 use crate::loop_v1::{
 	agent::context_estimate::estimate_system_prompt_cost,
-	tools::workspace::{WORKSPACE_ROOT, split_file_lines},
+	model::ModelSpec,
+	swarm::{OrchestratorMode, SwarmConfig},
+	tools::{
+		estimate_active_tools_schema_cost, root_tools,
+		workspace::{WORKSPACE_ROOT, split_file_lines},
+	},
 };
 
 use cases::{
@@ -129,7 +134,11 @@ fn run_all_benchmarks(quick: bool) -> Result<BenchReport, String> {
 	});
 
 	let history = synthetic_history();
-	let system_prompt_tokens = estimate_system_prompt_cost().tokens;
+	let FixedCost {
+		prompt_tokens: system_prompt_tokens,
+		tool_count: root_tool_count,
+		schema_tokens: tool_schema_tokens,
+	} = fixed_cost();
 
 	let mut runs = Vec::new();
 	push_run(&mut runs, "mount", bench_mount(quick));
@@ -191,8 +200,37 @@ fn run_all_benchmarks(quick: bool) -> Result<BenchReport, String> {
 		rust_files: files.len(),
 		rust_lines: lines.len(),
 		system_prompt_tokens,
+		root_tool_count,
+		tool_schema_tokens,
 		runs,
 	})
+}
+
+/// The fixed cost of a root request, which every turn pays before any work: the prompt's text,
+/// and the schemas of the tools a Standard root session is offered on the default model inside a
+/// git repository with something to draw with. Both are counted, as the row's name says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FixedCost {
+	prompt_tokens: usize,
+	tool_count: usize,
+	schema_tokens: usize,
+}
+
+fn fixed_cost() -> FixedCost {
+	let offered = root_tools(
+		OrchestratorMode::Standard,
+		&SwarmConfig::default(),
+		&[],
+		&ModelSpec::Kimi,
+		true,
+		true,
+	);
+	let schemas = estimate_active_tools_schema_cost(&offered);
+	FixedCost {
+		prompt_tokens: estimate_system_prompt_cost().tokens,
+		tool_count: schemas.total_active_count,
+		schema_tokens: schemas.total_schema_tokens,
+	}
 }
 
 fn push_run(runs: &mut Vec<BenchRun>, name: &'static str, result: Result<BenchRun, String>) {
@@ -227,5 +265,28 @@ fn collect_rust_files_in(dir: &Path, files: &mut Vec<PathBuf>) {
 		} else if file_type.is_file() && path.extension().is_some_and(|ext| ext == "rs") {
 			files.push(path);
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// The schemas of the offered tools are in the fixed cost, and they are counted for every
+	/// tool a Standard root session is offered on the default model.
+	#[test]
+	fn the_fixed_cost_counts_the_schemas_of_the_offered_tools() {
+		let cost = fixed_cost();
+		assert!(cost.prompt_tokens > 0, "{cost:?}");
+		assert!(cost.schema_tokens > 0, "{cost:?}");
+		let offered = root_tools(
+			OrchestratorMode::Standard,
+			&SwarmConfig::default(),
+			&[],
+			&ModelSpec::Kimi,
+			true,
+			true,
+		);
+		assert_eq!(cost.tool_count, offered.len());
 	}
 }
