@@ -78,7 +78,6 @@ pub(crate) async fn run_white_cell<R: SideRunner>(
 	let tool = RegisteredTool::from_tool(Rule { slot: slot.clone() });
 	let run = SideRun {
 		label: Cow::Borrowed("white-cell"),
-		turn: 0,
 		instructions,
 		prompt,
 		model: None,
@@ -88,10 +87,7 @@ pub(crate) async fn run_white_cell<R: SideRunner>(
 			max_cost_usd,
 		},
 		tools: SIDE_TOOLS.iter().map(|name| Cow::Borrowed(*name)).collect(),
-		end_tool: EndTool::Rule {
-			tool,
-			slot: slot.clone(),
-		},
+		end_tool: EndTool::Rule { tool },
 	};
 	let outcome = runner.run_side(run).await;
 	let filed = slot.filed_len();
@@ -162,7 +158,7 @@ mod tests {
 	use super::super::{GameHandle, machine, side, spawn_game_with};
 	use super::*;
 	use crate::loop_v1::wargame::scenario::parse;
-	use crate::loop_v1::wargame::tools::{RuleArgs, rule_in};
+	use rig::tool::ToolContext;
 
 	fn scenario() -> Scenario {
 		parse(
@@ -212,23 +208,28 @@ mod tests {
 		.0
 	}
 
-	/// A white cell that rules every move it is asked for, once each.
-	struct Ruling;
+	/// A white cell that rules every move in its list, once each, by calling its `rule` tool
+	/// the way the model would.
+	struct Ruling(Vec<i64>);
 
 	impl SideRunner for Ruling {
 		async fn run_side(&self, run: SideRun) -> side::SideOutcome {
-			let EndTool::Rule { slot, .. } = run.end_tool else {
+			let EndTool::Rule { tool } = run.end_tool else {
 				panic!("the white cell ends in rule");
 			};
-			for id in slot.pending_ids() {
-				let _ = rule_in(
-					&slot,
-					&RuleArgs {
-						r#move: id,
-						outcome: "ok".into(),
-						reason: "stands on the givens".into(),
-					},
-				);
+			let mut ctx = ToolContext::default();
+			for id in &self.0 {
+				let _ = tool
+					.execute(
+						serde_json::json!({
+							"move": id,
+							"outcome": "ok",
+							"reason": "stands on the givens",
+						})
+						.to_string(),
+						&mut ctx,
+					)
+					.await;
 			}
 			side::SideOutcome {
 				cost_usd: 0.01,
@@ -237,23 +238,27 @@ mod tests {
 		}
 	}
 
-	/// A white cell that rules only the first move it is asked for, whatever it is asked.
-	struct HalfRuled;
+	/// A white cell that rules only the first move in its list, whatever it is asked.
+	struct HalfRuled(Vec<i64>);
 
 	impl SideRunner for HalfRuled {
 		async fn run_side(&self, run: SideRun) -> side::SideOutcome {
-			let EndTool::Rule { slot, .. } = run.end_tool else {
+			let EndTool::Rule { tool } = run.end_tool else {
 				panic!("the white cell ends in rule");
 			};
-			if let Some(id) = slot.pending_ids().first() {
-				let _ = rule_in(
-					&slot,
-					&RuleArgs {
-						r#move: *id,
-						outcome: "part".into(),
-						reason: "half".into(),
-					},
-				);
+			let mut ctx = ToolContext::default();
+			if let Some(id) = self.0.first() {
+				let _ = tool
+					.execute(
+						serde_json::json!({
+							"move": id,
+							"outcome": "part",
+							"reason": "half",
+						})
+						.to_string(),
+						&mut ctx,
+					)
+					.await;
 			}
 			side::SideOutcome::default()
 		}
@@ -268,7 +273,7 @@ mod tests {
 			&moves,
 			vec![3, 4],
 			&handle(&scenario),
-			&Ruling,
+			&Ruling(vec![3, 4]),
 			None,
 		)
 		.await
@@ -287,7 +292,7 @@ mod tests {
 			&moves,
 			vec![3, 4],
 			&handle(&scenario),
-			&HalfRuled,
+			&HalfRuled(vec![3, 4]),
 			None,
 		)
 		.await
@@ -299,9 +304,16 @@ mod tests {
 	#[tokio::test]
 	async fn a_table_with_nothing_pending_costs_nothing_and_rules_nothing() {
 		let scenario = scenario();
-		let count = rule_the_table(&scenario, &[], vec![], &handle(&scenario), &Ruling, None)
-			.await
-			.expect("nothing to rule");
+		let count = rule_the_table(
+			&scenario,
+			&[],
+			vec![],
+			&handle(&scenario),
+			&Ruling(vec![]),
+			None,
+		)
+		.await
+		.expect("nothing to rule");
 		assert_eq!(count, 0);
 	}
 

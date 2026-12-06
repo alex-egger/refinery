@@ -16,12 +16,6 @@ mod cite;
 mod cli;
 mod decisions;
 mod dossier;
-// The games' rows are written by the engine and read by `refinery wargame`; the write half is
-// the TUI's `/game` step to reach, so its not-yet-called warnings are stilled at the module.
-#[allow(
-	dead_code,
-	reason = "the wargame's engine and its TUI step write games through these"
-)]
 mod games;
 mod ledger;
 mod notes;

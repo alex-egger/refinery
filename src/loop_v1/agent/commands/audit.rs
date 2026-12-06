@@ -441,7 +441,6 @@ mod tests {
 	/// A briefed run's report as the runner hands it back.
 	fn briefed(output: &str, final_report: Option<&str>) -> BriefedReport {
 		BriefedReport {
-			task_id: 1,
 			output: output.to_string(),
 			final_report: final_report.map(str::to_string),
 			cost_usd: 0.0,

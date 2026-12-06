@@ -72,7 +72,7 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 	let seed = crate::loop_v1::wargame::engine::machine::GameSeed {
 		spent: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
 		scenario: scenario.clone(),
-		slug: slug.clone(),
+		slug,
 		max_cost_usd: cap,
 		watch_minutes: env.watch.interval_minutes,
 	};
@@ -84,7 +84,6 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 			handle,
 			join,
 			scenario,
-			slug,
 			game_id: None,
 			cap,
 			auto: false,

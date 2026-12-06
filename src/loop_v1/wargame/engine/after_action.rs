@@ -53,7 +53,6 @@ pub(crate) async fn run_after_action<R: SideRunner>(
 	let tool = RegisteredTool::from_tool(WriteAnalysis { slot: slot.clone() });
 	let run = SideRun {
 		label: Cow::Borrowed("analyst"),
-		turn: 0,
 		instructions,
 		prompt,
 		model: None,
@@ -63,10 +62,7 @@ pub(crate) async fn run_after_action<R: SideRunner>(
 			max_cost_usd: None,
 		},
 		tools: SIDE_TOOLS.iter().map(|name| Cow::Borrowed(*name)).collect(),
-		end_tool: EndTool::Analysis {
-			tool,
-			slot: slot.clone(),
-		},
+		end_tool: EndTool::Analysis { tool },
 	};
 	let outcome = runner.run_side(run).await;
 	let analysis = slot

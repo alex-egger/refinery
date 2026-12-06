@@ -47,7 +47,6 @@ pub use types::{
 pub use types::{RepoLayout, TaskWorktree, WorktreeCommitOutcome};
 
 pub(crate) use git::run_git;
-#[allow(unused_imports)]
 pub(crate) use naming::REFINERY_BRANCH;
 
 #[cfg(test)]

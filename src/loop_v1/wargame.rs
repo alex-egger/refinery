@@ -12,32 +12,10 @@ pub(crate) mod cli;
 pub(crate) mod log;
 // The game's machinery is the seam the TUI takes: `/wargame` starts a game through `tabs`,
 // the loop awaits the machine's events through it, and `/game` rules, ends, logs and exports.
-// What only the machine's own tests still reach — the headless referee, a run's spare arms —
-// has its unused-in-a-lib-build warnings stilled here, in one place each.
-#[allow(
-	dead_code,
-	reason = "the headless referee and the spare run arms stay for the tests"
-)]
 pub(crate) mod briefing;
-#[allow(
-	dead_code,
-	reason = "the headless referee and the spare run arms stay for the tests"
-)]
 pub(crate) mod engine;
-#[allow(
-	dead_code,
-	reason = "the headless referee and the spare run arms stay for the tests"
-)]
 pub(crate) mod scenario;
-#[allow(
-	dead_code,
-	reason = "the headless referee and the spare run arms stay for the tests"
-)]
 pub(crate) mod tabs;
-#[allow(
-	dead_code,
-	reason = "the headless referee and the spare run arms stay for the tests"
-)]
 pub(crate) mod tools;
 
 /// `refinery wargame`: the command's code is the process's.
