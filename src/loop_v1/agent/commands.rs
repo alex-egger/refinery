@@ -55,14 +55,9 @@ mod tasks;
 mod tests;
 mod watch;
 
-#[allow(unused_imports)]
-#[cfg(test)]
-pub(super) use self::compaction::compact_messages_safely;
-#[allow(unused_imports)]
 pub(super) use self::{
 	compaction::{
-		compact_messages_with_rollup_style, compact_to_token_target, handle_compact_command,
-		handle_prune_command,
+		compact_messages_with_rollup_style, handle_compact_command, handle_prune_command,
 	},
 	memory::first_prompt_notes,
 	parsing::{ParsedCommand, SlashOutcome, parse_slash_command},
