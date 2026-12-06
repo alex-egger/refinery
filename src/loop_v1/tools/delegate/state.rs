@@ -157,17 +157,12 @@ fn terminal_background_ids() -> Vec<usize> {
 
 /// Real-time lifecycle event emitted across the orchestrator harness.
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub enum SubagentNotification {
 	Queued {
 		id: usize,
-		role: String,
-		model: String,
 	},
 	Started {
 		id: usize,
-		role: String,
-		model: String,
 	},
 	Completed {
 		id: usize,
@@ -192,8 +187,6 @@ pub enum SubagentNotification {
 	},
 	Progress {
 		id: usize,
-		turn: usize,
-		max_turns: usize,
 		delta_tokens: u64,
 		delta_cached_tokens: u64,
 		delta_cost_usd: f64,
