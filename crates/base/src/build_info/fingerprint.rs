@@ -274,9 +274,9 @@ fn nearest_workspace(
 	Ok(None)
 }
 
-/// Every workspace member's `src`, as package-relative labels, in sorted order: `src` of
-/// `crates/base`, then any further `crates/*`.
-fn workspace_member_srcs(package_root: &Path) -> Vec<String> {
+/// Every workspace member, as the folder's name, in sorted order. The rule that says what a
+/// member is: a folder under `crates/` with a `src`.
+fn workspace_member_folders(package_root: &Path) -> Vec<String> {
 	let mut members: Vec<String> = Vec::new();
 	let Ok(entries) = fs::read_dir(package_root.join("crates")) else {
 		return members;
@@ -286,11 +286,30 @@ fn workspace_member_srcs(package_root: &Path) -> Vec<String> {
 		if entry.file_type().map(|t| t.is_dir()).unwrap_or(false)
 			&& package_root.join("crates").join(&name).join("src").is_dir()
 		{
-			members.push(format!("crates/{name}/src"));
+			members.push(name);
 		}
 	}
 	members.sort();
 	members
+}
+
+/// Every workspace member's `src`, as package-relative labels, in sorted order: `src` of
+/// `crates/base`, then any further `crates/*`.
+fn workspace_member_srcs(package_root: &Path) -> Vec<String> {
+	workspace_member_folders(package_root)
+		.into_iter()
+		.map(|name| format!("crates/{name}/src"))
+		.collect()
+}
+
+/// Every workspace member's manifest, as package-relative labels, under the same rule that
+/// names a member: a folder under `crates/` with a `src`. A crate's dependencies are declared
+/// there now, so a change there changes the build.
+fn workspace_member_manifests(package_root: &Path) -> Vec<String> {
+	workspace_member_folders(package_root)
+		.into_iter()
+		.map(|name| format!("crates/{name}/Cargo.toml"))
+		.collect()
 }
 
 /// Hash the package's build inputs in stable relative-path order. No absolute path, timestamp,
@@ -307,11 +326,18 @@ pub fn fingerprint_package(
 	for relative in &member_srcs {
 		walk_source(package_root, Path::new(relative), &mut inputs)?;
 	}
+	let member_manifests = workspace_member_manifests(package_root);
+	for relative in &member_manifests {
+		add_optional(&mut inputs, package_root, relative)?;
+	}
 
 	let mut rerun_paths = BTreeSet::new();
 	rerun_paths.insert(package_root.join("src"));
 	rerun_paths.insert(package_root.join("Cargo.lock"));
 	for relative in &member_srcs {
+		rerun_paths.insert(package_root.join(relative));
+	}
+	for relative in &member_manifests {
 		rerun_paths.insert(package_root.join(relative));
 	}
 	if let Some((workspace_root, depth)) = nearest_workspace(package_root)? {
@@ -400,6 +426,11 @@ where
 	if let Some(bytes) = captured.get("Cargo.lock") {
 		inputs.push(("Cargo.lock".to_string(), Cow::Borrowed(*bytes)));
 	}
+	for relative in workspace_member_manifests(package_root) {
+		if let Some(bytes) = captured.get(relative.as_str()) {
+			inputs.push((relative, Cow::Borrowed(*bytes)));
+		}
+	}
 	for (relative, bytes) in &captured {
 		if included_captured_source_path(relative) {
 			inputs.push(((*relative).to_string(), Cow::Borrowed(*bytes)));
@@ -409,6 +440,9 @@ where
 	let mut rerun_paths =
 		BTreeSet::from([package_root.join("src"), package_root.join("Cargo.lock")]);
 	for relative in workspace_member_srcs(package_root) {
+		rerun_paths.insert(package_root.join(relative));
+	}
+	for relative in workspace_member_manifests(package_root) {
 		rerun_paths.insert(package_root.join(relative));
 	}
 	if let Some((workspace_root, depth)) = nearest_workspace(package_root)? {
@@ -483,6 +517,11 @@ mod tests {
 			fs::create_dir_all(package.join("crates/base/src")).expect("member src");
 			fs::write(package.join("crates/base/build.rs"), "fn main() {}\n")
 				.expect("build script");
+			fs::write(
+				package.join("crates/base/Cargo.toml"),
+				"[package]\nname = \"fixture-base\"\nversion = \"0.1.0\"\n",
+			)
+			.expect("member manifest");
 			fs::write(
 				package.join("src/lib.rs"),
 				"pub static PROMPT: &str = include_str!(\"system.md\");\n",
@@ -614,6 +653,24 @@ mod tests {
 		fixture.write("crates/base/src/extra.rs", "pub const EXTRA: u8 = 3;\n");
 		let with_extra = fixture.report();
 		assert_eq!(with_extra.input_count, after.input_count + 1);
+	}
+
+	#[test]
+	fn a_members_manifest_change_changes_the_fingerprint() {
+		let fixture = Fixture::new();
+		let before = fixture.report();
+		assert!(
+			before
+				.relative_inputs
+				.contains(&"crates/base/Cargo.toml".to_string())
+		);
+		fixture.write(
+			"crates/base/Cargo.toml",
+			"[package]\nname = \"fixture-base\"\nversion = \"0.2.0\"\n",
+		);
+		let after = fixture.report();
+		assert_ne!(before.fingerprint, after.fingerprint);
+		assert_eq!(before.input_count, after.input_count);
 	}
 
 	#[test]
