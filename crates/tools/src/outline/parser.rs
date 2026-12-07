@@ -87,6 +87,9 @@ struct PendingDecl {
 	opened_brace: bool,
 }
 
+// Inlined on purpose: one call outlines a file, and when the compiler keeps it a call across
+// the units it cuts the crate into, the outline of a file costs a tenth more.
+#[inline]
 pub(super) fn extract_code_outline(lines: &[&str], max_depth: usize) -> Vec<String> {
 	let (imports, items) = collect_code_outline(lines, max_depth);
 	let mut out = Vec::with_capacity(items.len() + usize::from(imports.is_some()));
