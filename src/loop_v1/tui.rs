@@ -17,6 +17,7 @@
 //! - [`composer`]: Modal Vim + Readline multiline prompt editor.
 //! - [`deck`]: The status deck over the input box: activity, backoff, context.
 //! - [`draw`]: The frame itself: header, transcript tail, live region, deck, input box, and status line.
+//! - [`first_run`]: The screen that asks what to fetch when there is no model on this machine yet.
 //! - [`game`]: What a wargame draws: the moves table, the ruling ask, and a game's open and close.
 //! - [`layout`]: Pure geometry for one frame: the row budgets and bottom-anchored layout.
 //! - [`mascot`]: The refinery on the top rule, which reacts to the agent.
@@ -31,6 +32,7 @@ mod chrome;
 mod composer;
 mod deck;
 mod draw;
+mod first_run;
 pub(crate) mod game;
 mod layout;
 mod mascot;
@@ -42,6 +44,7 @@ mod workbench;
 
 pub(crate) use boot::BootState;
 pub(crate) use composer::{Composer, ComposerAction, Sources, VimMode};
+pub(crate) use first_run::{FirstRun, FirstRunAnswer, Offer};
 pub(crate) use render::format_tool_result_lines;
 pub(crate) use state::{
 	ActiveTool, LivePart, StatusSnapshot, TurnUiState, Verbosity, format_duration,

@@ -73,6 +73,25 @@ struct McpSlot {
 	state: McpSlotState,
 }
 
+#[derive(Debug, Clone)]
+enum ModelSlotState {
+	/// `done` of the `total` bytes of `file` are here.
+	Fetching {
+		file: String,
+		done: u64,
+		total: u64,
+	},
+	Failed {
+		why: String,
+	},
+}
+
+#[derive(Debug, Clone)]
+struct ModelSlot {
+	model: String,
+	state: ModelSlotState,
+}
+
 /// Live UI state for the splash shown while the agent initializes.
 pub(crate) struct BootState {
 	model: String,
@@ -80,6 +99,8 @@ pub(crate) struct BootState {
 	provider: String,
 	workspace: String,
 	mcp_slots: Vec<McpSlot>,
+	/// Models being fetched before the agent can start, shown after the MCP rows.
+	model_slots: Vec<ModelSlot>,
 	display_progress: f32,
 	agent_ready: bool,
 	ready_hold_ticks: usize,
@@ -108,6 +129,7 @@ impl BootState {
 			provider,
 			workspace,
 			mcp_slots,
+			model_slots: Vec::new(),
 			display_progress: 0.14,
 			agent_ready: false,
 			ready_hold_ticks: 0,
@@ -136,6 +158,41 @@ impl BootState {
 					slot.state = McpSlotState::Failed { elapsed };
 				}
 			}
+		}
+	}
+
+	/// A model is being fetched before the agent can start: `done` of the `total` bytes of `file`.
+	pub fn fetching(&mut self, model: &str, file: &str, done: u64, total: u64) {
+		let state = ModelSlotState::Fetching {
+			file: file.to_string(),
+			done,
+			total,
+		};
+		match self.model_slots.iter_mut().find(|s| s.model == model) {
+			Some(slot) => slot.state = state,
+			None => self.model_slots.push(ModelSlot {
+				model: model.to_string(),
+				state,
+			}),
+		}
+	}
+
+	/// The model is here: its line says so and then leaves.
+	pub fn fetched(&mut self, model: &str) {
+		self.model_slots.retain(|slot| slot.model != model);
+	}
+
+	/// It could not be fetched: the line says why.
+	pub fn failed(&mut self, model: &str, why: &str) {
+		let state = ModelSlotState::Failed {
+			why: why.to_string(),
+		};
+		match self.model_slots.iter_mut().find(|s| s.model == model) {
+			Some(slot) => slot.state = state,
+			None => self.model_slots.push(ModelSlot {
+				model: model.to_string(),
+				state,
+			}),
 		}
 	}
 
@@ -281,6 +338,29 @@ impl BootState {
 					icon, color, &name, &detail, timing,
 				)));
 			}
+
+			// One row per model being fetched, after the MCP servers. The splash's own progress
+			// bar is not moved by a download; the row tells that story on its own.
+			let max_w = usize::from(area_width).min(usize::from(WORDMARK_WIDTH));
+			for slot in &self.model_slots {
+				let (icon, color, name, detail, timing) = match &slot.state {
+					ModelSlotState::Fetching { file, done, total } => (
+						spinner,
+						BRAND_CYAN,
+						format!("{} :: {}", slot.model, file),
+						format!("{} of {}", human_size(*done), human_size(*total)),
+						Some(format!("{}%", fetch_percent(*done, *total))),
+					),
+					ModelSlotState::Failed { why } => {
+						("▲", ACCENT_WARN, slot.model.clone(), why.clone(), None)
+					}
+				};
+				let spans = clipped_to_width(
+					status_item_spans(icon, color, &name, &detail, timing),
+					max_w,
+				);
+				lines.push(Line::from(spans));
+			}
 		}
 
 		lines.push(Line::default());
@@ -364,6 +444,26 @@ impl BootState {
 				Style::default().fg(TEXT_MUTED),
 			),
 		])];
+
+		// A download is one more segment of the status line here; there is no room for a row of
+		// its own.
+		for slot in &self.model_slots {
+			let (segment, color) = match &slot.state {
+				ModelSlotState::Fetching { done, total, .. } => (
+					format!(
+						" · fetching {} · {}%",
+						slot.model,
+						fetch_percent(*done, *total)
+					),
+					TEXT_MUTED,
+				),
+				ModelSlotState::Failed { .. } => (format!(" · ▲ {}", slot.model), ACCENT_WARN),
+			};
+			if let Some(line) = lines.first_mut() {
+				line.spans
+					.push(Span::styled(segment, Style::default().fg(color)));
+			}
+		}
 
 		if area_width >= 24 {
 			let bar_w = usize::from(area_width)
@@ -459,6 +559,66 @@ fn splash_cell(
 		}
 	}
 	(glyph.to_string(), bright)
+}
+
+/// A size as a person reads it: whole megabytes under a gigabyte, one decimal from one up.
+pub(super) fn human_size(bytes: u64) -> String {
+	const MB: u64 = 1024 * 1024;
+	const GB: u64 = 1024 * MB;
+	if bytes >= GB {
+		format!("{:.1} GB", bytes as f64 / GB as f64)
+	} else {
+		format!("{} MB", bytes / MB)
+	}
+}
+
+/// How far a fetch has got, as a whole percent of the whole.
+fn fetch_percent(done: u64, total: u64) -> u64 {
+	if total == 0 {
+		return 0;
+	}
+	done.min(total).saturating_mul(100) / total
+}
+
+/// Trim `spans` to at most `max_w` display columns; a trimmed row ends on an ellipsis.
+pub(super) fn clipped_to_width(spans: Vec<Span<'static>>, max_w: usize) -> Vec<Span<'static>> {
+	if max_w == 0 {
+		return Vec::new();
+	}
+	let total_w: usize = spans.iter().map(Span::width).sum();
+	if total_w <= max_w {
+		return spans;
+	}
+
+	let mut out: Vec<Span<'static>> = Vec::with_capacity(spans.len() + 1);
+	let budget = max_w - 1; // one column stays for the ellipsis
+	let mut used = 0usize;
+	for span in spans {
+		if used >= budget {
+			break;
+		}
+		if used + span.width() <= budget {
+			used += span.width();
+			out.push(span);
+			continue;
+		}
+		let mut acc = String::new();
+		let mut acc_w = 0usize;
+		for ch in span.content.chars() {
+			let cw = Span::raw(ch.to_string()).width();
+			if used + acc_w + cw > budget {
+				break;
+			}
+			acc.push(ch);
+			acc_w += cw;
+		}
+		if !acc.is_empty() {
+			out.push(Span::styled(acc, span.style));
+		}
+		break;
+	}
+	out.push(Span::styled("…", Style::default().fg(TEXT_DIM)));
+	out
 }
 
 /// Flickering static, re-rolled every other frame. One cell in five stays blank so it breathes.
@@ -563,5 +723,102 @@ mod tests {
 			assert!(lines[lines.len() - 2].to_string().starts_with("▲ "));
 			assert_eq!(lines.last().unwrap().width(), 0);
 		}
+	}
+
+	fn splash_fetching() -> BootState {
+		let mut boot = BootState::new(
+			"moonshotai/kimi-k3.1-pro".to_string(),
+			"openai-compatible · ~/.env.toml".to_string(),
+			"refinery".to_string(),
+			&[],
+		);
+		boot.fetching(
+			"lfm2.5-vl-450m",
+			"model.safetensors",
+			412 * 1024 * 1024,
+			856 * 1024 * 1024,
+		);
+		boot
+	}
+
+	fn splash_lines(boot: &BootState, width: u16, height: u16) -> Vec<String> {
+		boot.render_lines(width, height, 3, Duration::from_millis(1600))
+			.iter()
+			.map(Line::to_string)
+			.collect()
+	}
+
+	#[test]
+	fn nothing_shows_before_fetching_is_called() {
+		let boot = BootState::new(
+			"moonshotai/kimi-k3.1-pro".to_string(),
+			"openai-compatible · ~/.env.toml".to_string(),
+			"refinery".to_string(),
+			&[],
+		);
+		let lines = splash_lines(&boot, 100, 18);
+		assert!(lines.iter().all(|l| !l.contains("safetensors")));
+		assert!(lines.iter().all(|l| !l.contains("fetching")));
+	}
+
+	#[test]
+	fn a_download_shows_with_how_far_it_has_got() {
+		let mut boot = splash_fetching();
+		let lines = boot.render_lines(100, 18, 3, Duration::from_millis(1600));
+		let row = lines
+			.iter()
+			.map(Line::to_string)
+			.find(|l| l.contains("lfm2.5-vl-450m :: model.safetensors"))
+			.expect("the fetch is on the splash");
+		assert!(row.contains("412 MB of 856 MB"), "{row:?}");
+		assert!(row.contains("48%"), "{row:?}");
+
+		// A row longer than the wordmark is trimmed, never wider than the viewport.
+		boot.fetching(&"x".repeat(120), "weights.bin", 1, 2);
+		for line in boot.render_lines(100, 18, 3, Duration::from_millis(1600)) {
+			assert!(line.width() <= 100, "{line:?}");
+		}
+	}
+
+	#[test]
+	fn fetched_removes_the_download_line() {
+		let mut boot = splash_fetching();
+		boot.fetched("lfm2.5-vl-450m");
+		let lines = splash_lines(&boot, 100, 18);
+		assert!(lines.iter().all(|l| !l.contains("safetensors")));
+		assert!(lines.iter().all(|l| !l.contains("lfm2.5-vl-450m")));
+	}
+
+	#[test]
+	fn failed_shows_the_reason_in_the_warning_colour() {
+		let mut boot = splash_fetching();
+		boot.failed("lfm2.5-vl-450m", "the checksum did not match");
+		let lines = boot.render_lines(100, 18, 3, Duration::from_millis(1600));
+		let row = lines
+			.iter()
+			.find(|l| l.to_string().contains("the checksum did not match"))
+			.expect("the failure is on the splash");
+		assert!(row.to_string().contains("▲"));
+		assert!(row.spans.iter().any(|s| s.style.fg == Some(ACCENT_WARN)));
+	}
+
+	#[test]
+	fn the_compact_splash_mentions_the_fetch_in_its_status_line() {
+		let boot = splash_fetching();
+		let lines = splash_lines(&boot, 40, 8);
+		assert!(
+			lines
+				.iter()
+				.any(|l| l.contains("fetching lfm2.5-vl-450m · 48%")),
+			"{lines:?}"
+		);
+	}
+
+	#[test]
+	fn sizes_read_as_a_person_reads_them() {
+		assert_eq!(human_size(0), "0 MB");
+		assert_eq!(human_size(856 * 1024 * 1024), "856 MB");
+		assert_eq!(human_size(1024 * 1024 * 1024), "1.0 GB");
+		assert_eq!(human_size(2_791_405_916), "2.6 GB");
 	}
 }
