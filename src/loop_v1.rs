@@ -39,6 +39,7 @@ pub(crate) mod local;
 pub(crate) mod loop_lab;
 pub(crate) mod mcp;
 pub(crate) mod memory;
+pub(crate) mod memory_cli;
 pub(crate) mod mentions;
 pub(crate) mod model;
 pub(crate) use refinery_base::paths;
@@ -56,5 +57,5 @@ pub(crate) mod wargame;
 
 pub use agent::AgentLoop;
 pub mod headless;
-pub use memory::run_memory_cli;
+pub use memory_cli::run_memory_cli;
 pub use wargame::run_wargame_cli;

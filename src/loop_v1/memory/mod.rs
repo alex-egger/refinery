@@ -12,8 +12,7 @@
 //! enabled = false` in a config file keeps it closed.
 
 mod ach;
-mod cite;
-mod cli;
+pub(crate) mod cite;
 mod decisions;
 mod dossier;
 mod games;
@@ -69,11 +68,6 @@ use crate::{
 		tools::civil_from_days,
 	},
 };
-
-/// `refinery memory`: the command's code is the process's.
-pub fn run_memory_cli(args: &[String]) -> std::process::ExitCode {
-	cli::run(args)
-}
 
 /// How long a write waits for another tab's to end.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -225,7 +219,7 @@ fn stamp(unix: i64) -> String {
 pub(crate) struct Store {
 	pool: SqlitePool,
 	/// The workspace whose notes this file serves, and whose runs it records.
-	workspace: String,
+	pub(crate) workspace: String,
 	/// The ledger's row for each tab of this run, made the first time the tab records.
 	sessions: tokio::sync::Mutex<HashMap<Option<u64>, i64>>,
 }

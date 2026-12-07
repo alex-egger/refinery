@@ -15,6 +15,11 @@ use crate::{
 	},
 };
 
+/// `refinery memory`: the command's code is the process's.
+pub fn run_memory_cli(args: &[String]) -> std::process::ExitCode {
+	run(args)
+}
+
 const HELP: &str = "refinery memory: the notes kept for later sessions, the ledger and the sources\n  \
 	refinery memory stats            notes by kind, and what every run in the file has taken\n  \
 	refinery memory search <words>   the notes that match, the best first (10 at most)\n  \
