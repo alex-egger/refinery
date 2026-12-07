@@ -502,7 +502,10 @@ impl AgentLoop {
 								dirty = true;
 							}
 							Event::Paste(pasted) => {
-								if tui.workbench().palette().open {
+								if tui.workbench().picker().open {
+									// The picker takes no text: a paste lands nowhere rather than in the
+									// composer behind it.
+								} else if tui.workbench().palette().open {
 									let palette = tui.workbench_mut().palette_mut();
 									palette.query.insert_str(palette.query_cursor, &pasted);
 									palette.query_cursor += pasted.len();

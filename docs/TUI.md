@@ -110,6 +110,8 @@ from the start and `2gT` two tabs back; a count past the end lands on the last t
 | `/tab switch <id>` | `/tabselect <id>` | Switch to a tab by its session id |
 | `/tab rename <title>` | `/tabrename <title>` | Rename the active tab |
 | `/tabs` · `/tab list` | `:tabs`, `F2` palette | List tabs with running/queued/draft/unread state |
+| `/tabpick` · `/tab pick` | `F4` | The tabs live: place in the strip, name, state, and what each holds and has spent. Opens on the tab whose call is waiting for you |
+| `/tabjump` · `/tab jump` | `F5` | Switch to the tab whose call has waited longest |
 | `/tabclose [id]` | `:tabc[lose] [id]`, `/tab close [id]` | Close an idle tab by id (defaults to active); refuses if it still owns turns, queued prompts, subagents or swarm jobs |
 
 `Ctrl+Tab`, `Ctrl+Shift+Tab` and `Shift+Enter` share a byte with `Tab` and `Enter` on an old

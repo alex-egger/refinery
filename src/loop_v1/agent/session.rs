@@ -208,6 +208,11 @@ pub(super) fn is_tab_list_command(raw: &str) -> bool {
 			.is_some_and(|rest| rest.trim() == "list")
 }
 
+pub(super) fn is_tab_jump_command(raw: &str) -> bool {
+	let raw = raw.trim();
+	raw == "/tabjump" || raw == "/tab jump" || raw == "/tab wait"
+}
+
 pub(super) fn is_tab_new_command(raw: &str) -> bool {
 	let raw = raw.trim();
 	raw == "/tabnew"
@@ -480,6 +485,9 @@ mod tests {
 		assert!(is_tab_list_command("/tabs"));
 		assert!(is_tab_list_command("/tab list"));
 		assert!(is_tab_new_command("/tab new research"));
+		assert!(is_tab_jump_command("/tabjump"));
+		assert!(is_tab_jump_command("/tab wait"));
+		assert!(!is_tab_jump_command("/tabnext"));
 	}
 
 	#[test]

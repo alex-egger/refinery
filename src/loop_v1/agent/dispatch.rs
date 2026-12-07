@@ -28,6 +28,8 @@ fn try_handle_workbench_command(
 	let before_active = tui.workbench().active_id();
 	let before_output = tui.output_session();
 	let before_len = tui.workbench().tabs().len();
+	// What a jump could reach before the command runs: nothing, when no other tab waits.
+	let waited_elsewhere = tui.workbench().waiting_elsewhere();
 	let inherited_verbosity = sessions
 		.iter()
 		.find(|state| state.id == before_active)
@@ -103,6 +105,14 @@ fn try_handle_workbench_command(
 		sync_tab_metadata(tui, sessions, turns);
 		tui.set_output_session(after_active);
 		commit_tab_list(tui)?;
+	}
+	if session::is_tab_jump_command(raw) && waited_elsewhere.is_none() {
+		let note = if tui.workbench().active_approval().is_some() {
+			"the call waiting for you is in this tab"
+		} else {
+			"no tab is waiting for you"
+		};
+		tui.commit_system_note("tab jump", vec![Line::from(note)])?;
 	}
 	Ok(true)
 }
