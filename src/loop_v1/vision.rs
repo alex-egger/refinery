@@ -58,9 +58,18 @@ pub(crate) async fn read(
 	ask(&vision_base_url(), server.serving(), picture, question).await
 }
 
-/// Stop the server this session started. One that was already running is left as it was.
+/// Stop the server this session started. One that was already running is left as it was. A
+/// reading still going on is waited for, so the engine is not stopped under it.
 pub(crate) async fn stop() {
 	*SERVER.lock().await = None;
+}
+
+/// The same for a session ending without a moment to wait in: the server is let go where nothing
+/// is being read, and left where something is.
+pub(crate) fn let_go() {
+	if let Ok(mut held) = SERVER.try_lock() {
+		*held = None;
+	}
 }
 
 /// One call of a vision server: the picture as a data URL, the question as the text, and the

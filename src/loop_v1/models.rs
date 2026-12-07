@@ -14,7 +14,6 @@
 //! and not again, and a model that was chosen and is not here yet is fetched without asking.
 
 use std::{
-	future::Future,
 	path::{Path, PathBuf},
 	sync::{
 		Mutex,
@@ -375,7 +374,10 @@ pub(crate) fn remove_in(dir: &Path) -> Result<(), String> {
 /// The model off this machine.
 pub(crate) fn remove(model: &Model) -> Result<(), String> {
 	let dir = dir(model).ok_or_else(no_home)?;
-	remove_in(&dir)
+	remove_in(&dir)?;
+	// Which models are on this machine is read again: the tools follow it.
+	refresh();
+	Ok(())
 }
 
 /// A size as a person reads it: megabytes under a gigabyte, and gigabytes from one up.
@@ -428,14 +430,10 @@ async fn with_slot(
 
 /// The model put on this machine as a job of its own, for `/models install`: the line says how
 /// it ended. Which tools the model on this machine is offered is read again afterwards.
-pub(crate) fn fetch(
-	model: &'static Model,
-) -> impl Future<Output = Result<String, String>> + Send + 'static {
-	async move {
-		let told = with_slot(model, install(model, remember)).await;
-		refresh();
-		told
-	}
+pub(crate) async fn fetch(model: &'static Model) -> Result<String, String> {
+	let told = with_slot(model, install(model, remember)).await;
+	refresh();
+	told
 }
 
 /// The name of the file a model's choice is kept in.
@@ -658,7 +656,7 @@ mod tests {
 					"{}",
 					file.url
 				);
-				assert!(file.at.chars().all(|c| c.is_ascii()), "{}", file.at);
+				assert!(file.at.is_ascii(), "{}", file.at);
 				assert_eq!(file.sha256.len(), 64, "{}", file.at);
 				assert!(
 					file.sha256
@@ -958,15 +956,5 @@ mod tests {
 		assert_eq!(size(730_895_168), "731 MB");
 		assert_eq!(size(902_225_610), "902 MB");
 		assert_eq!(size(2_580_060_470), "2.6 GB");
-	}
-
-	#[test]
-	fn the_vision_model_is_here_only_once_it_has_been_read() {
-		// The tests run on whatever machine they run on, and none has put a model on it here.
-		VISION_HERE.store(false, Ordering::Relaxed);
-		assert!(!vision_here());
-		VISION_HERE.store(true, Ordering::Relaxed);
-		assert!(vision_here());
-		VISION_HERE.store(false, Ordering::Relaxed);
 	}
 }

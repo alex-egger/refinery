@@ -249,7 +249,8 @@ fn remove(tui: &mut InlineTui, id: &str, provider: Provider) -> Result<SlashOutc
 			Style::default().fg(TEXT_BODY),
 		))],
 	)?;
-	Ok(SlashOutcome::ModelsChanged)
+	// What the model is offered follows on its own: the loop looks at the models as it comes round.
+	Ok(SlashOutcome::Continue)
 }
 
 #[cfg(test)]

@@ -17,8 +17,6 @@ pub(in crate::loop_v1::agent) enum SlashOutcome {
 	OffMcp(String),
 	Steer(String),
 	QueueEdit,
-	/// A model was taken off this machine: the tools that read it are offered afresh.
-	ModelsChanged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
