@@ -43,6 +43,10 @@ pub(crate) struct Offer {
 	pub blurb: String,
 	/// The one the agent cannot run without: it cannot be unticked.
 	pub required: bool,
+	/// Whether it starts ticked: the one that is needed, and the one that reads pictures beside
+	/// it. Asked about a picture with no vision model, the model on this machine draws a new one
+	/// and tells the user that is the picture.
+	pub ticked: bool,
 }
 
 /// What the user decided.
@@ -58,20 +62,16 @@ pub(crate) enum FirstRunAnswer {
 #[derive(Debug)]
 pub(crate) struct FirstRun {
 	offers: Vec<Offer>,
-	/// One tick per offer, in offer order. The first starts ticked, and the one that is needed
-	/// stays ticked.
+	/// One tick per offer, in offer order: the ones asked for to begin with, and the one that is
+	/// needed stays ticked.
 	ticked: Vec<bool>,
 	cursor: usize,
 }
 
 impl FirstRun {
-	/// The first offer is ticked: it is the one the agent cannot run without.
+	/// Each offer starts as ticked as it says.
 	pub fn new(offers: Vec<Offer>) -> Self {
-		let ticked = offers
-			.iter()
-			.enumerate()
-			.map(|(index, _)| index == 0)
-			.collect();
+		let ticked = offers.iter().map(|offer| offer.ticked).collect();
 		Self {
 			offers,
 			ticked,
@@ -307,6 +307,7 @@ mod tests {
 				bytes: 730_895_168,
 				blurb: "answers with no key".to_string(),
 				required: true,
+				ticked: true,
 			},
 			Offer {
 				id: "lfm2.5-vl-450m".to_string(),
@@ -314,6 +315,7 @@ mod tests {
 				bytes: 902_225_610,
 				blurb: "reads pictures".to_string(),
 				required: false,
+				ticked: true,
 			},
 			Offer {
 				id: "sd-turbo".to_string(),
@@ -321,6 +323,7 @@ mod tests {
 				bytes: 2_580_060_470,
 				blurb: "draws pictures".to_string(),
 				required: false,
+				ticked: false,
 			},
 		]
 	}
@@ -334,13 +337,14 @@ mod tests {
 	}
 
 	#[test]
-	fn the_first_offer_is_ticked_and_the_others_are_not() {
+	fn the_chat_model_and_the_vision_model_start_ticked_and_drawing_does_not() {
 		let first = screen();
-		assert_eq!(first.ticked, vec![true, false, false]);
+		assert_eq!(first.ticked, vec![true, true, false]);
 
 		let lines = drawn(&first.render_lines(80, 24));
 		assert!(lines.iter().any(|l| l.contains("● LFM2.5-1.2B-Instruct")));
-		assert!(lines.iter().any(|l| l.contains("○ LFM2.5-VL-450M")));
+		assert!(lines.iter().any(|l| l.contains("● LFM2.5-VL-450M")));
+		assert!(lines.iter().any(|l| l.contains("○ SD-Turbo")));
 		assert!(lines.iter().all(|l| !l.contains("○ LFM2.5-1.2B")));
 	}
 
@@ -364,18 +368,19 @@ mod tests {
 		let mut first = screen();
 		first.key(key(KeyCode::Down, KeyModifiers::NONE));
 		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-		assert_eq!(first.ticked, vec![true, true, false]);
-		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
 		assert_eq!(first.ticked, vec![true, false, false]);
+		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+		assert_eq!(first.ticked, vec![true, true, false]);
 		first.key(key(KeyCode::Down, KeyModifiers::NONE));
 		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-		assert_eq!(first.ticked, vec![true, false, true]);
+		assert_eq!(first.ticked, vec![true, true, true]);
 	}
 
 	#[test]
 	fn enter_returns_the_ticked_ids_in_offer_order() {
 		let mut first = screen();
 		first.key(key(KeyCode::Down, KeyModifiers::NONE));
+		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE)); // the second leaves
 		first.key(key(KeyCode::Down, KeyModifiers::NONE));
 		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE)); // the third joins the first
 		assert_eq!(
@@ -392,7 +397,10 @@ mod tests {
 		let mut first = screen();
 		// The agent cannot run without the first one, so space does not untick it.
 		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-		assert_eq!(first.ticked, vec![true, false, false]);
+		assert_eq!(first.ticked, vec![true, true, false]);
+		// And the one beside it can leave.
+		first.key(key(KeyCode::Down, KeyModifiers::NONE));
+		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
 		assert_eq!(
 			first.key(key(KeyCode::Enter, KeyModifiers::NONE)),
 			Some(FirstRunAnswer::Fetch(vec![
@@ -436,7 +444,7 @@ mod tests {
 			KeyEvent::new_with_kind(KeyCode::Enter, KeyModifiers::NONE, KeyEventKind::Release);
 		assert_eq!(first.key(release), None);
 		assert_eq!(first.key(key(KeyCode::Char('x'), KeyModifiers::NONE)), None);
-		assert_eq!(first.ticked, vec![true, false, false]);
+		assert_eq!(first.ticked, vec![true, true, false]);
 		assert_eq!(first.cursor, 0);
 	}
 

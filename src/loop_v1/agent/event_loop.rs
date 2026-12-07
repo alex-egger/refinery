@@ -66,6 +66,7 @@ fn offers_of(here: impl Fn(&'static Model) -> bool) -> Vec<Offer> {
 			bytes: model.bytes(),
 			blurb: model.blurb.to_string(),
 			required: model.kind == Kind::Chat,
+			ticked: matches!(model.kind, Kind::Chat | Kind::Vision),
 		})
 		.collect()
 }
@@ -309,19 +310,25 @@ impl AgentLoop {
 			} else {
 				format!("{native_active} tools")
 			};
-			tui.commit_system_note(
-				"local model",
-				vec![
-					Line::from(format!(
-						"Liquid LFM2.5-1.2B-Instruct on mistral.rs, {server} · {tools} · a prompt takes a few seconds"
-					)),
-					Line::from(if models::vision_here() {
-						"LFM2.5-VL-450M, beside it, reads a picture of the workspace for it"
-					} else {
-						"it reads no pictures: /models install lfm2.5-vl-450m puts a small vision model beside it (902 MB, once)"
-					}),
-				],
-			)?;
+			// A sentence a line, each within the 76 columns an 80-column screen leaves: a line
+			// that wraps is cut in two by the mascot, which sits where the live area begins.
+			let mut lines = vec![
+				Line::from(format!(
+					"Liquid LFM2.5-1.2B-Instruct on mistral.rs, {server}"
+				)),
+				Line::from(format!("{tools} · a prompt takes a few seconds")),
+			];
+			if models::vision_here() {
+				lines.push(Line::from(
+					"LFM2.5-VL-450M, beside it, reads a picture of the workspace for it",
+				));
+			} else {
+				lines.push(Line::from(
+					"it reads no pictures: /models install lfm2.5-vl-450m adds a vision model",
+				));
+				lines.push(Line::from("beside it (902 MB, once)"));
+			}
+			tui.commit_system_note("local model", lines)?;
 		}
 		if !workspace_is_git_repo() {
 			tui.commit_system_note(
@@ -952,6 +959,11 @@ mod tests {
 				.map(|offer| offer.required)
 				.collect::<Vec<_>>(),
 			[true, false, false]
+		);
+		// The two that answer and read pictures start ticked; drawing waits to be asked for.
+		assert_eq!(
+			offers.iter().map(|offer| offer.ticked).collect::<Vec<_>>(),
+			[true, true, false]
 		);
 		assert_eq!(offers[1].bytes, 902_225_610);
 		assert_eq!(offers[2].blurb, "draws pictures");
