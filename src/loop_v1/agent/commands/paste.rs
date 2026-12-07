@@ -47,8 +47,12 @@ fn plan(arg: &str, provider: Provider) -> Plan {
 	match provider {
 		Provider::Local => Plan::Note {
 			title: "no image",
-			text: "the model on this machine reads text only, so an image cannot go with a prompt"
-				.to_string(),
+			text: if crate::loop_v1::models::vision_here() {
+				"the model on this machine reads text only, so an image cannot go with a prompt; save the picture in the workspace and ask for image_read"
+			} else {
+				"the model on this machine reads text only, so an image cannot go with a prompt"
+			}
+			.to_string(),
 			error: false,
 		},
 		_ => Plan::Read,

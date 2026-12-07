@@ -35,12 +35,14 @@ const KEYS: &str = "↑↓ move · space tick · ↵ fetch what is ticked · esc
 const TITLE_TO_SIZE_AIR: usize = 5;
 
 /// One model offered on the first run.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Offer {
 	pub id: String,
 	pub title: String,
 	pub bytes: u64,
 	pub blurb: String,
+	/// The one the agent cannot run without: it cannot be unticked.
+	pub required: bool,
 }
 
 /// What the user decided.
@@ -56,7 +58,8 @@ pub(crate) enum FirstRunAnswer {
 #[derive(Debug)]
 pub(crate) struct FirstRun {
 	offers: Vec<Offer>,
-	/// One tick per offer, in offer order; the first starts ticked.
+	/// One tick per offer, in offer order. The first starts ticked, and the one that is needed
+	/// stays ticked.
 	ticked: Vec<bool>,
 	cursor: usize,
 }
@@ -93,7 +96,9 @@ impl FirstRun {
 				None
 			}
 			KeyCode::Char(' ') if has_offers => {
-				self.ticked[self.cursor] = !self.ticked[self.cursor];
+				if !self.offers[self.cursor].required {
+					self.ticked[self.cursor] = !self.ticked[self.cursor];
+				}
 				None
 			}
 			KeyCode::Enter => Some(self.answer()),
@@ -299,20 +304,23 @@ mod tests {
 			Offer {
 				id: "lfm2.5-1.2b-instruct".to_string(),
 				title: "LFM2.5-1.2B-Instruct".to_string(),
-				bytes: 897_581_056, // 856 MB
+				bytes: 730_895_168,
 				blurb: "answers with no key".to_string(),
+				required: true,
 			},
 			Offer {
 				id: "lfm2.5-vl-450m".to_string(),
 				title: "LFM2.5-VL-450M".to_string(),
-				bytes: 966_367_641,
+				bytes: 902_225_610,
 				blurb: "reads pictures".to_string(),
+				required: false,
 			},
 			Offer {
 				id: "sd-turbo".to_string(),
 				title: "SD-Turbo".to_string(),
-				bytes: 2_791_405_916,
+				bytes: 2_580_060_470,
 				blurb: "draws pictures".to_string(),
+				required: false,
 			},
 		]
 	}
@@ -354,12 +362,14 @@ mod tests {
 	#[test]
 	fn space_ticks_and_unticks_the_offer_under_the_cursor() {
 		let mut first = screen();
-		assert!(first.ticked[0]);
-		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-		assert!(!first.ticked[0]);
 		first.key(key(KeyCode::Down, KeyModifiers::NONE));
 		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-		assert_eq!(first.ticked, vec![false, true, false]);
+		assert_eq!(first.ticked, vec![true, true, false]);
+		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+		assert_eq!(first.ticked, vec![true, false, false]);
+		first.key(key(KeyCode::Down, KeyModifiers::NONE));
+		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+		assert_eq!(first.ticked, vec![true, false, true]);
 	}
 
 	#[test]
@@ -378,11 +388,28 @@ mod tests {
 	}
 
 	#[test]
-	fn enter_with_nothing_ticked_and_escape_are_not_now() {
+	fn the_model_that_is_needed_stays_ticked() {
 		let mut first = screen();
-		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE)); // untick the first
+		// The agent cannot run without the first one, so space does not untick it.
+		first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+		assert_eq!(first.ticked, vec![true, false, false]);
 		assert_eq!(
 			first.key(key(KeyCode::Enter, KeyModifiers::NONE)),
+			Some(FirstRunAnswer::Fetch(vec![
+				"lfm2.5-1.2b-instruct".to_string()
+			]))
+		);
+	}
+
+	#[test]
+	fn enter_with_nothing_ticked_and_escape_are_not_now() {
+		let mut nothing = FirstRun::new(vec![offers()[1].clone(), offers()[2].clone()]);
+		assert_eq!(
+			nothing.key(key(KeyCode::Char(' '), KeyModifiers::NONE)), // untick the first of these
+			None
+		);
+		assert_eq!(
+			nothing.key(key(KeyCode::Enter, KeyModifiers::NONE)),
 			Some(FirstRunAnswer::NotNow)
 		);
 
@@ -437,7 +464,7 @@ mod tests {
 			.expect("the heading is on the wide screen");
 		assert!(heading.starts_with("    No model"), "{heading:?}"); // centred on the widest row
 		assert!(wide.iter().any(|l| l.contains("With no API key")));
-		assert!(wide.iter().any(|l| l.contains("856 MB")));
+		assert!(wide.iter().any(|l| l.contains("731 MB")));
 		assert!(wide.iter().any(|l| l.contains("answers with no key")));
 		assert!(wide.iter().any(|l| l.contains("esc not now")));
 
@@ -446,7 +473,7 @@ mod tests {
 		assert!(
 			compact
 				.iter()
-				.any(|l| l.contains("● LFM2.5-1.2B-Instruct · 856 MB"))
+				.any(|l| l.contains("● LFM2.5-1.2B-Instruct · 731 MB"))
 		);
 		assert!(compact.iter().all(|l| !l.contains("With no API key")));
 		assert!(compact.iter().all(|l| !l.contains("answers with no key")));
