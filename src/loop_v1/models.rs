@@ -14,8 +14,12 @@
 //! and not again, and a model that was chosen and is not here yet is fetched without asking.
 
 use std::{
+	future::Future,
 	path::{Path, PathBuf},
-	sync::atomic::{AtomicBool, Ordering},
+	sync::{
+		Mutex,
+		atomic::{AtomicBool, Ordering},
+	},
 };
 
 use ring::digest::{Context, SHA256};
@@ -377,6 +381,66 @@ pub(crate) fn remove(model: &Model) -> Result<(), String> {
 	remove_in(&dir)
 }
 
+/// A size as a person reads it: megabytes under a gigabyte, and gigabytes from one up.
+pub(crate) fn size(bytes: u64) -> String {
+	if bytes < 1_000_000_000 {
+		format!("{} MB", (bytes + 500_000) / 1_000_000)
+	} else {
+		format!("{:.1} GB", bytes as f64 / 1_000_000_000.0)
+	}
+}
+
+/// The download going on at the moment, for whoever draws it.
+static DOWNLOADING: Mutex<Option<Progress>> = Mutex::new(None);
+
+fn slot() -> std::sync::MutexGuard<'static, Option<Progress>> {
+	DOWNLOADING
+		.lock()
+		.unwrap_or_else(|error| error.into_inner())
+}
+
+/// Keep how far the download has got where [`downloading`] reads it.
+fn remember(progress: Progress) {
+	*slot() = Some(progress);
+}
+
+/// How far the download going on has got, if one is.
+pub(crate) fn downloading() -> Option<Progress> {
+	slot().as_ref().copied()
+}
+
+/// The model put on this machine with how far the download has got kept where [`downloading`]
+/// reads it, and how it ended put in a line.
+async fn with_slot(
+	model: &'static Model,
+	install: impl Future<Output = Result<(), String>>,
+) -> Result<String, String> {
+	let told = install.await;
+	*slot() = None;
+	told.map(|()| {
+		let files = model.files.len();
+		format!(
+			"{} is here: {} in {} {}",
+			model.title,
+			size(model.bytes()),
+			files,
+			if files == 1 { "file" } else { "files" }
+		)
+	})
+}
+
+/// The model put on this machine as a job of its own, for `/models install`: the line says how
+/// it ended. Which tools the model on this machine is offered is read again afterwards.
+pub(crate) fn fetch(
+	model: &'static Model,
+) -> impl Future<Output = Result<String, String>> + Send + 'static {
+	async move {
+		let told = with_slot(model, install(model, remember)).await;
+		refresh();
+		told
+	}
+}
+
 /// The name of the file a model's choice is kept in.
 const STATE: &str = "models.toml";
 
@@ -459,6 +523,13 @@ pub(crate) fn choice() -> Choice {
 pub(crate) fn keep(choice: &Choice) -> Result<(), String> {
 	let path = state_path().ok_or_else(no_home)?;
 	choice.write(&path)
+}
+
+/// Choose the model to be on this machine, or not to be, and keep the choice.
+pub(crate) fn want(model: &Model, wanted: bool) -> Result<(), String> {
+	let mut choice = choice();
+	choice.choose(model, wanted);
+	keep(&choice)
 }
 
 /// Whether the vision model is on this machine. Read at the start of a session and whenever a
@@ -839,6 +910,57 @@ mod tests {
 			!path.with_extension("toml.new").exists(),
 			"the file beside it is gone"
 		);
+	}
+
+	#[tokio::test]
+	async fn a_download_in_a_job_is_drawn_from_one_place_until_it_ends() {
+		let body: Vec<u8> = (0..300_000u32).map(|n| n as u8).collect();
+		let (url, _) = serve(Arc::new(body.clone()));
+		let scratch = Scratch::new("slot");
+		let dir = scratch.0.join("models").join("x");
+		let files: &'static [File] =
+			Box::leak(vec![pinned(leak(url), "model.bin", &body)].into_boxed_slice());
+		let model: &'static Model = Box::leak(Box::new(Model {
+			id: "x",
+			kind: Kind::Chat,
+			title: "X",
+			blurb: "",
+			files,
+		}));
+		let mut told = Vec::new();
+		let line = with_slot(
+			model,
+			install_in(&dir, model, &scratch.0.join("hf"), |progress| {
+				told.push(downloading());
+				remember(progress);
+			}),
+		)
+		.await
+		.unwrap();
+		// Nothing was going on before, and nothing is after.
+		assert_eq!(told.first(), Some(&None));
+		assert!(downloading().is_none());
+		assert_eq!(line, "X is here: 0 MB in 1 file");
+		// While the download went on, it said how far it had got, and whole at the end.
+		remember(Progress {
+			model,
+			file: &model.files[0],
+			done: 12,
+			total: body.len() as u64,
+		});
+		let far = downloading().expect("a download is going on");
+		assert_eq!((far.done, far.total), (12, body.len() as u64));
+		assert_eq!(far.model.id, "x");
+		*slot() = None;
+		assert!(downloading().is_none());
+	}
+
+	#[test]
+	fn a_size_is_read_as_a_person_reads_it() {
+		assert_eq!(size(0), "0 MB");
+		assert_eq!(size(730_895_168), "731 MB");
+		assert_eq!(size(902_225_610), "902 MB");
+		assert_eq!(size(2_580_060_470), "2.6 GB");
 	}
 
 	#[test]
