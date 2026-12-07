@@ -12,7 +12,7 @@ use super::{
 	parse_line,
 };
 
-use crate::loop_v1::memory::{Store, closed_reason, now, open_store};
+use crate::{Store, closed_reason, now, open_store};
 
 /// `dossier_add(kind, name, source, aliases?, note?)`.
 #[derive(Debug, Clone, Default, Deserialize)]

@@ -21,9 +21,9 @@ mod query;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use add::DossierAdd;
-pub(crate) use link::DossierLink;
-pub(crate) use query::DossierQuery;
+pub use add::DossierAdd;
+pub use link::DossierLink;
+pub use query::DossierQuery;
 
 use rig::tool::ToolExecutionError;
 
@@ -44,7 +44,7 @@ const SUGGESTED: usize = 5;
 
 /// One entity of the dossier, as it is stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DossierEntity {
+pub struct DossierEntity {
 	pub id: i64,
 	pub kind: String,
 	pub name: String,
@@ -56,14 +56,14 @@ pub(crate) struct DossierEntity {
 
 /// An entity with the other names it is known by.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Neighbour {
+pub struct Neighbour {
 	pub entity: DossierEntity,
 	pub aliases: Vec<String>,
 }
 
 impl Neighbour {
 	/// `#12 person Ada Kernel`.
-	pub(crate) fn title(&self) -> String {
+	pub fn title(&self) -> String {
 		format!(
 			"#{} {} {}",
 			self.entity.id, self.entity.kind, self.entity.name
@@ -85,7 +85,7 @@ impl Neighbour {
 
 /// One relation as it is stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DossierRelation {
+pub struct DossierRelation {
 	pub id: i64,
 	pub from_id: i64,
 	pub to_id: i64,
@@ -100,7 +100,7 @@ pub(crate) struct DossierRelation {
 
 /// A relation with the names at its ends, as an answer or a drawing shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct RelationLine {
+pub struct RelationLine {
 	pub relation: DossierRelation,
 	pub from_name: String,
 	pub from_kind: String,
@@ -113,7 +113,7 @@ pub(crate) struct RelationLine {
 impl RelationLine {
 	/// The date the answer shows: what the source dates the relation to, else the day it was
 	/// kept.
-	pub(crate) fn date(&self) -> &str {
+	pub fn date(&self) -> &str {
 		if self.relation.as_of.is_empty() {
 			&self.kept_on
 		} else {
@@ -140,7 +140,7 @@ impl RelationLine {
 	}
 
 	/// The number, name and kind of the entity at the other end of the relation from `id`.
-	pub(crate) fn other(&self, id: i64) -> (i64, &str, &str) {
+	pub fn other(&self, id: i64) -> (i64, &str, &str) {
 		if self.relation.from_id == id {
 			(
 				self.relation.to_id,
@@ -159,7 +159,7 @@ impl RelationLine {
 
 /// The entities within `depth` links of a name, and the relations among them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Neighbourhood {
+pub struct Neighbourhood {
 	pub start: Neighbour,
 	/// The rest, in the order the links were walked.
 	pub others: Vec<Neighbour>,
@@ -198,7 +198,7 @@ fn other(text: String) -> ToolExecutionError {
 }
 
 /// The number a citation names: `[S12]`, `S12` or `12`.
-pub(crate) fn cited_number(word: &str) -> Option<i64> {
+pub fn cited_number(word: &str) -> Option<i64> {
 	let word = word.trim();
 	let word = word.strip_prefix('[').unwrap_or(word);
 	let word = word.strip_suffix(']').unwrap_or(word);
@@ -311,7 +311,7 @@ async fn cited_source(
 
 /// The entity a name or an alias names, or the sentences that ask instead of guessing. A name
 /// two entities hold is asked about, never guessed.
-pub(crate) async fn resolve_entity(
+pub async fn resolve_entity(
 	store: &Store,
 	word: &str,
 	added_by: &str,
@@ -516,9 +516,7 @@ impl Store {
 	}
 
 	/// Every entity and every relation, for `/dossier export` without a name.
-	pub(crate) async fn dossier_all(
-		&self,
-	) -> sqlx::Result<(Vec<Neighbour>, Vec<RelationLine>)> {
+	pub async fn dossier_all(&self) -> sqlx::Result<(Vec<Neighbour>, Vec<RelationLine>)> {
 		let entities = sqlx::query_as!(
 			DossierEntity,
 			r#"SELECT id, kind, name, note, source_id, added_at FROM dossier_entities ORDER BY id"#
@@ -550,7 +548,7 @@ impl Store {
 
 	/// Remove an entity, and answer with what was linked to it. Only the number of the source
 	/// the entity was added from, checked here, gets this far.
-	pub(crate) async fn dossier_remove_checked(
+	pub async fn dossier_remove_checked(
 		&self,
 		entity_id: i64,
 		cited: i64,

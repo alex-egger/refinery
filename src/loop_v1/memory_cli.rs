@@ -251,7 +251,7 @@ mod tests {
 		text.split_whitespace().collect::<Vec<_>>().join(" ")
 	}
 
-	#[sqlx::test]
+	#[sqlx::test(migrations = "crates/memory/migrations")]
 	async fn stats_count_the_notes_and_the_runs(pool: SqlitePool) {
 		let store = app(pool);
 		let empty = stats_text(&store).await;
@@ -311,7 +311,7 @@ mod tests {
 		);
 	}
 
-	#[sqlx::test]
+	#[sqlx::test(migrations = "crates/memory/migrations")]
 	async fn sources_are_listed_with_their_units_and_nothing_else(pool: SqlitePool) {
 		let store = app(pool);
 		assert_eq!(sources_text(&store, 5).await, "");
@@ -349,7 +349,7 @@ mod tests {
 		);
 	}
 
-	#[sqlx::test]
+	#[sqlx::test(migrations = "crates/memory/migrations")]
 	async fn search_and_list_show_a_note_per_line(pool: SqlitePool) {
 		let store = app(pool);
 		assert_eq!(search_text(&store, "ledger").await, "");

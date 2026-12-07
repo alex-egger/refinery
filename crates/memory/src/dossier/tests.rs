@@ -11,7 +11,7 @@ use super::{
 	NAME_MAX, Store, ToolExecutionError, cited_number, parse_day, parse_kind, parse_line,
 	parse_verb, resolve_entity,
 };
-use crate::loop_v1::memory::{
+use crate::{
 	Origin, TAKEN, reset_for_tests,
 	sources::{NewSource, Unit},
 };

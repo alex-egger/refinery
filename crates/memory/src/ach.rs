@@ -7,7 +7,7 @@ use super::{Store, now};
 
 /// A matrix as it is kept: its question, its columns, its rows and its cells.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AchMatrix {
+pub struct AchMatrix {
 	pub id: i64,
 	pub question: String,
 	pub opened_at: String,
@@ -19,7 +19,7 @@ pub(crate) struct AchMatrix {
 impl AchMatrix {
 	/// The matrix as the arithmetic sees it: one row of effective scores per evidence row, an
 	/// unrated cell counted as 0 (neutral), one column per hypothesis, in order.
-	pub(crate) fn cells(&self) -> Vec<Vec<i64>> {
+	pub fn cells(&self) -> Vec<Vec<i64>> {
 		let cell = |row: i64, column: i64| {
 			self.ratings
 				.iter()
@@ -39,12 +39,12 @@ impl AchMatrix {
 	}
 
 	/// Whether the evidence row `number` carries any rating at all.
-	pub(crate) fn rated(&self, number: i64) -> bool {
+	pub fn rated(&self, number: i64) -> bool {
 		self.ratings.iter().any(|rating| rating.evidence == number)
 	}
 
 	/// How many cells were overridden by the analyst through `/ach rate`.
-	pub(crate) fn overridden(&self) -> usize {
+	pub fn overridden(&self) -> usize {
 		self.ratings
 			.iter()
 			.filter(|rating| rating.by == "user")
@@ -54,7 +54,7 @@ impl AchMatrix {
 
 /// One column of a matrix.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AchHypothesis {
+pub struct AchHypothesis {
 	/// Its place, counted from 1 in the order the matrix was opened with.
 	pub number: i64,
 	pub text: String,
@@ -62,7 +62,7 @@ pub(crate) struct AchHypothesis {
 
 /// One row of a matrix, and the stored source it stands on.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AchEvidence {
+pub struct AchEvidence {
 	/// Its place, counted from 1 in the order the rows were added.
 	pub number: i64,
 	pub text: String,
@@ -75,7 +75,7 @@ pub(crate) struct AchEvidence {
 
 /// One cell's rating, named by the row and the column it sits in.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AchRating {
+pub struct AchRating {
 	pub evidence: i64,
 	pub hypothesis: i64,
 	/// 2 very inconsistent, 1 inconsistent, 0 neutral, -1 consistent, -2 very consistent.
@@ -87,11 +87,7 @@ pub(crate) struct AchRating {
 
 impl Store {
 	/// Keep a matrix and its hypotheses, and return its number.
-	pub(crate) async fn ach_open(
-		&self,
-		question: &str,
-		hypotheses: &[String],
-	) -> sqlx::Result<i64> {
+	pub async fn ach_open(&self, question: &str, hypotheses: &[String]) -> sqlx::Result<i64> {
 		let mut tx = self.pool.begin().await?;
 		let kept = sqlx::query!(
 			r#"INSERT INTO ach_matrices (question, opened_at) VALUES (?1, ?2) RETURNING id"#,
@@ -115,7 +111,7 @@ impl Store {
 	}
 
 	/// Add an evidence row to a matrix, and return its number in the matrix.
-	pub(crate) async fn ach_add_evidence(
+	pub async fn ach_add_evidence(
 		&self,
 		matrix: i64,
 		text: &str,
@@ -145,7 +141,7 @@ impl Store {
 
 	/// Write a cell's rating, over the one there when there is one. False when the row and the
 	/// column named are not in the matrix.
-	pub(crate) async fn ach_set_rating(
+	pub async fn ach_set_rating(
 		&self,
 		matrix: i64,
 		evidence: i64,
@@ -183,7 +179,7 @@ impl Store {
 
 	/// The matrix with that number, whole: its columns, its rows with their sources' titles, and
 	/// its cells.
-	pub(crate) async fn ach_matrix(&self, id: i64) -> sqlx::Result<Option<AchMatrix>> {
+	pub async fn ach_matrix(&self, id: i64) -> sqlx::Result<Option<AchMatrix>> {
 		let Some(head) = sqlx::query!(
 			r#"SELECT id, question, opened_at FROM ach_matrices WHERE id = ?1"#,
 			id
@@ -260,7 +256,7 @@ impl Store {
 	}
 
 	/// The number of the matrix opened last, when there is one.
-	pub(crate) async fn ach_latest(&self) -> sqlx::Result<Option<i64>> {
+	pub async fn ach_latest(&self) -> sqlx::Result<Option<i64>> {
 		sqlx::query_scalar!(
 			r#"SELECT id AS "id: i64" FROM ach_matrices ORDER BY id DESC LIMIT 1"#
 		)

@@ -5,7 +5,7 @@ use super::{Criterion, Decision, KeptScore, Point, Risk, Store};
 
 impl Store {
 	/// The decision with that number, whole. `None` when no decision of that number is here.
-	pub(crate) async fn decide_decision(&self, id: i64) -> sqlx::Result<Option<Decision>> {
+	pub async fn decide_decision(&self, id: i64) -> sqlx::Result<Option<Decision>> {
 		let Some(head) = sqlx::query!(
 			r#"SELECT id, slug, question, opened_at FROM decisions WHERE id = ?1"#,
 			id

@@ -38,7 +38,7 @@ pub(crate) use refinery_base::llm_retry;
 pub(crate) mod local;
 pub(crate) mod loop_lab;
 pub(crate) mod mcp;
-pub(crate) mod memory;
+pub(crate) use refinery_memory as memory;
 pub(crate) mod memory_cli;
 pub(crate) mod mentions;
 pub(crate) mod model;

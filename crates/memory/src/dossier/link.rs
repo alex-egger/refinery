@@ -12,7 +12,7 @@ use super::{
 	parse_verb, resolve_entity,
 };
 
-use crate::loop_v1::memory::{Store, closed_reason, now, open_store};
+use crate::{Store, closed_reason, now, open_store};
 
 /// `dossier_link(from, to, verb, source, as_of?, note?)`.
 #[derive(Debug, Clone, Default, Deserialize)]

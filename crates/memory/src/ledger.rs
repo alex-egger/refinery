@@ -20,18 +20,14 @@ use rig::{
 	effect::{Answered, EffectId, EffectKind},
 };
 
-use crate::loop_v1::{
-	model::{ModelSpec, TurnUsageSummary},
-	tools::{
-		permissions::{SHELL, class_of},
-		workspace::current_interactive_session,
-	},
+use refinery_base::{
+	ModelSpec, SHELL, TurnUsageSummary, class_of, session::current_interactive_session,
 };
 
 use super::{Outcome, Store, fail, now, open_store};
 
 /// What one agent's model calls took in one session.
-pub(crate) struct Spent {
+pub struct Spent {
 	pub agent: String,
 	pub model: String,
 	pub calls: i64,
@@ -43,7 +39,7 @@ pub(crate) struct Spent {
 }
 
 /// How one agent's tool calls ended in one session.
-pub(crate) struct Ran {
+pub struct Ran {
 	pub agent: String,
 	pub ok: i64,
 	pub error: i64,
@@ -52,21 +48,21 @@ pub(crate) struct Ran {
 }
 
 /// A tool that was refused in a session, and how many times.
-pub(crate) struct Refused {
+pub struct Refused {
 	pub tool: String,
 	pub count: i64,
 }
 
 /// One session's ledger, for `/usage`.
 #[derive(Default)]
-pub(crate) struct Usage {
+pub struct Usage {
 	pub spent: Vec<Spent>,
 	pub ran: Vec<Ran>,
 	pub refused: Vec<Refused>,
 }
 
 /// What the whole file holds, across every workspace and run.
-pub(crate) struct Lifetime {
+pub struct Lifetime {
 	pub sessions: i64,
 	pub calls: i64,
 	pub input: i64,
@@ -77,7 +73,7 @@ pub(crate) struct Lifetime {
 }
 
 /// One model's calls over the whole file.
-pub(crate) struct ByModel {
+pub struct ByModel {
 	pub model: String,
 	pub calls: i64,
 	pub cost: f64,
@@ -103,7 +99,7 @@ pub(crate) struct ToolCall<'a> {
 impl Store {
 	/// The ledger's row for a tab of this run, made the first time the tab records. A run with
 	/// no tab, a headless one, shares the row of tab 0.
-	pub(crate) async fn session(&self, tab: Option<u64>) -> sqlx::Result<i64> {
+	pub async fn session(&self, tab: Option<u64>) -> sqlx::Result<i64> {
 		let mut sessions = self.sessions.lock().await;
 		if let Some(id) = sessions.get(&tab) {
 			return Ok(*id);
@@ -122,7 +118,7 @@ impl Store {
 	}
 
 	/// One model call: what it took.
-	pub(crate) async fn model_request(
+	pub async fn model_request(
 		&self,
 		session: i64,
 		agent: &str,
@@ -176,7 +172,7 @@ impl Store {
 	}
 
 	/// What a session's model calls took, how its tool calls ended, and what was refused.
-	pub(crate) async fn usage(&self, session: i64) -> sqlx::Result<Usage> {
+	pub async fn usage(&self, session: i64) -> sqlx::Result<Usage> {
 		let spent = sqlx::query_as!(
 			Spent,
 			r#"
@@ -234,7 +230,7 @@ impl Store {
 	}
 
 	/// What every run in the file has taken.
-	pub(crate) async fn lifetime(&self) -> sqlx::Result<Lifetime> {
+	pub async fn lifetime(&self) -> sqlx::Result<Lifetime> {
 		sqlx::query_as!(
 			Lifetime,
 			r#"
@@ -253,7 +249,7 @@ impl Store {
 	}
 
 	/// Which models the file's calls went to, the most costly first.
-	pub(crate) async fn by_model(&self) -> sqlx::Result<Vec<ByModel>> {
+	pub async fn by_model(&self) -> sqlx::Result<Vec<ByModel>> {
 		sqlx::query_as!(
 			ByModel,
 			r#"
@@ -281,7 +277,7 @@ struct ModelCall {
 /// What the hooks have seen of a run's tool calls, by dispatch. The permission hook and the
 /// ledger hook share it through the run's scratchpad.
 #[derive(Clone, Default)]
-pub(crate) struct ToolMarks(HashMap<u64, ToolMark>);
+pub struct ToolMarks(HashMap<u64, ToolMark>);
 
 #[derive(Clone, Default)]
 pub(crate) struct ToolMark {
@@ -297,7 +293,7 @@ impl ToolMarks {
 	/// The permission hook's word on a call: its class, whether the user was put to the question,
 	/// and whether it was refused. A refused call never gets an outcome, so this is the only
 	/// place it is learned from.
-	pub(crate) fn permitted(
+	pub fn permitted(
 		pad: &Scratchpad,
 		id: EffectId,
 		tool: &str,
@@ -355,14 +351,14 @@ fn outcome_of(outcome: &Result<Answered, rig::ErrorReport>) -> Outcome {
 // ---------------------------------------------------------------------------------------
 
 /// Rides on every agent, the root's and each worker's, and writes what the run takes and does.
-pub(crate) struct LedgerHook {
+pub struct LedgerHook {
 	/// `root`, or the label of the worker it rides on: a role, or a side's own name in a game.
 	agent: Cow<'static, str>,
 	model: String,
 }
 
 impl LedgerHook {
-	pub(crate) fn new(agent: impl Into<Cow<'static, str>>, model: &ModelSpec) -> Self {
+	pub fn new(agent: impl Into<Cow<'static, str>>, model: &ModelSpec) -> Self {
 		Self {
 			agent: agent.into(),
 			model: model.as_str().to_string(),

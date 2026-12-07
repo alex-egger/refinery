@@ -20,7 +20,7 @@ use super::Store;
 /// A decision as it is kept: its question, its options, its criteria, its scores, its risks
 /// and its points.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Decision {
+pub struct Decision {
 	pub id: i64,
 	pub slug: String,
 	pub question: String,
@@ -36,14 +36,14 @@ pub(crate) struct Decision {
 /// One criterion, and the weight it was given. A weight is positive; the share of the whole
 /// the criterion holds is its weight over their sum.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Criterion {
+pub struct Criterion {
 	pub name: String,
 	pub weight: f64,
 }
 
 /// One score, named by the pair it sits in and carried with the reason it was given.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct KeptScore {
+pub struct KeptScore {
 	pub option: String,
 	pub criterion: String,
 	/// 1 barely counts for the option on this criterion, 5 counts fully.
@@ -53,7 +53,7 @@ pub(crate) struct KeptScore {
 
 /// One line of the register.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Risk {
+pub struct Risk {
 	pub text: String,
 	pub likelihood: String,
 	pub impact: String,
@@ -63,7 +63,7 @@ pub(crate) struct Risk {
 /// What would reopen the decision, and the options it would then hold. `watch` names the
 /// watch the point became, when a query can be run for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Point {
+pub struct Point {
 	pub trigger: String,
 	/// One line an option.
 	pub options: Vec<String>,
@@ -72,7 +72,7 @@ pub(crate) struct Point {
 
 impl Store {
 	/// The number of the decision opened last, when there is one.
-	pub(crate) async fn decide_latest(&self) -> sqlx::Result<Option<i64>> {
+	pub async fn decide_latest(&self) -> sqlx::Result<Option<i64>> {
 		sqlx::query_scalar!(
 			r#"SELECT id AS "id: i64" FROM decisions ORDER BY id DESC LIMIT 1"#
 		)
@@ -82,7 +82,7 @@ impl Store {
 
 	/// The decision that asks that exact question, when one is here: a question already kept
 	/// is not opened twice.
-	pub(crate) async fn decision_by_question(
+	pub async fn decision_by_question(
 		&self,
 		question: &str,
 	) -> sqlx::Result<Option<Decision>> {
@@ -100,7 +100,7 @@ impl Store {
 
 	/// Whether a slug is taken already, so the next one made from a question can be told
 	/// apart from it.
-	pub(crate) async fn decision_slug_taken(&self, slug: &str) -> sqlx::Result<bool> {
+	pub async fn decision_slug_taken(&self, slug: &str) -> sqlx::Result<bool> {
 		sqlx::query_scalar!(
 			r#"SELECT count(*) AS "taken: i64" FROM decisions WHERE slug = ?1"#,
 			slug
