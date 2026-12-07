@@ -300,6 +300,11 @@ impl LocalServer {
 	pub(crate) fn started_here(&self) -> bool {
 		self.child.is_some()
 	}
+
+	/// What the server says it serves, for the `model` field of a request to it.
+	pub(crate) fn serving(&self) -> &str {
+		&self.serving
+	}
 }
 
 fn no_home() -> String {

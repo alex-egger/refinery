@@ -12,6 +12,7 @@
 //! - mcp: Concurrent external MCP server bootstrap and tool registration.
 //! - model: Model client construction and token/spend accounting.
 //! - models: The models this machine can run, pinned file by file, and which of them are here.
+//! - [`vision`]: The small vision model on this machine, asked what a picture holds.
 //! - mentions: `@path` in a prompt (the composer's completion and what the model reads) and the `$` shell line.
 //! - [`tools`]: Workspace-sandboxed filesystem, structural outline, regex search, and Cargo tools.
 //! - tui: Inline Ratatui terminal interface, multiline composer, and scrollback renderer.
@@ -58,6 +59,7 @@ pub(crate) mod skills;
 pub(crate) mod swarm;
 pub(crate) use refinery_tools as tools;
 pub(crate) mod tui;
+pub(crate) mod vision;
 pub(crate) mod wargame;
 
 pub use agent::AgentLoop;
