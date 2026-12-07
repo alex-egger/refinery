@@ -51,7 +51,7 @@ pub(crate) use tools::session;
 pub(crate) mod skills;
 
 pub(crate) mod swarm;
-pub(crate) mod tools;
+pub(crate) use refinery_tools as tools;
 pub(crate) mod tui;
 pub(crate) mod wargame;
 

@@ -166,7 +166,7 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery.** Finished task branches are merged into a staging worktree, verified with
   `fmt`/`check`/`test`, bisected on failure, journaled, and fast-forwarded only from a clean host.
-- **A workspace of three crates, the base, the memory and the application, with no `unsafe`.** Edition 2024, on tokio, 145k lines. The only C in the build is
+- **A workspace of four crates: the base, the memory, the tools and the application, with no `unsafe`.** Edition 2024, on tokio, 145k lines. The only C in the build is
   `ring` and the copy of SQLite that comes with sqlx. 1,146 tests, and CI runs the gate on Linux,
   macOS and Windows.
 

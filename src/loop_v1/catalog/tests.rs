@@ -2,8 +2,9 @@ use super::*;
 use crate::loop_v1::mcp::McpServerSpec;
 use crate::loop_v1::model::ModelSpec;
 use crate::loop_v1::swarm::{OrchestratorMode, SwarmConfig};
+use crate::loop_v1::tools::permissions::{Rule, answer, forget, rule_for};
 use crate::loop_v1::tools::workspace;
-use refinery_base::{PermissionClass, SHELL, class_of, spec::DEFAULT_MCP_SERVERS};
+use refinery_base::{Group, PermissionClass, SHELL, class_of, spec::DEFAULT_MCP_SERVERS};
 
 fn tool_names(role: &str) -> Vec<String> {
 	build_subagent_tool_server(role)
@@ -466,4 +467,33 @@ fn every_tool_of_ours_has_a_class() {
 	assert!(unclassified.is_empty(), "{unclassified:?}");
 	assert_eq!(class_of(SHELL), Some(PermissionClass::Run));
 	assert_eq!(class_of("some_mcp_tool"), None);
+}
+
+/// The answers of this run are one table for the whole process, so the tests that change it
+/// take turns.
+static TAKE_TURNS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn turn() -> std::sync::MutexGuard<'static, ()> {
+	TAKE_TURNS.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+#[test]
+fn an_answer_for_everything_leaves_the_shell_alone() {
+	let _turn = turn();
+	answer(&Group::All, Rule::Allow);
+	for name in ROOT_NATIVE_TOOL_NAMES.iter().copied() {
+		let class = class_of(name).unwrap();
+		if name == SHELL {
+			assert_eq!(rule_for(name, class), Rule::Ask, "the shell always asks");
+		} else {
+			assert_eq!(rule_for(name, class), Rule::Allow, "{name}");
+		}
+	}
+	assert_eq!(
+		rule_for("an_mcp_tool", PermissionClass::Write),
+		Rule::Allow,
+		"an unknown tool shares the write answer"
+	);
+	forget(&Group::All);
+	assert_eq!(rule_for("write_file", PermissionClass::Write), Rule::Ask);
 }
