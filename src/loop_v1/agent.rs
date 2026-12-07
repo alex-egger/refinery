@@ -71,28 +71,35 @@ fn session_prompt(env: &Env) -> String {
 /// What goes at the end of the prompt when the workspace is not inside a git repository.
 const NO_GIT_SECTION: &str = "\n\n---\n# No git repository\nThis directory is not inside a git repository. `delegate_task`, `swarm_orchestrate` and `commit_host_patch` are not available here, and neither are convoys and the Refinery. Work with the file and shell tools directly.";
 
-/// The same, with the question of the workspace answered.
 /// What the model on this machine is told of `image_read`, put with its other tools where a
 /// vision model is beside it to read the picture.
-const LOCAL_SEEING: &str = "- `image_read`: say what is in a picture of the workspace: a photo, a screenshot, a diagram. `file` is the picture and `question` says what to look at. Use it whenever the user asks about an image file. What it says is a small model's reading of the picture, and can be wrong.";
+const LOCAL_SEEING: &str = "- `image_read`: say what is in a picture of the workspace: a photo, a screenshot, a diagram. `file` is the picture and `question` says what to look at. Use it whenever the user asks what an image file shows: it is the only way to see a picture that exists, and `image_gen` draws a new one. What it says is a small model's reading of the picture, and can be wrong.";
 
-/// The short prompt, with the tool that reads a picture where there is a vision model to read it.
+/// What the model on this machine is told of pictures where no vision model is beside it. Asked
+/// what a picture shows, it reached for `image_gen`, drew one, and told the user that was the
+/// picture: the one answer about a file that must never be made up.
+const LOCAL_BLIND: &str = "- You have no tool that reads a picture: `image_gen` draws a new one, and never shows you one that exists. When the user asks what an image shows, do not call a tool: say in one sentence that you cannot see it here, and that `/models install lfm2.5-vl-450m` puts a vision model beside you. Never say what a picture shows.";
+
+/// The short prompt, with the line about pictures that fits the models on this machine.
 fn local_prompt() -> String {
 	local_prompt_for(crate::loop_v1::models::vision_here())
 }
 
 fn local_prompt_for(vision_here: bool) -> String {
 	let prompt = LOCAL_SYSTEM_PROMPT.to_string();
-	if !vision_here {
-		return prompt;
-	}
+	let line = if vision_here {
+		LOCAL_SEEING
+	} else {
+		LOCAL_BLIND
+	};
 	// The line goes with the other tools, before the paragraph that follows them.
 	match prompt.find("\n\nA tool's result arrives") {
-		Some(at) => format!("{}\n{}{}", &prompt[..at], LOCAL_SEEING, &prompt[at..]),
+		Some(at) => format!("{}\n{}{}", &prompt[..at], line, &prompt[at..]),
 		None => prompt,
 	}
 }
 
+/// The same, with the question of the workspace answered.
 fn session_prompt_for(env: &Env, git: bool) -> String {
 	if env.provider == Provider::Local {
 		return local_prompt();
@@ -138,21 +145,24 @@ impl Drop for AgentLoop {
 #[cfg(test)]
 mod tests {
 	#[test]
-	fn the_model_on_this_machine_is_told_of_image_read_only_with_a_vision_model_beside_it() {
-		// No vision model: the prompt as it is written.
-		assert_eq!(local_prompt_for(false), LOCAL_SYSTEM_PROMPT);
-		// With one, a line goes with the other tools, and nothing else moves.
+	fn the_model_on_this_machine_is_told_of_pictures_the_way_its_tools_are() {
 		let after = "\n\nA tool's result arrives";
 		let (tools, rest) = LOCAL_SYSTEM_PROMPT
 			.split_once(after)
 			.expect("the prompt's shape");
+		// With a vision model beside it, the tool that reads a picture goes with the other tools.
 		assert_eq!(
 			local_prompt_for(true),
 			format!("{tools}\n{LOCAL_SEEING}{after}{rest}")
 		);
+		// Without one, a line goes in the same place that says it cannot see a picture.
+		assert_eq!(
+			local_prompt_for(false),
+			format!("{tools}\n{LOCAL_BLIND}{after}{rest}")
+		);
 	}
 	use super::{
-		LOCAL_SEEING, LOCAL_SYSTEM_PROMPT, NO_GIT_SECTION, SYSTEM_PROMPT,
+		LOCAL_BLIND, LOCAL_SEEING, LOCAL_SYSTEM_PROMPT, NO_GIT_SECTION, SYSTEM_PROMPT,
 		compose_orchestrator_prompt, local_prompt_for, session_prompt_for,
 	};
 	use crate::loop_v1::{
@@ -164,8 +174,9 @@ mod tests {
 	#[test]
 	fn the_model_on_this_machine_gets_the_short_prompt_and_no_git_gets_a_note() {
 		let local = Env::from_toml_str("provider = \"local\"").unwrap();
-		assert_eq!(session_prompt_for(&local, true), LOCAL_SYSTEM_PROMPT);
-		assert_eq!(session_prompt_for(&local, false), LOCAL_SYSTEM_PROMPT);
+		// The short contract, with its line about pictures; no git note on this one.
+		assert_eq!(session_prompt_for(&local, true), local_prompt_for(false));
+		assert_eq!(session_prompt_for(&local, false), local_prompt_for(false));
 
 		let cloud = Env::from_toml_str("personal = \"sk-ok\"").unwrap();
 		let with_git = session_prompt_for(&cloud, true);
