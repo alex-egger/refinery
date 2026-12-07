@@ -164,6 +164,8 @@ impl<T: Send + Sync + 'static> Kept<T> {
 pub(crate) mod scratch {
 	//! A directory of a test's own, where a kept file is written as if it had been kept days
 	//! ago. Removed when the test ends.
+	use refinery_base::paths::CanonicalizeExt;
+
 	use std::{
 		path::PathBuf,
 		time::{Duration, SystemTime, UNIX_EPOCH},
@@ -183,8 +185,9 @@ pub(crate) mod scratch {
 			));
 			let _ = std::fs::remove_dir_all(&path);
 			std::fs::create_dir_all(&path).unwrap();
-			// The system's own path for it.
-			Self(path.canonicalize().unwrap())
+			// The system's own path for it, without Windows' verbatim prefix: a workspace is compared
+			// canonicalized.
+			Self(path.canonicalize_plain().unwrap())
 		}
 
 		/// A file written as if it had been kept `days` ago.

@@ -21,7 +21,7 @@ mod tests {
 
 	use super::add::LibraryAddArgs;
 	use crate::workspace::{SwarmTaskContext, with_task_workspace};
-	use refinery_base::zip::pack;
+	use refinery_base::{paths::CanonicalizeExt, zip::pack};
 	use refinery_memory::Store;
 
 	pub(super) const HULLS: &str = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
@@ -43,8 +43,9 @@ mod tests {
 				.join(format!("refinery-library-{tag}-{}", std::process::id()));
 			let _ = std::fs::remove_dir_all(&path);
 			std::fs::create_dir_all(&path).unwrap();
-			// The system's own path for it, since a workspace is compared canonicalized.
-			Self(path.canonicalize().unwrap())
+			// The system's own path for it, without Windows' verbatim prefix: a workspace is compared
+			// canonicalized.
+			Self(path.canonicalize_plain().unwrap())
 		}
 
 		pub(super) fn path(&self) -> &Path {
