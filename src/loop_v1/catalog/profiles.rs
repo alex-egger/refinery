@@ -185,7 +185,7 @@ const LOCAL: &[&str] = &[
 ];
 
 /// The same with a vision model beside it, which reads a picture for it.
-const LOCAL_SEEING: &[&str] = &[
+pub(super) const LOCAL_SEEING: &[&str] = &[
 	"read_directory",
 	"read_file",
 	"grep",

@@ -47,6 +47,7 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"pdf_write",
 	"shell",
 	"image_gen",
+	"image_read",
 ];
 
 /// How many of `names` are native tools. The rest came from MCP servers.
@@ -265,6 +266,48 @@ mod tests {
 			assert!(
 				!MAYOR_NATIVE_TOOL_NAMES.contains(&name),
 				"the Mayor list took {name}"
+			);
+		}
+	}
+
+	/// A tool is offered where the root's list and the model's ceiling both hold it. The model on
+	/// this machine reaches no pack, so every tool its ceiling names is on the root's list:
+	/// `image_read` sat mounted and in the ceilings without being offered.
+	#[test]
+	fn every_tool_the_model_on_this_machine_may_be_offered_is_on_the_root_list() {
+		for name in profiles::LOCAL_SEEING {
+			assert!(
+				ROOT_STANDARD_TOOL_NAMES.contains(name),
+				"{name} is in a ceiling and not on the root's list, so it is never offered"
+			);
+		}
+		// The presets are offered it, and the smallest ceiling is not.
+		for model in [ModelSpec::Kimi, ModelSpec::Glm] {
+			let tools = root_tools(
+				OrchestratorMode::Standard,
+				&SwarmConfig::default(),
+				&[],
+				&model,
+				true,
+				true,
+			);
+			assert!(
+				tools.iter().any(|tool| tool == "image_read"),
+				"{model:?} is not offered image_read"
+			);
+		}
+		for model in [ModelSpec::Cheap, ModelSpec::Hy4] {
+			let tools = root_tools(
+				OrchestratorMode::Standard,
+				&SwarmConfig::default(),
+				&[],
+				&model,
+				true,
+				true,
+			);
+			assert!(
+				!tools.iter().any(|tool| tool == "image_read"),
+				"{model:?} is offered image_read"
 			);
 		}
 	}
