@@ -166,8 +166,13 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery.** Finished task branches are merged into a staging worktree, verified with
   `fmt`/`check`/`test`, bisected on failure, journaled, and fast-forwarded only from a clean host.
-- **A workspace of four crates: the base, the memory, the tools and the application, with no `unsafe`.** Edition 2024, on tokio, 145k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,146 tests, and CI runs the gate on Linux,
+- **A workspace of four crates, each depending only on the ones below it, with no `unsafe`.**
+  The base holds what every crate needs: paths, keys, configuration, retries, the model presets,
+  the roles, the class of a tool. The memory crate holds the SQLite file: the notes, the ledger,
+  the sources. The tools crate holds the seventy-six native tools and the approval broker. The
+  application at the root holds the agent, the terminal, the swarms, and the command lines.
+  Edition 2024, on tokio, 144k lines. The only C in the build is
+  `ring` and the copy of SQLite that comes with sqlx. 1,156 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
@@ -204,7 +209,7 @@ there is nothing else to install on Linux, macOS, or Windows.
 
 ```bash
 cargo run --release --locked     # opens the TUI: on a provider's model if it finds a key, else on the model on this machine
-cargo test --locked              # offline; no credentials needed
+cargo test --workspace --locked  # offline; no credentials needed
 ```
 
 To use a provider, give it a key: `export OPENAI_API_KEY=...` or `ANTHROPIC_API_KEY`, or put one in a
@@ -223,10 +228,10 @@ ledger, from a shell), and `wargame` (the games that have been played, from a sh
 ## How it is checked
 
 ```bash
-cargo fmt --check
-cargo check --all-targets --locked
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
+cargo fmt --all --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
 ```
 
 CI runs these on every push. Together they are `just verify`.

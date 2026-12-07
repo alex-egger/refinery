@@ -37,7 +37,7 @@ COMMON=$(cd "$ROOT" && git rev-parse --git-common-dir)
 
 git -C "$ROOT" status --porcelain=v1          # MUST be empty
 git -C "$ROOT" diff --quiet && git -C "$ROOT" diff --cached --quiet && echo "host clean"
-cargo check --all-targets && cargo test        # host must build/pass before workers branch from it
+cargo check --workspace --all-targets --locked && cargo test --workspace --locked        # host must build/pass before workers branch from it
 ls -la "$COMMON/loop"                          # snapshot/journal/lock visibility (read-only)
 test -f .env.toml && echo "real config present" # never cat/print the file or its keys
 ```
@@ -60,7 +60,7 @@ ancestry remains actionable rather than being reported as merged.
 
 Status JSON also contains a `build` provenance object, and human output includes a concise `Build:` line. It compares the binary's build-time Git HEAD and deterministic source fingerprint with the current host HEAD and a fingerprint recomputed on every status request. `source_drift` means `restart_required=true`; source-identical `head_drift` means restart is not required; `match` means both agree. When missing Git data or an unreadable/symlinked source input prevents a required comparison, the state is `unverified` with unknown fields rather than a false all-clear. The native capability count is reported separately.
 
-The std-only FNV-1a input set is sorted relative `src/**` source files and embedded assets of any extension, package/workspace Cargo manifests and lockfiles, and the build script at the repository root. Documentation directories, README files, `src/prompt.md`, operator `prompt.txt`, credentials/secrets, `target`, `.git`, `.loop-worktrees`, timestamps, and absolute paths are excluded. Unknown source extensions are included conservatively so `include_str!`/`include_bytes!` assets cannot silently evade drift detection. Build reruns watch source/manifests only—not Git HEAD—so a HEAD-only move does not rebuild. FNV-1a is deterministic drift detection, not a cryptographic integrity boundary. Use interactive `/status` for the revision/fingerprint detail; `/swarm status` retains its existing SwarmConfig meaning.
+The std-only FNV-1a input set is the `src` of every workspace member with its embedded assets of any extension, package/workspace Cargo manifests and lockfiles, and the base crate's build script (`crates/base/build.rs`). Documentation directories, README files, `src/prompt.md`, operator `prompt.txt`, credentials/secrets, `target`, `.git`, `.loop-worktrees`, timestamps, and absolute paths are excluded. Unknown source extensions are included conservatively so `include_str!`/`include_bytes!` assets cannot silently evade drift detection. Build reruns watch source/manifests only—not Git HEAD—so a HEAD-only move does not rebuild. FNV-1a is deterministic drift detection, not a cryptographic integrity boundary. Use interactive `/status` for the revision/fingerprint detail; `/swarm status` retains its existing SwarmConfig meaning.
 Full, unfiltered `cargo_verify` binds its success to the post-format source fingerprint and reports `source_rev`. The status `verification` object compares that revision with current source: `current`, `stale` (including direct external edits), `pending`, `unrecorded`, or `unknown`. Filtered runs and failed checks never acquire a verified-current claim. Complete checkpoints similarly record source identity from captured bytes; partial/capped/scoped or legacy checkpoints report unknown provenance, and restore invalidates verification rather than marking restored bytes tested.
 
 `read_file` headers include full-content `rev` identities. Pass one as `patch_lines(expected_rev=...)` to reject stale input before writing; patch results report old→new revisions and preserve rollback identity. These hashes provide optimistic concurrency, not cryptographic integrity.
@@ -207,9 +207,9 @@ cat request.json | refinery swarm -
     {
       "id": "tests",
       "title": "Add coverage",
-      "prompt": "Add focused dotenv discovery tests in src/loop_v1/dotenv.rs.",
+      "prompt": "Add focused dotenv discovery tests in crates/base/src/dotenv.rs.",
       "role": "polecat",
-      "touch_paths": ["src/loop_v1/dotenv.rs"],
+      "touch_paths": ["crates/base/src/dotenv.rs"],
       "depends_on": ["docs"]
     }
   ]
@@ -279,7 +279,7 @@ running work.
   never edit source or run `cargo_verify`. Mayor mode also strips direct write/Cargo-mutation
   tools from the host orchestrator.
 - The forty specialists are read-only leaves on the lead model, with the same turn rule as
-  `research`. Each is one entry in the one list, `src/loop_v1/swarm/specialists.rs` — its names,
+  `research`. Each is one entry in the one list, `crates/base/src/roles/specialists.rs` — its names,
   its pack kind, its prompt and its method — and starts with its own method
   ([docs/SKILLS.md](SKILLS.md) has every role, alias and method). Every pack carries
   `source_search` and `source_open`, so a specialist can pull a stored source it can cite;

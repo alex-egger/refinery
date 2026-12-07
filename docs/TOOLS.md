@@ -1,7 +1,7 @@
 # Native tool suite and the LINE#HASH protocol
 
 Seventy-six native tools are mounted in the root registry, a tool a file or a directory under
-`src/loop_v1/tools/`, and the module doc of `tools.rs` lists them by module. Mounting is not
+`crates/tools/src/`, and the module doc of the tools crate's `lib.rs` lists them by module. Mounting is not
 exposure: the active profile narrows what a session's model sees, and the model on this machine
 keeps its seven.
 
@@ -50,7 +50,7 @@ To prevent stale-line edits without requiring brittle exact-block string matchin
    - `shell`: One command, in its own process group, killed on its timeout. It asks every time — under the root and under a subagent alike — and the model reads what it printed.
 7. **Draw and see**:
    - `image_gen`: writes a PNG into the workspace. `prompt` is the caption; `engine` is `local` (SD-Turbo on this machine, 512 px, free) or `cloud` (the provider's image model over the OpenAI Images API, 1024 px, about a cent); `aspect` is `square` (the default), `landscape` or `portrait`; `path` defaults to `images/<prompt>.png`, and a file already there is never written over (`-2`, `-3`, … are taken instead).
-   - **Pinned downloads**: the first local draw fetches the engine from one stable-diffusion.cpp release and the three files of SD-Turbo from one commit of its repository, each checked against a SHA-256 recorded in the source, resuming an interrupted download by range. The archive is unpacked by a zip reader of our own (`image/zip.rs`, on `flate2`) that writes plain files only.
+   - **Pinned downloads**: the first local draw fetches the engine from one stable-diffusion.cpp release and the three files of SD-Turbo from one commit of its repository, each checked against a SHA-256 recorded in the source, resuming an interrupted download by range. The archive is unpacked by a zip reader of our own (the base crate's `zip.rs`, on `flate2`) that writes plain files only.
    - **A text result, for a model that cannot see**: the call returns a small JSON record (`engine`, `note`, `path`, `price`, `size`, `took`) and never the image, so the text-only model on this machine uses the tool as well as any other. An image service that will not take the shape asked for is asked for a square, once.
    - `image_gen` is a write to the approval gate: nothing is fetched or billed before your `y`.
    - `image_read`: What is in a picture of the workspace, said by a model that sees. The picture is read the way `/paste` reads one (a PNG, JPEG, WebP or GIF, 12 MiB at most). With a provider key it is one call to the session's model, and the answer says what the call spent and that a model's reading can be wrong. On the model of this machine, which sees no pictures yet, the tool says so in one sentence.

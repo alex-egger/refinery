@@ -9,79 +9,72 @@ future changes. Pair it with [SWARM_RUNBOOK.md](SWARM_RUNBOOK.md) for operator p
 ## 1. Entry points and module map
 
 ```text
-src/
-├── main.rs                     # Binary entry (`ExitCode` error reporting)
-├── lib.rs                      # Crate root (`Result<T>`, `AnyError`, `loop_v1`)
-├── system.md                   # Embedded self-improvement system prompt
-├── mayor_system.md             # Mayor-mode orchestrator contract
+refinery is four crates, and the arrows point down only: the application depends on the three
+crates, the tools crate depends on the memory crate, the memory and the tools crates depend on
+the base.
+
+crates/base/                  # refinery-base: paths, keys, configuration, build provenance, retries, the model presets, the roles, the class of a tool
+├── build.rs                  # The base crate's build script: the build's Git identity and source fingerprint
+└── src/
+    ├── lib.rs                # Crate root (`Result`, `AnyError`, `install_tls_provider`)
+    ├── dotenv.rs / dotenv/   # Typed config (`config.rs`) and the key lookup order (`load/`); template rejection
+    ├── llm_retry.rs + llm_retry/ # Error classification, backoff, post-429 pacing
+    ├── model_spec.rs         # The model presets and what a config's `model` reads
+    ├── tool_class.rs         # What each tool does to a workspace: its class and its verb
+    ├── roles.rs + roles/     # The role table: `specialists.rs` (the one list), `role_launch.rs`, `types.rs`
+    ├── build_info.rs + build_info/fingerprint.rs # Build provenance, and the source fingerprint
+    ├── workspace.rs          # `WORKSPACE_ROOT`, the root a tool resolves its paths against
+    └── paths.rs / keys.rs / dates.rs / usage.rs / budget.rs + budget/ / mcp.rs + mcp/ / compaction.rs / verbosity.rs / session.rs / autonomy.rs / local.rs / json.rs / base64.rs / zip.rs / cache_dir.rs
+
+crates/memory/                # refinery-memory: the notes, the ledger, the sources, and the migrations
+├── migrations/               # The seven SQL files that make the tables
+└── src/
+    ├── lib.rs                # The store, and `MIGRATOR`, the one migrator
+    └── notes.rs / ledger.rs / sources.rs / cite.rs / watches.rs / ach.rs / dossier.rs + dossier/ / decisions.rs + decisions/ / games.rs / tools.rs / source_tools.rs
+
+crates/tools/                 # refinery-tools: the tools, the approval broker, the permission hook
+└── src/
+    ├── workspace.rs + workspace/ # Canonical path sandbox, LINE#HASH (`anchors.rs`), secret guard, task scopes and policy, verify flag
+    ├── session.rs            # The stable workspace of a session, propagated across async boundaries
+    ├── approval.rs           # What the user has been asked, and their answer
+    ├── permissions.rs + permissions/ # What the user has answered this run (`rules.rs`); the one line about a call (`summary.rs`)
+    ├── fs_read.rs + fs_read/ / fs_write.rs + fs_write/ / grep.rs + grep/ / diff.rs + diff/ / outline.rs + outline/ / find_symbol.rs / inspect_crate.rs + inspect_crate/
+    ├── refactor.rs / checkpoint.rs + checkpoint/ / ast_query.rs + ast_query/ / code_context.rs + code_context/
+    ├── cargo.rs + cargo/     # cargo_check/clippy/test/fmt/verify with anchored diagnostics
+    ├── host_audit.rs + host_audit/  # `host_audit`: this machine read layer by layer, read-only
+    ├── web.rs + web/ / search.rs + search/ / wayback.rs / rss.rs / kept.rs / watch.rs + watch/ / library.rs + library/ # `web_fetch` kept as a source, `docs_search`, `web_search`, the Wayback Machine, `feed_read`, the cache, the watches, the library
+    ├── ach.rs + ach/         # The competing-hypotheses tool
+    ├── osint.rs + osint/ / osint_lookup.rs + osint_lookup/ / ioc.rs + ioc/ / mail.rs / sanctions.rs + sanctions/  # The OSINT reads
+    ├── public_record.rs + public_record/ / attack.rs + attack/ / advisory.rs + advisory/  # contract, congress, govinfo, crs, edgar, case; ATT&CK; NVD and CISA KEV
+    ├── country.rs + country/ / datasheet.rs / spc.rs + spc/ / sam.rs + sam/ / feeds.rs + feeds/  # World Bank; parts; control chart; SAM.gov; ADS-B and AIS
+    ├── shell.rs / http.rs / xml.rs / pdf.rs / data.rs / data_env.rs / process_tree.rs
+    └── tests_workflow.rs     # RAII integration tests across the tool suite
+
+src/                          # the application (`refinery`)
+├── main.rs                   # Binary entry (`ExitCode` error reporting)
+├── lib.rs                    # Crate root (`Result<T>`, `AnyError`, `loop_v1`)
+├── system.md                 # Embedded self-improvement system prompt
+├── mayor_system.md           # Mayor-mode orchestrator contract
+├── loop_v1.rs                # Module declarations and re-exports; `memory` and `tools` are aliases of the two crates
 └── loop_v1/
-    ├── loop_v1.rs / mod        # Module declarations and re-exports
-    ├── agent.rs                # Tokio select! loop, concurrent tab turns, prompt queue, TUI frames, bounded shutdown
-    ├── agent/
-    │   ├── commands.rs         # Slash/:ex dispatcher and turn-safe compaction entry points
-    │   ├── commands/           # budget, compaction, help, memory, parsing, permissions, skills, sources, watch, ach, dossier, redteam, decide, audit, wargame, game, summary, tasks, tests
-    │   ├── turn.rs / turn/     # Streaming turn state machine, retry sleep, stream helpers
-    │   ├── prune.rs            # Tombstoning, compaction modes, token budgets
-    │   ├── event_loop.rs       # The session loop's arms: MCP toggles, skill rebuilds, the watch tick
-    │   ├── swarm_commands.rs   # Async TUI adapters for swarm slash commands
-    │   ├── swarm_jobs.rs       # Background TUI jobs (dispatch/refinery), handle pruning, bounded drain shutdown
-    │   ├── events.rs           # Worker/swarm completion notifications
-    │   ├── session.rs          # Session token/cost summary and the interactive session scope
-    │   └── verification.rs     # Dirty-edit verification gate helpers
-    ├── dotenv.rs / dotenv/     # Typed config (`config.rs`) and the key lookup order (`load.rs`); template rejection
-    ├── budget.rs               # Turn/token/USD budgets and subagent limits
-    ├── llm_retry.rs / pacer    # Error classification, backoff, post-429 pacing
-    ├── mcp.rs                  # stdio MCP process bootstrap and shutdown
-    ├── model.rs                # Model presets and rig agent builder
-    ├── headless.rs / headless/ # Short-lived CLI facade (`refinery swarm`) and split test suite (offline status, config, creation)
-    ├── skills.rs              # Skills: built-in, user, workspace; the index in the prompt and the `skill` tool
-    ├── prompt_invariant.rs     # The guard: a shipped prompt may only name tools its reader can call
-    ├── memory/                # One SQLite file: notes.rs, ledger.rs, sources.rs, cite.rs, watches.rs, ach.rs, dossier.rs, decisions.rs, games.rs, source_tools.rs, cli.rs
-    ├── redteam.rs + redteam/   # `/redteam`: four stance leaves, a synthesis, the report and its card
-    ├── decide.rs + decide/     # `/decide`: the draft, challenge and score leaves over the `decide` tool
-    ├── wargame.rs / wargame/   # The matrix game: scenario.rs, briefing.rs, engine/ (machine, ruling, side, white_cell, after_action), tabs.rs (the game a tab holds, and its white-cell hand-off), tools.rs, log.rs, cli.rs
-    ├── tools.rs                # ToolRegistry: 76 native tools + dynamic MCP tools; the one list is `ROOT_NATIVE_TOOL_NAMES` in `tools/registry.rs`
-    ├── tools/
-    │   ├── workspace.rs        # Canonical path sandbox, LINE#HASH, secret guard, verify flag
-    │   ├── fs_read.rs / outline.rs / grep.rs / diff.rs / find_symbol.rs / inspect_crate.rs
-    │   ├── fs_write.rs / refactor.rs / checkpoint.rs / ast_query.rs / code_context.rs
-    │   ├── host_patch.rs       # Root-only verified/checkpointed host commit; fixed Git operations
-    │   ├── cargo.rs            # cargo_check/clippy/test/fmt/verify with anchored diagnostics
-    │   ├── delegate.rs + delegate/  # Background subagent pool, briefed runs, control, outcome, shutdown
-    │   ├── decide.rs + decide/ # The `decide` tool: the weighing, the layout, and the watch a decision point became
-    │   ├── host_audit.rs + host_audit/  # `host_audit`: this machine read layer by layer, read-only
-    │   ├── tool_pack.rs        # Which native tools each role is given, by pack; `mount_tool`
-    │   ├── permissions/        # The approval classes: `classes.rs` holds `CLASS_TABLE` and `VERBS`
-    │   ├── web.rs + web/       # `web_fetch` (kept as a source) and `docs_search`
-    │   ├── search.rs + search/ # `web_search`: duckduckgo, wikipedia, arxiv, gdelt, brave, tavily
-    │   ├── wayback.rs / rss.rs / kept.rs  # The Wayback Machine; feeds; a published file kept a day
-    │   ├── watch.rs + watch/   # The watches and their runs
-    │   ├── library.rs + library/  # `library_add`, `library_search`, `xlsx_read`
-    │   ├── ach.rs + ach/       # The competing-hypotheses matrix
-    │   ├── osint.rs / osint_lookup.rs / ioc.rs / mail.rs / sanctions.rs  # The OSINT reads
-    │   ├── public_record.rs + public_record/  # contract, congress, govinfo, crs, edgar, case
-    │   ├── attack.rs + attack/ / advisory.rs + advisory/  # ATT&CK; NVD and CISA KEV
-    │   ├── country.rs / datasheet.rs / spc.rs / sam.rs / feeds.rs + feeds/  # World Bank; parts; control chart; SAM.gov; ADS-B and AIS
-    │   ├── image_gen.rs / image_read.rs  # Draw, and a model that sees
-    │   └── tests_workflow.rs   # RAII integration tests across the tool suite
-    ├── swarm.rs                # Public swarm surface
-    ├── swarm/
-    │   ├── types.rs            # OrchestratorMode, SwarmRole, SwarmConfig, depth limits
-    │   ├── specialists.rs      # The one list: an entry a specialist (names, pack, prompt, method)
-    │   ├── config.rs           # Global live SwarmConfig snapshot/update
-    │   ├── role_launch.rs      # Strict delegate + Convoy role parsers (rig_lead, epic_lead, …)
-    │   ├── prompts.rs          # Orchestrator/role system prompts and allowlists
-    │   ├── formulas.rs         # Built-in Convoy templates
-    │   ├── convoy/             # DAG validation, wave claim, task state, escalation registry
-    │   ├── orchestrate*.rs     # swarm_orchestrate args/schema/dispatch/render/create
-    │   ├── persistence/        # Atomic convoys.json snapshots, repo lock, crash recovery
-    │   ├── runtime/            # Per-Convoy supervisor (scheduler.rs, control.rs), wave dispatch, completion, refinery retries
-    │   ├── refinery/           # Merge queue, journal, bisection, host fast-forward, recovery
-    │   ├── refinery_guards/    # Clean host, acceptance filters, backup refs, preservation
-    │   ├── worktree/           # Provisioning, commit, registry, guarded prune, scope checks
-    │   ├── escalate.rs         # Worker blocker tool and turn-stop signal
-    │   └── witness.rs          # Stall/loop detection
-    └── tui.rs / tui/           # Inline viewport, boot animation, chrome, composer, render, state; game.rs (a game's tables, asks and closing lines)
+    ├── agent.rs + agent/     # Tokio select! loop, concurrent tab turns, prompt queue, TUI frames, bounded shutdown; commands/, turn/, prune/, session.rs, verification.rs
+    ├── catalog.rs + catalog/ # The one list of the native tools: `root_set.rs`, `profiles.rs`, `tool_pack.rs` + `tool_pack/`, the running `ToolRegistry` in `tool_registry.rs`
+    ├── budget.rs + budget/   # Turn/token/USD budget hook, limits, notices (the configuration is the base's)
+    ├── mcp.rs + mcp/         # stdio MCP child-process hub and the shared tool catalog
+    ├── model.rs              # Model client construction and token/cost accounting
+    ├── local.rs              # The model on this machine
+    ├── image/                # `image_gen` (`generate.rs`) and `image_read` (`read.rs` + `read/`), the local and cloud engines, the pinned fetches
+    ├── headless.rs + headless/ # Short-lived CLI facade (`refinery swarm`) and split test suite
+    ├── skills.rs + skills/   # Skills: built-in, user, workspace; the index in the prompt and the `skill` tool
+    ├── prompt_invariant.rs   # The guard: a shipped prompt may only name tools its reader can call
+    ├── memory_cli.rs         # `refinery memory`: the notes, the ledger, the sources, from a shell
+    ├── decide.rs + decide/   # `/decide`: the draft, challenge and score leaves, the report, the slug; the `decide` tool is `decide/tool.rs`
+    ├── redteam.rs + redteam/ # `/redteam`: four stance leaves, a synthesis, the report and its card
+    ├── proofpatch.rs + proofpatch/ # ProofPatch contracts, CLI, evidence, contract benches
+    ├── loop_lab.rs + loop_lab/ # Loop Lab schema, fixtures, runner, comparator
+    ├── wargame.rs + wargame/ # The matrix game: scenario.rs, briefing.rs, engine/ (machine, ruling, side, white_cell, after_action), tabs.rs, tools.rs, log.rs, cli.rs
+    ├── swarm.rs + swarm/     # Public swarm surface: convoy/, delegate.rs + delegate/ (`delegate_task`), host_patch.rs (the root-only verified host commit), orchestrate*.rs + orchestrate/, persistence/, prompts.rs, refinery/, refinery_guards/, runtime/, task_packet.rs, tool_exposure.rs, escalate.rs, formulas.rs, witness.rs, worker_result.rs, worktree/, contract.rs, config.rs
+    └── tui.rs + tui/         # Inline viewport, boot animation, chrome, composer, render, state; game.rs (a game's tables, asks and closing lines)
 ```
 
 Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.example`, `.gitignore`.
@@ -96,16 +89,16 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
 2. **Orient with anchored reads.** Use `read_directory`, `file_outline`, `find_symbol`,
    `grep`, and `read_file` (`ranges`/`symbol`). Edits use `patch_lines` with `LINE#HASH`
    anchors; `append_file`/`write_file` only for new or fully owned files.
-3. **Add or extend a tool** under `src/loop_v1/tools/`, a file or a directory a tool: implement `rig::tool::Tool`,
+3. **Add or extend a tool** under `crates/tools/src/`, a file or a directory a tool: implement `rig::tool::Tool`,
    keep the JSON schema minimal, resolve every path via
    `tools::workspace::resolve_workspace_path`, and never read/write real credential files
-   (`.env`, `.env.toml`, `config.json`, keys) through tools. A tool is one line in
-   `src/loop_v1/tools/registry.rs` — the `native_tools!` list that `ROOT_NATIVE_TOOL_NAMES` and
+   (`.env`, `.env.toml`, `config.json`, keys) through tools. A tool is one entry in
+   `src/loop_v1/catalog.rs` — the `native_tools!` list that `ROOT_NATIVE_TOOL_NAMES` and
    `NATIVE_TOOL_COUNT` (currently **76**) are derived from, with the schema byte table, the root
    server's mount chain and the per-name mount in `tool_pack` all expanding the same list — plus
-   a line in `tools/permissions/classes.rs` for its class, and the model ceilings in
-   `tools/profiles.rs` if a profile should keep it. Then add its name to a pack in
-   `tools/tool_pack.rs` if a role should have it.
+   a line for its class in the base crate's `tool_class.rs`, and the model ceilings in
+   `src/loop_v1/catalog/profiles.rs` if a profile should keep it. Then add its name to a pack in
+   `src/loop_v1/catalog/tool_pack.rs` if a role should have it.
 4. **Add focused tests** in a local `#[cfg(test)] mod tests` (or `tests_workflow.rs` for
    cross-tool behavior). Prefer temp directories with RAII cleanup over mutating the host.
    Offline unit tests must not require a live API key.
@@ -113,9 +106,9 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
    agent, not to parallel subagents):
 
    ```bash
-   cargo check --all-targets
-   cargo test
-   cargo test <module_or_test_filter> -- --nocapture   # focused debugging only
+   cargo check --workspace --all-targets --locked
+   cargo test --workspace --locked
+   cargo test -p <crate> <module_or_test_filter> -- --nocapture   # focused debugging only
    ```
 
    The harness's dirty-edit gate clears only after `cargo_verify` (fmt + check + test).
@@ -154,7 +147,7 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
   non-empty names instead of downgrading to `research`
   (blank/absent → research). A specialist is a read-only leaf on the lead model that starts with
   its own method; a task's `skills` list does the same for any role ([docs/SKILLS.md](SKILLS.md)).
-  A specialist is registered once, in the one list `src/loop_v1/swarm/specialists.rs` — an entry
+  A specialist is registered once, in the one list `crates/base/src/roles/specialists.rs` — an entry
   names its variant, its names and aliases, its pack kind, its prompt and its method, and every
   table that names a specialist is generated from it.
 - **Convoy task roles are strictly validated at creation:** `tasks[].role` is optional and the
@@ -179,7 +172,7 @@ Preconditions:
   ```bash
   test -f .env.toml && echo "real config present (contents not shown)"
   git status --porcelain=v1    # clean host
-  cargo check --all-targets && cargo test
+  cargo check --workspace --all-targets --locked && cargo test --workspace --locked
   ```
 
 - No other harness holds `<git-common-dir>/loop/convoys.lock`; host builds cleanly.

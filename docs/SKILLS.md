@@ -91,7 +91,7 @@ apart from what is inferred, and what could not be checked said out loud.
 ## A specialist starts with one
 
 Every specialist `delegate_task` takes is a read-only analyst, and each has a method compiled into
-its preamble — the one list of them is `src/loop_v1/swarm/specialists.rs`: an entry a specialist,
+its preamble — the one list of them is `crates/base/src/roles/specialists.rs`: an entry a specialist,
 with its names, its pack and its method. The cyber specialist's instructions read:
 
 ```text

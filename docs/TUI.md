@@ -267,6 +267,6 @@ show.
 
 ## LLM request resilience
 
-- **Structured `serde` Error Classification (`llm_retry.rs`)**: Unwraps nested OpenRouter, OpenAI, Gemini, and Anthropic JSON error envelopes into actionable categories (`RateLimited` `429`, `ProviderOverloaded` `5xx`/`529`, `NetworkTransient`, `ContextLengthExceeded` `413`, `AuthInvalid` `401`/`403`, `InsufficientCredits` `402`) with `💡 tip:` remediation advice.
+- **Structured `serde` Error Classification (`crates/base/src/llm_retry.rs`)**: Unwraps nested OpenRouter, OpenAI, Gemini, and Anthropic JSON error envelopes into actionable categories (`RateLimited` `429`, `ProviderOverloaded` `5xx`/`529`, `NetworkTransient`, `ContextLengthExceeded` `413`, `AuthInvalid` `401`/`403`, `InsufficientCredits` `402`) with `💡 tip:` remediation advice.
 - **Automatic `429` Backoff Sleeps + Step Recovery (`agent/turn.rs`)**: Honors `Retry-After`, `X-RateLimit-Reset*` (epoch, seconds, `ms`, or compound `1m12.5s`), and inline `"retry in Xs"` hints with jittered exponential backoff (up to 6 retries for `429`, 4 for `5xx`/network). Renders a live animated countdown bar in the TUI (`Alt+R` or `:retry` to retry immediately; `Esc`/`Ctrl+C` to cancel) and resumes multi-turn tool chains from the last completed tool result without re-running finished edits.
 - **Adaptive Burst Pacing & 90s Stream Watchdog**: Automatically smooths back-to-back request bursts after a `429` (`AdaptiveRatePacer`) and interrupts/retries silently stalled HTTP/SSE streams after 90 seconds of inactivity.

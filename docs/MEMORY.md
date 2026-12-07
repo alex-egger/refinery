@@ -24,7 +24,8 @@ leaves the machine. To be rid of one note, `/memory forget <id>` in the TUI or `
 forget <id>` in a shell; to be rid of all of it, delete the file.
 
 The file is opened on a tab's first prompt, so starting refinery costs nothing here, and is
-brought up to date from `migrations/` as it opens. When it cannot be opened the harness runs as it
+brought up to date from `crates/memory/migrations/` as it opens, by the memory crate's one
+migrator. When it cannot be opened the harness runs as it
 did before and says so once. To keep it closed:
 
 ```toml
@@ -229,8 +230,9 @@ decision leaves it out of the totals rather than counting it as a zero.
 - **A write that fails stops the recording for that run,** and the TUI says so once. Nothing of
   the run is lost: the agent goes on.
 - **`.sqlx/` is part of the source.** Every query is a `sqlx` macro, checked against the real
-  schema when the crate is built. The hundred and three files under `.sqlx/` are what a build
-  with no database reads, and CI never opens one.
+  schema when the crate is built. The hundred files under `.sqlx/`, at the repository's root, are
+  what a build with no database reads — every crate reads that one folder, and no crate has a
+  cache of its own — and CI never opens a database.
   [docs/DEVELOPMENT.md](DEVELOPMENT.md) says how to regenerate them.
 
 ## Not here yet
@@ -240,12 +242,14 @@ of a prompt, and nothing ages one out. The ledger is a record, with no budget ti
 
 ## For development
 
-The tables are made by the seven files under `migrations/`, applied when the file opens. The notes
-are in `src/loop_v1/memory/notes.rs`, the ledger in `ledger.rs`, the sources in `sources.rs`, the
-citation check in `cite.rs`, the watches in `watches.rs`, the matrices in `ach.rs`, the dossier in
-`dossier.rs`, the decisions in `decisions.rs`, the games in `games.rs`, the tools for notes in
-`tools.rs` and for sources in
-`source_tools.rs`, `refinery memory` in `cli.rs`, and `/memory` with `/usage` in
+The tables are made by the seven files under `crates/memory/migrations/`, applied when the file
+opens by the memory crate's one migrator, `MIGRATOR`. The notes are in
+`crates/memory/src/notes.rs`, the ledger in `ledger.rs`, the sources in `sources.rs`, the
+citation check in `cite.rs`, the watches in `watches.rs`, the matrices in `ach.rs`, the dossier
+in `dossier.rs`, the decisions in `decisions.rs`, the games in `games.rs`, the tools for notes in
+`tools.rs` and for sources in `source_tools.rs` — all beside `notes.rs` under
+`crates/memory/src/`. The command line, `refinery memory`, is `src/loop_v1/memory_cli.rs` in the
+application, beside the other command lines; and `/memory` with `/usage` is in
 `src/loop_v1/agent/commands/memory.rs` and `/sources`, `/watch`, `/ach`, `/dossier`, `/redteam`,
 `/decide` and `/audit` beside it.
 

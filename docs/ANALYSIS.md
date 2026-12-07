@@ -297,10 +297,14 @@ argument written down with its reason, and not a measurement.
 | `games`, `game_sides`, `game_turns`, `game_moves`, `game_indicators` | the wargames ([docs/WARGAMES.md](WARGAMES.md)) |
 
 Every query is checked against the real schema when the crate is built, from the metadata in
-`.sqlx/`; the tables are made by the files under `migrations/` when the file opens. The code
-lives under `src/loop_v1/memory/`: the sources in `sources.rs`, the citation check in `cite.rs`,
-the library tools under `src/loop_v1/tools/library/`, the watches in `src/loop_v1/tools/watch/`
-and `watches.rs`, the matrix in `src/loop_v1/tools/ach/` and `ach.rs`, the dossier in
-`dossier.rs`, the decisions in `decisions.rs`, and the shell half in `cli.rs`. The red team is
+`.sqlx/`, the one cache at the repository's root; the tables are made by the files under
+`crates/memory/migrations/` when the file opens, by the memory crate's one migrator, `MIGRATOR`.
+The store's code lives under `crates/memory/src/`: the sources in `sources.rs`, the citation
+check in `cite.rs`, the watches in `watches.rs`, the matrix in `ach.rs`, the dossier in
+`dossier.rs`, and the decisions in `decisions.rs`. The tools that read and write it live in the
+tools crate: the library under `crates/tools/src/library.rs` and `library/`, the watch tool
+under `watch.rs` and `watch/`, the matrix tool under `ach.rs` and `ach/`. The shell half,
+`refinery memory`, is `src/loop_v1/memory_cli.rs`, in the application beside the other command
+lines. The red team is
 `src/loop_v1/redteam.rs` with its stances, target and job beside it; the decision job is
-`src/loop_v1/decide.rs`, and the `decide` tool in `src/loop_v1/tools/decide.rs`.
+`src/loop_v1/decide.rs`, and the `decide` tool in `src/loop_v1/decide/tool.rs`.

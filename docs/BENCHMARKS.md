@@ -64,7 +64,7 @@ and `diff` pick up.
 
 Read together: every tool call costs the harness under a millisecond. The rows above a
 millisecond are whole passes — `diff`, which is a 3.2M-cell edit script; `anchors`, an anchor
-for every one of 145k lines; `render`, a transcript drawn to 243 rows; and `ioc_extract`, 200 KB
+for every one of 144k lines; `render`, a transcript drawn to 243 rows; and `ioc_extract`, 200 KB
 of text read for indicators, 4,090 of them found. Mounting the 76 native tools takes 184 µs.
 `recall` is one SQLite FTS5 query over a thousand notes, ranked twice.
 

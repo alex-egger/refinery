@@ -86,6 +86,6 @@ that is the whole of what a run can say.
 
 ## Where it is in the tree
 
-The tool is `src/loop_v1/tools/host_audit.rs`, one layer a file beside it; the specialist is one
-entry in `src/loop_v1/swarm/specialists.rs` with its pack in `tools/tool_pack.rs`; `/audit` is
+The tool is `crates/tools/src/host_audit.rs`, one layer a file beside it; the specialist is one
+entry in `crates/base/src/roles/specialists.rs` with its pack in `src/loop_v1/catalog/tool_pack.rs`; `/audit` is
 `src/loop_v1/agent/commands/audit.rs`; the method is `skills/host-integrity/SKILL.md`.
