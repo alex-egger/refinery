@@ -1,6 +1,7 @@
 //! Tests for `sanctions_check`: how names are folded and compared, how the two lists are read,
 //! and what a check says, from stand-in sources and a scratch directory of the day's copies.
 
+use refinery_base::paths::CanonicalizeExt;
 use std::path::PathBuf;
 
 use super::lists::{sdn, un};
@@ -42,8 +43,9 @@ impl Scratch {
 		));
 		let _ = std::fs::remove_dir_all(&path);
 		std::fs::create_dir_all(&path).unwrap();
-		// The system's own path for it.
-		Self(path.canonicalize().unwrap())
+		// The system's own path for it, without Windows' verbatim prefix: a workspace is compared
+		// canonicalized.
+		Self(path.canonicalize_plain().unwrap())
 	}
 
 	/// A list written as if it had been kept `days` ago.
