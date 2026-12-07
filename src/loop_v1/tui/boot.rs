@@ -561,15 +561,10 @@ fn splash_cell(
 	(glyph.to_string(), bright)
 }
 
-/// A size as a person reads it: whole megabytes under a gigabyte, one decimal from one up.
+/// A size as a person reads it, the way a model's size is read everywhere: megabytes under a
+/// gigabyte, one decimal from one up.
 pub(super) fn human_size(bytes: u64) -> String {
-	const MB: u64 = 1024 * 1024;
-	const GB: u64 = 1024 * MB;
-	if bytes >= GB {
-		format!("{:.1} GB", bytes as f64 / GB as f64)
-	} else {
-		format!("{} MB", bytes / MB)
-	}
+	crate::loop_v1::models::size(bytes)
 }
 
 /// How far a fetch has got, as a whole percent of the whole.
@@ -735,8 +730,8 @@ mod tests {
 		boot.fetching(
 			"lfm2.5-vl-450m",
 			"model.safetensors",
-			412 * 1024 * 1024,
-			856 * 1024 * 1024,
+			431_000_000,
+			897_000_000,
 		);
 		boot
 	}
@@ -770,7 +765,7 @@ mod tests {
 			.map(Line::to_string)
 			.find(|l| l.contains("lfm2.5-vl-450m :: model.safetensors"))
 			.expect("the fetch is on the splash");
-		assert!(row.contains("412 MB of 856 MB"), "{row:?}");
+		assert!(row.contains("431 MB of 897 MB"), "{row:?}");
 		assert!(row.contains("48%"), "{row:?}");
 
 		// A row longer than the wordmark is trimmed, never wider than the viewport.
@@ -817,8 +812,8 @@ mod tests {
 	#[test]
 	fn sizes_read_as_a_person_reads_them() {
 		assert_eq!(human_size(0), "0 MB");
-		assert_eq!(human_size(856 * 1024 * 1024), "856 MB");
-		assert_eq!(human_size(1024 * 1024 * 1024), "1.0 GB");
-		assert_eq!(human_size(2_791_405_916), "2.6 GB");
+		assert_eq!(human_size(730_895_168), "731 MB");
+		assert_eq!(human_size(902_225_610), "902 MB");
+		assert_eq!(human_size(2_580_060_470), "2.6 GB");
 	}
 }

@@ -72,9 +72,30 @@ fn session_prompt(env: &Env) -> String {
 const NO_GIT_SECTION: &str = "\n\n---\n# No git repository\nThis directory is not inside a git repository. `delegate_task`, `swarm_orchestrate` and `commit_host_patch` are not available here, and neither are convoys and the Refinery. Work with the file and shell tools directly.";
 
 /// The same, with the question of the workspace answered.
+/// What the model on this machine is told of `image_read`, put with its other tools where a
+/// vision model is beside it to read the picture.
+const LOCAL_SEEING: &str = "- `image_read`: say what is in a picture of the workspace: a photo, a screenshot, a diagram. `file` is the picture and `question` says what to look at. Use it whenever the user asks about an image file. What it says is a small model's reading of the picture, and can be wrong.";
+
+/// The short prompt, with the tool that reads a picture where there is a vision model to read it.
+fn local_prompt() -> String {
+	local_prompt_for(crate::loop_v1::models::vision_here())
+}
+
+fn local_prompt_for(vision_here: bool) -> String {
+	let prompt = LOCAL_SYSTEM_PROMPT.to_string();
+	if !vision_here {
+		return prompt;
+	}
+	// The line goes with the other tools, before the paragraph that follows them.
+	match prompt.find("\n\nA tool's result arrives") {
+		Some(at) => format!("{}\n{}{}", &prompt[..at], LOCAL_SEEING, &prompt[at..]),
+		None => prompt,
+	}
+}
+
 fn session_prompt_for(env: &Env, git: bool) -> String {
 	if env.provider == Provider::Local {
-		return LOCAL_SYSTEM_PROMPT.to_string();
+		return local_prompt();
 	}
 	let mut prompt = live_orchestrator_prompt();
 	// The skills installed for this workspace, and the ones loaded this run.
@@ -108,9 +129,23 @@ pub struct AgentLoop {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn the_model_on_this_machine_is_told_of_image_read_only_with_a_vision_model_beside_it() {
+		// No vision model: the prompt as it is written.
+		assert_eq!(local_prompt_for(false), LOCAL_SYSTEM_PROMPT);
+		// With one, a line goes with the other tools, and nothing else moves.
+		let after = "\n\nA tool's result arrives";
+		let (tools, rest) = LOCAL_SYSTEM_PROMPT
+			.split_once(after)
+			.expect("the prompt's shape");
+		assert_eq!(
+			local_prompt_for(true),
+			format!("{tools}\n{LOCAL_SEEING}{after}{rest}")
+		);
+	}
 	use super::{
-		LOCAL_SYSTEM_PROMPT, NO_GIT_SECTION, SYSTEM_PROMPT, compose_orchestrator_prompt,
-		session_prompt_for,
+		LOCAL_SEEING, LOCAL_SYSTEM_PROMPT, NO_GIT_SECTION, SYSTEM_PROMPT,
+		compose_orchestrator_prompt, local_prompt_for, session_prompt_for,
 	};
 	use crate::loop_v1::{
 		catalog::native_count,

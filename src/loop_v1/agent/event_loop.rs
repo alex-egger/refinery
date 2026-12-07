@@ -15,13 +15,15 @@ use crate::{
 		catalog::{native_count, workspace_display_name},
 		dotenv::{Env, Provider},
 		local::LocalServer,
+		mcp::McpBootEvent,
 		model::ModelSpec,
+		models::{self, Kind, Model},
 		session::with_session_scope_sync,
 		swarm::persistence,
 		swarm::worktree::workspace_is_git_repo,
 		tools::workspace::workspace_root,
 		tui::{
-			BootState, ComposerAction, InlineTui, KeyRoute,
+			BootState, ComposerAction, FirstRun, FirstRunAnswer, InlineTui, KeyRoute, Offer,
 			theme::{ACCENT_ERR, BRAND_CYAN, TEXT_BODY, TEXT_DIM, TEXT_MUTED},
 		},
 	},
@@ -45,8 +47,55 @@ use super::{
 	workbench_sync::{mark_unread_if_background, sync_tab_metadata},
 };
 
+/// What is happening with a model being fetched under the splash.
+enum ModelEvent {
+	/// How far the download has got.
+	Far(models::Progress),
+	/// The model is here.
+	Here(&'static str),
+}
+
+/// The models offered on the first run: those not on this machine, in the catalog's order.
+fn offers_of(here: impl Fn(&'static Model) -> bool) -> Vec<Offer> {
+	models::MODELS
+		.iter()
+		.filter(|model| !here(model))
+		.map(|model| Offer {
+			id: model.id.to_string(),
+			title: model.title.to_string(),
+			bytes: model.bytes(),
+			blurb: model.blurb.to_string(),
+			required: model.kind == Kind::Chat,
+		})
+		.collect()
+}
+
+/// The screen that asks which models to fetch, shown until it is answered.
+async fn ask_which_models(
+	tui: &mut InlineTui,
+	term_rx: &mut mpsc::UnboundedReceiver<Event>,
+) -> Result<FirstRunAnswer> {
+	let mut ask = FirstRun::new(offers_of(models::installed));
+	loop {
+		tui.draw_first_run(&ask)?;
+		let Some(event) = term_rx.recv().await else {
+			return Ok(FirstRunAnswer::NotNow);
+		};
+		match event {
+			Event::Resize(_, _) => tui.handle_resize(),
+			Event::Key(key) if key.kind != KeyEventKind::Release => {
+				if let Some(answer) = ask.key(key) {
+					return Ok(answer);
+				}
+			}
+			_ => {}
+		}
+	}
+}
+
 impl AgentLoop {
-	/// Launch the Tokio runtime, animate the live subsystem boot screen, and run the interactive TUI.
+	/// Launch the Tokio runtime, ask on the first run which models to fetch, animate the live
+	/// subsystem boot screen, and run the interactive TUI.
 	pub fn run() -> Result<()> {
 		let rt = Runtime::new()?;
 		rt.block_on(async {
@@ -54,8 +103,46 @@ impl AgentLoop {
 			let env = Env::new()?;
 			// A game's default cap and its white cell read what this run booted with.
 			crate::loop_v1::wargame::tabs::install_env(env.clone());
+			// Which models are on this machine, read once: the tools the model is offered follow it.
+			models::refresh();
 			let mut tui = InlineTui::new()?;
 			let mut term_rx = tui.spawn_event_reader();
+
+			// The session answers through the model on this machine, and that model is neither
+			// here nor chosen to be: ask which models to fetch, and keep the answer.
+			let chat = models::by(Kind::Chat);
+			if env.provider == Provider::Local
+				&& !models::installed(chat)
+				&& !models::choice().wants(chat)
+			{
+				match ask_which_models(&mut tui, &mut term_rx).await? {
+					FirstRunAnswer::Fetch(ids) => {
+						for model in models::MODELS
+							.iter()
+							.filter(|model| ids.contains(&model.id.to_string()))
+						{
+							models::want(model, true)?;
+						}
+					}
+					FirstRunAnswer::NotNow => {
+						// The screen is let go first, so this is said to a terminal in its own state.
+						drop(term_rx);
+						drop(tui);
+						println!(
+							"No model was chosen, so there is nothing here to answer with. Start refinery \
+							 again to fetch one, or add an API key.\n{}",
+							crate::loop_v1::dotenv::key_lookup_message()
+						);
+						return Ok(());
+					}
+				}
+			}
+			// A model chosen and not here yet is fetched without asking.
+			let choice = models::choice();
+			let wanted: Vec<&'static Model> = models::MODELS
+				.iter()
+				.filter(|model| choice.wants(model))
+				.collect();
 
 			let workspace_name = workspace_display_name();
 			let mut boot_state = BootState::new(
@@ -69,12 +156,13 @@ impl AgentLoop {
 				},
 			);
 			let (mcp_tx, mut mcp_rx) = mpsc::unbounded_channel();
+			let (model_tx, mut model_rx) = mpsc::unbounded_channel();
 
 			let boot_start = std::time::Instant::now();
 			let mut boot_tick = time::interval(Duration::from_millis(33));
 			boot_tick.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
 
-			let init_fut = Self::from_env(env, Some(mcp_tx));
+			let init_fut = Self::fetching_then_built(env, wanted, model_tx, mcp_tx);
 			tokio::pin!(init_fut);
 			let mut initialized: Option<Self> = None;
 
@@ -88,6 +176,17 @@ impl AgentLoop {
 					}
 					Some(mcp_ev) = mcp_rx.recv() => {
 						boot_state.apply_event(mcp_ev);
+					}
+					Some(model_ev) = model_rx.recv() => {
+						match model_ev {
+							ModelEvent::Far(far) => boot_state.fetching(
+								far.model.id,
+								far.file.at,
+								far.done,
+								far.total,
+							),
+							ModelEvent::Here(id) => boot_state.fetched(id),
+						}
 					}
 					maybe_ev = term_rx.recv() => {
 						let Some(ev) = maybe_ev else {
@@ -126,6 +225,27 @@ impl AgentLoop {
 				.run_tui(tui, term_rx, &workspace_name, ready_in)
 				.await
 		})
+	}
+
+	/// Each model of `wanted` that is not here fetched, with how far it has got sent to `fetches`,
+	/// and then the loop built.
+	async fn fetching_then_built(
+		env: Env,
+		wanted: Vec<&'static Model>,
+		fetches: mpsc::UnboundedSender<ModelEvent>,
+		mcp_tx: mpsc::UnboundedSender<McpBootEvent>,
+	) -> Result<Self> {
+		for model in wanted {
+			if models::installed(model) {
+				continue;
+			}
+			models::install(model, |progress| {
+				let _ = fetches.send(ModelEvent::Far(progress));
+			})
+			.await?;
+			let _ = fetches.send(ModelEvent::Here(model.id));
+		}
+		Self::from_env(env, Some(mcp_tx)).await
 	}
 
 	async fn run_tui(
@@ -168,11 +288,23 @@ impl AgentLoop {
 			} else {
 				"already running"
 			};
+			let tools = if native_active == 1 {
+				"one tool".to_string()
+			} else {
+				format!("{native_active} tools")
+			};
 			tui.commit_system_note(
 				"local model",
-				vec![Line::from(format!(
-					"Liquid LFM2.5-1.2B-Instruct on mistral.rs, {server} · seven tools · a prompt takes a few seconds"
-				))],
+				vec![
+					Line::from(format!(
+						"Liquid LFM2.5-1.2B-Instruct on mistral.rs, {server} · {tools} · a prompt takes a few seconds"
+					)),
+					Line::from(if models::vision_here() {
+						"LFM2.5-VL-450M, beside it, reads a picture of the workspace for it"
+					} else {
+						"it reads no pictures: /models install lfm2.5-vl-450m puts a small vision model beside it (902 MB, once)"
+					}),
+				],
 			)?;
 		}
 		if !workspace_is_git_repo() {
@@ -730,7 +862,7 @@ impl AgentLoop {
 							dirty = true;
 							stream_dirty = false;
 						} else if tui.idle_frame_due() {
-							// Nothing is streaming: Ember still blinks and follows the caret.
+							// Nothing is streaming: the refinery still moves.
 							tui.step_tick();
 							dirty = true;
 						}
@@ -769,5 +901,38 @@ impl AgentLoop {
 		)?;
 
 		Ok(())
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn ids(offers: &[Offer]) -> Vec<&str> {
+		offers.iter().map(|offer| offer.id.as_str()).collect()
+	}
+
+	#[test]
+	fn the_first_run_offers_what_is_not_here_and_only_the_chat_model_is_needed() {
+		let offers = offers_of(|_| false);
+		assert_eq!(
+			ids(&offers),
+			["lfm2.5-1.2b-instruct", "lfm2.5-vl-450m", "sd-turbo"]
+		);
+		assert_eq!(
+			offers
+				.iter()
+				.map(|offer| offer.required)
+				.collect::<Vec<_>>(),
+			[true, false, false]
+		);
+		assert_eq!(offers[1].bytes, 902_225_610);
+		assert_eq!(offers[2].blurb, "draws pictures");
+		// What is here already is not offered again.
+		assert_eq!(
+			ids(&offers_of(|model| model.kind == Kind::Chat)),
+			["lfm2.5-vl-450m", "sd-turbo"]
+		);
+		assert!(offers_of(|_| true).is_empty());
 	}
 }

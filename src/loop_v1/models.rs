@@ -72,7 +72,6 @@ const CHAT_FILE: File = File {
 };
 
 /// Liquid's vision model, at the one commit its checksums are of: the files the engine reads.
-const VISION_REPO: &str = "https://huggingface.co/LiquidAI/LFM2.5-VL-450M/resolve/fc6221ca597f3315e4f82fc2df606783267b34ba";
 const VISION_FILES: [File; 7] = [
 	File {
 		at: "config.json",
@@ -118,11 +117,9 @@ const VISION_FILES: [File; 7] = [
 	},
 ];
 
-/// Stability's SD-Turbo, at the one commit its checksums are of. It has a licence of its own,
-/// free to use for research and most other ends; for commercial use, see
-/// <https://stability.ai/license>.
-const DRAW_REPO: &str = "https://huggingface.co/stabilityai/sd-turbo/resolve/b261bac6fd2cf515557d5d0707481eafa0485ec2";
-/// The three files the model is made of, where the engine looks for them (the diffusers layout).
+/// Stability's SD-Turbo, at the one commit its checksums are of, where its engine looks for the
+/// three files it is made of (the diffusers layout). It has a licence of its own, free to use for
+/// research and most other ends; for commercial use, see <https://stability.ai/license>.
 const DRAW_FILES: [File; 3] = [
 	File {
 		at: "unet/diffusion_pytorch_model.safetensors",

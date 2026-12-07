@@ -19,7 +19,7 @@ use super::chrome::{
 	frame_composer_line,
 };
 use super::{
-	BootState, InlineTui, SWEEP, SWEEP_CELLS, Workbench,
+	BootState, FirstRun, InlineTui, SWEEP, SWEEP_CELLS, Workbench,
 	composer::{Composer, VimMode},
 	deck::build_deck_lines,
 	layout::workbench_geometry,
@@ -333,6 +333,20 @@ impl InlineTui {
 
 	/// Render the animated startup card inside the inline viewport.
 	pub fn draw_boot(&mut self, boot: &BootState, elapsed: Duration) -> Result<()> {
+		self.draw_full(|width, height, tick| boot.render_lines(width, height, tick, elapsed))
+	}
+
+	/// Render the screen that asks which models to fetch, before the splash.
+	pub fn draw_first_run(&mut self, ask: &FirstRun) -> Result<()> {
+		self.draw_full(|width, height, _| ask.render_lines(width, height))
+	}
+
+	/// Render rows that take the viewport from its top: `lines`, for its size, and as many of them
+	/// as fit.
+	fn draw_full(
+		&mut self,
+		lines: impl FnOnce(u16, u16, usize) -> Vec<Line<'static>>,
+	) -> Result<()> {
 		let tick = self.tick;
 		self.terminal.draw(|frame| {
 			let area = frame.area();
@@ -340,7 +354,7 @@ impl InlineTui {
 			if area.height == 0 || area.width < 10 {
 				return;
 			}
-			let lines = boot.render_lines(area.width, area.height, tick, elapsed);
+			let lines = lines(area.width, area.height, tick);
 			let h = (lines.len() as u16).min(area.height);
 			frame.render_widget(
 				Paragraph::new(lines),

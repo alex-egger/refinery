@@ -184,12 +184,30 @@ const LOCAL: &[&str] = &[
 	"image_gen",
 ];
 
+/// The same with a vision model beside it, which reads a picture for it.
+const LOCAL_SEEING: &[&str] = &[
+	"read_directory",
+	"read_file",
+	"grep",
+	"write_file",
+	"patch_lines",
+	"shell",
+	"image_gen",
+	"image_read",
+];
+
+/// The tools the model on this machine is offered. A picture is read only where a vision model is
+/// on this machine to read it.
+fn local_ceiling(vision_here: bool) -> &'static [&'static str] {
+	if vision_here { LOCAL_SEEING } else { LOCAL }
+}
+
 pub(crate) fn model_tool_ceiling(model: &ModelSpec) -> &'static [&'static str] {
 	match model {
 		ModelSpec::Cheap | ModelSpec::Hy4 => MINIMAL,
 		ModelSpec::Custom(_) => COMPACT,
 		ModelSpec::Glm | ModelSpec::Kimi => FULL,
-		ModelSpec::Local => LOCAL,
+		ModelSpec::Local => local_ceiling(crate::loop_v1::models::vision_here()),
 	}
 }
 
@@ -256,6 +274,16 @@ mod tests {
 		] {
 			assert!(!native_tool_allowed(&local, withheld), "{withheld}");
 		}
+	}
+
+	#[test]
+	fn the_model_on_this_machine_reads_a_picture_only_with_a_vision_model_beside_it() {
+		assert_eq!(local_ceiling(false).len(), 7);
+		let seeing = local_ceiling(true);
+		assert_eq!(seeing.len(), 8);
+		// The same seven, in the same order, and then the one that reads a picture.
+		assert_eq!(&seeing[..7], LOCAL);
+		assert_eq!(seeing[7], "image_read");
 	}
 
 	#[test]
