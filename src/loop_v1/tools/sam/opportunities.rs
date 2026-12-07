@@ -211,7 +211,10 @@ mod tests {
 		FAKE, NOW, OPPORTUNITIES, STAMP, asked, at, keyed, opened, opportunities, turn,
 	};
 	use super::super::{dates, sam_lookup_in};
-	use crate::loop_v1::{memory::reset_for_tests, tools::http::standin};
+	use crate::loop_v1::{
+		memory::{date_of, now, reset_for_tests},
+		tools::http::standin,
+	};
 
 	#[tokio::test]
 	async fn opportunities_are_read_newest_first_and_served_again_from_the_file() {
@@ -284,9 +287,12 @@ mod tests {
 		)
 		.await
 		.unwrap_or_else(|error| panic!("{error}"));
+		// The store stamps a kept answer with the real clock, so the day it names is today's.
+		let stamped = now();
+		let kept_on = date_of(&stamped).unwrap_or_default();
 		assert!(
 			again.contains(&format!(
-				"asked {} · kept from an answer of 2026-12-06, no call spent\n2 opportunities",
+				"asked {} · kept from an answer of {kept_on}, no call spent\n2 opportunities",
 				dates::stamp(NOW + 60)
 			)) && again.ends_with("the day's count here is 1 of 8 calls"),
 			"{again}"
