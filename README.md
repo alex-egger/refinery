@@ -168,9 +168,11 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   `fmt`/`check`/`test`, bisected on failure, journaled, and fast-forwarded only from a clean host.
 - **A workspace of four crates, each depending only on the ones below it, with no `unsafe`.**
   The base holds what every crate needs: paths, keys, configuration, retries, the model presets,
-  the roles, the class of a tool. The memory crate holds the SQLite file: the notes, the ledger,
-  the sources. The tools crate holds the seventy-six native tools and the approval broker. The
-  application at the root holds the agent, the terminal, the swarms, and the command lines.
+  the roles, the class of a tool. The memory crate holds the SQLite file, the notes, the ledger
+  and the sources, and the seven tools the model works them with. The tools crate holds
+  sixty-one of the seventy-six native tools and the approval broker. The application at the root
+  holds the other eight, each beside what it drives (the swarm's own four, the decision tool, the
+  two image tools, the skill tool), and the agent, the terminal, the swarms and the command lines.
   Edition 2024, on tokio, 144k lines. The only C in the build is
   `ring` and the copy of SQLite that comes with sqlx. 1,156 tests, and CI runs the gate on Linux,
   macOS and Windows.
