@@ -424,18 +424,23 @@ mod tests {
 		.await
 		.unwrap();
 		assert_eq!(std::fs::read(&dest).unwrap(), body);
-		// About every megabyte, never past the end, and whole at the end.
+		// About every megabyte, never past the end, and whole at the end. How many words a
+		// download gives depends on the chunks its body arrives in: Windows hands this one two
+		// where Linux and macOS hand it three, and both satisfy the rule.
 		assert_eq!(heard.last().copied(), Some((whole, whole)));
 		assert!(
 			heard
 				.iter()
 				.all(|(done, total)| done <= total && *total == whole)
 		);
-		assert_eq!(heard.len(), 3, "{heard:?}");
-		assert!(
-			heard[0].0 >= TELL_EVERY && heard[1].0 >= 2 * TELL_EVERY,
-			"{heard:?}"
-		);
+		assert!(heard.len() >= 2, "{heard:?}");
+		for pair in heard.windows(2) {
+			let (before, after) = (pair[0].0, pair[1].0);
+			assert!(
+				after >= before && (after == whole || after - before >= TELL_EVERY),
+				"{heard:?}"
+			);
+		}
 	}
 
 	#[tokio::test]
