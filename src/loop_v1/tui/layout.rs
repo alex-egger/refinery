@@ -17,7 +17,7 @@ pub(super) struct WorkbenchGeometry {
 	pub(super) comp_scroll_y: u16,
 	pub(super) live_h: u16,
 	pub(super) tail_h: u16,
-	/// Rows at the top of the window for Ember and her rule; zero on a terminal too small.
+	/// Rows at the top of the window for the refinery and its rule; zero on a terminal too small.
 	pub(super) header_h: u16,
 	/// Rows under the live region for the deck, as many as it has lines; zero without room.
 	pub(super) perch_h: u16,
