@@ -20,8 +20,8 @@
 
 /// Embedded system prompt guiding the agent's behavior and tool workflow.
 pub(crate) static SYSTEM_PROMPT: &str = include_str!("./system.md");
-/// The short one, for the model on this machine: seven tools and the rule that a tool result is
-/// answered, not asked for again.
+/// The short one, for the model on this machine: seven tools, eight with a vision model beside
+/// it, and the rule that a tool result is answered, not asked for again.
 pub(crate) static LOCAL_SYSTEM_PROMPT: &str = include_str!("./local_system.md");
 
 pub(crate) use refinery_base::build_info;

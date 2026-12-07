@@ -62,11 +62,19 @@ for at least 2.2 seconds so it can be read, any key skips it once the agent is r
 card reports how long the agent actually took, which model is in use, and where its key came from.
 The key is found on its own; the order is in [CONFIGURATION.md](CONFIGURATION.md).
 
-With no key anywhere, the card's provider line reads `local · no API key found`: the session runs on
-the model on this machine, started under the splash (the first time downloads the engine and the
-model), and a note under the card says so. The card's tool line counts what the session's model can
-actually call, not everything that is mounted. That model reads text only, so `/paste` keeps
-nothing with a prompt on it.
+With no key anywhere and no model on the machine yet, the first thing on the screen is a question:
+which models to fetch. The chat model is ticked to begin with and cannot be unticked, as it is what
+answers, and the vision model is ticked beside it: asked about a picture with none on the machine,
+this small model draws a new one and tells you that is the picture. The drawing model can be ticked
+as well. `↑` and `↓` move, `space` ticks, `↵` fetches what is ticked, and `esc` leaves without
+fetching anything. The answer is kept, so it is asked once, and how far each download has got is a
+row on the splash while it comes down.
+
+The card's provider line then reads `local · no API key found`: the session runs on the model on
+this machine, and a note under the card says so. The card's tool line counts what the session's
+model can actually call, not everything that is mounted. That model reads text only, so `/paste`
+keeps nothing with a prompt on it; a picture saved in the workspace is read with `image_read`
+instead, where the vision model is on the machine.
 
 `/models` lists the three models this machine can run — the chat model, the vision model that reads
 pictures for it, and the one `image_gen` draws with — a line each, lit when the model is here and

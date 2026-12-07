@@ -71,10 +71,28 @@ With no key found anywhere, or with `provider = "local"` in a file, or `REFINERY
 the agent talks to Liquid's LFM2.5-1.2B-Instruct served by [mistral.rs](https://github.com/EricLBuehler/mistral.rs)
 on `127.0.0.1:18421`. refinery looks for the engine in `~/.cache/refinery/engine/<platform>/mistralrs`,
 downloads it once from its release (36 MB, checked against the checksum GitHub reports for it), and
-starts it. The engine fetches the model (0.8 GB as a Q4_K_M GGUF) into `~/.cache/refinery/hf` on
-its first start. The engine's log is `~/.cache/refinery/logs/mistralrs.log`. A server already
+starts it. The model is one GGUF file (731 MB) in `~/.cache/refinery/models/lfm2.5-1.2b-instruct/`,
+pinned to its length and its SHA-256, and the engine serves it from there without asking anything
+of the network. The engine's log is `~/.cache/refinery/logs/mistralrs.log`. A server already
 listening on the port is used as it is and left running when the session ends; one that a session
 started is stopped with it.
+
+The first run with no model on the machine asks which to fetch. The chat model and the vision model
+are ticked to begin with, 1.6 GB together, and the drawing model waits to be ticked. The answer is
+kept in `models.toml` under the data directory, so it is asked once; a model that was chosen and
+goes missing is fetched again without asking. `/models` puts one on or takes one off at any time.
+There are three:
+
+| Model | Size | What it is for |
+|---|---|---|
+| `lfm2.5-1.2b-instruct` | 731 MB | The chat model: what answers with no key |
+| `lfm2.5-vl-450m` | 902 MB | Reads a picture of the workspace for the chat model, through `image_read`, on the port above |
+| `sd-turbo` | 2.6 GB | What `image_gen` draws with |
+
+Each file is fetched from one commit of its repository and kept only when it is the length and
+the checksum that commit reports. A chat model that an earlier version had the engine fetch into
+`~/.cache/refinery/hf` is linked into place rather than fetched again. `REFINERY_LOCAL_PORT` moves
+the chat server; the vision model is served on the port above it.
 
 It is a small model, and the session is set up for one unless the config says otherwise:
 
@@ -83,7 +101,7 @@ It is a small model, and the session is set up for one unless the config says ot
 | `max_turns` | 300 | 8 |
 | `compaction` | `balanced` | `ultra`, so the history is pruned early |
 | Sampling | the provider's | temperature 0 |
-| Tools | by model ceiling | seven: `read_directory`, `read_file`, `grep`, `write_file`, `patch_lines`, `shell`, `image_gen` |
+| Tools | by model ceiling | seven: `read_directory`, `read_file`, `grep`, `write_file`, `patch_lines`, `shell`, `image_gen`, and `image_read` as an eighth while the vision model is on the machine |
 
 A `max_turns` or a compaction setting in a file is respected as written. To try the model with a
 key in place: `REFINERY_PROVIDER=local cargo run --release --locked`.
@@ -165,7 +183,8 @@ decision point or a finished wargame makes runs on the same tick as your own.
   on the CPU: 512 px, one step, about fifteen seconds on a recent laptop, nothing to pay and
   nothing leaves the machine. The first image fetches the engine (25 MB) and the model (2.6 GB in
   three files) into `~/.cache/refinery/image/`, each checked against the checksum its release
-  reports, and says so on screen while it does. An interrupted download resumes where it stopped.
+  reports, and says so on screen while it does. An interrupted download resumes where it stopped,
+  and `/models install sd-turbo` fetches the model ahead of the first image.
 - **Cloud.** The provider's image model over the OpenAI Images API, `{base_url}/images/generations`:
   1024 px, sharper, and billed by the provider. With an OpenAI key the model is `gpt-image-1` at
   low quality, $0.011 for a square and $0.016 for the longer shapes by its price list; what an

@@ -11,8 +11,8 @@
 //! the port above, started the first time a picture is read.
 //!
 //! It is a small model and is treated as one: seven tools ([`crate::loop_v1::catalog::profiles`]),
-//! a short prompt, a short history, and chat completions, the one route on which it finishes a
-//! tool call.
+//! an eighth where a vision model is beside it, a short prompt, a short history, and chat
+//! completions, the one route on which it finishes a tool call.
 
 use std::{
 	ffi::OsString,
