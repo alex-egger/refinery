@@ -7,7 +7,7 @@ use ratatui::{
 	text::{Line, Span},
 };
 
-use crate::loop_v1::tools::approval::ApprovalRequest;
+use crate::loop_v1::{models, tools::approval::ApprovalRequest};
 
 use super::{
 	composer::Composer,
@@ -48,7 +48,6 @@ pub(crate) fn build_deck_lines(
 ) -> Vec<Line<'static>> {
 	let dim = Style::default().fg(TEXT_DIM);
 	let muted = Style::default().fg(TEXT_MUTED);
-	let mark = |color| Span::styled("▍ ", Style::default().fg(color));
 
 	let mut lines = Vec::new();
 	match status.turn {
@@ -128,6 +127,11 @@ pub(crate) fn build_deck_lines(
 			}
 		}
 		None => {
+			// A model coming down says how far it has got, above the keys that apply; the line
+			// is drawn again on the frame tick, and goes when the download ends.
+			if let Some(progress) = models::downloading() {
+				lines.push(fetching_line(&progress));
+			}
 			let mut line = vec![mark(BORDER_DIM)];
 			if let Some(pending) = composer.pending_keys() {
 				line.push(Span::styled(
@@ -201,6 +205,35 @@ pub(crate) fn build_deck_lines(
 	lines
 }
 
+/// The block every line of the deck stands behind: dark when idle, lit while something happens.
+fn mark(color: Color) -> Span<'static> {
+	Span::styled("▍ ", Style::default().fg(color))
+}
+
+/// The deck's line for a model being fetched: what is coming down, and how far it has got, in
+/// the colours the deck uses for work.
+fn fetching_line(progress: &models::Progress) -> Line<'static> {
+	let gold = Style::default().fg(TOOL_GOLD);
+	let pct = progress.done.saturating_mul(100) / progress.total.max(1);
+	Line::from(vec![
+		mark(TOOL_GOLD),
+		Span::styled(format!("fetching {}", progress.model.id), gold),
+		Span::styled(
+			format!(" · {}", progress.file.at),
+			Style::default().fg(TEXT_MUTED),
+		),
+		Span::styled(
+			format!(
+				" · {} of {}",
+				models::size(progress.done),
+				models::size(progress.total)
+			),
+			Style::default().fg(TEXT_MUTED),
+		),
+		Span::styled(format!(" · {pct}%"), Style::default().fg(TEXT_DIM)),
+	])
+}
+
 /// One phrase for the turn: a refinery verb while it thinks, otherwise what it is running.
 fn activity(turn: &TurnUiState) -> (String, Color) {
 	if let LivePart::Backoff {
@@ -253,4 +286,24 @@ fn activity(turn: &TurnUiState) -> (String, Color) {
 		REFINERY_VERBS[idx % REFINERY_VERBS.len()].to_string(),
 		BRAND_CYAN,
 	)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn the_fetch_line_says_what_is_coming_down_and_how_far() {
+		let model = models::find("lfm2.5-vl-450m").expect("the vision model");
+		let progress = models::Progress {
+			model,
+			file: &model.files[6],
+			done: 412_000_000,
+			total: model.files[6].bytes,
+		};
+		assert_eq!(
+			fetching_line(&progress).to_string(),
+			"▍ fetching lfm2.5-vl-450m · model.safetensors · 412 MB of 897 MB · 45%"
+		);
+	}
 }

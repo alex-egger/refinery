@@ -480,9 +480,11 @@ mod tests {
 		assert!(allowed.contains(&"search_news".to_string()));
 		assert!(allowed.contains(&"read_file".to_string()));
 		assert!(allowed.contains(&"image_gen".to_string()));
-		assert_eq!(allowed.len(), 38);
+		assert!(allowed.contains(&"image_read".to_string()));
+		assert_eq!(allowed.len(), 39);
 
-		// With nothing to draw with, the image tool goes and nothing else does.
+		// With nothing to draw with, the image tool goes and nothing else does: reading a
+		// picture needs no engine.
 		let no_images = root_tools(
 			crate::loop_v1::swarm::OrchestratorMode::Standard,
 			&cfg,
@@ -491,7 +493,8 @@ mod tests {
 			true,
 			false,
 		);
-		assert_eq!(no_images.len(), 37);
+		assert_eq!(no_images.len(), 38);
 		assert!(!no_images.contains(&"image_gen".to_string()));
+		assert!(no_images.contains(&"image_read".to_string()));
 	}
 }

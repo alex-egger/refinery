@@ -17,20 +17,25 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 ## Local first
 
 - **No key, no problem.** refinery looks for an API key on its own: the environment, a `.env`, the
-  project's `.env.toml`, your config file. If there is none anywhere, it carries on. It downloads
-  [mistral.rs](https://github.com/EricLBuehler/mistral.rs) (36 MB) and Liquid's LFM2.5-1.2B-Instruct
-  (0.8 GB), each checked against a pinned checksum, starts the server under the splash, and stops it
-  with the session. After the first time it is ready in about a second. `provider = "local"` in a
-  config file, or `REFINERY_PROVIDER=local`, picks it even when a key is set.
+  project's `.env.toml`, your config file. If there is none anywhere, it carries on. The first
+  run asks which models to put on the machine, the chat model and the one that reads pictures
+  ticked to begin with, shows how far each download has got under the splash, and remembers the
+  answer.
+  [mistral.rs](https://github.com/EricLBuehler/mistral.rs) (36 MB) serves Liquid's
+  LFM2.5-1.2B-Instruct (731 MB), every file checked against a pinned checksum. After the first
+  time it is ready in about a second, and it stops with the session. `provider = "local"` in a
+  config file, or `REFINERY_PROVIDER=local`, picks it even when a key is set. `/models` lists the
+  models this machine can run and puts one on or takes one off.
 - **Pictures on your own CPU.** Ask for a picture and `image_gen` draws it with SD-Turbo through
   [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp): 512 px in about thirteen
   seconds, nothing to pay, nothing leaves the machine. The engine (25 MB) and the model (2.6 GB) are
   fetched once, each file checked against a SHA-256 pinned in the source, and an interrupted download
-  resumes where it stopped.
+  resumes where it stopped. A second small model, LFM2.5-VL-450M (902 MB), lets the agent read a
+  picture of the workspace with `image_read`, on the same machine and the same way.
 - **Nothing leaves the machine.** With no key, the prompt and the files the model reads go to a
   server on `127.0.0.1`, and the picture goes to an engine in a process of its own. The model has
-  seven tools, and the only one of them that could reach the network is `shell`, which asks every
-  time. `@` will not put a credential file into a prompt, and the file tools cannot leave the
+  seven tools, eight with the vision model beside it, and the only one of them that could reach the
+  network is `shell`, which asks every time. `@` will not put a credential file into a prompt, and the file tools cannot leave the
   workspace.
 - **A key when you want one.** OpenAI, Anthropic, or any endpoint that speaks the OpenAI API. With
   one, `image_gen` can draw with the provider's image model instead (1024 px, about a cent an
@@ -42,8 +47,8 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 ## The terminal
 
 - **A TUI that stays out of the way.** A plain scrolling transcript, one accent colour, and a live
-  table while subagents run. Ember, the salamander on the rule at the top of the window, carries the
-  status in her crest.
+  table while subagents run. A small refinery stands on the rule at the top of the window: still
+  while idle, puffing smoke and turning out drums while the agent works.
 - **Tabs, by vim's names.** Sessions sit side by side, each named after the first prompt typed into
   it: `:tabnew`, `gt`, `gT`, `2gt`. The tab line says what is happening in the ones you are not
   looking at: `▶` while a turn runs or a call waits there for you, `+3` once three turns have finished
