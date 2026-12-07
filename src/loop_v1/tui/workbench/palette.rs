@@ -7,7 +7,7 @@ use ratatui::{
 
 use crate::loop_v1::tui::theme::{BRAND_CYAN, TEXT_DIM, TEXT_MUTED};
 
-use super::command::{PaletteCommand, palette_commands};
+use super::command::{PaletteCommand, palette_command};
 use super::lines::{exact_width, truncate};
 
 /// Palette overlay state: case-insensitive substring filter, selection, and input cursor.
@@ -53,15 +53,9 @@ impl PaletteState {
 	}
 
 	pub fn matches(&self) -> Vec<PaletteCommand> {
-		let needle = self.query.to_ascii_lowercase();
-		palette_commands()
+		crate::loop_v1::command_table::search(&self.query)
 			.into_iter()
-			.filter(|cmd| {
-				needle.is_empty()
-					|| cmd.label.to_ascii_lowercase().contains(&needle)
-					|| cmd.command.to_ascii_lowercase().contains(&needle)
-					|| cmd.hint.to_ascii_lowercase().contains(&needle)
-			})
+			.map(palette_command)
 			.collect()
 	}
 
