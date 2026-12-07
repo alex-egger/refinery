@@ -33,6 +33,9 @@ cargo build --release --locked
 
 One crate alone builds and tests alone, which is the proof that it depends on nothing above it:
 `cargo check -p refinery-tools`, or one of its tests by name, `cargo test -p refinery-tools <name>`.
+It is also the quick loop: an edit is cheapest checked and tested in its own crate. After a
+change to a tool, the two commands above take about half the time of the same commands over the
+whole workspace, and they run the crate's tests alone.
 
 ## Benchmarks
 
