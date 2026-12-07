@@ -250,6 +250,15 @@ mod parsing_tests {
 		assert_eq!(parse_slash_command("/h"), ParsedCommand::Help);
 		assert_eq!(parse_slash_command("/?"), ParsedCommand::Help);
 		assert_eq!(parse_slash_command("/m glm"), ParsedCommand::Model("glm"));
+		assert_eq!(parse_slash_command("/models"), ParsedCommand::Models(""));
+		assert_eq!(
+			parse_slash_command("/models install lfm2.5-vl-450m"),
+			ParsedCommand::Models("install lfm2.5-vl-450m")
+		);
+		assert_eq!(
+			parse_slash_command("/models remove sd-turbo"),
+			ParsedCommand::Models("remove sd-turbo")
+		);
 		assert_eq!(
 			parse_slash_command("/v verbose"),
 			ParsedCommand::Verbosity("verbose")

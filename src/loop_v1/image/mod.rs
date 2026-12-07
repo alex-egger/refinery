@@ -5,7 +5,7 @@
 //! screen what it is fetching; [`cloud`] calls the provider's Images API with the session's key.
 
 pub(crate) mod cloud;
-mod fetch;
+pub(crate) mod fetch;
 pub(crate) mod generate;
 pub(crate) mod local;
 pub(crate) mod read;

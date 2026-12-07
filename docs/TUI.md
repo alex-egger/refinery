@@ -4,7 +4,7 @@ The inline viewport is a **scrolling transcript** with no frame around it: tool 
 
 ![A turn in progress: tool calls with their results, Markdown as it streams, and the deck](../assets/turn.png)
 
-The only chrome is a rounded **input box**, one **status line** beneath it, and, on a rule at the top-left of the window, **Ember**, the salamander who perches there. The deck over the box says what is going on: a refinery verb while the model thinks (`distilling · 2.2s · step 2/300`), the running tool and how long it has taken (`grep · 1.1s`), how many subagents are out, the countdown when a rate limit backs off, the keys that apply when idle, and a gauge of how full the context is. Ember is drawn in the TUI's own slate, and the crest along her back is its status light: dark when idle, breathing cyan while the agent thinks or works, a spark running along it while subagents are out. Her eye follows the caret as you type, and she startles at an error. On a terminal too small for the deck, the same lines move into the status line.
+The only chrome is a rounded **input box**, one **status line** beneath it, and, on a rule at the top-left of the window, a small **refinery**: a column with a firebox, a stack, a tank and a yard. The deck over the box says what is going on: a refinery verb while the model thinks (`distilling · 2.2s · step 2/300`), the running tool and how long it has taken (`grep · 1.1s`), how many subagents are out, the countdown when a rate limit backs off, the keys that apply when idle, and a gauge of how full the context is. It is drawn in the TUI's own slate, and its firebox is the status light: dark when idle, breathing cyan while the agent thinks, quick while it works. While it works the stack puffs smoke and the yard turns out drums, faster while subagents are out; a finished turn ships green ones, and an error lights the flare on the stack. On a terminal too small for the deck, the same lines move into the status line.
 
 While a turn runs, a live region grows above the input box: streaming text, tool activity, and a per-subagent table during a fan-out. The status line carries the session facts on the right: verbosity, the model, tokens, and spend.
 
@@ -62,11 +62,28 @@ for at least 2.2 seconds so it can be read, any key skips it once the agent is r
 card reports how long the agent actually took, which model is in use, and where its key came from.
 The key is found on its own; the order is in [CONFIGURATION.md](CONFIGURATION.md).
 
-With no key anywhere, the card's provider line reads `local · no API key found`: the session runs on
-the model on this machine, started under the splash (the first time downloads the engine and the
-model), and a note under the card says so. The card's tool line counts what the session's model can
-actually call, not everything that is mounted. That model reads text only, so `/paste` keeps
-nothing with a prompt on it.
+With no key anywhere and no model on the machine yet, the first thing on the screen is a question:
+which models to fetch. The chat model is ticked to begin with and cannot be unticked, as it is what
+answers, and the vision model is ticked beside it: asked about a picture with none on the machine,
+this small model draws a new one and tells you that is the picture. The drawing model can be ticked
+as well. `↑` and `↓` move, `space` ticks, `↵` fetches what is ticked, and `esc` leaves without
+fetching anything. The answer is kept, so it is asked once, and how far each download has got is a
+row on the splash while it comes down.
+
+The card's provider line then reads `local · no API key found`: the session runs on the model on
+this machine, and a note under the card says so. The card's tool line counts what the session's
+model can actually call, not everything that is mounted. That model reads text only, so `/paste`
+keeps nothing with a prompt on it; a picture saved in the workspace is read with `image_read`
+instead, where the vision model is on the machine.
+
+`/models` lists the three models this machine can run — the chat model, the vision model that reads
+pictures for it, and the one `image_gen` draws with — a line each, lit when the model is here and
+saying how much came down when it is half fetched. `/models install <id>` puts one on: the download
+runs in the background, and the deck over the input box says how far it has got. A model is kept
+only when every file of it is what its release pinned it to, and one that was cut short goes on
+again from where it stopped. `/models remove <id>` takes one off. The chat model stays while the
+session runs on it — start refinery with a key to take it off — and a model that was chosen comes
+back without asking if it ever goes missing.
 
 Outside a git repository, a note says that convoys, worktrees and the Refinery are off. The
 `/convoy`, `/refinery`, `/worktrees`, `/swarm`, `/escalations` and `/proofpatch` commands answer that
@@ -87,7 +104,7 @@ the scope of the tab that started it, even when other tabs have turns running. A
 finishes leaves a line named by its role, `subagent #7 (cyber) done in 12.3s`, with a check
 mark and the summary beside it.
 
-With more than one tab open, the tabs stand on Ember's rule at the top of the window, each
+With more than one tab open, the tabs stand on the refinery's rule at the top of the window, each
 with its number and name: `▶` while a turn runs, a prompt is queued or a call waits in it for
 your answer, `+3` once three turns have finished there since you looked, and `•` for an unsent
 draft. The active tab is the bright one, on a piece of the
@@ -236,6 +253,7 @@ show.
 | :--- | :--- | :--- |
 | `/help` (`/h`, `/?`) | `:h`, `:help` | Show commands and Vim/Readline keybindings |
 | `/model [<id>]` | `:m`, `:model` | List the models this key can reach (`kimi`, `glm`, `cheap` on a compatible endpoint), or switch live |
+| `/models [install\|remove <id>]` | — | The models this machine can run: which are here, putting one on, taking one off |
 | `/v [verbose\|full\|compact]` | `:v` | Cycle or set reasoning & tool output verbosity |
 | `/tools` | `:tools`, `:ls` | List connected MCP servers (with counts) and all registered tools |
 | `/permissions [allow\|ask\|block] [tool\|reads\|writes\|runs\|network\|all]`, `/permissions reset` | — | Which tools ask before they run, by class; answer up front for one tool or a whole class, for the rest of the run |

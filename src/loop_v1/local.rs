@@ -1,17 +1,21 @@
-//! The model on this machine, for a session with no provider key.
+//! The models on this machine, for a session with no provider key.
 //!
 //! When no key turns up anywhere ([`crate::loop_v1::dotenv`]), or a config says `provider =
 //! "local"`, the agent talks to Liquid's LFM2.5-1.2B-Instruct served by mistral.rs on localhost.
 //! refinery finds the engine, fetching it once from its release if it is not there, starts the
 //! server, waits for it to answer, and stops it with the session. A server already listening on
-//! the port is used as it is and left running. The model itself (0.8 GB as a Q4_K_M GGUF) is
-//! fetched by the engine on its first start.
+//! the port is used as it is and left running. The model is a file of its own, put on this machine
+//! by [`crate::loop_v1::models`] before this; the engine is asked for nothing over the network.
+//!
+//! The vision model ([`crate::loop_v1::vision`]) is served the same way, by a second server on
+//! the port above, started the first time a picture is read.
 //!
 //! It is a small model and is treated as one: seven tools ([`crate::loop_v1::catalog::profiles`]),
-//! a short prompt, a short history, and chat completions, the one route on which it finishes a
-//! tool call.
+//! an eighth where a vision model is beside it, a short prompt, a short history, and chat
+//! completions, the one route on which it finishes a tool call.
 
 use std::{
+	ffi::OsString,
 	path::{Path, PathBuf},
 	sync::OnceLock,
 	time::{Duration, Instant},
@@ -75,15 +79,14 @@ const PLATFORM: &str = if cfg!(all(target_arch = "x86_64", target_os = "linux"))
 	"unknown"
 };
 
-/// The model as a GGUF repository on Hugging Face. `--quant 4` picks its Q4_K_M file.
-const MODEL_REPO: &str = "LiquidAI/LFM2.5-1.2B-Instruct-GGUF";
 /// What a server refinery started names the model it serves.
 const OWNED_MODEL_ID: &str = "default";
-pub(crate) use refinery_base::local::{base_url, port};
+pub(crate) use refinery_base::local::{base_url, port, vision_base_url, vision_port};
 /// Past this, more threads made the model slower rather than faster.
 const MAX_THREADS: usize = 12;
-/// How long a starting server gets. The first start downloads the model.
-const START_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// How long a starting server gets: the model is here already, and this is the time it takes to
+/// read it into memory on a slow machine.
+const START_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// The engine's log is started over once it passes this.
 const LOG_LIMIT: u64 = 1024 * 1024;
 
@@ -187,44 +190,94 @@ fn plain_system_prompts(json: &mut serde_json::Value) {
 	}
 }
 
+/// What a server is asked to serve: the chat model, as one GGUF file, or the vision model, as a
+/// directory in the layout of its repository.
+#[derive(Debug, Clone, Copy)]
+enum Served<'a> {
+	File(&'a Path),
+	Dir(&'a Path),
+}
+
+impl<'a> Served<'a> {
+	fn path(self) -> &'a Path {
+		match self {
+			Served::File(path) | Served::Dir(path) => path,
+		}
+	}
+}
+
 /// A mistral.rs server on this machine. A session's server is stopped when the session ends; one
 /// that was already running is left as it was.
 pub(crate) struct LocalServer {
 	child: Option<Child>,
+	/// What the server says it serves, for the `model` field of a request.
+	serving: String,
 }
 
 impl LocalServer {
-	/// Make sure a server answers at [`base_url`], starting one if nothing does.
-	pub(crate) async fn start() -> Result<Self, String> {
-		Self::start_at(&base_url(), port()).await
+	/// Make sure a server answers at [`base_url`] with the chat model in `file`, starting one if
+	/// nothing does.
+	pub(crate) async fn start_chat(file: &Path) -> Result<Self, String> {
+		let server =
+			Self::start_at(&base_url(), port(), Served::File(file), "mistralrs.log").await?;
+		let _ = MODEL_ID.set(server.serving.clone());
+		Ok(server)
 	}
 
-	/// The same, for a server at `base` on `port`.
-	async fn start_at(base: &str, port: u16) -> Result<Self, String> {
+	/// The same for the vision model in `dir`, at [`vision_base_url`].
+	pub(crate) async fn start_vision(dir: &Path) -> Result<Self, String> {
+		Self::start_at(
+			&vision_base_url(),
+			vision_port(),
+			Served::Dir(dir),
+			"mistralrs-vision.log",
+		)
+		.await
+	}
+
+	/// The same, for a server at `base` on `port` writing its log to `log` under the cache's logs.
+	async fn start_at(
+		base: &str,
+		port: u16,
+		served: Served<'_>,
+		log: &str,
+	) -> Result<Self, String> {
 		if let Some(id) = probe(base).await {
-			let _ = MODEL_ID.set(id);
-			return Ok(Self { child: None });
+			return Ok(Self {
+				child: None,
+				serving: id,
+			});
+		}
+		// Said before the engine is looked for: nothing is fetched for a model that is not here.
+		let model = served.path();
+		if !model.exists() {
+			return Err(format!(
+				"there is no model at {}: /models install <id> puts one there",
+				model.display()
+			));
 		}
 		let engine = ensure_engine().await?;
 		let cache = cache_dir().ok_or_else(no_home)?;
-		Self::start_engine(base, &engine, cache, port).await
+		Self::start_engine(base, &engine, cache.join("logs").join(log), port, served).await
 	}
 
 	/// Start the engine at `engine` and wait until it answers at `base`.
 	async fn start_engine(
 		base: &str,
 		engine: &Path,
-		cache: PathBuf,
+		log: PathBuf,
 		port: u16,
+		served: Served<'_>,
 	) -> Result<Self, String> {
-		let log = cache.join("logs").join("mistralrs.log");
 		let started = Instant::now();
-		let mut child = spawn(engine, &cache, &log, port).await?;
-		// The engine answers once the model is in memory. A first start downloads it first.
+		let mut child = spawn(engine, &log, port, served).await?;
+		// The engine answers once the model is in memory.
 		loop {
 			if let Some(id) = probe(base).await {
-				let _ = MODEL_ID.set(id);
-				return Ok(Self { child: Some(child) });
+				return Ok(Self {
+					child: Some(child),
+					serving: id,
+				});
 			}
 			if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
 				return Err(format!(
@@ -247,13 +300,23 @@ impl LocalServer {
 	pub(crate) fn started_here(&self) -> bool {
 		self.child.is_some()
 	}
+
+	/// What the server says it serves, for the `model` field of a request to it.
+	pub(crate) fn serving(&self) -> &str {
+		&self.serving
+	}
 }
 
 fn no_home() -> String {
 	"no home directory: the engine and the model live in ~/.cache/refinery".to_string()
 }
 
-async fn spawn(engine: &Path, cache: &Path, log: &Path, port: u16) -> Result<Child, String> {
+async fn spawn(
+	engine: &Path,
+	log: &Path,
+	port: u16,
+	served: Served<'_>,
+) -> Result<Child, String> {
 	if let Some(dir) = log.parent() {
 		tokio::fs::create_dir_all(dir)
 			.await
@@ -277,23 +340,13 @@ async fn spawn(engine: &Path, cache: &Path, log: &Path, port: u16) -> Result<Chi
 		.to_string();
 	let mut command = Command::new(engine);
 	command
-		.args([
-			"serve",
-			"--host",
-			"127.0.0.1",
-			"--port",
-			&port.to_string(),
-			"--no-ui",
-			// The model is public. Nothing of the user's is read to get at it.
-			"--token-source",
-			"none",
-			"--hf-cache",
-		])
-		.arg(cache)
-		.args(["-m", MODEL_REPO, "--quant", "4"])
+		.args(arguments(port, served))
 		.env("RAYON_NUM_THREADS", &threads)
 		.env("CANDLE_NUM_THREADS", &threads)
 		.env("NO_COLOR", "1")
+		// The model is a file of ours. The engine is told to look nowhere else, so nothing is
+		// fetched at a start and nothing is written to a cache of its own.
+		.env("HF_HUB_OFFLINE", "1")
 		.stdin(std::process::Stdio::null())
 		.stdout(out)
 		.stderr(err)
@@ -306,6 +359,36 @@ async fn spawn(engine: &Path, cache: &Path, log: &Path, port: u16) -> Result<Chi
 			engine.display()
 		)
 	})
+}
+
+/// What the engine is started with. A GGUF file goes under `-f`: given as `-m`, the engine's
+/// loader says it cannot tell what the model is. A directory goes under `-m`. The model is public,
+/// so no token is read to get at it.
+fn arguments(port: u16, served: Served<'_>) -> Vec<OsString> {
+	let mut args: Vec<OsString> = [
+		"serve",
+		"--host",
+		"127.0.0.1",
+		"--port",
+		&port.to_string(),
+		"--no-ui",
+		"--token-source",
+		"none",
+	]
+	.into_iter()
+	.map(OsString::from)
+	.collect();
+	match served {
+		Served::File(file) => {
+			args.push("-f".into());
+			args.push(file.as_os_str().to_os_string());
+		}
+		Served::Dir(dir) => {
+			args.push("-m".into());
+			args.push(dir.as_os_str().to_os_string());
+		}
+	}
+	args
 }
 
 /// The last line the engine wrote, for an error: plain text, and no longer than a screen row.
@@ -440,7 +523,7 @@ fn hex(bytes: &[u8]) -> String {
 mod tests {
 	use super::*;
 
-	use refinery_base::local::DEFAULT_PORT;
+	use refinery_base::local::{DEFAULT_PORT, DEFAULT_VISION_PORT};
 	use std::io::{Read, Write};
 
 	#[tokio::test]
@@ -448,10 +531,18 @@ mod tests {
 		let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
 		let port = listener.local_addr().unwrap().port();
 		let server = std::thread::spawn(move || answer_once(listener, "lfm2.5-1.2b-instruct"));
-		let running = LocalServer::start_at(&format!("http://127.0.0.1:{port}/v1"), port)
-			.await
-			.ok();
-		assert!(matches!(running, Some(server) if server.child.is_none()));
+		let running = LocalServer::start_at(
+			&format!("http://127.0.0.1:{port}/v1"),
+			port,
+			Served::File(Path::new("/nowhere/model.gguf")),
+			"mistralrs.log",
+		)
+		.await
+		.ok();
+		let running = running.expect("a server was there");
+		assert!(running.child.is_none());
+		// What it says it serves is kept for the `model` field of a request.
+		assert_eq!(running.serving, "lfm2.5-1.2b-instruct");
 		server.join().unwrap();
 	}
 
@@ -486,11 +577,73 @@ mod tests {
 			&nowhere.join("mistralrs"),
 			nowhere.to_path_buf(),
 			1,
+			Served::File(&nowhere.join("model.gguf")),
 		)
 		.await
 		.err()
 		.unwrap_or_default();
 		assert!(error.starts_with("could not"), "{error}");
+	}
+
+	#[tokio::test]
+	async fn a_model_that_is_not_here_is_said_before_the_engine_is_looked_for() {
+		// Nothing is fetched, not the engine: the model comes first.
+		let missing = LocalServer::start_at(
+			"http://127.0.0.1:0/v1",
+			1,
+			Served::File(Path::new("/nonexistent-refinery/model.gguf")),
+			"mistralrs.log",
+		)
+		.await
+		.err()
+		.unwrap_or_default();
+		assert!(
+			missing.starts_with("there is no model at /nonexistent-refinery/model.gguf"),
+			"{missing}"
+		);
+		assert!(missing.contains("/models install"), "{missing}");
+	}
+
+	#[test]
+	fn a_file_goes_to_the_engine_under_f_and_a_directory_under_m() {
+		let words = |args: &[OsString]| {
+			args.iter()
+				.map(|arg| arg.to_string_lossy().into_owned())
+				.collect::<Vec<_>>()
+		};
+		let file = arguments(
+			18421,
+			Served::File(Path::new("/cache/models/chat/model.gguf")),
+		);
+		assert_eq!(
+			words(&file),
+			[
+				"serve",
+				"--host",
+				"127.0.0.1",
+				"--port",
+				"18421",
+				"--no-ui",
+				"--token-source",
+				"none",
+				"-f",
+				"/cache/models/chat/model.gguf",
+			]
+		);
+		let dir = arguments(18422, Served::Dir(Path::new("/cache/models/vision")));
+		assert_eq!(
+			words(&dir)[8..],
+			["-m", "/cache/models/vision"],
+			"{:?}",
+			words(&dir)
+		);
+		// Nothing is asked of Hugging Face, and no quantisation is chosen here: the file is the
+		// model.
+		for args in [file, dir] {
+			assert!(!words(&args).iter().any(|arg| arg.contains("huggingface")));
+			assert!(!words(&args).contains(&"--hf-cache".to_string()));
+			assert!(!words(&args).contains(&"--quant".to_string()));
+		}
 	}
 
 	#[test]
@@ -503,6 +656,11 @@ mod tests {
 		);
 		assert!((2048..65535).contains(&DEFAULT_PORT));
 		assert!(base_url().ends_with("/v1"));
+		// The vision model sits one port above the chat model, on the port it has when the chat
+		// model is on its own.
+		assert_eq!(vision_port(), port() + 1);
+		assert_eq!(DEFAULT_VISION_PORT, DEFAULT_PORT + 1);
+		assert!(vision_base_url().ends_with("/v1"));
 	}
 
 	#[test]

@@ -225,7 +225,8 @@ decision leaves it out of the totals rather than counting it as a zero.
 - **Tabs record at once.** The file is in WAL mode, with a five-second wait on a busy write and
   four connections held. Beside `memory.db` there is a `memory.db-wal` and a `memory.db-shm`, and
   they can stay there after refinery closes: they are part of the file.
-- **The model on this machine gets no tools for notes.** Its seven tools are unchanged. The notes
+- **The model on this machine gets no tools for notes.** Its seven tools are unchanged, eight with
+  a vision model beside it. The notes
   that match a first prompt still go in front of it, and its calls are still counted.
 - **A write that fails stops the recording for that run,** and the TUI says so once. Nothing of
   the run is lost: the agent goes on.

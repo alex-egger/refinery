@@ -3,7 +3,7 @@
 //! The screen is a scrolling transcript with the input box pinned under it:
 //!
 //! ```text
-//! ┌ header (Ember on a rule at the top-left of the window)
+//! ┌ header (the refinery on a rule at the top-left of the window)
 //! │ transcript tail (the newest buffered rows; older rows live in the terminal's scrollback)
 //! │ live region (streaming text, tool activity, palette — only while something is happening)
 //! │ deck (what the agent is doing; as many rows as it has lines)
@@ -17,9 +17,10 @@
 //! - [`composer`]: Modal Vim + Readline multiline prompt editor.
 //! - [`deck`]: The status deck over the input box: activity, backoff, context.
 //! - [`draw`]: The frame itself: header, transcript tail, live region, deck, input box, and status line.
+//! - [`first_run`]: The screen that asks what to fetch when there is no model on this machine yet.
 //! - [`game`]: What a wargame draws: the moves table, the ruling ask, and a game's open and close.
 //! - [`layout`]: Pure geometry for one frame: the row budgets and bottom-anchored layout.
-//! - [`mascot`]: Ember, the salamander on the top rule, who reacts to the agent.
+//! - [`mascot`]: The refinery on the top rule, which reacts to the agent.
 //! - [`render`]: Live region previews, Markdown conversion, and JSON/tool syntax highlighting.
 //! - [`scrollback`]: Transcript formatters (`commit_*`).
 //! - [`state`]: Shared UI snapshots, verbosity modes, and spinner/duration helpers.
@@ -31,6 +32,7 @@ mod chrome;
 mod composer;
 mod deck;
 mod draw;
+mod first_run;
 pub(crate) mod game;
 mod layout;
 mod mascot;
@@ -42,6 +44,7 @@ mod workbench;
 
 pub(crate) use boot::BootState;
 pub(crate) use composer::{Composer, ComposerAction, Sources, VimMode};
+pub(crate) use first_run::{FirstRun, FirstRunAnswer, Offer};
 pub(crate) use render::format_tool_result_lines;
 pub(crate) use state::{
 	ActiveTool, LivePart, StatusSnapshot, TurnUiState, Verbosity, format_duration,
@@ -183,10 +186,9 @@ impl InlineTui {
 
 	pub fn step_tick(&mut self) {
 		self.tick = self.tick.wrapping_add(1);
-		self.mascot.step();
 	}
 
-	/// Whether an idle frame is due. Ember moves slowly, so one frame in three is enough; a
+	/// Whether an idle frame is due. The refinery moves slowly, so one frame in three is enough; a
 	/// border sweep is faster and takes them all.
 	pub fn idle_frame_due(&mut self) -> bool {
 		self.idle_ticks = self.idle_ticks.wrapping_add(1);

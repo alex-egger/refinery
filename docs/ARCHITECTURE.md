@@ -11,15 +11,15 @@ src/                            # the application (`refinery`): the agent, the t
 ├── main.rs                     # Binary entry point (`ExitCode` error reporting)
 ├── lib.rs                      # Crate root (`Result<T>`, `AnyError`, `loop_v1`, from the base)
 ├── system.md                   # Embedded system prompt guiding self-improvement & tool workflow
-├── local_system.md             # The short prompt of the model on this machine: seven tools, a result is answered
+├── local_system.md             # The short prompt of the model on this machine: seven tools, pictures, a result is answered
 ├── mayor_system.md             # The Mayor-mode orchestrator contract
 ├── loop_v1.rs                  # The module map, and the aliases of the memory and tools crates
 └── loop_v1/
     ├── agent.rs                # Interactive Tokio `select!` loop, prompt queue, TUI frame driver & bounded shutdown
     ├── agent/
-    │   ├── boot.rs             # Building the loop from the environment: budget, MCP servers, memory, the first agent
+    │   ├── boot.rs             # Building the loop from the environment: budget, MCP servers, memory, the chat server, the first agent
     │   ├── commands.rs         # Slash/:ex dispatcher (help, status, model, budget, tasks, swarm, …)
-    │   ├── commands/           # Command handlers: ach, audit, budget, compaction/, decide, dossier/, game, help, memory, parsing, paste, permissions, redteam, skills, sources, status, summary, tasks, wargame, watch
+    │   ├── commands/           # Command handlers: ach, audit, budget, compaction/, decide, dossier/, game, help, memory, models, parsing, paste, permissions, redteam, skills, sources, status, summary, tasks, wargame, watch
     │   ├── event_loop.rs       # The session loop's arms: MCP toggles, skill rebuilds, the watch tick
     │   ├── turn.rs + turn/     # Streaming multi-turn state machine with `429` backoff & step recovery (`stream.rs`)
     │   ├── prune.rs + prune/   # Tombstoning/compaction of stale tool output and context budgets (engine, protection, render, stats)
@@ -55,12 +55,14 @@ src/                            # the application (`refinery`): the agent, the t
     │   ├── fetch.rs            # Pinned, resumable downloads
     │   ├── generate.rs         # The `image_gen` tool: a PNG drawn into the workspace
     │   └── read.rs + read/     # The `image_read` tool: what a workspace picture shows (`provider.rs`: the session's model as the reader)
-    ├── local.rs                # The model on this machine, for a session with no provider key
+    ├── local.rs                # The chat model on this machine for a session with no key, served by mistral.rs from its pinned file; the vision model the same way, a port above
+    ├── vision.rs               # The vision model on this machine: its server, started at the first picture, and what it says of one
     ├── loop_lab.rs + loop_lab/ # Loop Lab: the schema (`model/`), the fixtures, the runner, the comparator, the CLI
     ├── mcp.rs + mcp/           # MCP: the hub that spawns the configured servers (`hub.rs`), the shared tool catalog (`catalog.rs`)
     ├── memory_cli.rs           # `refinery memory`: the notes, the ledger and the sources, from a shell (the store is the memory crate's)
     ├── mentions.rs             # `@path` expansion into a prompt, and the `$ ` shell line
     ├── model.rs                # Model client construction and token/spend accounting
+    ├── models.rs               # The models this machine can run, pinned file by file: which are here, which were chosen, putting one on and taking it off
     ├── prompt_invariant.rs     # The guard: a prompt names only tools the configuration that ships it exposes
     ├── proofpatch.rs + proofpatch/ # ProofPatch: the contracts (`spec.rs`), the CLI, the evidence projection, the benches
     ├── redteam.rs + redteam/   # `/redteam`: the stances (`stance.rs`), the target, the job, the report and its card
@@ -88,11 +90,12 @@ src/                            # the application (`refinery`): the agent, the t
     │   └── worktree/           # `.loop-worktrees` provisioning, commit, listing, guarded prune
     ├── tui.rs                  # `InlineTui`: fixed inline viewport, bottom-anchored window, `insert_before` scrollback
     ├── tui/
-    │   ├── boot.rs + boot/     # Wordmark splash (static resolves into the logo) & welcome card
+    │   ├── boot.rs + boot/     # Wordmark splash (static resolves into the logo), a row per download, & welcome card
+    │   ├── first_run.rs         # The screen that asks which models to fetch when there is none on the machine
     │   ├── chrome.rs + chrome/ # Input box borders, queued-prompt rows, the one status line, the tab rule
     │   ├── composer.rs + composer/ # Modal Vim (`Insert`/`Normal`/`Command`) + Readline multiline editor
-    │   ├── deck.rs             # The status deck over the input box: what the agent is doing, and the context gauge
-    │   ├── mascot.rs           # Ember, the salamander on the window's top rule: a half-block sprite, her crest the status light
+    │   ├── deck.rs             # The status deck over the input box: what the agent is doing, how far a download has got, and the context gauge
+    │   ├── mascot.rs           # The refinery on the window's top rule: a half-block sprite, its firebox the status light
     │   ├── render.rs + render/ # Live region rows, Markdown, JSON/`LINE#HASH` formatters, & cell row wrapping
     │   ├── scrollback.rs       # Transcript blocks (`commit_*`): prompt, tool call, result, note, footer
     │   ├── game.rs             # A wargame in the transcript: the turn's table, the ask for a ruling, the lines that open and close a game
@@ -123,7 +126,7 @@ crates/base/                    # refinery-base: paths, keys, configuration, bui
     ├── mcp.rs + mcp/spec.rs    # The declarative spec of an external stdio MCP server, and the servers connected at startup
     ├── compaction.rs           # Compaction modes, runtime configuration, and per-pass pruning options
     ├── verbosity.rs            # The verbosity modes: how much detail the transcript keeps
-    ├── local.rs                # The address of the model server on this machine
+    ├── local.rs                # The addresses of the chat and vision servers on this machine
     ├── autonomy.rs             # The autonomy envelope a task hands its children, and its default
     ├── session.rs              # The tag of the interactive session an async task came from
     ├── tool_class.rs           # What each tool does to a workspace: its class (it reads, it changes files, it runs commands) and its verb

@@ -5,12 +5,12 @@
 //! refused is refused by its bytes, not by its name. With a provider key the picture goes to
 //! the session's model in one call, and the answer is what the model says it sees, under the
 //! word that a model's reading can be wrong, with the file's path and size and what the call
-//! spent. With no provider, the model on this machine sees no pictures yet and the tool says
-//! so in one sentence. That second engine waits for the user's go for a download of about a
-//! gigabyte: [`local_read`] is the seam where it will be asked.
+//! spent. With no provider, the picture goes to the small vision model beside the model on
+//! this machine ([`crate::loop_v1::vision`]), whose reading is said the same way; where no
+//! vision model is installed, the tool says so, and what puts one here.
 //!
 //! One concern a file, under this one: `provider`, the one call of the session's model with
-//! the picture; the tool, and the local answer until a model on this machine sees, are here.
+//! the picture; the tool, and the local answer, are here.
 
 use std::path::Path;
 
@@ -19,7 +19,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::loop_v1::clipboard::ClipboardImage;
+use crate::loop_v1::models;
 use crate::loop_v1::tools::workspace::{display_relative, resolve_workspace_path};
+use crate::loop_v1::vision;
 
 mod provider;
 
@@ -47,7 +49,7 @@ impl Tool for ImageRead {
 	type Output = String;
 
 	fn description(&self) -> String {
-		"What is in an image file of the workspace: a photo, a screenshot, a scan, a diagram. On a provider it makes one call of the session's model with the picture and the question, and a call is spent; its answer is what the model says it sees, which can be wrong. With the model on this machine there is no vision model yet, and the tool says so."
+		"What is in an image file of the workspace: a photo, a screenshot, a scan, a diagram. On a provider it makes one call of the session's model with the picture and the question, and a call is spent; its answer is what the model says it sees, which can be wrong. With the model on this machine a small vision model beside it reads the picture, and where none is installed the tool says so."
 			.to_string()
 	}
 
@@ -90,7 +92,7 @@ pub(crate) async fn image_read_in(
 		Some(session) => {
 			asked_of_provider(session, &args.question, &picture, &file, bytes).await
 		}
-		None => Ok(local_read(&picture, &file, bytes)),
+		None => local_read(&picture, args.question.as_deref(), &file, bytes).await,
 	}
 }
 
@@ -127,17 +129,38 @@ fn not_a_picture(file: &str, why: String) -> ToolExecutionError {
 	))
 }
 
-/// Where the model on this machine will be asked, once an engine serves a vision model here:
-/// mistral.rs serves one on a second port, started on first use and downloaded once with a
-/// pinned checksum, as the text model is. The download, about 1 GB, waits for the user's go,
-/// so until then this answers in one sentence and nothing is asked of an engine or a wire.
-fn local_read(picture: &ClipboardImage, file: &str, bytes: u64) -> String {
-	format!(
-		"image_read: {file} · {} · {}\nThe model on this machine cannot see pictures yet; a key \
-		 whose model can see would read this one, and nothing was asked of a provider.\n",
+/// The local answer: what the small vision model beside the model on this machine says of the
+/// picture, under the word that it is a model's reading; where none is installed, the way to
+/// put one here. Nothing is asked of a provider, and nothing leaves this machine.
+async fn local_read(
+	picture: &ClipboardImage,
+	question: Option<&str>,
+	file: &str,
+	bytes: u64,
+) -> Result<String, ToolExecutionError> {
+	if !models::vision_here() {
+		return Ok(format!(
+			"image_read: {file} · {} · {}\nThe model on this machine has no vision model beside \
+			 it; /models install lfm2.5-vl-450m puts one here (902 MB, once), and nothing was \
+			 asked of a provider.\n",
+			picture.describe(),
+			weighed_up(bytes),
+		));
+	}
+	let reading = vision::read(picture, question)
+		.await
+		.map_err(ToolExecutionError::other)?;
+	Ok(format!(
+		"image_read: {file} · {} · {} · asked {} on this machine · {} tokens in and {} out\n\
+		 This is a model's reading of the picture, and a model can be wrong, a small one more \
+		 than most.\n{}\n",
 		picture.describe(),
 		weighed_up(bytes),
-	)
+		models::by(models::Kind::Vision).id,
+		reading.prompt_tokens,
+		reading.completion_tokens,
+		reading.text,
+	))
 }
 
 /// A weight as a person reads it: bytes under a kibibyte, kilobytes under a mebibyte,
@@ -311,8 +334,8 @@ mod tests {
 		assert_eq!(lines[0], "image_read: frame.jpg · 640×480 jpg · 17 B");
 		assert_eq!(
 			lines[1],
-			"The model on this machine cannot see pictures yet; a key whose model can see \
-			 would read this one, and nothing was asked of a provider."
+			"The model on this machine has no vision model beside it; /models install \
+			 lfm2.5-vl-450m puts one here (902 MB, once), and nothing was asked of a provider."
 		);
 	}
 

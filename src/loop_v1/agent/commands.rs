@@ -46,6 +46,7 @@ mod dossier;
 pub(super) mod game;
 mod help;
 mod memory;
+mod models;
 mod parsing;
 mod paste;
 mod permissions;
@@ -87,29 +88,31 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Help => help::commit_help(tui)?,
 		ParsedCommand::Model(arg) => {
 			if arg.is_empty() {
-				tui.commit_system_note(
-					"model configuration",
-					vec![
-						Line::from(vec![
-							Span::styled("active:  ", Style::default().fg(TEXT_DIM)),
-							Span::styled(
-								current_model.to_string(),
-								Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
-							),
-						]),
-						Line::from(vec![
-							Span::styled("models:  ", Style::default().fg(TEXT_DIM)),
-							Span::styled(
-								switchable(provider),
-								Style::default().fg(TEXT_MUTED),
-							),
-						]),
-						Line::from(Span::styled(
-							"/model <id> takes any model ID the provider serves",
-							Style::default().fg(TEXT_DIM),
-						)),
-					],
-				)?;
+				let mut lines = vec![
+					Line::from(vec![
+						Span::styled("active:  ", Style::default().fg(TEXT_DIM)),
+						Span::styled(
+							current_model.to_string(),
+							Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
+						),
+					]),
+					Line::from(vec![
+						Span::styled("models:  ", Style::default().fg(TEXT_DIM)),
+						Span::styled(switchable(provider), Style::default().fg(TEXT_MUTED)),
+					]),
+					Line::from(Span::styled(
+						"/model <id> takes any model ID the provider serves",
+						Style::default().fg(TEXT_DIM),
+					)),
+				];
+				// With no key, the models that answer are the ones on this machine.
+				if provider == Provider::Local {
+					lines.push(Line::from(Span::styled(
+						"/models lists the models on this machine and puts one on or takes one off",
+						Style::default().fg(TEXT_DIM),
+					)));
+				}
+				tui.commit_system_note("model configuration", lines)?;
 			} else {
 				// An identifier the run cannot take is a card, not a crash: an `Err` out of a
 				// slash command is fatal to the terminal.
@@ -143,6 +146,9 @@ pub(super) async fn handle_slash_command(
 				}
 				return Ok(SlashOutcome::SwitchModel(spec));
 			}
+		}
+		ParsedCommand::Models(arg) => {
+			return models::handle_models_command(tui, arg, provider).await;
 		}
 		ParsedCommand::Verbosity(arg) => {
 			*verbosity = if arg.is_empty() {
