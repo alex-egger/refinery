@@ -308,6 +308,19 @@ macro_rules! skill_builtin_entries {
 }
 pub use skill_builtin_entries;
 
+/// The roles that carry a method, generated from the list: each specialist to its method and the
+/// canonical name of the role whose preamble carries it.
+#[macro_export]
+macro_rules! skill_owner_roles {
+	([$($empty:tt)*] $( $(#[$doc:meta])* ($variant:ident, $name:literal, $spec:ident, $method:ident, $skill:literal, $tools:ident, [$($alias:literal),* $(,)?]) ),* $(,)?) => {
+		&[ $(($skill, $name),)* ]
+	};
+}
+pub use skill_owner_roles;
+
+/// Each specialist's method, and the canonical name of the role that carries it.
+pub const SKILL_OWNERS: &[(&str, &str)] = for_each_specialist!(skill_owner_roles);
+
 /// The role list the two `delegate_task` schemas carry, generated from the list: the site passes the five names before the specialists, `engineer` among them.
 macro_rules! delegate_schema_roles {
 	([{ $($core:tt)* }] $( $(#[$doc:meta])* ($variant:ident, $name:literal, $spec:ident, $method:ident, $skill:literal, $tools:ident, [$($alias:literal),* $(,)?]) ),* $(,)?) => {

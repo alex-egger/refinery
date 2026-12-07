@@ -1,6 +1,6 @@
 ---
 name: cyber-tabletop
-description: How a side argues a move in a cyber tabletop, on the fictional system the scenario gives — the technique, the telemetry it would leave, the control that meets it, and what an analyst would see. Load for "cyber tabletop", "detection game", "argue a red or blue move".
+description: How a side argues a move in a cyber tabletop. Load for "cyber tabletop", "detection game", "argue a red or blue move". On the fictional system the scenario gives: the technique, the telemetry it would leave, the control that meets it, and what an analyst would see.
 ---
 
 # Cyber-tabletop

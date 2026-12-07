@@ -1,6 +1,6 @@
 ---
 name: host-integrity
-description: Whether this machine shows signs of being compromised, read layer by layer from what it tells about itself, and never a proof that it is clean. Load for "is my machine compromised", "what is listening", "suspicious process", "persistence check", "before I trust this laptop again", "audit my machine".
+description: Whether this machine shows signs of being compromised. Load for "is my machine compromised", "what is listening", "suspicious process", "persistence check", "before I trust this laptop again", "audit my machine". Read layer by layer from what it tells about itself, and never a proof that it is clean.
 ---
 
 # Host integrity

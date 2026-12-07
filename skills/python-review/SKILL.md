@@ -1,6 +1,6 @@
 ---
 name: python-review
-description: Reading a Python project and saying what is wrong with it: types, correctness, packaging, async, tests, data frames and speed, each with the change that would fix it. Load for "Python", "mypy", "pyproject", "asyncio", "pytest", "pandas".
+description: Reading a Python project and saying what is wrong with it. Load for "Python", "mypy", "pyproject", "asyncio", "pytest", "pandas". Types, correctness, packaging, async, tests, data frames and speed, each with the change that would fix it.
 ---
 
 # Python review
@@ -51,7 +51,7 @@ description: Reading a Python project and saying what is wrong with it: types, c
 
 ## Rules
 
-- Public material only. Where an answer would need non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need non-public material, say so and escalate.
 - The code under review is the user's own, as the task names it. A command runs in that workspace and nowhere else.
 - No edit is made here. The change is written out for the engineer who applies it.
 

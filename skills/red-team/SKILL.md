@@ -1,6 +1,6 @@
 ---
 name: red-team
-description: Four stances that argue against a document, design or plan the user owns: the adversary's strongest move, every assumption with the evidence behind it, the second- and third-order effects, and the steelman, each critique carrying its claims, its sources and what would answer it. Load for "red team", "critique this plan", "what breaks this".
+description: Four stances that argue against a document, design or plan the user owns. Load for "red team", "critique this plan", "what breaks this". The adversary's strongest move, every assumption with the evidence behind it, the second- and third-order effects, and the steelman, each critique carrying its claims, its sources and what would answer it.
 ---
 
 # Red team

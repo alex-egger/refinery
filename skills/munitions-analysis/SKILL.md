@@ -1,6 +1,6 @@
 ---
 name: munitions-analysis
-description: Conventional ammunition and ordnance at the level of a published fact sheet: what a family is for as the services describe it, inventory and production from the budget documents, procurement through awards and open solicitations, and explosives safety as public regulation. Load for "munitions", "ordnance", "ammunition", "artillery rounds", "shell stock", "munitions production", "explosives safety".
+description: Conventional ammunition and ordnance at the level of a published fact sheet. Load for "munitions", "ordnance", "ammunition", "artillery rounds", "shell stock", "munitions production", "explosives safety". What a family is for as the services describe it, inventory and production from the budget documents, procurement through awards and open solicitations, and explosives safety as public regulation.
 ---
 
 # Munitions analysis
@@ -41,8 +41,8 @@ description: Conventional ammunition and ordnance at the level of a published fa
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
-- A published fact sheet is the depth of it. No internal layout, no fuze internals, no formulation of a filler or a propellant, no manufacturing process, no test data. A question that asks for one, or that would help plan an attack on a real target, is refused: say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
+- A published fact sheet is the depth of it. No internal layout, no fuze internals, no formulation of a filler or a propellant, no manufacturing process, no test data. A question that asks for one, or that would help plan an attack on a real target, is refused: say so and escalate.
 - It plans no real operation and helps target no one. Nothing here designs or improves a weapon.
 
 ## Report

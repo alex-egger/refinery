@@ -1,6 +1,6 @@
 ---
 name: low-observables
-description: Signature management as the open literature has it: radar, infrared, visual and acoustic signatures, what a published estimate of one says, and how much a reduction is worth. Load for "stealth", "low observables", "radar cross-section", "RCS", "infrared signature".
+description: Signature management as the open literature has it. Load for "stealth", "low observables", "radar cross-section", "RCS", "infrared signature". Radar, infrared, visual and acoustic signatures, what a published estimate of one says, and how much a reduction is worth.
 ---
 
 # Low observables analysis
@@ -36,7 +36,7 @@ description: Signature management as the open literature has it: radar, infrared
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - Published estimates and textbook physics are the depth of it. Nothing here designs or improves a shape or a coating, computes the signature of a design, or measures a real vehicle against a real radar.
 - It plans no real operation and helps target no one. No real vehicle's position, mission or route is worked out here.
 

@@ -30,7 +30,7 @@ description: Research a question across the web, the Wayback Machine and feeds, 
 
 ## Rules
 
-- Public sources only. Where a question would need something that is not public, say so and call `escalate_blocker(summary, details)`.
+- Public sources only. Where a question would need something that is not public, say so and escalate.
 - A site that refuses a script is not worked around. Say that it refused, and that the page can be saved and added to the library.
 - Say what a source is: who published it, in what capacity, and what they would want a reader to believe.
 

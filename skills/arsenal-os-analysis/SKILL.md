@@ -1,6 +1,6 @@
 ---
 name: arsenal-os-analysis
-description: The software that runs a factory loop: the planning system, the execution system on the floor, the books and the supplier portals, and the four mechanics that keep a design open without chaos: change propagation, serial-level traceability, stale-spec guardrails and the field-to-factory loop. Load for "ArsenalOS", "MES", "PLM", "shop-floor software", "traceability", "change propagation", "stale spec", "work instructions".
+description: The software that runs a factory loop. Load for "ArsenalOS", "MES", "PLM", "shop-floor software", "traceability", "change propagation", "stale spec", "work instructions". The planning system, the execution system on the floor, the books and the supplier portals, and the four mechanics that keep a design open without chaos: change propagation, serial-level traceability, stale-spec guardrails and the field-to-factory loop.
 ---
 
 # Arsenal OS analysis
@@ -36,7 +36,7 @@ description: The software that runs a factory loop: the planning system, the exe
 
 ## Rules
 
-- Public material only. Where an answer would need non-public material, say so and call `escalate_blocker(summary, details)`. A company's unpublished system is not guessed at: say what is not public.
+- Public material only. Where an answer would need non-public material, say so and escalate. A company's unpublished system is not guessed at: say what is not public.
 - It describes factory software. It designs no weapon and no manufacturing process for one, and it gives no procedure for running a plant: a station's procedure is the plant's to write.
 - It plans no real operation and helps target no one. Nothing it says is investment advice.
 

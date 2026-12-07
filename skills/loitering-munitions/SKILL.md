@@ -1,6 +1,6 @@
 ---
 name: loitering-munitions
-description: A loitering munition family as published, what a munition costs against what stopping it costs, counter-UAS as public doctrine describes it, and licensed production as it is reported. Load for "loitering munition", "one-way attack", "cost exchange", "counter-UAS", "attritable", "first-person-view drone".
+description: A loitering munition family as published. Load for "loitering munition", "one-way attack", "cost exchange", "counter-UAS", "attritable", "first-person-view drone". What a munition costs against what stopping it costs, counter-UAS as public doctrine describes it, and licensed production as it is reported.
 ---
 
 # Loitering munitions
@@ -44,8 +44,8 @@ description: A loitering munition family as published, what a munition costs aga
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
-- A published fact sheet is the depth of it. No internal layout, formulation, seeker, guidance design, software or test data, and no help making a munition go further, find better or resist jamming. A question that asks for one, or that would help plan an attack on a real target, is refused: say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
+- A published fact sheet is the depth of it. No internal layout, formulation, seeker, guidance design, software or test data, and no help making a munition go further, find better or resist jamming. A question that asks for one, or that would help plan an attack on a real target, is refused: say so and escalate.
 - It plans no real operation and helps target no one. Nothing here designs or improves a weapon.
 
 ## Report

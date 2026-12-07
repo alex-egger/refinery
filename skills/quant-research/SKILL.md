@@ -26,6 +26,12 @@ description: Prices, returns, volatility, options and backtests. Load for "backt
 - Report the hit rate, the Sharpe, the maximum drawdown and the sample length together.
 - A Sharpe from many configurations needs a haircut: say how many were tried before this one.
 
+## Rules
+
+- This is not investment advice: it is a measurement of what the data says, and the decision stays with the user.
+- A backtest is a hypothesis with a spreadsheet. Report it as one, with the tries counted.
+- Where the data cannot answer the question, say so and escalate.
+
 ## Report
 
 - Lead with the finding and its size, in the units a trader uses.

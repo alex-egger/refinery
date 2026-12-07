@@ -1,6 +1,6 @@
 ---
 name: tactics-analysis
-description: How a side fights, as its published doctrine and its history describe it: the doctrine's own terms, a historical case, and a side's move in a scenario or a game, with what would show the read wrong. Load for "tactics", "doctrine", "tactician", "how would a side fight", "courses of action", "operational art", "a move in a game".
+description: How a side fights, as its published doctrine and its history describe it. Load for "tactics", "doctrine", "tactician", "how would a side fight", "courses of action", "operational art", "a move in a game". The doctrine's own terms, a historical case, and a side's move in a scenario or a game, with what would show the read wrong.
 ---
 
 # Tactics analysis
@@ -38,7 +38,7 @@ description: How a side fights, as its published doctrine and its history descri
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one: it argues a side's move in a scenario, a historical case or a published account, and names no real person, unit, place or time as a target.
 - Nothing here designs or improves a weapon.
 

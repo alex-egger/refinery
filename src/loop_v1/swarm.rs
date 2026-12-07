@@ -52,7 +52,7 @@ pub(crate) use escalate::EscalateBlocker;
 pub(crate) use prompts::MAYOR_SYSTEM_PROMPT;
 pub(crate) use prompts::{
 	ESCALATION_SIGNAL_PREFIX, FINAL_MARKER, mayor_allowed_tool_names,
-	orchestrator_system_prompt, subagent_role_preamble,
+	orchestrator_system_prompt, specialist_role_for_skill, subagent_role_preamble,
 };
 #[cfg(test)]
 pub(crate) use types::MAX_SWARM_DEPTH_CEILING;

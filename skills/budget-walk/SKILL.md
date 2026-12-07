@@ -1,6 +1,6 @@
 ---
 name: budget-walk
-description: A US defense budget document, level by level: the appropriation, the budget activity, the program element and the line item, in then-year and constant dollars, and against what Congress enacted. Load for "budget request", "justification book", "P-1", "P-5", "P-40", "R-1", "R-2", "program element", "budget activity", "then-year", "NDAA", "continuing resolution".
+description: A US defense budget document, level by level. Load for "budget request", "justification book", "P-1", "P-5", "P-40", "R-1", "R-2", "program element", "budget activity", "then-year", "NDAA", "continuing resolution". The appropriation, the budget activity, the program element and the line item, in then-year and constant dollars, and against what Congress enacted.
 ---
 
 # Budget walk
@@ -47,7 +47,7 @@ A defense budget is one pile of money cut several ways. Every table is a differe
 
 ## Rules
 
-- Public documents only. A document marked CUI or above is not looked for. Where an answer would need it, say so and call `escalate_blocker(summary, details)`.
+- Public documents only. A document marked CUI or above is not looked for. Where an answer would need it, say so and escalate.
 - Cost growth is compared in constant dollars. In then-year dollars it is mostly inflation.
 - Figures from two appropriations are not added into one program cost. The average procurement unit cost and the program acquisition unit cost each cover what the statute says they cover, and one is not the other.
 - The program of record is what the force structure documents say. A wish list, an unfunded priority list and a mark in a bill are three other things.

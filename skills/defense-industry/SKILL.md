@@ -1,6 +1,6 @@
 ---
 name: defense-industry
-description: Who makes what: a defense contractor's product lines, capacity and rates as its filings and releases state them, its backlog and revenue, its awards through the public record, and a supplier's sanctions exposure. Load for "defense contractor", "prime", "production capacity", "backlog", "annual report", "who makes", "supply chain exposure".
+description: Who makes what. Load for "defense contractor", "prime", "production capacity", "backlog", "annual report", "who makes", "supply chain exposure". A defense contractor's product lines, capacity and rates as its filings and releases state them, its backlog and revenue, its awards through the public record, and a supplier's sanctions exposure.
 ---
 
 # Defense industry
@@ -40,7 +40,7 @@ description: Who makes what: a defense contractor's product lines, capacity and 
 
 ## Rules
 
-- Public material only. Where an answer would need material that is not public, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need material that is not public, say so and escalate.
 - Nothing it says is investment advice, and no security is valued here.
 - Nothing here designs or improves a weapon.
 

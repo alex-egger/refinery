@@ -1,6 +1,6 @@
 ---
 name: white-cell
-description: How the referee of a matrix game rules a move — the words ok, part and fail, what each one says about the move as argued, and the one reason every ruling carries. Load for "rule a move", "referee a wargame", "white cell", "grade the move".
+description: How the referee of a matrix game rules a move. Load for "rule a move", "referee a wargame", "white cell", "grade the move". The words ok, part and fail, what each one says about the move as argued, and the one reason every ruling carries.
 ---
 
 # White-cell

@@ -1,6 +1,6 @@
 ---
 name: data-analysis
-description: Profile a dataset before touching it, then answer with one whole script over CSV, TSV or Parquet using pandas or polars. Load for "analyse this data", "what drives X", "summarise this file" or "build a model of".
+description: Profile a dataset, then answer with one whole script over CSV, TSV or Parquet. Load for "analyse this data", "what drives X", "summarise this file" or "build a model of".
 ---
 
 # Data analysis
@@ -14,10 +14,16 @@ description: Profile a dataset before touching it, then answer with one whole sc
 
 ## Write one whole script and run it once
 
-- Every `shell` command waits for the user's approval. Ten one-liners cost ten approvals: write the script, pass it on standard input (`python3 - <<'PY' ... PY`), and run it once.
+- Every command waits for the user's approval. Ten one-liners cost ten approvals: write the script, pass it on standard input (`python3 - <<'PY' ... PY`), and run it once.
 - Check before you use: that a column exists, that it is the type you think, that the date parses, that a join keeps the row count you expect.
 - Handle missing values on purpose: say whether each one is dropped, filled or counted.
 - Print a compact report, not a dataframe: shapes, types, the head, a summary table, the result.
+
+## Rules
+
+- The number is the user's to check: show the file, the column, the filter and the sample it came from.
+- A file the task does not name is not read, and a column that is not there is not assumed.
+- Where the data cannot answer the question, say so and escalate.
 
 ## Report
 

@@ -1,6 +1,6 @@
 ---
 name: radar-analysis
-description: A radar from published specifications and textbook physics: its band, the range equation, resolution, coverage, clutter, and what a published figure assumes. Load for "radar", "detection range", "radar cross-section", "AESA", "Doppler", "power aperture".
+description: A radar from published specifications and textbook physics. Load for "radar", "detection range", "radar cross-section", "AESA", "Doppler", "power aperture". Its band, the range equation, resolution, coverage, clutter, and what a published figure assumes.
 ---
 
 # Radar analysis
@@ -36,7 +36,7 @@ description: A radar from published specifications and textbook physics: its ban
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - Textbook physics and published figures are the depth of it. No waveform, signal-processing or anti-jam design, and no figure for a specific system beyond what its maker or a government has published.
 - It plans no real operation and helps target no one. Nothing here designs or improves a weapon, evaluates a real site's coverage for an attacker, or is a way to defeat a named radar.
 

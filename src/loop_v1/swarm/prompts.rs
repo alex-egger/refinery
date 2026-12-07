@@ -486,6 +486,14 @@ fn named(role: SwarmRole) -> String {
 	}
 }
 
+/// The canonical role whose built-in method is `skill`, when a specialist carries it.
+pub(crate) fn specialist_role_for_skill(skill: &str) -> Option<&'static str> {
+	super::specialists::SKILL_OWNERS
+		.iter()
+		.find(|(carried, _)| *carried == skill)
+		.map(|(_, role)| *role)
+}
+
 /// A specialist's preamble: one shape, its own tools and method.
 fn specialist_preamble(role: SwarmRole, depth: usize, max_depth: usize) -> String {
 	let spec = specialist(role).expect("only the specialists reach this preamble");

@@ -1,11 +1,13 @@
 //! The defense family's packs: the document, sheet and search bases, each alias beside the list it copies, and the roles built on them.
 
 // Defense analysis reads what is published. A budget book, a piece of doctrine and a report are
-// documents first, so the pack carries `pdf_read`; a table of programs is profiled like any CSV.
+// documents first, so the pack carries `pdf_read`; a table of programs is profiled like any CSV,
+// and the method sends the analyst into the budget-walk method, which reads an exhibit as a sheet.
 pub(super) const DEFENSE_TOOLS: &[&str] = &[
 	"read_directory",
 	"read_file",
 	"csv_profile",
+	"xlsx_read",
 	"web_fetch",
 	"docs_search",
 	"pdf_read",

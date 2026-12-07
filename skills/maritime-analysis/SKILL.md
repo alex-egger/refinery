@@ -1,6 +1,6 @@
 ---
 name: maritime-analysis
-description: A naval platform class, a fleet plan, a shipbuilding budget, a sea lane or a chokepoint, from the public record. Load for "navy", "fleet size", "shipbuilding", "chokepoint", "sea lane", "mine warfare", "submarine force".
+description: A naval platform class, fleet plan or sea lane. Load for "navy", "fleet size", "shipbuilding", "chokepoint", "sea lane", "mine warfare", "submarine force". A naval platform class, a fleet plan, a shipbuilding budget, a sea lane or a chokepoint, from the public record.
 ---
 
 # Maritime analysis
@@ -39,7 +39,7 @@ description: A naval platform class, a fleet plan, a shipbuilding budget, a sea 
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one: no track, no transit and no position of a named unit. Nothing here designs or improves a weapon.
 
 ## Report

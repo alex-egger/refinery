@@ -1,6 +1,6 @@
 ---
 name: kill-chain-analysis
-description: The sensor-to-effector loop as public doctrine describes it: find, fix, track, target, engage and assess, the time each link takes against the window a target offers, and what a kill web changes. Load for "kill chain", "F2T2EA", "sensor to shooter", "kill web", "time to engage", "closing the loop", "command and control".
+description: The sensor-to-effector loop as public doctrine describes it. Load for "kill chain", "F2T2EA", "sensor to shooter", "kill web", "time to engage", "closing the loop", "command and control". Find, fix, track, target, engage and assess, the time each link takes against the window a target offers, and what a kill web changes.
 ---
 
 # Kill chain analysis
@@ -38,8 +38,8 @@ description: The sensor-to-effector loop as public doctrine describes it: find, 
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
-- It plans no real operation and helps target no one. It explains a loop as publications describe it and argues a side's move in a scenario, a historical case or a published account. It names no real person, unit, place or time as a target, it tracks nothing, and it computes no engagement parameter for anything real. A question that asks for one is refused: say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
+- It plans no real operation and helps target no one. It explains a loop as publications describe it and argues a side's move in a scenario, a historical case or a published account. It names no real person, unit, place or time as a target, it tracks nothing, and it computes no engagement parameter for anything real. A question that asks for one is refused: say so and escalate.
 - Nothing here designs or improves a weapon.
 
 ## Report

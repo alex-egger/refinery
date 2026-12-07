@@ -30,7 +30,7 @@ pub(crate) use file::parse_skill;
 pub(crate) use loaded::{loaded_names, rebuild_requested, take_rebuild_request};
 pub(crate) use prompt::{bodies, prompt_section};
 pub(crate) use skill::slashes;
-pub(crate) use tool::SkillTool;
+pub(crate) use tool::{SkillTool, native_tools_named};
 
 pub(crate) const MAX_SKILLS: usize = 64;
 const MAX_NAME_CHARS: usize = 64;
@@ -40,7 +40,7 @@ const MAX_BODY_BYTES: u64 = 32 * 1024;
 /// How much of a `SKILL.md` is read to learn its name and description.
 const MAX_META_BYTES: u64 = 64 * 1024;
 /// How much of a description the prompt's index carries.
-const INDEX_DESCRIPTION_CHARS: usize = 120;
+pub(crate) const INDEX_DESCRIPTION_CHARS: usize = 120;
 /// Files beside the method that one `load` lists.
 const MAX_LISTED_FILES: usize = 40;
 /// The file that makes a folder a skill.
@@ -55,7 +55,7 @@ pub(crate) use {
 	prompt::{bodies_in, prompt_section_in},
 	rig::tool::ToolExecutionError,
 	std::path::{Path, PathBuf},
-	tool::{SkillArgs, exec_in},
+	tool::{SkillArgs, check_exposure, exec_in},
 };
 
 #[cfg(test)]

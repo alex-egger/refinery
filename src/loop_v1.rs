@@ -48,6 +48,8 @@ mod prompt_invariant;
 pub mod proofpatch;
 pub(crate) mod redteam;
 pub(crate) use tools::session;
+#[cfg(test)]
+mod skill_invariant;
 pub(crate) mod skills;
 
 pub(crate) mod swarm;

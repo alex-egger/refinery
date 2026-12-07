@@ -1,6 +1,6 @@
 ---
 name: isr-analysis
-description: A collection plan, a sensor's coverage, resolution and endurance from published specifications, and the indicators a collection is meant to watch. Load for "ISR", "collection plan", "sensor coverage", "ground sample distance", "time on station", "indicators", "what can see".
+description: A collection plan and a sensor's coverage and endurance. Load for "ISR", "collection plan", "sensor coverage", "ground sample distance", "time on station", "indicators", "what can see". A sensor's coverage, resolution and endurance from published specifications, and the indicators a collection is meant to watch.
 ---
 
 # ISR analysis
@@ -46,7 +46,7 @@ description: A collection plan, a sensor's coverage, resolution and endurance fr
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one. No real unit, person or place is tasked, tracked or watched here, and the methods of collection are described as publications describe them, not worked out.
 
 ## Report
