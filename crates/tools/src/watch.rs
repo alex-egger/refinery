@@ -6,7 +6,7 @@
 //! volume line, how many articles matched, by day. Every run says which source answered and
 //! when, and a feed is what receivers heard.
 //!
-//! One concern a file: the tool and its actions here, the runs under [`run`], the tests
+//! One concern a file: the tool and its actions here, the runs under run, the tests
 //! beside them under `tests`.
 
 use std::sync::Arc;

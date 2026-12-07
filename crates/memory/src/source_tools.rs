@@ -99,7 +99,7 @@ pub async fn source_search_in(
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct SourceOpenArgs {
-	/// A source's number, as [S12] names it.
+	/// A source's number, as S12 names it.
 	pub id: i64,
 	/// A unit of it by its number, as a search named it.
 	#[serde(default)]

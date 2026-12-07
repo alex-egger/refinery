@@ -1,7 +1,7 @@
 //! Context & Tool Exposure Compiler: pure policy intersection, MCP narrowing, and plan generation.
 //!
 //! Enforces the following core invariants:
-//! 1. Native tool narrowing can ONLY intersect the role/depth/delegation-compiled [`CompiledToolPack`].
+//! 1. Native tool narrowing can ONLY intersect the role/depth/delegation-compiled CompiledToolPack.
 //!    It can never add permissions or elevate read-only roles to mutating tools.
 //! 2. Per-task MCP selectors can ONLY narrow/select within the configured `worker_mcp_ceiling`
 //!    and the live shared MCP catalog. By default the ceiling is empty, preserving existing
@@ -47,7 +47,7 @@ impl ToolExposurePlan {
 
 /// Compile a deterministic [`ToolExposurePlan`].
 ///
-/// 1. Native tools: starts from the role's compiled [`CompiledToolPack`]. If `policy.native_tools`
+/// 1. Native tools: starts from the role's compiled CompiledToolPack. If `policy.native_tools`
 ///    is specified, it strictly intersects `pack.names`. Order is preserved from `pack.names`.
 /// 2. MCP tools: starts from `worker_mcp_ceiling` resolved against the shared catalog. If
 ///    `policy.mcp_tools` is specified, it strictly intersects the ceiling-resolved tools.

@@ -1,6 +1,6 @@
 //! Unified interactive-session context propagated across asynchronous boundaries.
 //!
-//! A session scope is deliberately separate from [`TASK_WORKSPACE_CTX`]: interactive tabs own
+//! A session scope is deliberately separate from TASK_WORKSPACE_CTX: interactive tabs own
 //! stable host-root state, while delegated workers temporarily install their own worktree and
 //! lineage context inside the originating session.
 

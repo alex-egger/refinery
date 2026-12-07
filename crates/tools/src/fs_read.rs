@@ -1,7 +1,7 @@
 //! Workspace directory listing (`read_directory`) and surgical file reading (`read_file`).
 //!
 //! Submodules:
-//! - [`ranges`]: Multi-span range parsing, multi-symbol lookup, and `LINE#HASH` formatting.
+//! - ranges: Multi-span range parsing, multi-symbol lookup, and `LINE#HASH` formatting.
 
 mod ranges;
 

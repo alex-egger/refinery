@@ -4,7 +4,7 @@
 //! One concern a file: the stances and the briefs they are handed under [`stance`], the
 //! target, its name and its slug under [`target`], the report's rendering and the card the
 //! job sink shows under [`report`], the runs and the seam the tests replace under [`job`],
-//! and the tests beside them under [`tests`].
+//! and the tests beside them under tests.
 
 use crate::loop_v1::skills;
 

@@ -23,8 +23,8 @@
 //! On macOS and Windows every action answers one sentence naming the `shell` command that
 //! does the same, and stops; the layers below are for Linux, where this machine runs.
 //!
-//! Submodules: [`common`] holds the fixed command list and the rendering every layer shares;
-//! the rest are the layers, one action each, and [`summary`] runs the quick ones.
+//! Submodules: common holds the fixed command list and the rendering every layer shares;
+//! the rest are the layers, one action each, and summary runs the quick ones.
 
 mod accounts;
 mod boot;

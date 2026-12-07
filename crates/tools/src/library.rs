@@ -4,7 +4,7 @@
 //! memory file, a page, a slide or a sheet at a time. `library_search` finds what is kept there.
 //! `xlsx_read` reads a range of a spreadsheet without keeping it.
 //!
-//! Submodules: [`add`], [`search`] and [`xlsx`], one tool each.
+//! Submodules: add, search and xlsx, one tool each.
 
 mod add;
 mod search;

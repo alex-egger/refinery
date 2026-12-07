@@ -73,7 +73,7 @@ pub(crate) fn use_auto_worktree(
 /// A fully prepared background worker that has not been spawned yet.
 ///
 /// Convoy dispatch binds the allocated worker ID under its generation fence before calling
-/// [`spawn_subagent`], so a superseded claim can never leave an untracked worker running.
+/// spawn_subagent, so a superseded claim can never leave an untracked worker running.
 pub(crate) struct PreparedSubagentLaunch {
 	pub(crate) task_id: usize,
 	pub(crate) spec: SubagentSpec,

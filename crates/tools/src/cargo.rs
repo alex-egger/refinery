@@ -3,13 +3,13 @@
 //! per-key coalescing, wall-clock timeouts, and process-group cleanup on cancellation.
 //!
 //! Submodules:
-//! - [`run`]: Cargo process execution with wall-clock timeouts and process-group cleanup.
-//! - [`check`]: `cargo check`/`clippy` runners, test-compile classification, and test rendering.
-//! - [`test`]: `cargo test` runners and the fused verify check+test stream.
-//! - [`fmt`]: Scoped Rust file collection and `cargo fmt` runners.
-//! - [`verify`]: The scheduled/coalesced/cached full verification pipeline and `cargo_verify`.
-//! - [`diagnostics`]: `rustc` NDJSON diagnostic parser, `(severity, code, file)` grouping, `LINE#HASH` anchors, and test/overflow parsers.
-//! - [`manifest`]: Revision/dirty content fingerprinting, bounded memory + persistent verification cache, and async coalescing gates.
+//! - run: Cargo process execution with wall-clock timeouts and process-group cleanup.
+//! - check: `cargo check`/`clippy` runners, test-compile classification, and test rendering.
+//! - test: `cargo test` runners and the fused verify check+test stream.
+//! - fmt: Scoped Rust file collection and `cargo fmt` runners.
+//! - verify: The scheduled/coalesced/cached full verification pipeline and `cargo_verify`.
+//! - diagnostics: `rustc` NDJSON diagnostic parser, `(severity, code, file)` grouping, `LINE#HASH` anchors, and test/overflow parsers.
+//! - manifest: Revision/dirty content fingerprinting, bounded memory + persistent verification cache, and async coalescing gates.
 
 mod check;
 mod diagnostics;

@@ -1,7 +1,7 @@
 //! Read-only Cargo dependency & registry source inspector (`inspect_crate`).
 //!
 //! Submodules:
-//! - [`metadata`]: `Arc`-cached per-workspace `cargo metadata` index, crate resolver, and sandboxed source walker.
+//! - metadata: `Arc`-cached per-workspace `cargo metadata` index, crate resolver, and sandboxed source walker.
 
 mod metadata;
 

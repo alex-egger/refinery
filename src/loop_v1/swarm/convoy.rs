@@ -1,7 +1,7 @@
 //! No external database: Git branches and commits hold code state, while a versioned JSON
 //! snapshot under `<git-common-dir>/loop/convoys.json` holds Convoy DAG state and escalations.
 //! The write guard persists every mutation atomically before it becomes visible in memory.
-//! [`ConvoyStore`] coordinates dependency waves (`depends_on`), file-scope overlap serialization
+//! ConvoyStore coordinates dependency waves (`depends_on`), file-scope overlap serialization
 //! (`touch_paths`), upstream artifact summaries, and structured subagent escalations.
 
 mod escalations;

@@ -1,20 +1,20 @@
 //! Version 1 interactive agent harness (`loop_v1`).
 //!
 //! Module map:
-//! - [`agent`]: Main interactive event loop, slash commands, and streaming turn state machine.
+//! - agent: Main interactive event loop, slash commands, and streaming turn state machine.
 //! - [`build_info`]: Build-time Git/source identity and on-demand restart-drift provenance.
 //! - [`base64`]: Standard base64, the form an image takes in and out of a prompt or an API.
-//! - [`image`]: Drawing an image: SD-Turbo on this machine, or the provider's image model.
-//! - [`budget`]: Multi-dimensional turn, token, and USD spend budgets with soft-landing synthesis hooks.
-//! - [`clipboard`]: An image read from the system clipboard, to go with the next prompt.
+//! - image: Drawing an image: SD-Turbo on this machine, or the provider's image model.
+//! - budget: Multi-dimensional turn, token, and USD spend budgets with soft-landing synthesis hooks.
+//! - clipboard: An image read from the system clipboard, to go with the next prompt.
 //! - [`dotenv`]: `.env.toml` credential discovery and parsing.
 //! - [`llm_retry`]: Resilient `CompletionModel` wrapper with `429` rate-limit sleeps, exponential backoff, and structured `serde` error diagnostics.
-//! - [`mcp`]: Concurrent external MCP server bootstrap and tool registration.
-//! - [`model`]: Model client construction and token/spend accounting.
-//! - [`mentions`]: `@path` in a prompt (the composer's completion and what the model reads) and the `$` shell line.
+//! - mcp: Concurrent external MCP server bootstrap and tool registration.
+//! - model: Model client construction and token/spend accounting.
+//! - mentions: `@path` in a prompt (the composer's completion and what the model reads) and the `$` shell line.
 //! - [`tools`]: Workspace-sandboxed filesystem, structural outline, regex search, and Cargo tools.
-//! - [`tui`]: Inline Ratatui terminal interface, multiline composer, and scrollback renderer.
-//! - [`loop_lab`]: Pure Loop Lab schema, fingerprints, summaries, and baseline comparator (no executor).
+//! - tui: Inline Ratatui terminal interface, multiline composer, and scrollback renderer.
+//! - loop_lab: Pure Loop Lab schema, fingerprints, summaries, and baseline comparator (no executor).
 
 /// Embedded system prompt guiding the agent's behavior and tool workflow.
 pub(crate) static SYSTEM_PROMPT: &str = include_str!("./system.md");

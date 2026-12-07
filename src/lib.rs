@@ -7,7 +7,7 @@
 //!
 //! This crate exposes `loop_v1` as a public library module so downstream binaries
 //! can build custom agent runners on top of the same infrastructure the default
-//! binary uses. The CLI ([`main.rs`]) is a thin wrapper around this library.
+//! binary uses. The CLI (main.rs) is a thin wrapper around this library.
 //!
 //! # Public API surface
 //!

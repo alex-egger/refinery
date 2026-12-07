@@ -34,7 +34,7 @@ fn normalize_lexical(path: &Path) -> Result<PathBuf, ToolExecutionError> {
 	Ok(out)
 }
 
-/// Resolve a user/model-supplied path safely inside [`WORKSPACE_ROOT`].
+/// Resolve a user/model-supplied path safely inside [`refinery_base::WORKSPACE_ROOT`].
 pub fn resolve_workspace_path(raw: &str) -> Result<PathBuf, ToolExecutionError> {
 	let trimmed = raw.trim();
 	if trimmed.is_empty() {
