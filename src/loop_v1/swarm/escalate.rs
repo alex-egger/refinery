@@ -126,7 +126,7 @@ pub(crate) fn prepare_escalation(
 }
 
 /// Render the turn-stopping tool result. The prefix MUST be the very first character so
-/// [`BudgetEnforcementHook`] recognizes it via `starts_with`.
+/// BudgetEnforcementHook recognizes it via `starts_with`.
 pub(crate) fn render_escalation(
 	record: &EscalationRecord,
 	json_output: bool,

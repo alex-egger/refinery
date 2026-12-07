@@ -13,7 +13,7 @@ pub const MAX_TOOL_NAME_CHARS: usize = 128;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TaskToolPolicy {
-	/// Optional native tool narrowing. Must be a subset of the compiled [`CompiledToolPack`].
+	/// Optional native tool narrowing. Must be a subset of the compiled CompiledToolPack.
 	/// If `None`, all tools permitted by the role and depth are available.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub native_tools: Option<Vec<String>>,

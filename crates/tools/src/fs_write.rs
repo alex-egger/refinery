@@ -1,7 +1,7 @@
 //! Workspace mutation tools (`patch_lines`, `append_file`, `write_file`, `create_directory`, `move_file`, `delete_file`).
 //!
 //! Submodules:
-//! - [`patch`]: Strongly-typed `PatchLines` (`EditOp`, `LineEdit`), atomic multi-hunk patching, and preview windows.
+//! - patch: Strongly-typed `PatchLines` (`EditOp`, `LineEdit`), atomic multi-hunk patching, and preview windows.
 
 mod patch;
 

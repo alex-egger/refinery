@@ -8,7 +8,7 @@
 //!
 //! Committed templates such as `.env.toml.example` are never discovered or read.
 //!
-//! The parts: [`config`] holds the typed configuration, [`load`] the assembling of it.
+//! The parts: config holds the typed configuration, load the assembling of it.
 
 use std::path::PathBuf;
 

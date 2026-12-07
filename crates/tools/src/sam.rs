@@ -7,7 +7,7 @@
 //! and who is excluded from federal work. An exclusion found is a fact; none found is not a
 //! clearance.
 //!
-//! Submodules: [`opportunities`], [`registrations`] and [`exclusions`], one action each.
+//! Submodules: opportunities, registrations and exclusions, one action each.
 
 mod exclusions;
 mod opportunities;

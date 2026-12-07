@@ -46,7 +46,7 @@ pub(super) enum Shape {
 static SESSION: std::sync::RwLock<Option<Arc<Session>>> = std::sync::RwLock::new(None);
 
 /// What this session asks pictures of, said once before the first prompt. The model on this
-/// machine is none: it sees no pictures yet, and [`local_read`] answers for it.
+/// machine is none: it sees no pictures yet, and local_read answers for it.
 pub(crate) fn configure(env: &Env) {
 	let shape = match env.provider {
 		Provider::OpenAi | Provider::Compatible => Some(Shape::Chat),

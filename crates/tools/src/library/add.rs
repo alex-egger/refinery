@@ -1,4 +1,4 @@
-//! `library_add`: a file of the workspace kept as a dated source, to cite as [S12].
+//! `library_add`: a file of the workspace kept as a dated source, to cite as S12.
 
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use serde::Deserialize;

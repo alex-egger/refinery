@@ -3,7 +3,7 @@
 //! The two tools that connect, `tls_cert` and `http_headers`, only reach the public internet:
 //! a name that resolves to a loopback, private, link-local or reserved address is refused.
 //!
-//! Submodules: [`dns`], [`tls`] and [`headers`], one tool each.
+//! Submodules: dns, tls and headers, one tool each.
 
 mod dns;
 mod headers;

@@ -9,7 +9,7 @@
 //! what is left of it; each AIS feed has its own terms, so the answer carries the feed's
 //! attribution.
 //!
-//! Submodules: [`air`], the aircraft, and [`sea`], the vessels.
+//! Submodules: air, the aircraft, and sea, the vessels.
 
 mod air;
 mod sea;

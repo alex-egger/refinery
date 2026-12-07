@@ -20,10 +20,10 @@
 //!   stale/mismatched cursors fail with actionable errors instead of silently drifting.
 //!
 //! Submodules:
-//! - [`query`]: query normalization, include/detail parsing, and continuation cursors.
-//! - [`scope`]: sandboxed scope loading (path resolution and the workspace `.rs` walk).
-//! - [`plan`]: outline parsing and deterministic, budgeted plan construction.
-//! - [`render`]: UTF-8-safe line clipping and token-budgeted slice rendering.
+//! - query: query normalization, include/detail parsing, and continuation cursors.
+//! - scope: sandboxed scope loading (path resolution and the workspace `.rs` walk).
+//! - plan: outline parsing and deterministic, budgeted plan construction.
+//! - render: UTF-8-safe line clipping and token-budgeted slice rendering.
 
 use rig::tool::ToolExecutionError;
 use serde::Deserialize;

@@ -7,8 +7,8 @@
 //! rating is the analyst's judgement, written down so that it can be argued with; the numbers
 //! never call a hypothesis true. The method names no one a suspect on open evidence.
 //!
-//! One concern a file: the tool here, the arithmetic under [`score`], the laid-out matrix
-//! under [`render`], the actions under [`actions`], and the tests beside them.
+//! One concern a file: the tool here, the arithmetic under score, the laid-out matrix
+//! under render, the actions under actions, and the tests beside them.
 
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use serde::Deserialize;

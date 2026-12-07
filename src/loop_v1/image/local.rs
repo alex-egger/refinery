@@ -73,7 +73,7 @@ pub(crate) const SUPPORTED: bool = ENGINE.is_some();
 
 /// The model on Hugging Face, at the one commit these checksums are of. It has a licence of its
 /// own, free to use for research and most other ends; for commercial use, see
-/// https://stability.ai/license.
+/// <https://stability.ai/license>.
 const MODEL_REPO: &str = "https://huggingface.co/stabilityai/sd-turbo/resolve/b261bac6fd2cf515557d5d0707481eafa0485ec2";
 
 /// The three files the model is made of: where each is in the repository, where the engine looks

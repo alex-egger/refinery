@@ -1,7 +1,7 @@
 //! Session-keyed, one-shot human approval for what a model does to a workspace.
 //!
 //! A `shell` command asks here from inside the tool. Every other tool a root session calls asks
-//! here from [`super::PermissionHook`] before it runs. Either way nothing proceeds until the user
+//! here from [`crate::permissions::PermissionHook`] before it runs. Either way nothing proceeds until the user
 //! answers. The TUI subscribes at startup, shows each request above the input box, and resolves it
 //! with the user's answer. Nothing else may grant one: with no listener, in a headless run or a
 //! subagent, every request fails and the caller refuses.

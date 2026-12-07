@@ -421,7 +421,7 @@ pub(super) fn bench_file_outline(
 	))
 }
 
-/// Line diff between as much of the largest file as [`BENCH_DIFF_LINES`] takes and a copy of it
+/// Line diff between as much of the largest file as BENCH_DIFF_LINES takes and a copy of it
 /// with every 25th line changed and every 100th deleted, then hunk building and unified
 /// rendering.
 pub(super) fn bench_diff(

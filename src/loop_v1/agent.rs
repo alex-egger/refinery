@@ -94,7 +94,7 @@ pub(super) fn build_with_live_prompt(
 	build_agent(env, model, &session_prompt(env), registry.server.clone())
 }
 
-/// Top-level runtime harness owning the configured [`rig::Agent`] and [`ToolRegistry`].
+/// Top-level runtime harness owning the configured [`rig::Agent`] and ToolRegistry.
 pub struct AgentLoop {
 	env: Env,
 	/// Concise startup report from durable Convoy state recovery (shown once in the TUI).

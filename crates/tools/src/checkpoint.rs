@@ -1,9 +1,9 @@
 //! Bounded, symlink-safe, mtime-cached workspace session checkpointing, instant rollback, and undo.
 //!
 //! Submodules:
-//! - [`manager`]: The `CheckpointManager` impl: save, restore, list, diff, provenance, and the blob cache.
-//! - [`collect`]: Workspace file crawling and bounded added-file collection.
-//! - [`tool`]: `CheckpointWorkspace` arguments, schema, and action dispatch.
+//! - manager: The `CheckpointManager` impl: save, restore, list, diff, provenance, and the blob cache.
+//! - collect: Workspace file crawling and bounded added-file collection.
+//! - tool: `CheckpointWorkspace` arguments, schema, and action dispatch.
 
 mod collect;
 mod manager;

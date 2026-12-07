@@ -1,13 +1,13 @@
 //! Workspace path sandboxing, glob compilation, and build verification tracking.
 //!
 //! Submodules:
-//! - [`anchors`]: Zero-allocation `LineHash`, `LineAnchor`, drift relocation, and line splitting.
-//! - [`context`]: Task-local `SwarmTaskContext`, swarm scopes, and interactive session attribution.
-//! - [`target_dir`]: Effective Cargo target directory resolution and per-target async build locks.
-//! - [`verify`]: Typed verification state machine recording check/test evidence per task.
-//! - [`resolve`]: Path sandboxing, task-scope read/write enforcement, and secret-path policy.
-//! - [`io`]: Bounded reads, atomic writes, binary sniffing, and anchored line reads.
-//! - [`glob`]: Compiled file glob matching for workspace file filters.
+//! - anchors: Zero-allocation `LineHash`, `LineAnchor`, drift relocation, and line splitting.
+//! - context: Task-local `SwarmTaskContext`, swarm scopes, and interactive session attribution.
+//! - target_dir: Effective Cargo target directory resolution and per-target async build locks.
+//! - verify: Typed verification state machine recording check/test evidence per task.
+//! - resolve: Path sandboxing, task-scope read/write enforcement, and secret-path policy.
+//! - io: Bounded reads, atomic writes, binary sniffing, and anchored line reads.
+//! - glob: Compiled file glob matching for workspace file filters.
 
 mod anchors;
 mod context;

@@ -484,7 +484,7 @@ pub fn pattern(query: &str) -> Option<String> {
 	})
 }
 
-/// A page's text in blocks of about [`BLOCK_CHARS`] characters, each cut where a paragraph ends,
+/// A page's text in blocks of about BLOCK_CHARS characters, each cut where a paragraph ends,
 /// so that a search can point into a long page. A short page is one block.
 pub fn blocks(text: &str) -> Vec<Unit> {
 	let mut units: Vec<Unit> = Vec::new();

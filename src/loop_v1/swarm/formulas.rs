@@ -1,4 +1,4 @@
-//! Parameterized workflow templates (`formulas`) expanding into [`Convoy`] DAG waves over Git worktrees.
+//! Parameterized workflow templates (`formulas`) expanding into Convoy DAG waves over Git worktrees.
 
 use super::convoy::ConvoyTaskSpec;
 

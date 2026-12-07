@@ -3,8 +3,8 @@
 //! [`PermissionHook`] asks the user before any of them runs, unless they have already answered
 //! for that tool. An answer holds for the run; it is never written to disk.
 //!
-//! The parts: the base's `tool_class` says what each tool is (its class, its verb), [`rules`]
-//! holds the answers of this run, [`summary`] the one line about a call's arguments.
+//! The parts: the base's `tool_class` says what each tool is (its class, its verb), rules
+//! holds the answers of this run, summary the one line about a call's arguments.
 
 use std::time::Duration;
 

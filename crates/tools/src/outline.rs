@@ -1,9 +1,9 @@
 //! Structural file outline tool (`file_outline`) and workspace symbol resolver.
 //!
 //! Submodules:
-//! - [`lexer`]: Comment- and string-skipping Rust code range & identifier boundary scanner.
-//! - [`parser`]: Brace-aware declaration, import-block, and Markdown heading parser.
-//! - [`symbols`]: Scoped/multi-symbol span resolution and workspace reference locator.
+//! - lexer: Comment- and string-skipping Rust code range & identifier boundary scanner.
+//! - parser: Brace-aware declaration, import-block, and Markdown heading parser.
+//! - symbols: Scoped/multi-symbol span resolution and workspace reference locator.
 
 mod lexer;
 mod parser;

@@ -34,7 +34,7 @@ where
 	}
 }
 
-/// Strongly-typed atomic hunk specification for [`PatchLines`].
+/// Strongly-typed atomic hunk specification for [`crate::fs_write::PatchLines`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LineEdit {
 	#[serde(default)]

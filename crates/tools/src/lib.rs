@@ -19,7 +19,7 @@
 //!   one (`ioc_check`).
 //! - [`mail`]: what a mail's headers state (`email_headers`).
 //! - [`sanctions`]: whether a name is on the OFAC or the UN list (`sanctions_check`).
-//! - [`kept`]: a published file kept for a day under the cache, read whole before it is kept.
+//! - kept: a published file kept for a day under the cache, read whole before it is kept.
 //! - [`public_record`]: the public record: federal awards, bills, the Government Publishing Office's
 //!   documents, CRS reports, a public company's filings and a court case (`contract_lookup`,
 //!   `congress_search`, `govinfo_search`, `crs_search`, `edgar_filing`, `case_lookup`).
@@ -42,7 +42,7 @@
 //!   (`watch`).
 //! - [`library`]: files of the workspace kept as sources (`library_add`, `library_search`) and a
 //!   window of a spreadsheet (`xlsx_read`).
-//! - [`http`], [`xml`] and [`dates`]: what the tools that reach the web share.
+//! - [`http`], xml and [`dates`]: what the tools that reach the web share.
 //! - `memory::tools`: notes kept from earlier sessions (`recall`, `remember`), in
 //!   [`refinery_memory`].
 //! - `memory::dossier`: the entities a stored source states, and the relations one source
