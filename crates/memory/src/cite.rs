@@ -24,7 +24,7 @@ static CURVED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"“([^”\n]+)�
 
 /// What a check found.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Checked {
+pub struct Checked {
 	/// How many citations there are, and to how many stored sources.
 	pub citations: usize,
 	pub sources: usize,
@@ -39,7 +39,7 @@ pub(crate) struct Checked {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Unverified {
+pub struct Unverified {
 	pub line: usize,
 	pub quote: String,
 	/// The words that were not found.
@@ -51,12 +51,12 @@ pub(crate) struct Unverified {
 }
 
 impl Checked {
-	pub(crate) fn is_clean(&self) -> bool {
+	pub fn is_clean(&self) -> bool {
 		self.dangling.is_empty() && self.unverified.is_empty()
 	}
 
 	/// The answer as the TUI and the shell show it, a line each.
-	pub(crate) fn lines(&self) -> Vec<String> {
+	pub fn lines(&self) -> Vec<String> {
 		let mut out = vec![format!(
 			"citations: {}, to {} source(s) · {} dangling · {} of {} quotations not found in a \
 			 source cited with them",
@@ -117,7 +117,7 @@ struct Quotation {
 /// Check a report. Every `[S#]` is looked up. Every passage in quotation marks is looked for in
 /// the sources cited in its paragraph, or, where that paragraph cites none, in every source the
 /// report cites.
-pub(crate) async fn check(store: &Store, text: &str) -> Checked {
+pub async fn check(store: &Store, text: &str) -> Checked {
 	let (citations, quotations) = scan(text);
 	let everywhere: BTreeSet<i64> = citations.iter().map(|cited| cited.id).collect();
 	let mut checked = Checked {
@@ -313,7 +313,7 @@ mod tests {
 	use sqlx::SqlitePool;
 
 	use super::*;
-	use crate::loop_v1::memory::{Origin, sources::NewSource};
+	use crate::{Origin, sources::NewSource};
 
 	fn app(pool: SqlitePool) -> Store {
 		Store::on(pool, "/work/app")

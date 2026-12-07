@@ -8,7 +8,7 @@ use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 
 use super::*;
-use crate::loop_v1::memory::{TAKEN, install_for_tests, reset_for_tests};
+use crate::{TAKEN, install_for_tests, reset_for_tests};
 
 fn app(pool: SqlitePool) -> Store {
 	Store::on(pool, "/work/app")
@@ -273,7 +273,7 @@ async fn the_hook_writes_through_the_installed_file_and_never_opens_one() {
 		Outcome::Ok,
 	)
 	.await;
-	assert!(crate::loop_v1::memory::take_notice().is_none());
+	assert!(crate::take_notice().is_none());
 
 	// One connection, so every call sees the same in-memory file.
 	let pool = SqlitePoolOptions::new()
@@ -281,7 +281,7 @@ async fn the_hook_writes_through_the_installed_file_and_never_opens_one() {
 		.connect("sqlite::memory:")
 		.await
 		.unwrap();
-	crate::loop_v1::memory::MIGRATOR.run(&pool).await.unwrap();
+	crate::MIGRATOR.run(&pool).await.unwrap();
 	let store = Arc::new(Store::on(pool, "/work/app"));
 	install_for_tests(Arc::clone(&store));
 	hook.model_call(&usage(0.5), Some(Instant::now())).await;

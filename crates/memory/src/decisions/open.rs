@@ -1,13 +1,13 @@
 //! Opening a decision: the question, its slug and its options, kept together or not at all.
 
 use super::Store;
-use crate::loop_v1::memory::now;
+use crate::now;
 
 impl Store {
 	/// Keep a decision and the options it was opened with, and return its number. The slug is
 	/// the caller's: it is checked for uniqueness with [`Store::decision_slug_taken`] before
 	/// this is reached, so a clash here is a mistake surfaced as one.
-	pub(crate) async fn decide_open(
+	pub async fn decide_open(
 		&self,
 		question: &str,
 		slug: &str,

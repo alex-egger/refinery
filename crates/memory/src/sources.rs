@@ -21,7 +21,7 @@ const BLOCK_CHARS: usize = 4_000;
 /// Where a source came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(rename_all = "snake_case")]
-pub(crate) enum Origin {
+pub enum Origin {
 	Web,
 	Wayback,
 	Feed,
@@ -30,7 +30,7 @@ pub(crate) enum Origin {
 }
 
 impl Origin {
-	pub(crate) fn name(self) -> &'static str {
+	pub fn name(self) -> &'static str {
 		match self {
 			Self::Web => "web",
 			Self::Wayback => "wayback",
@@ -43,13 +43,13 @@ impl Origin {
 
 /// One unit of a source as it is kept: a page, a block, a sheet or an item.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Unit {
+pub struct Unit {
 	pub label: String,
 	pub text: String,
 }
 
 /// A source to keep, and its text in units.
-pub(crate) struct NewSource<'a> {
+pub struct NewSource<'a> {
 	pub url: &'a str,
 	pub final_url: &'a str,
 	pub origin: Origin,
@@ -69,7 +69,7 @@ pub(crate) struct NewSource<'a> {
 
 /// One source, as the lists and the answers name it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Source {
+pub struct Source {
 	pub id: i64,
 	pub url: String,
 	pub final_url: String,
@@ -88,7 +88,7 @@ pub(crate) struct Source {
 impl Source {
 	/// `[S12] a title · https://… · web · fetched 2026-12-05`. The URL stands in for a missing
 	/// title, and a long one is cut.
-	pub(crate) fn line(&self) -> String {
+	pub fn line(&self) -> String {
 		let title: String = self.title.chars().take(120).collect();
 		let title = if title.is_empty() {
 			self.url.as_str()
@@ -107,7 +107,7 @@ impl Source {
 
 /// One unit as it is stored, with its number.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Page {
+pub struct Page {
 	pub unit: i64,
 	pub label: String,
 	pub text: String,
@@ -115,14 +115,14 @@ pub(crate) struct Page {
 
 /// A source with its units.
 #[derive(Debug, Clone)]
-pub(crate) struct Stored {
+pub struct Stored {
 	pub source: Source,
 	pub units: Vec<Page>,
 }
 
 impl Stored {
 	/// The whole of what was fetched, its units in order.
-	pub(crate) fn whole(&self) -> String {
+	pub fn whole(&self) -> String {
 		self.units
 			.iter()
 			.map(|unit| unit.text.as_str())
@@ -133,7 +133,7 @@ impl Stored {
 
 /// What a search found: a source, and the unit of it that matched best.
 #[derive(Debug, Clone)]
-pub(crate) struct Hit {
+pub struct Hit {
 	pub source: Source,
 	pub unit: i64,
 	pub label: String,
@@ -148,7 +148,7 @@ fn today() -> String {
 impl Store {
 	/// Keep a source and its units, and return its number. One that came with no unit gets an
 	/// empty one, so that every source can be pointed into.
-	pub(crate) async fn put(&self, source: &NewSource<'_>) -> sqlx::Result<i64> {
+	pub async fn put(&self, source: &NewSource<'_>) -> sqlx::Result<i64> {
 		let mut tx = self.pool.begin().await?;
 		let kept = sqlx::query!(
 			r#"
@@ -197,11 +197,7 @@ impl Store {
 	}
 
 	/// The copy of `url` fetched within `within`, with its units.
-	pub(crate) async fn latest(
-		&self,
-		url: &str,
-		within: Duration,
-	) -> sqlx::Result<Option<Stored>> {
+	pub async fn latest(&self, url: &str, within: Duration) -> sqlx::Result<Option<Stored>> {
 		self.stored(
 			sqlx::query_as!(
 				Source,
@@ -224,7 +220,7 @@ impl Store {
 	}
 
 	/// The source with that number, with its units.
-	pub(crate) async fn by_id(&self, id: i64) -> sqlx::Result<Option<Stored>> {
+	pub async fn by_id(&self, id: i64) -> sqlx::Result<Option<Stored>> {
 		self.stored(
 			sqlx::query_as!(
 				Source,
@@ -244,7 +240,7 @@ impl Store {
 	}
 
 	/// The sources fetched most lately, newest first.
-	pub(crate) async fn recent_sources(&self, limit: usize) -> sqlx::Result<Vec<Source>> {
+	pub async fn recent_sources(&self, limit: usize) -> sqlx::Result<Vec<Source>> {
 		sqlx::query_as!(
 			Source,
 			r#"
@@ -262,7 +258,7 @@ impl Store {
 	}
 
 	/// How many sources are stored.
-	pub(crate) async fn count(&self) -> sqlx::Result<i64> {
+	pub async fn count(&self) -> sqlx::Result<i64> {
 		Ok(
 			sqlx::query!(r#"SELECT count(*) AS "count: i64" FROM sources"#)
 				.fetch_one(&self.pool)
@@ -272,7 +268,7 @@ impl Store {
 	}
 
 	/// What a source with a daily allowance has spent today, by the UTC date.
-	pub(crate) async fn spent(&self, source: &str) -> sqlx::Result<i64> {
+	pub async fn spent(&self, source: &str) -> sqlx::Result<i64> {
 		let today = today();
 		Ok(sqlx::query!(
 			r#"SELECT calls FROM api_calls WHERE day = ?1 AND source = ?2"#,
@@ -286,7 +282,7 @@ impl Store {
 	}
 
 	/// Count `calls` against a source's day.
-	pub(crate) async fn spend(&self, source: &str, calls: i64) -> sqlx::Result<()> {
+	pub async fn spend(&self, source: &str, calls: i64) -> sqlx::Result<()> {
 		let today = today();
 		sqlx::query!(
 			r#"INSERT INTO api_calls (day, source, calls) VALUES (?1, ?2, ?3)
@@ -303,7 +299,7 @@ impl Store {
 	/// The sources with a unit that matches `pattern`, the best first and once each, named by that
 	/// unit. `within` keeps it to one source, `under` to the library files under a path, `of` to
 	/// one origin.
-	pub(crate) async fn find_sources(
+	pub async fn find_sources(
 		&self,
 		pattern: &str,
 		within: Option<i64>,
@@ -372,7 +368,7 @@ impl Store {
 	}
 
 	/// A library file kept as it is, by its path and the digest of its bytes.
-	pub(crate) async fn library_file(
+	pub async fn library_file(
 		&self,
 		path: &str,
 		sha256: &str,
@@ -477,7 +473,7 @@ impl Store {
 
 /// A search over stored units: each word a phrase, any of them, ranked by how many it has.
 /// `None` when none of the words can be searched on.
-pub(crate) fn pattern(query: &str) -> Option<String> {
+pub fn pattern(query: &str) -> Option<String> {
 	let terms = terms(query);
 	(!terms.is_empty()).then(|| {
 		terms
@@ -490,7 +486,7 @@ pub(crate) fn pattern(query: &str) -> Option<String> {
 
 /// A page's text in blocks of about [`BLOCK_CHARS`] characters, each cut where a paragraph ends,
 /// so that a search can point into a long page. A short page is one block.
-pub(crate) fn blocks(text: &str) -> Vec<Unit> {
+pub fn blocks(text: &str) -> Vec<Unit> {
 	let mut units: Vec<Unit> = Vec::new();
 	let (mut start, mut at, mut held) = (0, 0, 0);
 	for paragraph in text.split_inclusive("\n\n") {

@@ -10,75 +10,75 @@ use super::{Store, now};
 
 /// The analysis of a played game, as the after-action leaf wrote it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Analysis {
-	pub(crate) decision_points: Vec<String>,
-	pub(crate) broken_assumptions: Vec<BrokenAssumption>,
-	pub(crate) indicators: Vec<Indicator>,
+pub struct Analysis {
+	pub decision_points: Vec<String>,
+	pub broken_assumptions: Vec<BrokenAssumption>,
+	pub indicators: Vec<Indicator>,
 }
 
 /// An assumption a side held that broke, with the side that held it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct BrokenAssumption {
-	pub(crate) side_id: String,
-	pub(crate) assumption: String,
+pub struct BrokenAssumption {
+	pub side_id: String,
+	pub assumption: String,
 }
 
 /// An indicator for the next game: something observable that an assumption rested on. One that
 /// can be given a query carries `query`, and becomes a watch.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Indicator {
-	pub(crate) text: String,
-	pub(crate) side_id: String,
-	pub(crate) query: String,
+pub struct Indicator {
+	pub text: String,
+	pub side_id: String,
+	pub query: String,
 }
 
 /// One move as it is stored, with its number and its ruling. The private note a side filed is
 /// never read back here: it went to that side alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct StoredMove {
-	pub(crate) id: i64,
-	pub(crate) turn: i64,
-	pub(crate) side_id: String,
-	pub(crate) intent: String,
-	pub(crate) argument: String,
-	pub(crate) action: String,
-	pub(crate) outcome: String,
+pub struct StoredMove {
+	pub id: i64,
+	pub turn: i64,
+	pub side_id: String,
+	pub intent: String,
+	pub argument: String,
+	pub action: String,
+	pub outcome: String,
 	/// The referee's reason, empty until ruled.
-	pub(crate) ruling: String,
+	pub ruling: String,
 }
 
 /// One side as the log shows it. Its private brief is written once and never read back.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct StoredSide {
-	pub(crate) side_id: String,
-	pub(crate) name: String,
-	pub(crate) objective: String,
-	pub(crate) can: String,
-	pub(crate) cannot: String,
+pub struct StoredSide {
+	pub side_id: String,
+	pub name: String,
+	pub objective: String,
+	pub can: String,
+	pub cannot: String,
 	/// The name the ledger records this side's calls under.
-	pub(crate) label: String,
+	pub label: String,
 }
 
 /// A played game, as `list` and `show` name it.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct GameRow {
-	pub(crate) id: i64,
-	pub(crate) slug: String,
-	pub(crate) title: String,
-	pub(crate) situation: String,
-	pub(crate) turns: i64,
-	pub(crate) max_cost_usd: f64,
-	pub(crate) started_at: String,
-	pub(crate) finished_at: String,
-	pub(crate) stop_reason: String,
-	pub(crate) cost_usd: f64,
+pub struct GameRow {
+	pub id: i64,
+	pub slug: String,
+	pub title: String,
+	pub situation: String,
+	pub turns: i64,
+	pub max_cost_usd: f64,
+	pub started_at: String,
+	pub finished_at: String,
+	pub stop_reason: String,
+	pub cost_usd: f64,
 	/// What the after-action leaf wrote, empty until it ran.
-	pub(crate) analysis: String,
+	pub analysis: String,
 }
 
 /// A word the referee rules with: `ok`, `part` or `fail`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RulingWord {
+pub enum RulingWord {
 	Ok,
 	Part,
 	Fail,
@@ -86,7 +86,7 @@ pub(crate) enum RulingWord {
 
 impl RulingWord {
 	/// The word a ruling line takes, and the only ones.
-	pub(crate) fn parse(word: &str) -> Option<Self> {
+	pub fn parse(word: &str) -> Option<Self> {
 		match word.trim().to_ascii_lowercase().as_str() {
 			"ok" => Some(Self::Ok),
 			"part" => Some(Self::Part),
@@ -95,7 +95,7 @@ impl RulingWord {
 		}
 	}
 
-	pub(crate) fn name(self) -> &'static str {
+	pub fn name(self) -> &'static str {
 		match self {
 			Self::Ok => "ok",
 			Self::Part => "part",
@@ -105,39 +105,39 @@ impl RulingWord {
 }
 
 /// The arguments of a new game's row.
-pub(crate) struct NewGame<'a> {
-	pub(crate) slug: &'a str,
-	pub(crate) title: &'a str,
-	pub(crate) situation: &'a str,
-	pub(crate) turns: usize,
-	pub(crate) max_cost_usd: f64,
+pub struct NewGame<'a> {
+	pub slug: &'a str,
+	pub title: &'a str,
+	pub situation: &'a str,
+	pub turns: usize,
+	pub max_cost_usd: f64,
 }
 
 /// One side to write when a game opens.
-pub(crate) struct NewSide<'a> {
-	pub(crate) side_id: &'a str,
-	pub(crate) name: &'a str,
-	pub(crate) objective: &'a str,
-	pub(crate) can: &'a str,
-	pub(crate) cannot: &'a str,
-	pub(crate) private_brief: &'a str,
-	pub(crate) model: &'a str,
-	pub(crate) label: &'a str,
+pub struct NewSide<'a> {
+	pub side_id: &'a str,
+	pub name: &'a str,
+	pub objective: &'a str,
+	pub can: &'a str,
+	pub cannot: &'a str,
+	pub private_brief: &'a str,
+	pub model: &'a str,
+	pub label: &'a str,
 }
 
 /// The arguments of a new move's row.
-pub(crate) struct NewMove<'a> {
-	pub(crate) game_id: i64,
-	pub(crate) turn: usize,
-	pub(crate) side_id: &'a str,
-	pub(crate) intent: &'a str,
-	pub(crate) argument: &'a str,
-	pub(crate) action: &'a str,
+pub struct NewMove<'a> {
+	pub game_id: i64,
+	pub turn: usize,
+	pub side_id: &'a str,
+	pub intent: &'a str,
+	pub argument: &'a str,
+	pub action: &'a str,
 }
 
 impl Store {
 	/// Open a game: its row and one row per side. The game's number comes back.
-	pub(crate) async fn start_game(
+	pub async fn start_game(
 		&self,
 		game: &NewGame<'_>,
 		sides: &[NewSide<'_>],
@@ -179,7 +179,7 @@ impl Store {
 	}
 
 	/// Mark a turn as begun.
-	pub(crate) async fn start_turn(&self, game_id: i64, turn: usize) -> sqlx::Result<()> {
+	pub async fn start_turn(&self, game_id: i64, turn: usize) -> sqlx::Result<()> {
 		sqlx::query!(
 			r#"INSERT INTO game_turns (game_id, turn, started_at) VALUES (?1, ?2, ?3)"#,
 			game_id,
@@ -192,7 +192,7 @@ impl Store {
 	}
 
 	/// Store a move as it was argued, and return its number: the number a ruling line names.
-	pub(crate) async fn add_move(&self, play: &NewMove<'_>) -> sqlx::Result<i64> {
+	pub async fn add_move(&self, play: &NewMove<'_>) -> sqlx::Result<i64> {
 		let kept = sqlx::query!(
 			r#"INSERT INTO game_moves (game_id, turn, side_id, intent, argument, action, made_at)
 			   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -212,7 +212,7 @@ impl Store {
 
 	/// The referee's word on one move. Only a move with no ruling yet takes one, so a late
 	/// second ruling cannot overwrite the first.
-	pub(crate) async fn rule_move(
+	pub async fn rule_move(
 		&self,
 		move_id: i64,
 		word: RulingWord,
@@ -231,7 +231,7 @@ impl Store {
 	}
 
 	/// Close a played game: why it stopped, and what it is recorded as having cost.
-	pub(crate) async fn finish_game(
+	pub async fn finish_game(
 		&self,
 		game_id: i64,
 		stop_reason: &str,
@@ -251,7 +251,7 @@ impl Store {
 	}
 
 	/// The moves of one game, in turn order.
-	pub(crate) async fn game_moves(&self, game_id: i64) -> sqlx::Result<Vec<StoredMove>> {
+	pub async fn game_moves(&self, game_id: i64) -> sqlx::Result<Vec<StoredMove>> {
 		sqlx::query_as!(
 			StoredMove,
 			r#"SELECT id, turn, side_id, intent, argument, action, outcome, ruling
@@ -263,7 +263,7 @@ impl Store {
 	}
 
 	/// The sides of one game, in file order. No private brief comes back.
-	pub(crate) async fn game_sides(&self, game_id: i64) -> sqlx::Result<Vec<StoredSide>> {
+	pub async fn game_sides(&self, game_id: i64) -> sqlx::Result<Vec<StoredSide>> {
 		sqlx::query_as!(
 			StoredSide,
 			r#"SELECT side_id, name, objective, can, cannot, label
@@ -275,7 +275,7 @@ impl Store {
 	}
 
 	/// The games of this workspace, latest first.
-	pub(crate) async fn recent_games(&self, limit: usize) -> sqlx::Result<Vec<GameRow>> {
+	pub async fn recent_games(&self, limit: usize) -> sqlx::Result<Vec<GameRow>> {
 		sqlx::query_as!(
 			GameRow,
 			r#"SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,
@@ -288,7 +288,7 @@ impl Store {
 	}
 
 	/// One game by its number.
-	pub(crate) async fn game_by_id(&self, game_id: i64) -> sqlx::Result<Option<GameRow>> {
+	pub async fn game_by_id(&self, game_id: i64) -> sqlx::Result<Option<GameRow>> {
 		sqlx::query_as!(
 			GameRow,
 			r#"SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,
@@ -301,10 +301,7 @@ impl Store {
 	}
 
 	/// The latest game played from `slug`.
-	pub(crate) async fn latest_game_by_slug(
-		&self,
-		slug: &str,
-	) -> sqlx::Result<Option<GameRow>> {
+	pub async fn latest_game_by_slug(&self, slug: &str) -> sqlx::Result<Option<GameRow>> {
 		sqlx::query_as!(
 			GameRow,
 			r#"SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,
@@ -317,11 +314,7 @@ impl Store {
 	}
 
 	/// Store what the after-action leaf wrote, and its indicators.
-	pub(crate) async fn store_analysis(
-		&self,
-		game_id: i64,
-		analysis: &Analysis,
-	) -> sqlx::Result<()> {
+	pub async fn store_analysis(&self, game_id: i64, analysis: &Analysis) -> sqlx::Result<()> {
 		let mut tx = self.pool.begin().await?;
 		let mut text = String::from("### Decision points\n");
 		for point in &analysis.decision_points {
@@ -359,10 +352,7 @@ impl Store {
 	///
 	/// This is the seam the `watch` tool takes when it lands: a game's indicators that can be
 	/// given a query, ready to become watch entries. Nothing calls it yet; the watch step does.
-	pub(crate) async fn indicators_for_watch(
-		&self,
-		game_id: i64,
-	) -> sqlx::Result<Vec<Indicator>> {
+	pub async fn indicators_for_watch(&self, game_id: i64) -> sqlx::Result<Vec<Indicator>> {
 		sqlx::query_as!(
 			Indicator,
 			r#"SELECT text, side_id, query FROM game_indicators

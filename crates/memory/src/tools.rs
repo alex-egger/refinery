@@ -56,7 +56,7 @@ impl Tool for Recall {
 }
 
 /// The tool's answer for one store, so a test can give its own.
-pub(crate) async fn recall_in(
+pub async fn recall_in(
 	args: &RecallArgs,
 	store: &Store,
 ) -> Result<String, ToolExecutionError> {
@@ -236,7 +236,7 @@ mod tests {
 	use sqlx::SqlitePool;
 
 	use super::*;
-	use crate::loop_v1::memory::{TAKEN, reset_for_tests};
+	use crate::{TAKEN, reset_for_tests};
 
 	fn app(pool: SqlitePool) -> Store {
 		Store::on(pool, "/work/app")

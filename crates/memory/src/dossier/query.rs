@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::{DEPTH_MAX, DossierRelation, Neighbour, Neighbourhood, other, resolve_entity};
 
-use crate::loop_v1::memory::{Store, closed_reason, now, open_store};
+use crate::{Store, closed_reason, now, open_store};
 
 /// `dossier_query(name, depth)`.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -111,7 +111,7 @@ pub(super) async fn dossier_query_in(
 impl Store {
 	/// The entities within `depth` links of `start`, and every relation whose ends are both in
 	/// that set, newest first.
-	pub(crate) async fn dossier_neighbourhood(
+	pub async fn dossier_neighbourhood(
 		&self,
 		start: Neighbour,
 		depth: usize,

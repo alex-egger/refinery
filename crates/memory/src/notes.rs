@@ -3,14 +3,14 @@
 use super::{Kind, Note, Scope, Store, now};
 
 /// What came of saving a note.
-pub(crate) struct Saved {
+pub struct Saved {
 	pub id: i64,
 	/// The words were a note already, so that one was kept.
 	pub existed: bool,
 }
 
 /// Notes by kind, for `stats`.
-pub(crate) struct ByKind {
+pub struct ByKind {
 	pub kind: Kind,
 	pub count: i64,
 }
@@ -31,7 +31,7 @@ const MAX_TERMS: usize = 16;
 
 impl Store {
 	/// Put a note among those of `scope`. The same words in the same scope are one note.
-	pub(crate) async fn remember(
+	pub async fn remember(
 		&self,
 		scope: Scope,
 		kind: Kind,
@@ -103,7 +103,7 @@ impl Store {
 	}
 
 	/// Remove a note. `false` when there is no note `id` here to remove.
-	pub(crate) async fn forget(&self, id: i64) -> sqlx::Result<bool> {
+	pub async fn forget(&self, id: i64) -> sqlx::Result<bool> {
 		let removed = sqlx::query!(
 			r#"DELETE FROM memories WHERE id = ?1 AND (scope = 'global' OR workspace = ?2)"#,
 			id,
@@ -117,7 +117,7 @@ impl Store {
 
 	/// The notes that match `query`, best first. Notes with every word of it come first; then
 	/// notes with any two of them; a note with one word in common is not a match.
-	pub(crate) async fn search(
+	pub async fn search(
 		&self,
 		query: &str,
 		kind: Option<Kind>,
@@ -181,7 +181,7 @@ impl Store {
 	}
 
 	/// The notes saved or changed most lately, newest first.
-	pub(crate) async fn recent(&self, limit: usize) -> sqlx::Result<Vec<Note>> {
+	pub async fn recent(&self, limit: usize) -> sqlx::Result<Vec<Note>> {
 		sqlx::query_as!(
 			Note,
 			r#"
@@ -199,7 +199,7 @@ impl Store {
 	}
 
 	/// How many notes there are of each kind.
-	pub(crate) async fn by_kind(&self) -> sqlx::Result<Vec<ByKind>> {
+	pub async fn by_kind(&self) -> sqlx::Result<Vec<ByKind>> {
 		Ok(sqlx::query!(
 			r#"
 			SELECT kind AS "kind: Kind", count(*) AS "count: i64"

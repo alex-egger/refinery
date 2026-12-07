@@ -85,7 +85,7 @@ mod tests {
 		assert!(!long.ends_with('-'), "{long}");
 	}
 
-	#[sqlx::test]
+	#[sqlx::test(migrations = "crates/memory/migrations")]
 	async fn a_slug_taken_once_is_made_unique_again(pool: sqlx::SqlitePool) {
 		let store = Store::on(pool, "/work/app");
 		store

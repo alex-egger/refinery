@@ -371,7 +371,7 @@ async fn the_seam_plays_a_whole_game_through_the_handle() {
 	);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn the_after_action_leaf_writes_the_analysis_and_the_indicators(pool: SqlitePool) {
 	let store = store_on(pool);
 	let scenario = scenario();
@@ -590,7 +590,7 @@ async fn a_two_turn_game_reads_as_the_lines_the_user_sees() {
 /// A whole game on the memory file: the machine closes the row, the after-action leaf writes
 /// the analysis, each queryable indicator becomes one search watch named for the game, and the
 /// log carries all of it. The log's file is the test's own and is removed.
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn a_whole_game_on_the_store_runs_the_after_action_makes_watches_and_writes_the_log(
 	pool: SqlitePool,
 ) {

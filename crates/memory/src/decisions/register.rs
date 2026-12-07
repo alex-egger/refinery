@@ -1,11 +1,11 @@
 //! The register of risks, and the decision points that would reopen the decision.
 
 use super::Store;
-use crate::loop_v1::memory::now;
+use crate::now;
 
 impl Store {
 	/// Keep one line of the register, with its likelihood, its impact and its mitigation.
-	pub(crate) async fn decide_add_risk(
+	pub async fn decide_add_risk(
 		&self,
 		decision: i64,
 		text: &str,
@@ -33,7 +33,7 @@ impl Store {
 
 	/// Keep what would reopen the decision, the options it would then hold, and the watch the
 	/// point became when a query can be run for it. The options are kept one a line.
-	pub(crate) async fn decide_add_point(
+	pub async fn decide_add_point(
 		&self,
 		decision: i64,
 		trigger: &str,

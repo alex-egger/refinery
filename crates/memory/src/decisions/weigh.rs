@@ -2,12 +2,12 @@
 //! reason it was given.
 
 use super::Store;
-use crate::loop_v1::memory::now;
+use crate::now;
 
 impl Store {
 	/// Keep a criterion with its weight. The weight is replaced when the criterion is named
 	/// again, so that its share of the whole moves with it.
-	pub(crate) async fn decide_criterion(
+	pub async fn decide_criterion(
 		&self,
 		decision: i64,
 		name: &str,
@@ -30,7 +30,7 @@ impl Store {
 	/// Keep one score, with its reason. Scoring the same pair again replaces the score and
 	/// the reason, and the answer says so. False when the pair is not the decision's, which
 	/// the tool refuses by name before this is reached.
-	pub(crate) async fn decide_score(
+	pub async fn decide_score(
 		&self,
 		decision: i64,
 		option: &str,

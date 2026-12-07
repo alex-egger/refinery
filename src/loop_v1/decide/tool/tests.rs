@@ -121,7 +121,7 @@ async fn three_options(store: &Arc<Store>) -> i64 {
 	id
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn a_question_already_kept_is_not_opened_twice(pool: SqlitePool) {
 	let store = app(pool);
 	let first = decide_in(
@@ -154,7 +154,7 @@ async fn a_question_already_kept_is_not_opened_twice(pool: SqlitePool) {
 	);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn a_criterion_holds_the_share_of_the_whole_its_weight_makes(pool: SqlitePool) {
 	let store = app(pool);
 	decide_in(
@@ -216,7 +216,7 @@ async fn a_criterion_holds_the_share_of_the_whole_its_weight_makes(pool: SqliteP
 	);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn a_score_is_refused_without_a_reason_and_off_the_held_names(pool: SqlitePool) {
 	let store = app(pool);
 	decide_in(
@@ -314,7 +314,7 @@ async fn a_score_is_refused_without_a_reason_and_off_the_held_names(pool: Sqlite
 	);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn scoring_the_same_pair_again_replaces_the_score_and_says_so(pool: SqlitePool) {
 	let store = app(pool);
 	decide_in(
@@ -367,7 +367,7 @@ async fn scoring_the_same_pair_again_replaces_the_score_and_says_so(pool: Sqlite
 	);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn a_decision_point_becomes_a_search_watch_named_for_the_decision(pool: SqlitePool) {
 	let store = app(pool);
 	decide_in(
@@ -429,7 +429,7 @@ async fn a_closed_store_is_answered_with_one_sentence() {
 	);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn an_action_the_tool_does_not_hold_is_refused(pool: SqlitePool) {
 	let store = app(pool);
 	let refused = says(decide_in(&args("reopen"), Some(Arc::clone(&store))).await);
@@ -453,7 +453,7 @@ fn row(shown: &str, name: &str) -> Vec<String> {
 		.collect()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn the_show_of_a_three_option_decision_quotes_its_totals_its_matrix_and_its_register(
 	pool: SqlitePool,
 ) {

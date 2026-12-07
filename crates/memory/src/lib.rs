@@ -12,7 +12,7 @@
 //! enabled = false` in a config file keeps it closed.
 
 mod ach;
-pub(crate) mod cite;
+pub mod cite;
 mod decisions;
 mod dossier;
 mod games;
@@ -25,29 +25,29 @@ mod watches;
 
 // The cells are named by the tests and by the bench, which build a matrix by hand; the tools
 // pass the matrix whole.
-pub(crate) use ach::{AchEvidence, AchHypothesis, AchMatrix, AchRating};
-pub(crate) use cite::{Checked, check as check_citations};
-pub(crate) use decisions::Decision;
+pub use ach::{AchEvidence, AchHypothesis, AchMatrix, AchRating};
+pub use cite::{Checked, check as check_citations};
+pub use decisions::Decision;
 // The pieces a decision is made of are named by the tests that build one by hand; the code
 // passes the decision whole.
-#[cfg(test)]
-pub(crate) use decisions::{Criterion, KeptScore};
-pub(crate) use dossier::{
+#[cfg(any(test, feature = "test-support"))]
+pub use decisions::{Criterion, KeptScore};
+pub use dossier::{
 	DossierAdd, DossierLink, DossierQuery, Neighbour, Neighbourhood, RelationLine,
 	cited_number, resolve_entity,
 };
-pub(crate) use games::{
+pub use games::{
 	Analysis, BrokenAssumption, GameRow, Indicator, NewGame, NewMove, NewSide, RulingWord,
 	StoredMove, StoredSide,
 };
-pub(crate) use ledger::{LedgerHook, ToolMarks};
-pub(crate) use source_tools::{SourceOpen, SourceSearch, SourceSearchArgs, source_search_in};
-pub(crate) use sources::{NewSource, Origin, Source, Stored, Unit, blocks, pattern};
-pub(crate) use tools::{Recall, RecallArgs, Remember, recall_in};
-pub(crate) use watches::{Seen, Watch, WatchKind};
+pub use ledger::{LedgerHook, ToolMarks};
+pub use source_tools::{SourceOpen, SourceSearch, SourceSearchArgs, source_search_in};
+pub use sources::{NewSource, Origin, Source, Stored, Unit, blocks, pattern};
+pub use tools::{Recall, RecallArgs, Remember, recall_in};
+pub use watches::{Seen, Watch, WatchKind};
 // The rows a test builds a neighbourhood of; the lib itself never names them outside `dossier`.
-#[cfg(test)]
-pub(crate) use dossier::{DossierEntity, DossierRelation};
+#[cfg(any(test, feature = "test-support"))]
+pub use dossier::{DossierEntity, DossierRelation};
 
 use std::{
 	collections::HashMap,
@@ -61,12 +61,10 @@ use sqlx::{
 	sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
 };
 
-use crate::{
+use refinery_base::{
 	Result,
-	loop_v1::{
-		dotenv::{Env, user_data_dir},
-		tools::civil_from_days,
-	},
+	dates::civil_from_days,
+	dotenv::{Env, user_data_dir},
 };
 
 /// How long a write waits for another tab's to end.
@@ -76,12 +74,12 @@ const CONNECTIONS: u32 = 4;
 
 /// The migrations, named once: `Store::open` and the tests that build a pool bring it up
 /// with this.
-pub(crate) static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
 
 /// Who a note is for: this workspace, or every one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(rename_all = "snake_case")]
-pub(crate) enum Scope {
+pub enum Scope {
 	Workspace,
 	Global,
 }
@@ -96,7 +94,7 @@ impl Scope {
 		}
 	}
 
-	pub(crate) fn name(self) -> &'static str {
+	pub fn name(self) -> &'static str {
 		match self {
 			Self::Workspace => "workspace",
 			Self::Global => "global",
@@ -107,7 +105,7 @@ impl Scope {
 /// What a note holds. The model names it when it saves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(rename_all = "snake_case")]
-pub(crate) enum Kind {
+pub enum Kind {
 	Fact,
 	HowTo,
 	Decision,
@@ -125,7 +123,7 @@ impl Kind {
 		}
 	}
 
-	pub(crate) fn name(self) -> &'static str {
+	pub fn name(self) -> &'static str {
 		match self {
 			Self::Fact => "fact",
 			Self::HowTo => "how_to",
@@ -147,7 +145,7 @@ pub(crate) enum Outcome {
 }
 
 /// One note, as `recall`, `/memory` and `refinery memory` show it.
-pub(crate) struct Note {
+pub struct Note {
 	pub id: i64,
 	pub scope: Scope,
 	pub kind: Kind,
@@ -160,7 +158,7 @@ pub(crate) struct Note {
 impl Note {
 	/// `#12 [decision · workspace] the note (where it came from, 2026-12-04)`, and how many
 	/// times it was found before.
-	pub(crate) fn line(&self) -> String {
+	pub fn line(&self) -> String {
 		let saved =
 			date_of(&self.updated_at).map_or_else(String::new, |date| format!(", {date}"));
 		let found = if self.recalled > 0 {
@@ -180,14 +178,14 @@ impl Note {
 }
 
 /// The date a timestamp starts with, when it starts with one.
-pub(crate) fn date_of(stamp: &str) -> Option<&str> {
+pub fn date_of(stamp: &str) -> Option<&str> {
 	stamp
 		.get(..10)
 		.filter(|date| date.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// Now, as `2026-12-04T18:03:11Z`.
-pub(crate) fn now() -> String {
+pub fn now() -> String {
 	stamp(unix_now())
 }
 
@@ -216,10 +214,10 @@ fn stamp(unix: i64) -> String {
 }
 
 /// The open memory file.
-pub(crate) struct Store {
+pub struct Store {
 	pool: SqlitePool,
 	/// The workspace whose notes this file serves, and whose runs it records.
-	pub(crate) workspace: String,
+	pub workspace: String,
 	/// The ledger's row for each tab of this run, made the first time the tab records.
 	sessions: tokio::sync::Mutex<HashMap<Option<u64>, i64>>,
 }
@@ -227,7 +225,7 @@ pub(crate) struct Store {
 impl Store {
 	/// Open the file, making it and its directory when they are missing, and bring its tables up
 	/// to date.
-	pub(crate) async fn open(path: &Path, workspace: &str) -> Result<Self> {
+	pub async fn open(path: &Path, workspace: &str) -> Result<Self> {
 		if let Some(dir) = path.parent() {
 			std::fs::create_dir_all(dir)?;
 		}
@@ -250,7 +248,7 @@ impl Store {
 	}
 
 	/// A store over a pool whose tables are already in place.
-	pub(crate) fn on(pool: SqlitePool, workspace: &str) -> Self {
+	pub fn on(pool: SqlitePool, workspace: &str) -> Self {
 		Self {
 			pool,
 			workspace: workspace.to_string(),
@@ -259,7 +257,7 @@ impl Store {
 	}
 
 	/// Where the file is, as a person reads it.
-	pub(crate) fn path(&self) -> String {
+	pub fn path(&self) -> String {
 		self.pool
 			.connect_options()
 			.get_filename()
@@ -277,7 +275,7 @@ impl Store {
 }
 
 /// What came of opening the file.
-pub(crate) enum Opened {
+pub enum Opened {
 	Ready(Arc<Store>),
 	Off(String),
 }
@@ -303,7 +301,7 @@ fn memory() -> std::sync::RwLockWriteGuard<'static, Memory> {
 
 /// Read the configuration, once. A file that is off stays off for the run; one that is on opens
 /// on the first prompt.
-pub(crate) fn configure(env: &Env) {
+pub fn configure(env: &Env) {
 	// Tests come with their own file or with none.
 	#[cfg(test)]
 	let _ = env;
@@ -321,7 +319,7 @@ pub(crate) fn configure(env: &Env) {
 
 /// The open file, for the hooks, the tools and the commands. `None` before the first prompt has
 /// opened it, and in a run that has none.
-pub(crate) fn open_store() -> Option<Arc<Store>> {
+pub fn open_store() -> Option<Arc<Store>> {
 	match &*MEMORY.read().unwrap_or_else(|error| error.into_inner()) {
 		Memory::Open(store) => Some(Arc::clone(store)),
 		_ => None,
@@ -329,7 +327,7 @@ pub(crate) fn open_store() -> Option<Arc<Store>> {
 }
 
 /// Why there is no open file, for a tool or a command that wanted one.
-pub(crate) fn closed_reason() -> String {
+pub fn closed_reason() -> String {
 	match &*MEMORY.read().unwrap_or_else(|error| error.into_inner()) {
 		Memory::Off { reason, .. } => reason.clone(),
 		Memory::Unset => "the memory file is not open in this run".to_string(),
@@ -339,7 +337,7 @@ pub(crate) fn closed_reason() -> String {
 
 /// Open the memory file for this run, if it is not open. A second call finds it as the first left
 /// it.
-pub(crate) async fn open() -> Opened {
+pub async fn open() -> Opened {
 	if let Some(store) = open_store() {
 		return Opened::Ready(store);
 	}
@@ -357,7 +355,7 @@ pub(crate) async fn open() -> Opened {
 		return Opened::Off("the memory file is not opened by a test".to_string());
 	}
 	let file = memory_file();
-	let host = &*crate::loop_v1::tools::workspace::WORKSPACE_ROOT;
+	let host = &*refinery_base::WORKSPACE_ROOT;
 	match Store::open(&file, &host.to_string_lossy()).await {
 		Ok(store) => {
 			let store = Arc::new(store);
@@ -379,14 +377,14 @@ pub(crate) async fn open() -> Opened {
 }
 
 /// Where this run keeps its memory file.
-pub(crate) fn memory_file() -> std::path::PathBuf {
+pub fn memory_file() -> std::path::PathBuf {
 	user_data_dir()
 		.unwrap_or_else(|| std::env::temp_dir().join("refinery"))
 		.join("memory.db")
 }
 
 /// `1 note`, `46 calls`, `1,234 tool calls`.
-pub(crate) fn counted(n: i64, what: &str) -> String {
+pub fn counted(n: i64, what: &str) -> String {
 	if n == 1 {
 		return format!("1 {what}");
 	}
@@ -403,7 +401,7 @@ pub(crate) fn counted(n: i64, what: &str) -> String {
 }
 
 /// `once`, `twice`, `3 times`.
-pub(crate) fn times(n: i64) -> String {
+pub fn times(n: i64) -> String {
 	match n {
 		1 => "once".to_string(),
 		2 => "twice".to_string(),
@@ -412,7 +410,7 @@ pub(crate) fn times(n: i64) -> String {
 }
 
 /// What the model reads before a tab's first prompt: the notes that matched it.
-pub(crate) fn preamble(notes: &[Note]) -> String {
+pub fn preamble(notes: &[Note]) -> String {
 	let mut out = String::from(
 		"Notes saved in earlier sessions that match this request. They may be stale: check them \
 		 against what you see before relying on them.\n\n",
@@ -426,7 +424,7 @@ pub(crate) fn preamble(notes: &[Note]) -> String {
 }
 
 /// The sentence that says why memory is off, the first time it is asked for.
-pub(crate) fn take_notice() -> Option<String> {
+pub fn take_notice() -> Option<String> {
 	let mut memory = memory();
 	match &mut *memory {
 		Memory::Off { reason, shown } if !*shown => {
@@ -449,19 +447,19 @@ fn fail(what: &str, error: impl std::fmt::Display) {
 }
 
 /// A file for a test to write through the hooks and the tools.
-#[cfg(test)]
-pub(crate) fn install_for_tests(store: Arc<Store>) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn install_for_tests(store: Arc<Store>) {
 	*memory() = Memory::Open(store);
 }
 
-#[cfg(test)]
-pub(crate) fn reset_for_tests() {
+#[cfg(any(test, feature = "test-support"))]
+pub fn reset_for_tests() {
 	*memory() = Memory::Unset;
 }
 
 /// The one installed file is shared by every test, so the tests that change it take turns.
-#[cfg(test)]
-pub(crate) static TAKEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[cfg(any(test, feature = "test-support"))]
+pub static TAKEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests {

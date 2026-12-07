@@ -53,7 +53,7 @@ impl Tool for SourceSearch {
 }
 
 /// The tool's answer for one store, so a test can give its own.
-pub(crate) async fn source_search_in(
+pub async fn source_search_in(
 	args: &SourceSearchArgs,
 	store: &Store,
 ) -> Result<String, ToolExecutionError> {
@@ -278,7 +278,7 @@ mod tests {
 	use sqlx::SqlitePool;
 
 	use super::*;
-	use crate::loop_v1::memory::{
+	use crate::{
 		Origin, now,
 		sources::{NewSource, Page, Unit},
 	};

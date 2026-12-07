@@ -95,7 +95,7 @@ fn a_citation_is_read_and_one_that_is_not_one_is_not() {
 	assert_eq!(citation(None), None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn a_matrix_is_opened_evidence_added_rated_and_shown_with_its_totals(pool: SqlitePool) {
 	let store = Arc::new(app(pool));
 	let snapshot = keep(&store, "Rail movement").await;
@@ -243,7 +243,7 @@ async fn a_matrix_is_opened_evidence_added_rated_and_shown_with_its_totals(pool:
 	);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn an_evidence_row_is_not_written_without_a_stored_source(pool: SqlitePool) {
 	let store = Arc::new(app(pool));
 	let open = AchArgs {
@@ -293,7 +293,7 @@ async fn an_evidence_row_is_not_written_without_a_stored_source(pool: SqlitePool
 	);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn a_call_that_cannot_be_followed_says_so_before_anything_is_kept(pool: SqlitePool) {
 	let store = Arc::new(app(pool));
 	let open = AchArgs {
@@ -403,7 +403,7 @@ async fn a_call_that_cannot_be_followed_says_so_before_anything_is_kept(pool: Sq
 	}
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn the_analyst_s_override_is_written_down_and_show_says_it(pool: SqlitePool) {
 	let store = Arc::new(app(pool));
 	let open = AchArgs {
@@ -459,7 +459,7 @@ async fn the_analyst_s_override_is_written_down_and_show_says_it(pool: SqlitePoo
 	);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = "crates/memory/migrations")]
 async fn a_show_with_no_matrix_says_how_one_is_started(pool: SqlitePool) {
 	let store = Arc::new(app(pool));
 	assert_eq!(
