@@ -201,6 +201,8 @@ fn file_outline_exec(args: FileOutlineArgs) -> Result<String, ToolExecutionError
 	Ok(sections.join("\n\n"))
 }
 
+// Inlined on purpose, like `extract_code_outline`: the two fold into one function.
+#[inline]
 fn outline_single_path(
 	resolved: &Path,
 	depth_limit: usize,
