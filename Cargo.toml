@@ -22,7 +22,6 @@ rmcp = { version = "3.11.0", features = ["client", "server", "transport-child-pr
 # Without rig's default `rustls` feature, which would build TLS on aws-lc.
 # The defaults would add rig's `rustls` feature (TLS on aws-lc) and its CLI.
 rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
-syn = { version = "2", features = ["full", "extra-traits", "visit"] }
 
 regex = "1.13.2"
 
@@ -39,36 +38,16 @@ tui-markdown = "0.3.13"
 # HTTP for the web tools, shared with rig and rmcp. TLS is rustls on `ring`, chosen here so
 # the build needs nothing beyond a C compiler (for `ring`): no cmake, NASM, or libclang.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "charset", "http2", "json", "multipart", "stream", "system-proxy", "gzip", "brotli", "deflate"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # SHA-256 for the checksum of the local engine download. Already built for TLS on `ring`.
 ring = "0.17"
 # The body and header types of the HTTP middleware that shapes requests for the local model.
 bytes = "1"
-# Deflate, to unpack the image engine's release archive without `unzip` or `tar`. The default
-# backend is `miniz_oxide`, so nothing here needs a C compiler beyond `ring`'s.
-flate2 = "1"
 http = "1"
-html2text = "0.16"
-scraper = "0.25"
 url = "2"
-pdf-extract = "0.12.1"
-printpdf = { version = "0.7.0", default-features = false }
-# Reading CSV for `csv_profile`. Pure Rust.
-csv = "1"
-# DNS for `dns_lookup`: a resolver that asks the system's nameservers itself, in Rust. No TLS
-# transport is enabled, so it builds no second crypto provider.
-hickory-resolver = { version = "0.26", default-features = false, features = ["tokio", "system-config"] }
-# The handshake for `tls_cert`. Its default features would build aws-lc, so they are off and it
-# takes the `ring` provider the rest of the TLS in this build uses.
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
-# Reading the certificate a server presents, so `tls_cert` can describe it without judging it.
-x509-parser = "0.18"
 # Notes the model keeps, and a ledger of what a run cost, in one SQLite file. The database is
 # bundled, so it needs the C compiler `ring` already needs, and the macros check every query
 # against the real schema at compile time. No TLS is built: nothing here leaves the machine.
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-none", "sqlite-bundled", "macros", "migrate"] }
-calamine = { version = "0.39", default-features = false }
-quick-xml = { version = "0.42", default-features = false }
 
 [dev-dependencies]
 refinery-base = { path = "crates/base", features = ["test-support"] }
