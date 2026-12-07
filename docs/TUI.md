@@ -247,7 +247,7 @@ show.
 | `/clear` (`/reset`) | `:clear` | Clear conversation history (`:d` clears only the composer draft) |
 | `/swarm` · `/convoy` · `/refinery` | — | Configure swarms, inspect/pause/resume per-Convoy supervisor, create/inspect/dispatch Convoys (`/convoy list`, `/convoy show <id>`), run the Refinery |
 | `/escalations` · `/worktrees` | — | Review blockers and managed Git worktrees (`/worktrees prune` is Mayor-only) |
-| `/tasks [cancel <id>]` (`:tasks`) | — | List or cancel delegated subagents |
+| `/tasks` (`:tasks`) | — | The delegated subagents: list them, as `running` or `queued`, and `cancel`, `steer`, `result` or `show` one |
 | `/skills` | — | The skills installed, by source, and which of them are loaded ([docs/SKILLS.md](SKILLS.md)) |
 | `/memory [forget <id>]` | — | The notes kept for later sessions, and where the file is; `forget <id>` removes one ([docs/MEMORY.md](MEMORY.md)) |
 | `/sources [check <file>]` | — | What the tools fetched and kept, each with its number; `check <file>` reads a report's citations and quotations against them ([docs/ANALYSIS.md](ANALYSIS.md)) |

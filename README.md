@@ -174,7 +174,7 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   holds the other eight, each beside what it drives (the swarm's own four, the decision tool, the
   two image tools, the skill tool), and the agent, the terminal, the swarms and the command lines.
   Edition 2024, on tokio, 144k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,156 tests, and CI runs the gate on Linux,
+  `ring` and the copy of SQLite that comes with sqlx. 1,172 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's

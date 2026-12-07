@@ -189,12 +189,18 @@ covers it.
 - `skill load <name>` returns the whole method in the tool result, and from the next turn on the
   method is in the system prompt. The result also names the files beside the method, if there are
   any.
+- A method that names tools this session is not given is refused instead of loaded. The answer
+  names the tools, and the specialist the method belongs to, when one carries it, so the work can
+  be delegated. Most of the built-in methods are written for a specialist's tools, and a
+  specialist is given every tool its own method names.
 - `skill read <name> <path>` opens one file from inside the skill's folder, such as
   `scripts/profile.py`: nothing from outside it, no links, and no file that looks like a credential.
 
 ```json
 {"action": "load", "name": "data-analysis"}
 ```
+
+In a session that is given every tool the method names:
 
 ```text
 skill: loaded `data-analysis` (built-in: built in). It is below for the rest of this turn, and in
@@ -207,6 +213,13 @@ Profile a dataset before touching it, then answer with one whole script over CSV
 …
 ```
 
+In a root session, which is not given `xlsx_read`:
+
+```text
+skill `data-analysis` names tools this session is not given: xlsx_read. Its method belongs to the
+`analyst` role: delegate the work with `delegate_task`.
+```
+
 ## In a prompt
 
 With skills installed, the system prompt ends with an index:
@@ -215,8 +228,8 @@ With skills installed, the system prompt ends with an index:
 # Skills
 Methods for kinds of work, loaded with `skill` (action: 'load') before a task they fit. A loaded
 skill stays in these instructions until refinery closes.
-- data-analysis — Profile a dataset before touching it, then answer with one whole script over CSV, TSV or Parquet using pandas or pol…
-- cyber-review (loaded) — Whether a system is vulnerable, and what it exposes. Load for "CVE", "is this vulnerable", "harde…
+- data-analysis — Profile a dataset, then answer with one whole script over CSV, TSV or Parquet. Load for "analyse this data", "what drive…
+- cyber-review (loaded) — Whether a system is vulnerable, and what it exposes. Load for "CVE", "is this vulnerable", "hardening", "800-171", "scan…
 …
 
 ## Loaded skill: cyber-review
