@@ -45,6 +45,7 @@ pub use roles::{
 	MAX_SWARM_DEPTH_CEILING, OrchestratorMode, SwarmConfig, SwarmRole, role_launch,
 	specialists,
 };
+pub mod session;
 mod tool_class;
 pub use tool_class::{CLASSES, Group, PermissionClass, SHELL, class_of, verb};
 mod usage;
