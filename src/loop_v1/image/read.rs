@@ -176,8 +176,9 @@ mod tests {
 				.join(format!("refinery-image-read-{tag}-{}", std::process::id()));
 			let _ = std::fs::remove_dir_all(&path);
 			std::fs::create_dir_all(&path).unwrap();
-			// The system's own path for it, since a workspace is compared canonicalized.
-			Self(path.canonicalize().unwrap())
+			// The system's own path for it, without Windows' verbatim prefix: a workspace is
+			// compared canonicalized.
+			Self(crate::loop_v1::paths::canonicalize(&path).unwrap())
 		}
 
 		fn path(&self) -> &Path {
