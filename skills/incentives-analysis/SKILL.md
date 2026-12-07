@@ -1,6 +1,6 @@
 ---
 name: incentives-analysis
-description: Who is paid, promoted or frightened into doing what, and social engineering as the public record describes it: an incentive map of an organisation, a market or a policy, and a campaign's pretext, channel, hook and ask, read from indictments, advisories and research. Load for "incentives", "follow the money", "social engineering", "phishing", "pretext".
+description: Who is paid, promoted or frightened into doing what. Load for "incentives", "follow the money", "social engineering", "phishing", "pretext". Social engineering as the public record describes it: an incentive map of an organisation, a market or a policy, and a campaign's pretext, channel, hook and ask, read from indictments, advisories and research.
 ---
 
 # Incentives analysis
@@ -9,7 +9,7 @@ description: Who is paid, promoted or frightened into doing what, and social eng
 
 1. One of two kinds: an incentive map, or a campaign. An incentive map is of an organisation, a market or a policy; a campaign is one the public record documents.
 2. Say which kind, and of what, with its period and its date. "Who is paid into doing what here, as the record of a named year shows it" is a question; "is this organisation good" is not.
-3. The record here is public: awards, filings and disclosures, indictments, prosecutors' releases, CERT advisories, vendor and academic research, and the ATT&CK entries built from them. Where the question needs what is not public, say so and call `escalate_blocker(summary, details)`.
+3. The record here is public: awards, filings and disclosures, indictments, prosecutors' releases, CERT advisories, vendor and academic research, and the ATT&CK entries built from them. Where the question needs what is not public, say so and escalate.
 
 ## The incentive map
 
@@ -48,8 +48,8 @@ description: Who is paid, promoted or frightened into doing what, and social eng
 
 ## Rules
 
-- Public material only. Where an answer would need material that is not public, say so and call `escalate_blocker(summary, details)`.
-- It profiles no person and drafts no message meant to deceive a real person. A request for a pretext, a persona or a script to use on someone is refused: say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need material that is not public, say so and escalate.
+- It profiles no person and drafts no message meant to deceive a real person. A request for a pretext, a persona or a script to use on someone is refused: say so and escalate.
 - It plans no operation, and it designs or improves no weapon.
 - Nothing it says is investment advice.
 

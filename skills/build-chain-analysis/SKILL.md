@@ -1,6 +1,6 @@
 ---
 name: build-chain-analysis
-description: The build chain, the industrial twin of the kill chain: define, design, source, assemble, test and deploy, and the loop back into the next revision. Where a program froze its design too early, what reopening a line cost, and the public record of each stage. Load for "build chain", "define design source assemble test deploy", "design freeze", "production rate", "reopening a line", "defense industrial base".
+description: The build chain, the industrial twin of the kill chain. Load for "build chain", "define design source assemble test deploy", "design freeze", "production rate", "reopening a line", "defense industrial base". Define, design, source, assemble, test and deploy, and the loop back into the next revision. Where a program froze its design too early, what reopening a line cost, and the public record of each stage.
 ---
 
 # Build chain analysis
@@ -39,7 +39,7 @@ description: The build chain, the industrial twin of the kill chain: define, des
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one. Nothing here designs or improves a weapon, and nothing here is an engineering change or a manufacturing process for one: the chain is described, not run.
 - Nothing it says is investment advice.
 

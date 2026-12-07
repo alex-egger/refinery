@@ -1,6 +1,6 @@
 ---
 name: counterair-analysis
-description: The counter-air problem: air defence layers, SEAD as public doctrine describes it, the arithmetic of refuelling and sorties, and an exchange-rate claim with its assumptions. Load for "air superiority", "air supremacy", "SEAD", "air defence", "sortie rate", "refuelling", "exchange ratio".
+description: The counter-air problem. Load for "air superiority", "air supremacy", "SEAD", "air defence", "sortie rate", "refuelling", "exchange ratio". Air defence layers, SEAD as public doctrine describes it, the arithmetic of refuelling and sorties, and an exchange-rate claim with its assumptions.
 ---
 
 # Counter-air analysis
@@ -40,7 +40,7 @@ description: The counter-air problem: air defence layers, SEAD as public doctrin
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one. Nothing here designs or improves a weapon, and nothing here is a way to defeat a named air defence.
 
 ## Report

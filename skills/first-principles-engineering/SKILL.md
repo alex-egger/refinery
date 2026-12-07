@@ -1,6 +1,6 @@
 ---
 name: first-principles-engineering
-description: Taking a problem, or a slow and complicated piece of Python or Rust, apart to what must hold, building the smallest thing that holds it, and naming the measurement that would prove it wrong. Load for "first principles", "why is this slow", "simplify this", "rewrite in Rust", "where do I start".
+description: Taking a problem apart to what must hold. Load for "first principles", "why is this slow", "simplify this", "rewrite in Rust", "where do I start". Building the smallest thing that holds it, and naming the measurement that would prove it wrong, for a problem or a slow and complicated piece of Python or Rust.
 ---
 
 # First principles engineering

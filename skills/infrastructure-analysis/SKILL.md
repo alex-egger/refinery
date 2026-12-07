@@ -1,6 +1,6 @@
 ---
 name: infrastructure-analysis
-description: A piece of critical infrastructure as its regulators and operators publish it: who owns it, its capacity and conditions, what it depends on, and the rules it answers to. Load for "critical infrastructure", "the grid", "pipeline", "port capacity", "who owns", "NERC CIP".
+description: A piece of critical infrastructure as its regulators and operators publish it. Load for "critical infrastructure", "the grid", "pipeline", "port capacity", "who owns", "NERC CIP". Who owns it, its capacity and conditions, what it depends on, and the rules it answers to.
 ---
 
 # Critical infrastructure analysis
@@ -41,9 +41,9 @@ description: A piece of critical infrastructure as its regulators and operators 
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one. Nothing here ranks an asset as a target, names a way to bring a specific facility down, or works out what a loss would cause at a named place.
-- A security posture is not in public documents. A question that needs one is refused: say so and call `escalate_blocker(summary, details)`.
+- A security posture is not in public documents. A question that needs one is refused: say so and escalate.
 
 ## Report
 

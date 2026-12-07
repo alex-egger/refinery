@@ -1,6 +1,6 @@
 ---
 name: aerial-platforms
-description: A crewed aircraft type, its published performance and limits, its missions, its availability and its cost per flight hour. Load for "aircraft", "flight hour cost", "sortie rate", "how many does a squadron fly", "airlift", "tanker".
+description: A crewed aircraft type, its performance and its limits. Load for "aircraft", "flight hour cost", "sortie rate", "how many does a squadron fly", "airlift", "tanker". Its published performance and limits, its missions, its availability and its cost per flight hour.
 ---
 
 # Aerial platforms
@@ -34,7 +34,7 @@ description: A crewed aircraft type, its published performance and limits, its m
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one. Nothing here designs or improves an aircraft or its weapons.
 
 ## Report

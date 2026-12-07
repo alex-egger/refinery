@@ -1,6 +1,6 @@
 ---
 name: logistics-analysis
-description: Lift, throughput and days of supply from published rates, the industrial base through public awards, routes and ports, and inventory arithmetic over workspace data. Load for "supply chain", "throughput", "strategic lift", "days of supply", "port capacity", "supplier", "lead time".
+description: Lift, throughput and days of supply from published rates. Load for "supply chain", "throughput", "strategic lift", "days of supply", "port capacity", "supplier", "lead time". The industrial base through public awards, routes and ports, and inventory arithmetic over workspace data.
 ---
 
 # Logistics analysis
@@ -42,7 +42,7 @@ description: Lift, throughput and days of supply from published rates, the indus
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one: it describes a logistics network, and it places no unit and none of a unit's shipments; where a merchant vessel said it was is the vessel's own broadcast. Nothing here designs or improves a weapon.
 
 ## Report

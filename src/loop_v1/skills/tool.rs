@@ -52,19 +52,25 @@ impl Tool for SkillTool {
 		_ctx: &mut ToolContext,
 		args: Self::Args,
 	) -> Result<String, Self::Error> {
+		// The budget hook records what the last completion turn was allowed to call; before the
+		// first turn there is nothing to check a method against.
+		let exposed = crate::loop_v1::budget::active_budget().effective_active_tools();
 		exec_in(
 			args,
 			&crate::loop_v1::tools::workspace::workspace_root(),
 			crate::loop_v1::dotenv::user_config_dir().map(|dir| dir.join("skills")),
+			exposed.as_deref(),
 		)
 	}
 }
 
-/// The tool's answer for `workspace`, with the user's skills folder named.
+/// The tool's answer for `workspace`, with the user's skills folder named. `exposed` is what the
+/// session's model can call, when that is known; `None` checks nothing.
 pub(crate) fn exec_in(
 	args: SkillArgs,
 	workspace: &Path,
 	user_dir: Option<PathBuf>,
+	exposed: Option<&[String]>,
 ) -> Result<String, ToolExecutionError> {
 	let action = args.action.as_deref().map(str::trim).unwrap_or("list");
 	let discovery = discover_in(workspace, user_dir);
@@ -101,6 +107,9 @@ pub(crate) fn exec_in(
 			let skill = find(&discovery.skills, name)
 				.ok_or_else(|| ToolExecutionError::other(unknown_skill(name, &discovery)))?;
 			let body = skill.body()?;
+			if let Some(exposed) = exposed {
+				check_exposure(&skill.name, &body, exposed)?;
+			}
 			mark_loaded(skill);
 			let files = skill.files();
 			let beside = if files.is_empty() {
@@ -144,4 +153,54 @@ fn required<'a>(
 		.map(str::trim)
 		.filter(|value| !value.is_empty())
 		.ok_or_else(|| ToolExecutionError::other(message.to_string()))
+}
+
+/// The native tools a text names: a backticked span that is exactly a tool the registry mounts.
+///
+/// Prompts and methods also backtick parameter and field names (`compact`, `symbol`, `ranges`),
+/// so a span counts only when the root registry has a tool by that name.
+pub(crate) fn native_tools_named(text: &str) -> std::collections::BTreeSet<&'static str> {
+	text.split('`')
+		.skip(1)
+		.step_by(2)
+		.map(str::trim)
+		.filter_map(|span| {
+			crate::loop_v1::catalog::ROOT_NATIVE_TOOL_NAMES
+				.iter()
+				.find(|name| **name == span)
+				.copied()
+		})
+		.collect()
+}
+
+/// Refuse a method that tells its reader to call a tool the reader is not given.
+///
+/// `skill load` runs in the root session, whose exposed set is the orchestrator mode, the model
+/// ceiling and the environment. A Mayor is given `skill` and no `csv_profile`, so a method built
+/// on profiling a table would send it to a tool that answers "withheld by the active role/model
+/// tool policy" on every call.
+pub(crate) fn check_exposure(
+	name: &str,
+	body: &str,
+	exposed: &[String],
+) -> Result<(), ToolExecutionError> {
+	let missing: Vec<&str> = native_tools_named(body)
+		.iter()
+		.copied()
+		.filter(|tool| !exposed.iter().any(|given| given.as_str() == *tool))
+		.collect();
+	if missing.is_empty() {
+		return Ok(());
+	}
+	let owner = crate::loop_v1::swarm::specialist_role_for_skill(name)
+		.map(|owner| {
+			format!(
+				" Its method belongs to the `{owner}` role: delegate the work with `delegate_task`."
+			)
+		})
+		.unwrap_or_default();
+	Err(ToolExecutionError::other(format!(
+		"skill `{name}` names tools this session is not given: {}.{owner}",
+		missing.join(", ")
+	)))
 }

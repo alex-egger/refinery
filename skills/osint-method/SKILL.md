@@ -20,7 +20,7 @@ description: Public-source research on a domain, host or organisation. Load for 
 ## Rules
 
 - Public sources only. No exploits, no guessing passwords, no scanning for open ports.
-- If `whois` is installed, `shell` can run it; the command waits for the user's approval.
+- If `whois` is installed, a command can run it; the command waits for the user's approval.
 - Record the time of every lookup. DNS answers change and certificates expire. Each lookup's answer names the source that spoke and the time of the ask: carry both into the report.
 - A lookup's answer is not kept as a source. To cite one, `web_fetch` the URL at the end of its answer, and cite the number it is given.
 - `sanctions_check` is a screen, never a clearance. Its answer says which lists it read and which it did not; no match on two lists is not proof that a name is on none.
@@ -32,5 +32,5 @@ description: Public-source research on a domain, host or organisation. Load for 
 - One claim per line, and a URL or a command next to each one.
 - Separate what the source says from what you infer.
 - Say what you could not find, and name the source that stayed silent.
-- If the question cannot be answered with public sources, say so and call `escalate_blocker(summary, details)`.
+- If the question cannot be answered with public sources, say so and escalate.
 - A source a tool kept is cited by its number, `[S12]`; one that is only named, by its document and date.

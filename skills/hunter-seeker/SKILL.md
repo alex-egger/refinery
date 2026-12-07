@@ -1,6 +1,6 @@
 ---
 name: hunter-seeker
-description: The other side's decisive point in a game scenario or a historical case: center of gravity, critical vulnerability, the indicators that would show it, and lines of approach ranked with what would prove each wrong. Load for "hunter-seeker", "decisive point", "center of gravity", "critical vulnerability", "where is the other side weak".
+description: The other side's decisive point. Load for "hunter-seeker", "decisive point", "center of gravity", "critical vulnerability", "where is the other side weak". In a game scenario or a historical case: center of gravity, critical vulnerability, the indicators that would show it, and lines of approach ranked with what would prove each wrong.
 ---
 
 # Hunter-seeker
@@ -36,7 +36,7 @@ description: The other side's decisive point in a game scenario or a historical 
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It advises a side in a scenario, a historical case or a published account, and names no real person, unit, place or time as a target. It plans no real operation and helps target no one. Nothing here designs or improves a weapon.
 
 ## Report

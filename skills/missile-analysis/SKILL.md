@@ -1,6 +1,6 @@
 ---
 name: missile-analysis
-description: A standoff munition as the public record has it: the program of record, published figures with their conditions, inventory and production from the budget documents, proliferation, and use as open reporting describes it. Load for "cruise missile", "standoff munition", "program of record", "inventor", "MTCR category".
+description: A standoff munition as the public record has it. Load for "cruise missile", "standoff munition", "program of record", "inventor", "MTCR category". The program of record, published figures with their conditions, inventory and production from the budget documents, proliferation, and use as open reporting describes it.
 ---
 
 # Cruise missile analysis
@@ -36,8 +36,8 @@ description: A standoff munition as the public record has it: the program of rec
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
-- A published fact sheet is the depth of it. No internal layout, formulation, seeker, guidance design, software or test data. A question that asks for one, or that would help plan an attack on a real target, is refused: say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
+- A published fact sheet is the depth of it. No internal layout, formulation, seeker, guidance design, software or test data. A question that asks for one, or that would help plan an attack on a real target, is refused: say so and escalate.
 - It plans no real operation and helps target no one. Nothing here designs or improves a weapon.
 
 ## Report

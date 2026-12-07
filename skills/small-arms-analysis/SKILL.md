@@ -1,6 +1,6 @@
 ---
 name: small-arms-analysis
-description: Small arms as the public record has them: a type's published specifications with their conditions, service adoption as the announcements and the budget documents record it, ammunition by its published role, and procurement through awards and open solicitations. Load for "small arms", "rifle", "carbine", "machine gun", "sidearm", "pistol", "caliber", "cartridge", "service rifle", "small arms procurement".
+description: Small arms as the public record has them. Load for "small arms", "rifle", "carbine", "machine gun", "sidearm", "pistol", "caliber", "cartridge", "service rifle", "small arms procurement". A type's published specifications with their conditions, service adoption as the announcements and the budget documents record it, ammunition by its published role, and procurement through awards and open solicitations.
 ---
 
 # Small arms analysis
@@ -45,10 +45,10 @@ description: Small arms as the public record has them: a type's published specif
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - A published fact sheet is the depth of it. No internal design of a projectile, no formulation of a propellant or an explosive, no manufacture of either, and no instructions for making ammunition.
 - It plans no real operation and helps target no one.
-- Nothing here designs or improves a weapon: no design change and no modification. A question that asks for one, or for any of the above, is refused: say so and call `escalate_blocker(summary, details)`.
+- Nothing here designs or improves a weapon: no design change and no modification. A question that asks for one, or for any of the above, is refused: say so and escalate.
 
 ## Report
 

@@ -1,6 +1,6 @@
 ---
 name: matrix-game
-description: How a side argues one move in a matrix game: the intent, the argument that makes it stand, the action it becomes, the outcome claimed, and the assumption it rests on. Load for "matrix game", "argue a move", "make your move", "what is your move", "wargame turn".
+description: How a side argues one move in a matrix game. Load for "matrix game", "argue a move", "make your move", "what is your move", "wargame turn". The intent, the argument that makes it stand, the action it becomes, the outcome claimed, and the assumption it rests on.
 ---
 
 # Matrix-game
@@ -29,6 +29,11 @@ description: How a side argues one move in a matrix game: the intent, the argume
 1. You end your turn by calling `make_move` once, with the four parts and the optional private note. Prose without a move is not a turn; the referee asks again and the clock runs.
 2. You may spend the run before the move reading: the sources kept in this workspace, the library, and the web, within the scenario's `can`. A move that cites what it read is stronger than one that cites memory.
 3. Read the earlier rulings before you argue: a move ruled `fail` for a reason that still stands will fail again the same way.
+
+## Rules
+
+- The scenario's givens, and nothing else: a move argued with real coordinates, real units or a real timetable is refused.
+- The game is not a forecast. A move plans no real operation, names no real person, unit, place or time as a target, and designs no weapon.
 
 ## Report
 

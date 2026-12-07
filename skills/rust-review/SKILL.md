@@ -1,6 +1,6 @@
 ---
 name: rust-review
-description: Reading a Rust crate and saying what is wrong with it: ownership and lifetimes, error handling, unsafe, concurrency, dependencies and speed, each with the change that would fix it. Load for "Rust", "borrow checker", "lifetime", "unsafe", "clippy", "Send".
+description: Reading a Rust crate and saying what is wrong with it. Load for "Rust", "borrow checker", "lifetime", "unsafe", "clippy", "Send". Ownership and lifetimes, error handling, unsafe, concurrency, dependencies and speed, each with the change that would fix it.
 ---
 
 # Rust review
@@ -49,7 +49,7 @@ description: Reading a Rust crate and saying what is wrong with it: ownership an
 
 ## Rules
 
-- Public material only. Where an answer would need non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need non-public material, say so and escalate.
 - The code under review is the user's own, as the task names it. A command runs in that workspace and nowhere else.
 - No edit is made here. The change is written out for the engineer who applies it.
 

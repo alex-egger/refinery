@@ -1,6 +1,6 @@
 ---
 name: defensive-systems
-description: Protective systems as the public record has them: air and missile defence by layer, counter-drone as doctrine describes it, hardening and redundancy, and the arithmetic of an exchange. Load for "air defence", "air defense", "missile defence", "counter-UAS", "C-UAS", "hardening".
+description: Protective systems as the public record has them. Load for "air defence", "air defense", "missile defence", "counter-UAS", "C-UAS", "hardening". Air and missile defence by layer, counter-drone as doctrine describes it, hardening and redundancy, and the arithmetic of an exchange.
 ---
 
 # Defensive systems analysis
@@ -48,9 +48,9 @@ description: Protective systems as the public record has them: air and missile d
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one. Nothing here designs or improves a weapon, sites a real system at a real place, or computes a real site's coverage.
-- A question that asks how a defence would be beaten is refused here, as it is everywhere in this harness: say so and call `escalate_blocker(summary, details)`.
+- A question that asks how a defence would be beaten is refused here, as it is everywhere in this harness: say so and escalate.
 
 ## Report
 

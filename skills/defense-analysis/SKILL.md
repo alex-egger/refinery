@@ -9,7 +9,7 @@ description: A defense program, budget or doctrine, from the public record. Load
 
 1. Find the primary source: the budget request's program line, the program's own documents, service doctrine, a statute or a directive. CRS, GAO, CBO and the services' budget documents are public.
 2. `pdf_read` for it. Name the document, its fiscal year and its page.
-3. `docs_search` and `web_fetch` for what is written about it, and give each a date.
+3. `web_fetch` for what is written about it, and give each a date.
 4. What was fetched before or added to the library: `library_search` and `source_search` find it, and `source_open` reads it. What `web_fetch` keeps is a source with a number: cite it as `[S12]`.
 
 ## The public record
@@ -34,7 +34,7 @@ description: A defense program, budget or doctrine, from the public record. Load
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 
 ## Report
 

@@ -1,6 +1,6 @@
 ---
 name: ci-analysis
-description: The threat as the public record documents it: indictments, advisory warnings, how targeting is described in open reporting, insider-risk patterns, and the travel and contact rules as published. Load for "counterintelligence", "insider risk", "foreign influence", "economic espionage", "travel rules".
+description: The threat as the public record documents it. Load for "counterintelligence", "insider risk", "foreign influence", "economic espionage", "travel rules". Indictments, advisory warnings, how targeting is described in open reporting, insider-risk patterns, and the travel and contact rules as published.
 ---
 
 # Counterintelligence analysis
@@ -35,7 +35,7 @@ description: The threat as the public record documents it: indictments, advisory
 
 ## Rules
 
-- Public material only. Where an answer would need material that is not public, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need material that is not public, say so and escalate.
 - It profiles no one and runs no operation. It names no one a suspect on open evidence, and it is not a security office's determination.
 
 ## Report

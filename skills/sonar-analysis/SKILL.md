@@ -1,6 +1,6 @@
 ---
 name: sonar-analysis
-description: Undersea sensing from published specifications and textbook physics: active against passive sonar, the ocean's sound paths, the sonar equation, and what a published range assumes. Load for "sonar", "acoustic", "convergence zone", "sound speed profile", "towed array".
+description: Undersea sensing from published specifications and textbook physics. Load for "sonar", "acoustic", "convergence zone", "sound speed profile", "towed array". Active against passive sonar, the ocean's sound paths, the sonar equation, and what a published range assumes.
 ---
 
 # Sonar analysis
@@ -36,7 +36,7 @@ description: Undersea sensing from published specifications and textbook physics
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - Textbook physics and published figures are the depth of it. No signal-processing design, no signature figure for a specific submarine beyond what its government has published, and no conditions worked out for a real boat in a real body of water.
 - It plans no real operation and helps target no one. No real vessel is searched for, tracked or located here, and nothing here is a way to evade a named sonar.
 

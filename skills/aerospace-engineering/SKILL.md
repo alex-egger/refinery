@@ -1,6 +1,6 @@
 ---
 name: aerospace-engineering
-description: An aircraft or a spacecraft as its designer sees it, from published figures: performance and its conditions, propulsion, structures and weights, the trade between them, and the rules of airworthiness and launch. Nothing here designs a weapon. Load for "aerospace", "aircraft design", "spacecraft", "satellite bus", "launch vehicle", "rocket equation", "wing loading", "thrust to weight", "delta-v", "airworthiness".
+description: An aircraft or a spacecraft, as its designer sees it. Load for "aerospace", "aircraft design", "spacecraft", "satellite bus", "launch vehicle", "rocket equation", "wing loading", "thrust to weight", "delta-v", "airworthiness". From published figures: performance and its conditions, propulsion, structures and weights, the trade between them, and the rules of airworthiness and launch. Nothing here designs a weapon.
 ---
 
 # Aerospace engineering
@@ -47,8 +47,8 @@ description: An aircraft or a spacecraft as its designer sees it, from published
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
-- It designs no weapon and improves none: no store separation, no integration of a weapon into an aircraft, no guidance, no change to a munition. A question that asks for one is refused: say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
+- It designs no weapon and improves none: no store separation, no integration of a weapon into an aircraft, no guidance, no change to a munition. A question that asks for one is refused: say so and escalate.
 - It plans no real operation and helps target no one, and it plans no flight for an aircraft and no maneuver for a spacecraft.
 - Nothing here is a flight procedure or a structural design: a figure is checked, compared and explained, and an engineer's judgement is said to be one.
 

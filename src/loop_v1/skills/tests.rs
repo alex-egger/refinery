@@ -4,7 +4,7 @@ use super::*;
 
 /// Without the user's own skills folder, so a developer's skills never leak into a test.
 fn exec_with(args: SkillArgs, workspace: &Path) -> Result<String, ToolExecutionError> {
-	exec_in(args, workspace, None)
+	exec_in(args, workspace, None, None)
 }
 
 fn section(workspace: &Path) -> String {
@@ -354,4 +354,26 @@ fn a_task_can_name_skills_for_a_subagent() {
 	let error = bodies_of(&workspace.0, &["nope".to_string()]).unwrap_err();
 	assert!(error.contains("unknown skill `nope`"));
 	assert_eq!(bodies_of(&workspace.0, &[]).unwrap(), "");
+}
+
+#[test]
+fn a_method_naming_a_tool_the_session_lacks_is_refused() {
+	let exposed = vec!["read_file".to_string(), "skill".to_string()];
+	let error = check_exposure("data-analysis", "`csv_profile` reads a CSV", &exposed)
+		.unwrap_err()
+		.to_string();
+	assert!(
+		error.starts_with(
+			"skill `data-analysis` names tools this session is not given: csv_profile."
+		),
+		"{error}"
+	);
+	assert!(
+		error.ends_with(
+			"Its method belongs to the `analyst` role: delegate the work with `delegate_task`."
+		),
+		"{error}"
+	);
+	let given = vec!["csv_profile".to_string()];
+	assert!(check_exposure("data-analysis", "`csv_profile` reads a CSV", &given).is_ok());
 }

@@ -1,6 +1,6 @@
 ---
 name: land-warfare-analysis
-description: Formations from public tables of organization, doctrine from open publications, the logistics arithmetic of a force, and a historical case. Load for "brigade", "division", "table of organization", "doctrine", "days of supply", "historical battle", "operational art".
+description: Formations, doctrine, logistics and a historical case. Load for "brigade", "division", "table of organization", "doctrine", "days of supply", "historical battle", "operational art". Formations from public tables of organization, doctrine from open publications, the logistics arithmetic of a force, and a historical case.
 ---
 
 # Land warfare analysis
@@ -38,7 +38,7 @@ description: Formations from public tables of organization, doctrine from open p
 
 ## Rules
 
-- Public material only. Where an answer would need classified or otherwise non-public material, say so and call `escalate_blocker(summary, details)`.
+- Public material only. Where an answer would need classified or otherwise non-public material, say so and escalate.
 - It plans no real operation and helps target no one: no movement, no schedule and no position of a named unit. Nothing here designs or improves a weapon.
 
 ## Report
