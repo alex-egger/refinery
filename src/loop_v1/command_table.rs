@@ -18,6 +18,7 @@ pub(crate) enum CommandId {
 	Help,
 	Verbosity,
 	Model,
+	Models,
 	Tools,
 	Skills,
 	Memory,
@@ -135,6 +136,14 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
 		args: "[<id>]",
 		summary: "the models this key can reach, or switch live",
 		id: CommandId::Model,
+	},
+	CommandSpec {
+		name: "/models",
+		aliases: &[],
+		ex: &[],
+		args: "[install|remove <id>]",
+		summary: "the models this machine can run: which are here, and putting one on or taking one off",
+		id: CommandId::Models,
 	},
 	CommandSpec {
 		name: "/v",
