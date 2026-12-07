@@ -18,6 +18,8 @@ const MOST_TRIES: usize = 4;
 const BLOCK: usize = 1024 * 1024;
 /// A part file nothing has written to for this long belongs to a session that is gone.
 const STALE: Duration = Duration::from_secs(24 * 60 * 60);
+/// How many bytes come down between one word of how far a download has got and the next.
+const TELL_EVERY: u64 = 1024 * 1024;
 
 /// A file as its release publishes it: where from, how long, and what it must hash to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,18 +32,29 @@ pub(crate) struct Pinned<'a> {
 /// Put `pinned` at `dest`, downloading it unless it is there already. What came down of an
 /// interrupted download is picked up where it stopped.
 pub(crate) async fn to_file(pinned: &Pinned<'_>, dest: &Path) -> Result<(), String> {
+	to_file_telling(pinned, dest, |_, _| {}).await
+}
+
+/// The same, saying how far it has got: `told` gets the bytes there are so far and the bytes
+/// there will be, as a file is picked up again, about every megabyte, and at the end.
+pub(crate) async fn to_file_telling(
+	pinned: &Pinned<'_>,
+	dest: &Path,
+	told: impl FnMut(u64, u64) + Send,
+) -> Result<(), String> {
 	crate::install_tls_provider();
 	let client = reqwest::Client::builder()
 		.connect_timeout(Duration::from_secs(30))
 		.build()
 		.map_err(|e| format!("HTTP client setup failed: {e}"))?;
-	fetch(&client, pinned, dest).await
+	fetch(&client, pinned, dest, told).await
 }
 
 async fn fetch(
 	client: &reqwest::Client,
 	pinned: &Pinned<'_>,
 	dest: &Path,
+	mut told: impl FnMut(u64, u64) + Send,
 ) -> Result<(), String> {
 	if whole(dest, pinned.bytes) {
 		return Ok(());
@@ -55,7 +68,7 @@ async fn fetch(
 	let mut last = String::new();
 	let mut digest = None;
 	for attempt in 1..=MOST_TRIES {
-		match pull(client, pinned, &part).await {
+		match pull(client, pinned, &part, &mut told).await {
 			Ok(context) => {
 				digest = Some(context);
 				break;
@@ -110,7 +123,7 @@ async fn fetch(
 }
 
 /// Whether `path` is a file of exactly `bytes`.
-fn whole(path: &Path, bytes: u64) -> bool {
+pub(crate) fn whole(path: &Path, bytes: u64) -> bool {
 	std::fs::metadata(path).is_ok_and(|meta| meta.len() == bytes)
 }
 
@@ -128,6 +141,7 @@ async fn pull(
 	client: &reqwest::Client,
 	pinned: &Pinned<'_>,
 	part: &Path,
+	told: &mut (dyn FnMut(u64, u64) + Send),
 ) -> Result<Context, String> {
 	let mut request = client.get(pinned.url);
 	let mut file = tokio::fs::OpenOptions::new()
@@ -145,12 +159,14 @@ async fn pull(
 		have = 0;
 	}
 	let mut context = Context::new(&SHA256);
+	let mut last_told = have;
 	if have > 0 {
 		file.seek(SeekFrom::Start(0))
 			.await
 			.map_err(|e| e.to_string())?;
 		context = sum_of(&mut file, have, context).await?;
 		request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
+		told(have, pinned.bytes);
 	}
 	let response = tokio::time::timeout(STALL, request.send())
 		.await
@@ -158,13 +174,15 @@ async fn pull(
 		.map_err(|e| format!("could not download {}: {e}", pinned.url))?;
 	// Nothing left to ask for: the part file is already as long as the file.
 	if response.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+		told(pinned.bytes, pinned.bytes);
 		return Ok(context);
 	}
 	let response = response
 		.error_for_status()
 		.map_err(|e| format!("could not download {}: {e}", pinned.url))?;
 	// A server that answers a range with the whole file gives it all: the sum starts again.
-	if have > 0 && response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+	let restarted = have > 0 && response.status() != reqwest::StatusCode::PARTIAL_CONTENT;
+	if restarted {
 		file.set_len(0).await.map_err(|e| e.to_string())?;
 		context = Context::new(&SHA256);
 	}
@@ -172,6 +190,8 @@ async fn pull(
 		.await
 		.map_err(|e| e.to_string())?;
 	let mut stream = response.bytes_stream();
+	// How many bytes are down: what the part file held, unless the file started over.
+	let mut done = if restarted { 0 } else { have };
 	loop {
 		let chunk = tokio::time::timeout(STALL, stream.next())
 			.await
@@ -184,9 +204,15 @@ async fn pull(
 			.await
 			.map_err(|e| format!("could not write {}: {e}", part.display()))?;
 		context.update(&chunk);
+		done += chunk.len() as u64;
+		if done - last_told >= TELL_EVERY {
+			told(done, pinned.bytes);
+			last_told = done;
+		}
 	}
 	file.flush().await.map_err(|e| e.to_string())?;
 	file.sync_all().await.map_err(|e| e.to_string())?;
+	told(done, pinned.bytes);
 	Ok(context)
 }
 
@@ -303,6 +329,7 @@ mod tests {
 				sha256: &sha256(body),
 			},
 			dest,
+			|_, _| {},
 		)
 		.await
 	}
@@ -377,6 +404,41 @@ mod tests {
 	}
 
 	#[tokio::test]
+	async fn a_download_says_how_far_it_has_got() {
+		let body: Vec<u8> = (0..2_500_000u32).map(|n| n as u8).collect();
+		let whole = body.len() as u64;
+		let (url, _) = serve(Arc::new(body.clone()));
+		let scratch = Scratch::new();
+		let dest = scratch.0.join("told.bin");
+		let mut heard = Vec::new();
+		fetch(
+			&local(),
+			&Pinned {
+				url: &url,
+				bytes: whole,
+				sha256: &sha256(&body),
+			},
+			&dest,
+			|done, total| heard.push((done, total)),
+		)
+		.await
+		.unwrap();
+		assert_eq!(std::fs::read(&dest).unwrap(), body);
+		// About every megabyte, never past the end, and whole at the end.
+		assert_eq!(heard.last().copied(), Some((whole, whole)));
+		assert!(
+			heard
+				.iter()
+				.all(|(done, total)| done <= total && *total == whole)
+		);
+		assert_eq!(heard.len(), 3, "{heard:?}");
+		assert!(
+			heard[0].0 >= TELL_EVERY && heard[1].0 >= 2 * TELL_EVERY,
+			"{heard:?}"
+		);
+	}
+
+	#[tokio::test]
 	async fn what_does_not_match_the_checksum_is_not_kept() {
 		let body = b"not what the release says".to_vec();
 		let (url, _) = serve(Arc::new(body.clone()));
@@ -391,6 +453,7 @@ mod tests {
 				sha256: &other,
 			},
 			&dest,
+			|_, _| {},
 		)
 		.await
 		.err()
@@ -415,6 +478,7 @@ mod tests {
 				sha256: "0000",
 			},
 			&scratch.0.join("x.bin"),
+			|_, _| {},
 		)
 		.await
 		.err()

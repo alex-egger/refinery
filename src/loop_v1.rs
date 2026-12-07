@@ -11,6 +11,7 @@
 //! - [`llm_retry`]: Resilient `CompletionModel` wrapper with `429` rate-limit sleeps, exponential backoff, and structured `serde` error diagnostics.
 //! - mcp: Concurrent external MCP server bootstrap and tool registration.
 //! - model: Model client construction and token/spend accounting.
+//! - models: The models this machine can run, pinned file by file, and which of them are here.
 //! - mentions: `@path` in a prompt (the composer's completion and what the model reads) and the `$` shell line.
 //! - [`tools`]: Workspace-sandboxed filesystem, structural outline, regex search, and Cargo tools.
 //! - tui: Inline Ratatui terminal interface, multiline composer, and scrollback renderer.
@@ -43,6 +44,7 @@ pub(crate) use refinery_memory as memory;
 pub(crate) mod memory_cli;
 pub(crate) mod mentions;
 pub(crate) mod model;
+pub(crate) mod models;
 pub(crate) use refinery_base::paths;
 #[cfg(test)]
 mod prompt_invariant;

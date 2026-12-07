@@ -10,6 +10,7 @@ use crate::{
 		dotenv::{Env, Provider},
 		local::LocalServer,
 		mcp::McpBootEvent,
+		models,
 		swarm::{
 			persistence::{self, RecoveryReport},
 			update_swarm_config,
@@ -70,7 +71,7 @@ impl AgentLoop {
 		// With no provider key the model on this machine serves the session. Starting it can take
 		// a while the first time, so it happens under the splash.
 		let local_server = match env.provider {
-			Provider::Local => Some(LocalServer::start().await?),
+			Provider::Local => Some(LocalServer::start_chat(&models::chat_file()?).await?),
 			_ => None,
 		};
 		// Fail before any worker can launch if the snapshot is corrupt or the repo is locked by
