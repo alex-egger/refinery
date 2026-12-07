@@ -65,6 +65,8 @@ pub(crate) enum CommandId {
 	Tabs,
 	TabSelect,
 	TabRename,
+	TabPick,
+	TabJump,
 	Tab,
 }
 
@@ -99,6 +101,8 @@ impl CommandSpec {
 				| CommandId::Tabs
 				| CommandId::TabSelect
 				| CommandId::TabRename
+				| CommandId::TabPick
+				| CommandId::TabJump
 				| CommandId::Tab
 		)
 	}
@@ -436,7 +440,7 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
 		name: "/tab",
 		aliases: &[],
 		ex: &[],
-		args: "new|next|prev|first|last|close|list|rename|switch [arg]",
+		args: "new|next|prev|first|last|close|list|rename|switch|pick|jump [arg]",
 		summary: "the tab commands, by subcommand",
 		id: CommandId::Tab,
 	},
@@ -511,6 +515,22 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
 		args: "<title>",
 		summary: "rename the active tab",
 		id: CommandId::TabRename,
+	},
+	CommandSpec {
+		name: "/tabpick",
+		aliases: &[],
+		ex: &[],
+		args: "",
+		summary: "the tabs live: what each holds and spends, and the one waiting for you (F4)",
+		id: CommandId::TabPick,
+	},
+	CommandSpec {
+		name: "/tabjump",
+		aliases: &[],
+		ex: &[],
+		args: "",
+		summary: "the tab whose call has waited longest (F5)",
+		id: CommandId::TabJump,
 	},
 	CommandSpec {
 		name: "/palette",

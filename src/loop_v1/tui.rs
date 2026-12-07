@@ -46,7 +46,7 @@ pub(crate) use render::format_tool_result_lines;
 pub(crate) use state::{
 	ActiveTool, LivePart, StatusSnapshot, TurnUiState, Verbosity, format_duration,
 };
-pub(crate) use workbench::{KeyRoute, SessionId, Workbench, WorkbenchAction};
+pub(crate) use workbench::{KeyRoute, SessionId, TabFacts, Workbench, WorkbenchAction};
 
 use std::{
 	io::{self, Stdout, Write},

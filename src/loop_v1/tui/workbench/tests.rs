@@ -1,5 +1,5 @@
-//! Tests for the workbench: approval key routing, tabs, the command palette, and the
-//! tab summary.
+//! Tests for the workbench: approval key routing, tabs, the command palette, the tab picker,
+//! and the tab summary.
 
 use super::*;
 use crate::loop_v1::tools::{approval::ApprovalSubject, permissions::PermissionClass};
@@ -439,4 +439,153 @@ fn exact_width_chrome_is_unicode_safe_at_narrow_and_wide_widths() {
 	wb.set_running(DEFAULT_SESSION_ID, true);
 	assert!(wb.tab_summary().is_some_and(|t| t.activity_elsewhere));
 	assert_eq!(Workbench::new().tab_summary(), None);
+}
+#[test]
+fn the_picker_opens_on_the_tab_that_is_waiting_and_switches_on_enter() {
+	let mut wb = Workbench::new();
+	let other = wb.create_tab(Some("research".into())).unwrap();
+	let third = wb.create_tab(Some("review".into())).unwrap();
+	wb.select(DEFAULT_SESSION_ID);
+	wb.push_approval(shell(other, 11));
+	assert_eq!(
+		wb.route_key(key(KeyCode::F(4), KeyModifiers::NONE)),
+		KeyRoute::Action(WorkbenchAction::OpenPicker)
+	);
+	wb.apply_action(WorkbenchAction::OpenPicker);
+	assert!(wb.picker().open);
+	assert_eq!(wb.picker().selection, 1, "the row that needs the user");
+	assert_eq!(
+		wb.route_key(key(KeyCode::Down, KeyModifiers::NONE)),
+		KeyRoute::Consumed
+	);
+	assert_eq!(wb.picker().selection, 2);
+	assert_eq!(
+		wb.route_key(key(KeyCode::Enter, KeyModifiers::NONE)),
+		KeyRoute::Action(WorkbenchAction::SelectTab(third))
+	);
+	assert!(!wb.picker().open);
+}
+
+#[test]
+fn jumping_goes_to_the_oldest_waiting_tab_and_nowhere_when_nothing_waits() {
+	let mut wb = Workbench::new();
+	let other = wb.create_tab(Some("research".into())).unwrap();
+	let third = wb.create_tab(Some("review".into())).unwrap();
+	wb.select(DEFAULT_SESSION_ID);
+	assert_eq!(wb.waiting_elsewhere(), None);
+	wb.apply_action(WorkbenchAction::JumpToWaiting);
+	assert_eq!(
+		wb.active_id(),
+		DEFAULT_SESSION_ID,
+		"nothing waits, nothing moves"
+	);
+
+	wb.push_approval(shell(third, 12));
+	wb.push_approval(shell(other, 11));
+	assert_eq!(
+		wb.waiting_elsewhere(),
+		Some(third),
+		"the call that has waited longest, not the lowest id"
+	);
+	wb.apply_action(WorkbenchAction::JumpToWaiting);
+	assert_eq!(wb.active_id(), third);
+
+	// The other tab still waits, so the next jump goes there.
+	assert_eq!(wb.waiting_elsewhere(), Some(other));
+	wb.apply_action(WorkbenchAction::JumpToWaiting);
+	assert_eq!(wb.active_id(), other);
+
+	// Once the other tab's call is answered, the only one left waiting is in the tab on
+	// screen, and a jump has nowhere to go.
+	wb.resolve_approval(third, 12);
+	assert!(wb.active_approval().is_some());
+	assert_eq!(wb.waiting_elsewhere(), None);
+	wb.apply_action(WorkbenchAction::JumpToWaiting);
+	assert_eq!(wb.active_id(), other);
+}
+
+#[test]
+fn the_picker_names_the_tab_that_waits_and_shows_what_each_tab_holds() {
+	let mut wb = Workbench::new();
+	let other = wb.create_tab(Some("research".into())).unwrap();
+	wb.select(DEFAULT_SESSION_ID);
+	assert!(wb.set_facts(
+		other,
+		TabFacts {
+			messages: 12,
+			tokens: 12_405,
+			cost: 0.0123,
+		}
+	));
+	assert!(!wb.set_facts(999, TabFacts::default()));
+	wb.push_approval(shell(other, 13));
+	wb.apply_action(WorkbenchAction::OpenPicker);
+	let text = build_picker_lines(&wb, 120)
+		.into_iter()
+		.map(|line| line.to_string())
+		.collect::<String>();
+	for expected in [
+		"research",
+		"waiting for you",
+		"12 msgs",
+		"12,405 tok",
+		"$0.01230",
+	] {
+		assert!(text.contains(expected), "missing {expected:?} in {text:?}");
+	}
+}
+
+#[test]
+fn picker_rows_are_exact_width_and_the_window_follows_the_selection() {
+	let mut wb = Workbench::new();
+	for _ in 1..MAX_TABS {
+		wb.create_tab(Some("café 会话".to_string())).unwrap();
+	}
+	let facts_tab = wb.tabs()[3].id;
+	wb.set_facts(
+		facts_tab,
+		TabFacts {
+			messages: 7,
+			tokens: 1_500_000,
+			cost: 1.5,
+		},
+	);
+	let waiting_tab = wb.tabs()[9].id;
+	wb.push_approval(shell(waiting_tab, 14));
+	wb.apply_action(WorkbenchAction::OpenPicker);
+	assert_eq!(wb.picker().selection, 9);
+	for width in [10u16, 24, 80, 120] {
+		for line in build_picker_lines(&wb, width) {
+			assert_eq!(line.width(), width as usize);
+		}
+	}
+	// Sixteen tabs do not fit in one window; the selected row is still in it.
+	for _ in 0..6 {
+		wb.route_key(key(KeyCode::Down, KeyModifiers::NONE));
+	}
+	assert_eq!(wb.picker().selection, 15);
+	let text = build_picker_lines(&wb, 120)
+		.into_iter()
+		.map(|line| line.to_string())
+		.collect::<String>();
+	assert!(text.contains("9–16 of 16"), "{text}");
+}
+
+#[test]
+fn the_picker_and_jump_keys_work_while_a_call_waits() {
+	let mut wb = Workbench::new();
+	quick_answers(&mut wb);
+	let other = wb.create_tab(Some("research".into())).unwrap();
+	wb.select(DEFAULT_SESSION_ID);
+	ask(&mut wb);
+	wb.push_approval(shell(other, 15));
+	assert_eq!(
+		wb.route_key(key(KeyCode::F(5), KeyModifiers::NONE)),
+		KeyRoute::Action(WorkbenchAction::JumpToWaiting)
+	);
+	assert!(wb.active_approval().is_some(), "a jump is not an answer");
+	assert_eq!(
+		wb.route_key(key(KeyCode::F(4), KeyModifiers::NONE)),
+		KeyRoute::Action(WorkbenchAction::OpenPicker)
+	);
 }

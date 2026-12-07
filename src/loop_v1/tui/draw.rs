@@ -125,6 +125,12 @@ impl InlineTui {
 					area.width,
 				));
 			}
+			if workbench.picker().open {
+				live_rows.extend(render_plain_lines_to_rows(
+					&workbench.picker_lines(area.width),
+					area.width,
+				));
+			}
 			if workbench.ops_open() {
 				live_rows.extend(render_plain_lines_to_rows(
 					&workbench.ops_lines(status, area.width),

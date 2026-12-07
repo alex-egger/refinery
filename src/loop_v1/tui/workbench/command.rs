@@ -5,7 +5,10 @@ use crate::loop_v1::{
 	tools::approval::ApprovalDecision,
 };
 
-use super::{CMD_PALETTE, CMD_TAB_NEW, CMD_TAB_NEXT, CMD_TAB_PREV, SessionId};
+use super::{
+	CMD_PALETTE, CMD_TAB_JUMP, CMD_TAB_NEW, CMD_TAB_NEXT, CMD_TAB_PICK, CMD_TAB_PREV,
+	SessionId,
+};
 
 /// Typed intent from workbench-specific keys / palette entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +23,10 @@ pub enum WorkbenchAction {
 	CloseTab(Option<SessionId>),
 	RenameTab(String),
 	Tabs,
+	/// The live list of tabs, with what each holds and has spent.
+	OpenPicker,
+	/// Switch to the tab whose call has waited longest.
+	JumpToWaiting,
 	/// The user's answer to a tool call that was waiting for it.
 	Approval {
 		session_id: SessionId,
@@ -48,6 +55,8 @@ impl WorkbenchAction {
 			Self::CloseTab(None) => Some("/tabclose".to_string()),
 			Self::RenameTab(title) => Some(format!("/tabrename {title}")),
 			Self::Tabs => Some("/tabs".to_string()),
+			Self::OpenPicker => Some(CMD_TAB_PICK.to_string()),
+			Self::JumpToWaiting => Some(CMD_TAB_JUMP.to_string()),
 			Self::Approval { .. } => None,
 			Self::Command(cmd) => Some(cmd.clone()),
 		}
@@ -73,6 +82,8 @@ pub fn palette_command(spec: &CommandSpec) -> PaletteCommand {
 		action: match spec.id {
 			CommandId::Palette => WorkbenchAction::OpenPalette,
 			CommandId::Ops => WorkbenchAction::ToggleOps,
+			CommandId::TabPick => WorkbenchAction::OpenPicker,
+			CommandId::TabJump => WorkbenchAction::JumpToWaiting,
 			_ => WorkbenchAction::Command(spec.name.to_string()),
 		},
 	}

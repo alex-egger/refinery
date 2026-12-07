@@ -1,5 +1,5 @@
-//! TUI workbench vertical slice: pure tab/session model, command palette, chrome builders,
-//! and bounded per-session transcript buffers.
+//! TUI workbench vertical slice: pure tab/session model, command palette, tab picker, chrome
+//! builders, and bounded per-session transcript buffers.
 //!
 //! Nothing in this module touches the terminal: all state transitions and line builders are
 //! pure functions of their inputs so they can be unit-tested without an inline viewport.
@@ -20,11 +20,13 @@ mod command;
 mod lines;
 mod ops;
 mod palette;
+mod picker;
 mod transcript;
 
 pub use command::WorkbenchAction;
 pub use ops::build_ops_drawer;
 pub use palette::{PaletteState, build_palette_lines};
+pub use picker::{PickerState, TabFacts, build_picker_lines};
 pub use transcript::TranscriptBuffer;
 
 use lines::{bounded_title, prev_char_boundary, title_from_prompt};
@@ -54,6 +56,8 @@ pub const CMD_TAB_FIRST: &str = "/tabfirst";
 pub const CMD_TAB_LAST: &str = "/tablast";
 pub const CMD_TAB_CLOSE: &str = "/tabclose";
 pub const CMD_TABS: &str = "/tabs";
+pub const CMD_TAB_PICK: &str = "/tabpick";
+pub const CMD_TAB_JUMP: &str = "/tabjump";
 
 /// A single workbench tab. Flags are maintained by the host as session state changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +114,9 @@ pub struct Workbench {
 	active_idx: usize,
 	next_id: SessionId,
 	palette: PaletteState,
+	picker: PickerState,
+	/// What the host knows about each tab beyond the strip's flags.
+	facts: HashMap<SessionId, TabFacts>,
 	ops_open: bool,
 	output_session: SessionId,
 	transcripts: HashMap<SessionId, TranscriptBuffer>,
@@ -136,6 +143,8 @@ impl Workbench {
 			active_idx: 0,
 			next_id: DEFAULT_SESSION_ID + 1,
 			palette: PaletteState::default(),
+			picker: PickerState::default(),
+			facts: HashMap::new(),
 			ops_open: false,
 			output_session: DEFAULT_SESSION_ID,
 			transcripts,
@@ -168,6 +177,35 @@ impl Workbench {
 			.find(|request| request.session_id == self.active_id())
 	}
 
+	/// Whether a call in this tab is waiting for the user.
+	pub fn is_waiting(&self, id: SessionId) -> bool {
+		self.approvals
+			.iter()
+			.any(|request| request.session_id == id)
+	}
+
+	/// The tab whose call has waited longest, and it is not the one on screen. There is nothing
+	/// to jump to when the only call waiting belongs to the tab already open.
+	pub fn waiting_elsewhere(&self) -> Option<SessionId> {
+		self.approvals
+			.iter()
+			.map(|request| request.session_id)
+			.find(|id| *id != self.active_id() && self.tabs.iter().any(|tab| tab.id == *id))
+	}
+
+	/// Record what the host knows about a tab. A tab that is gone keeps nothing.
+	pub fn set_facts(&mut self, id: SessionId, facts: TabFacts) -> bool {
+		if !self.tabs.iter().any(|tab| tab.id == id) {
+			return false;
+		}
+		self.facts.insert(id, facts);
+		true
+	}
+
+	pub fn facts(&self, id: SessionId) -> TabFacts {
+		self.facts.get(&id).copied().unwrap_or_default()
+	}
+
 	pub fn tabs(&self) -> &[Tab] {
 		&self.tabs
 	}
@@ -190,6 +228,10 @@ impl Workbench {
 
 	pub fn palette_mut(&mut self) -> &mut PaletteState {
 		&mut self.palette
+	}
+
+	pub fn picker(&self) -> &PickerState {
+		&self.picker
 	}
 
 	pub fn ops_open(&self) -> bool {
@@ -306,6 +348,7 @@ impl Workbench {
 		}
 		self.tabs.remove(idx);
 		self.transcripts.remove(&id);
+		self.facts.remove(&id);
 		if self.active_idx >= idx {
 			self.active_idx = self.active_idx.saturating_sub(1).min(self.tabs.len() - 1);
 		}
@@ -379,6 +422,9 @@ impl Workbench {
 		if self.palette.open {
 			return self.route_palette_key(key);
 		}
+		if self.picker.open {
+			return self.route_picker_key(key);
+		}
 		let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 		if key.modifiers.contains(KeyModifiers::ALT) {
 			return KeyRoute::Ignored;
@@ -389,7 +435,12 @@ impl Workbench {
 		if let Some(request) = self.active_approval().cloned() {
 			let global = matches!(
 				key.code,
-				KeyCode::F(2) | KeyCode::F(3) | KeyCode::Tab | KeyCode::BackTab
+				KeyCode::F(2)
+					| KeyCode::F(3)
+					| KeyCode::F(4)
+					| KeyCode::F(5)
+					| KeyCode::Tab
+					| KeyCode::BackTab
 			) || matches!(key.code, KeyCode::Char('t') if ctrl);
 			if !global {
 				return match key.code {
@@ -413,6 +464,8 @@ impl Workbench {
 		match key.code {
 			KeyCode::F(2) => KeyRoute::Action(WorkbenchAction::OpenPalette),
 			KeyCode::F(3) => KeyRoute::Action(WorkbenchAction::ToggleOps),
+			KeyCode::F(4) => KeyRoute::Action(WorkbenchAction::OpenPicker),
+			KeyCode::F(5) => KeyRoute::Action(WorkbenchAction::JumpToWaiting),
 			KeyCode::Char('t') if ctrl => KeyRoute::Action(WorkbenchAction::NewTab(None)),
 			KeyCode::Tab if ctrl => KeyRoute::Action(WorkbenchAction::NextTab),
 			KeyCode::BackTab => KeyRoute::Action(WorkbenchAction::PrevTab),
@@ -476,6 +529,49 @@ impl Workbench {
 		}
 	}
 
+	/// Open the picker on the tab that needs the user, or on the one on screen when none does.
+	fn open_picker(&mut self) {
+		self.palette.close();
+		self.picker.open = true;
+		let waiting = self
+			.waiting_elsewhere()
+			.and_then(|id| self.tabs.iter().position(|tab| tab.id == id));
+		self.picker.selection = waiting.unwrap_or(self.active_idx);
+	}
+
+	/// While the picker is open it takes every key: nothing reaches the composer, and nothing
+	/// answers a call that is waiting.
+	fn route_picker_key(&mut self, key: KeyEvent) -> KeyRoute {
+		let len = self.tabs.len();
+		let selection = self.picker.selection.min(len.saturating_sub(1));
+		match key.code {
+			KeyCode::Esc | KeyCode::F(4) => {
+				self.picker.open = false;
+				KeyRoute::Consumed
+			}
+			KeyCode::Up => {
+				self.picker.selection = if selection == 0 {
+					len.saturating_sub(1)
+				} else {
+					selection - 1
+				};
+				KeyRoute::Consumed
+			}
+			KeyCode::Down => {
+				self.picker.selection = if len == 0 { 0 } else { (selection + 1) % len };
+				KeyRoute::Consumed
+			}
+			KeyCode::Enter => {
+				let target = self.tabs.get(selection).map(|tab| tab.id);
+				self.picker.open = false;
+				KeyRoute::Action(
+					target.map_or(WorkbenchAction::None, WorkbenchAction::SelectTab),
+				)
+			}
+			_ => KeyRoute::Consumed,
+		}
+	}
+
 	/// Apply a workbench action to tab state. Returns a command string the host should forward
 	/// for actions that are ordinary slash commands (palette entries such as `/tasks`).
 	pub fn apply_action(&mut self, action: WorkbenchAction) -> Option<String> {
@@ -484,7 +580,18 @@ impl Workbench {
 			WorkbenchAction::Approval { .. } => None,
 			WorkbenchAction::None => None,
 			WorkbenchAction::OpenPalette => {
+				self.picker.open = false;
 				self.palette.open();
+				None
+			}
+			WorkbenchAction::OpenPicker => {
+				self.open_picker();
+				None
+			}
+			WorkbenchAction::JumpToWaiting => {
+				if let Some(id) = self.waiting_elsewhere() {
+					self.select(id);
+				}
 				None
 			}
 			WorkbenchAction::ToggleOps => {
@@ -565,6 +672,8 @@ impl Workbench {
 					"last" => WorkbenchAction::SelectTab(self.tab_at(usize::MAX)),
 					"close" => WorkbenchAction::CloseTab(arg.parse::<SessionId>().ok()),
 					"list" => WorkbenchAction::Tabs,
+					"pick" | "picker" => WorkbenchAction::OpenPicker,
+					"jump" | "wait" => WorkbenchAction::JumpToWaiting,
 					"rename" => WorkbenchAction::RenameTab(arg.to_string()),
 					"switch" | "select" => match arg.parse::<SessionId>() {
 						Ok(id) => WorkbenchAction::SelectTab(id),
@@ -590,6 +699,8 @@ impl Workbench {
 			},
 			"/tabrename" => WorkbenchAction::RenameTab(rest.to_string()),
 			CMD_TABS => WorkbenchAction::Tabs,
+			CMD_TAB_PICK => WorkbenchAction::OpenPicker,
+			CMD_TAB_JUMP => WorkbenchAction::JumpToWaiting,
 			_ => return false,
 		};
 		self.apply_action(action);
@@ -690,6 +801,11 @@ impl Workbench {
 	/// Build palette overlay lines (input, filtered commands, hints), each exactly `width`.
 	pub fn palette_lines(&self, width: u16) -> Vec<Line<'static>> {
 		build_palette_lines(&self.palette, width)
+	}
+
+	/// Build tab picker overlay lines, each exactly `width`.
+	pub fn picker_lines(&self, width: u16) -> Vec<Line<'static>> {
+		build_picker_lines(self, width)
 	}
 }
 

@@ -6,7 +6,7 @@ use ratatui::text::Line;
 
 use crate::{
 	Result,
-	loop_v1::tui::{InlineTui, SessionId, Verbosity},
+	loop_v1::tui::{InlineTui, SessionId, TabFacts, Verbosity, theme::format_tokens},
 };
 
 use super::{session, turns::SessionTurn};
@@ -57,6 +57,14 @@ pub(super) fn sync_tab_metadata(
 			.set_queued(state.id, state.queued_prompts.len());
 		tui.workbench_mut()
 			.set_draft(state.id, !state.composer.is_empty());
+		tui.workbench_mut().set_facts(
+			state.id,
+			TabFacts {
+				messages: state.messages.len(),
+				tokens: state.session_tokens,
+				cost: state.session_cost,
+			},
+		);
 	}
 }
 
@@ -66,23 +74,33 @@ pub(super) fn commit_tab_list(tui: &mut InlineTui) -> Result<()> {
 		.workbench()
 		.tabs()
 		.iter()
-		.map(|tab| {
+		.enumerate()
+		.map(|(idx, tab)| {
+			let facts = tui.workbench().facts(tab.id);
 			let marker = if tab.id == active { "*" } else { " " };
-			let running = if tab.running { " running" } else { "" };
-			let unread = if tab.unread > 0 {
-				format!(" · {} unread", tab.unread)
-			} else {
-				String::new()
-			};
-			Line::from(format!(
-				"{marker} #{} {}{} · {} queued · draft {}{unread}",
-				tab.id,
-				tab.title,
-				running,
-				tab.queued,
-				if tab.has_draft { "yes" } else { "no" },
-			))
+			let mut parts = vec![format!("#{}", tab.id), tab.title.clone()];
+			if tab.running {
+				parts.push("running".to_string());
+			}
+			if tui.workbench().is_waiting(tab.id) {
+				parts.push("waiting for you".to_string());
+			}
+			parts.push(format!("{} msgs", facts.messages));
+			parts.push(format!("{} tok", format_tokens(facts.tokens)));
+			parts.push(format!("${:.5}", facts.cost));
+			parts.push(format!("{} queued", tab.queued));
+			parts.push(format!(
+				"draft {}",
+				if tab.has_draft { "yes" } else { "no" }
+			));
+			if tab.unread > 0 {
+				parts.push(format!("{} unread", tab.unread));
+			}
+			Line::from(format!("{marker} {:>2}. {}", idx + 1, parts.join(" · ")))
 		})
 		.collect();
-	tui.commit_system_note("workbench tabs (/tab switch <id>)", lines)
+	tui.commit_system_note(
+		"workbench tabs (F4 picker · F5 jump · /tab switch <id>)",
+		lines,
+	)
 }
