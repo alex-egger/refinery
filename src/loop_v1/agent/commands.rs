@@ -528,9 +528,14 @@ pub(super) async fn handle_slash_command(
 		}
 
 		ParsedCommand::Unknown(other) => {
-			tui.commit_error(&format!(
-				"unknown command '{other}' — type `/help` for available commands"
-			))?;
+			let close = crate::loop_v1::command_table::suggest(other);
+			let hint = if close.is_empty() {
+				"type `/help` for available commands".to_string()
+			} else {
+				let names: Vec<&str> = close.iter().take(3).map(|spec| spec.name).collect();
+				format!("did you mean {}? `/help` lists them all", names.join(", "))
+			};
+			tui.commit_error(&format!("unknown command '{other}' — {hint}"))?;
 		}
 	}
 

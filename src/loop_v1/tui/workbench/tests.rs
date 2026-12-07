@@ -322,11 +322,15 @@ fn palette_filters_moves_and_selects() {
 		);
 	}
 	let matches = wb.palette().matches();
-	assert_eq!(matches.len(), 1);
-	assert_eq!(matches[0].command, "/convoy list");
+	assert_eq!(
+		matches.len(),
+		2,
+		"the convoy command, and the swarm one whose summary names convoys"
+	);
+	assert_eq!(matches[0].command, "/convoy");
 	assert_eq!(
 		wb.route_key(key(KeyCode::Enter, KeyModifiers::NONE)),
-		KeyRoute::Action(WorkbenchAction::Command("/convoy list".to_string()))
+		KeyRoute::Action(WorkbenchAction::Command("/convoy".to_string()))
 	);
 	assert!(!wb.palette().open);
 }

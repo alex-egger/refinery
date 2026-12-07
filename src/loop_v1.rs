@@ -30,6 +30,7 @@ pub mod bench;
 pub(crate) mod budget;
 pub(crate) mod catalog;
 pub(crate) mod clipboard;
+pub(crate) mod command_table;
 pub(crate) mod decide;
 pub(crate) use refinery_base::dotenv;
 pub(crate) mod image;
@@ -47,9 +48,9 @@ pub(crate) use refinery_base::paths;
 mod prompt_invariant;
 pub mod proofpatch;
 pub(crate) mod redteam;
-pub(crate) use tools::session;
 #[cfg(test)]
 mod skill_invariant;
+pub(crate) use tools::session;
 pub(crate) mod skills;
 
 pub(crate) mod swarm;
