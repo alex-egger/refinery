@@ -92,7 +92,7 @@ src/                            # the application (`refinery`): the agent, the t
     │   ├── chrome.rs + chrome/ # Input box borders, queued-prompt rows, the one status line, the tab rule
     │   ├── composer.rs + composer/ # Modal Vim (`Insert`/`Normal`/`Command`) + Readline multiline editor
     │   ├── deck.rs             # The status deck over the input box: what the agent is doing, and the context gauge
-    │   ├── mascot.rs           # Ember, the salamander on the window's top rule: a half-block sprite, her crest the status light
+    │   ├── mascot.rs           # The refinery on the window's top rule: a half-block sprite, its firebox the status light
     │   ├── render.rs + render/ # Live region rows, Markdown, JSON/`LINE#HASH` formatters, & cell row wrapping
     │   ├── scrollback.rs       # Transcript blocks (`commit_*`): prompt, tool call, result, note, footer
     │   ├── game.rs             # A wargame in the transcript: the turn's table, the ask for a ruling, the lines that open and close a game

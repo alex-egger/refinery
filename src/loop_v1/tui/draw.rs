@@ -99,7 +99,6 @@ impl InlineTui {
 			.sweep_at
 			.map(|at| at.elapsed().as_secs_f32() / SWEEP.as_secs_f32())
 			.filter(|progress| *progress < 1.0);
-		let mut caret = None;
 		self.terminal.draw(|frame| {
 			let area = frame.area();
 			frame.render_widget(Clear, area);
@@ -114,7 +113,6 @@ impl InlineTui {
 				area.width
 			};
 			let (raw_comp_lines, cur_x, cur_y) = composer.visual_lines(comp_inner_w, busy);
-			caret = Some((cur_x, comp_inner_w));
 
 			// Rows between the transcript and the input box: overlays first, then the live turn
 			// and any queued prompts. Only the latest of these fit once the frame is laid out.
@@ -180,7 +178,7 @@ impl InlineTui {
 
 			// Every row below is placed relative to `area.y`: the viewport starts wherever the
 			// cursor was, which is usually near the bottom of the terminal, not at row 0.
-			// 1. Header: Ember on a rule at the top-left of the window, the rule on to the edge,
+			// 1. Header: the refinery on a rule at the top-left of the window, the rule on to the edge,
 			// and the tabs standing on it, the active one on a lit piece of the rule.
 			let tab_line = (geo.header_h > 0)
 				.then(|| {
@@ -330,10 +328,6 @@ impl InlineTui {
 				Rect::new(area.x, area.bottom() - 1, area.width, 1),
 			);
 		})?;
-		// Ember's eye follows the caret from the next frame on.
-		if let Some((x, width)) = caret {
-			self.mascot.watch_caret(usize::from(x), usize::from(width));
-		}
 		Ok(())
 	}
 

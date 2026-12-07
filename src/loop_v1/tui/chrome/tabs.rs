@@ -13,7 +13,7 @@ use crate::loop_v1::tui::{
 
 use super::status::clip_spans_to_width;
 
-/// The tabs on Ember's rule: one row of labels, each a tab's number and name and what is going on
+/// The tabs on the refinery's rule: one row of labels, each a tab's number and name and what is going on
 /// in it, and the piece of the rule under the active one, lit.
 pub(crate) struct TabLine {
 	/// The labels, one row, no wider than the room there is for them.
