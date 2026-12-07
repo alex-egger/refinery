@@ -227,6 +227,22 @@ impl AgentLoop {
 		})
 	}
 
+	/// Whether a vision model came to this machine or left it since the agent was built, and, if
+	/// so, the agent built again with the tools that follow: a picture is read only where there is
+	/// a vision model to read it, and a server that was started for one is stopped.
+	async fn models_moved(&mut self, seeing: &mut bool) -> bool {
+		let now = models::vision_here();
+		if now == *seeing {
+			return false;
+		}
+		if !now {
+			crate::loop_v1::vision::stop().await;
+		}
+		*seeing = now;
+		self.agent = build_with_live_prompt(&self.env, &self.active_model, &self.registry);
+		true
+	}
+
 	/// Each model of `wanted` that is not here fetched, with how far it has got sent to `fetches`,
 	/// and then the loop built.
 	async fn fetching_then_built(
@@ -390,6 +406,8 @@ impl AgentLoop {
 		set_approval_listener(true);
 		let mut pending_model_switch: Option<ModelSpec> = None;
 		let mut pending_mcp: Option<session::McpToggle> = None;
+		// Whether the agent was built with a vision model beside it, as it was built.
+		let mut seeing = models::vision_here();
 		let mut dirty = true;
 		let mut stream_dirty = false;
 		let mut completion = CompletionFeed::default();
@@ -413,6 +431,13 @@ impl AgentLoop {
 		let mut game_rx = crate::loop_v1::wargame::tabs::subscribe();
 
 		'session: loop {
+			// A model may have been put on this machine by a job, or taken off by a command: what
+			// the model is offered follows, and the agent is built again where that changed.
+			if self.models_moved(&mut seeing).await {
+				tool_names = self.registry.active_tool_names(&self.active_model);
+				tool_names.sort();
+				dirty = true;
+			}
 			if let Some(toggle) = pending_mcp.take() {
 				let (title, working, result) = match toggle {
 					session::McpToggle::On(target) => (
@@ -878,6 +903,8 @@ impl AgentLoop {
 		let _ =
 			crate::loop_v1::swarm::delegate::shutdown_subagents(Duration::from_secs(2)).await;
 		let _ = self.registry.shutdown().await;
+		// The vision model's server, if this session started one.
+		crate::loop_v1::vision::stop().await;
 
 		let message_count = sessions.iter().map(|state| state.messages.len()).sum();
 		let session_tokens = sessions.iter().map(|state| state.session_tokens).sum();

@@ -342,8 +342,6 @@ pub(super) async fn handle_command_input<'a>(
 				tui.commit_error("cannot edit: queue is empty")?;
 			}
 		}
-		// A model was taken off this machine; the tools that read one are offered afresh.
-		SlashOutcome::ModelsChanged => {}
 	}
 
 	Ok(SessionAction::Continue)

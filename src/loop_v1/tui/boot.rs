@@ -73,23 +73,13 @@ struct McpSlot {
 	state: McpSlotState,
 }
 
-#[derive(Debug, Clone)]
-enum ModelSlotState {
-	/// `done` of the `total` bytes of `file` are here.
-	Fetching {
-		file: String,
-		done: u64,
-		total: u64,
-	},
-	Failed {
-		why: String,
-	},
-}
-
+/// A model being fetched before the agent can start: `done` of the `total` bytes of `file`.
 #[derive(Debug, Clone)]
 struct ModelSlot {
 	model: String,
-	state: ModelSlotState,
+	file: String,
+	done: u64,
+	total: u64,
 }
 
 /// Live UI state for the splash shown while the agent initializes.
@@ -163,37 +153,24 @@ impl BootState {
 
 	/// A model is being fetched before the agent can start: `done` of the `total` bytes of `file`.
 	pub fn fetching(&mut self, model: &str, file: &str, done: u64, total: u64) {
-		let state = ModelSlotState::Fetching {
-			file: file.to_string(),
-			done,
-			total,
-		};
-		match self.model_slots.iter_mut().find(|s| s.model == model) {
-			Some(slot) => slot.state = state,
+		match self.model_slots.iter_mut().find(|slot| slot.model == model) {
+			Some(slot) => {
+				slot.file = file.to_string();
+				slot.done = done;
+				slot.total = total;
+			}
 			None => self.model_slots.push(ModelSlot {
 				model: model.to_string(),
-				state,
+				file: file.to_string(),
+				done,
+				total,
 			}),
 		}
 	}
 
-	/// The model is here: its line says so and then leaves.
+	/// The model is here: its line leaves the splash.
 	pub fn fetched(&mut self, model: &str) {
 		self.model_slots.retain(|slot| slot.model != model);
-	}
-
-	/// It could not be fetched: the line says why.
-	pub fn failed(&mut self, model: &str, why: &str) {
-		let state = ModelSlotState::Failed {
-			why: why.to_string(),
-		};
-		match self.model_slots.iter_mut().find(|s| s.model == model) {
-			Some(slot) => slot.state = state,
-			None => self.model_slots.push(ModelSlot {
-				model: model.to_string(),
-				state,
-			}),
-		}
 	}
 
 	/// Mark the backend `AgentLoop` initialization future as finished.
@@ -343,20 +320,12 @@ impl BootState {
 			// bar is not moved by a download; the row tells that story on its own.
 			let max_w = usize::from(area_width).min(usize::from(WORDMARK_WIDTH));
 			for slot in &self.model_slots {
-				let (icon, color, name, detail, timing) = match &slot.state {
-					ModelSlotState::Fetching { file, done, total } => (
-						spinner,
-						BRAND_CYAN,
-						format!("{} :: {}", slot.model, file),
-						format!("{} of {}", human_size(*done), human_size(*total)),
-						Some(format!("{}%", fetch_percent(*done, *total))),
-					),
-					ModelSlotState::Failed { why } => {
-						("▲", ACCENT_WARN, slot.model.clone(), why.clone(), None)
-					}
-				};
+				let name = format!("{} :: {}", slot.model, slot.file);
+				let detail =
+					format!("{} of {}", human_size(slot.done), human_size(slot.total));
+				let percent = Some(format!("{}%", fetch_percent(slot.done, slot.total)));
 				let spans = clipped_to_width(
-					status_item_spans(icon, color, &name, &detail, timing),
+					status_item_spans(spinner, BRAND_CYAN, &name, &detail, percent),
 					max_w,
 				);
 				lines.push(Line::from(spans));
@@ -448,20 +417,14 @@ impl BootState {
 		// A download is one more segment of the status line here; there is no room for a row of
 		// its own.
 		for slot in &self.model_slots {
-			let (segment, color) = match &slot.state {
-				ModelSlotState::Fetching { done, total, .. } => (
-					format!(
-						" · fetching {} · {}%",
-						slot.model,
-						fetch_percent(*done, *total)
-					),
-					TEXT_MUTED,
-				),
-				ModelSlotState::Failed { .. } => (format!(" · ▲ {}", slot.model), ACCENT_WARN),
-			};
+			let segment = format!(
+				" · fetching {} · {}%",
+				slot.model,
+				fetch_percent(slot.done, slot.total)
+			);
 			if let Some(line) = lines.first_mut() {
 				line.spans
-					.push(Span::styled(segment, Style::default().fg(color)));
+					.push(Span::styled(segment, Style::default().fg(TEXT_MUTED)));
 			}
 		}
 
@@ -785,16 +748,44 @@ mod tests {
 	}
 
 	#[test]
-	fn failed_shows_the_reason_in_the_warning_colour() {
+	fn a_second_model_gets_a_row_of_its_own_and_moves_on_as_bytes_come() {
 		let mut boot = splash_fetching();
-		boot.failed("lfm2.5-vl-450m", "the checksum did not match");
-		let lines = boot.render_lines(100, 18, 3, Duration::from_millis(1600));
-		let row = lines
+		boot.fetching(
+			"lfm2.5-1.2b-instruct",
+			"LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+			0,
+			730_895_168,
+		);
+		boot.fetching(
+			"lfm2.5-vl-450m",
+			"tokenizer.json",
+			900_000_000,
+			897_484_568 + 100,
+		);
+		let lines: Vec<String> = boot
+			.render_lines(100, 18, 3, Duration::from_millis(1600))
 			.iter()
-			.find(|l| l.to_string().contains("the checksum did not match"))
-			.expect("the failure is on the splash");
-		assert!(row.to_string().contains("▲"));
-		assert!(row.spans.iter().any(|s| s.style.fg == Some(ACCENT_WARN)));
+			.map(Line::to_string)
+			.collect();
+		assert!(
+			lines
+				.iter()
+				.any(|l| l.contains("lfm2.5-1.2b-instruct :: LFM2.5-1.2B-Instruct"))
+		);
+		// The same model keeps one row, which now tells of the file it is on.
+		assert_eq!(
+			lines
+				.iter()
+				.filter(|l| l.contains("lfm2.5-vl-450m ::"))
+				.count(),
+			1
+		);
+		assert!(
+			lines
+				.iter()
+				.any(|l| l.contains("lfm2.5-vl-450m :: tokenizer.json")),
+			"{lines:?}"
+		);
 	}
 
 	#[test]

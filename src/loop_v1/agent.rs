@@ -127,6 +127,14 @@ pub struct AgentLoop {
 	local_server: Option<LocalServer>,
 }
 
+impl Drop for AgentLoop {
+	fn drop(&mut self) {
+		// A session that ends on an error goes by no tail that stops the vision model's server
+		// in order; this ends it on the way out, wherever the session ends.
+		crate::loop_v1::vision::let_go();
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	#[test]
