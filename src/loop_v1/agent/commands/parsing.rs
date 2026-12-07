@@ -17,6 +17,8 @@ pub(in crate::loop_v1::agent) enum SlashOutcome {
 	OffMcp(String),
 	Steer(String),
 	QueueEdit,
+	/// A model was taken off this machine: the tools that read it are offered afresh.
+	ModelsChanged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +27,7 @@ pub(in crate::loop_v1::agent) enum ParsedCommand<'a> {
 	Help,
 	Verbosity(&'a str),
 	Model(&'a str),
+	Models(&'a str),
 	Tools,
 	Skills,
 	Memory(&'a str),
@@ -67,6 +70,7 @@ fn parsed(id: CommandId, arg: &str) -> Option<ParsedCommand<'_>> {
 		CommandId::Help => ParsedCommand::Help,
 		CommandId::Verbosity => ParsedCommand::Verbosity(arg),
 		CommandId::Model => ParsedCommand::Model(arg),
+		CommandId::Models => ParsedCommand::Models(arg),
 		CommandId::Tools => ParsedCommand::Tools,
 		CommandId::Skills => ParsedCommand::Skills,
 		CommandId::Memory => ParsedCommand::Memory(arg),

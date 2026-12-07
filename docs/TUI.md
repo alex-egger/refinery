@@ -68,6 +68,15 @@ model), and a note under the card says so. The card's tool line counts what the 
 actually call, not everything that is mounted. That model reads text only, so `/paste` keeps
 nothing with a prompt on it.
 
+`/models` lists the three models this machine can run — the chat model, the vision model that reads
+pictures for it, and the one `image_gen` draws with — a line each, lit when the model is here and
+saying how much came down when it is half fetched. `/models install <id>` puts one on: the download
+runs in the background, and the deck over the input box says how far it has got. A model is kept
+only when every file of it is what its release pinned it to, and one that was cut short goes on
+again from where it stopped. `/models remove <id>` takes one off. The chat model stays while the
+session runs on it — start refinery with a key to take it off — and a model that was chosen comes
+back without asking if it ever goes missing.
+
 Outside a git repository, a note says that convoys, worktrees and the Refinery are off. The
 `/convoy`, `/refinery`, `/worktrees`, `/swarm`, `/escalations` and `/proofpatch` commands answer that
 they need a repository, and the tools behind them are not offered to the model.
@@ -234,6 +243,7 @@ show.
 | :--- | :--- | :--- |
 | `/help` (`/h`, `/?`) | `:h`, `:help` | Show commands and Vim/Readline keybindings |
 | `/model [<id>]` | `:m`, `:model` | List the models this key can reach (`kimi`, `glm`, `cheap` on a compatible endpoint), or switch live |
+| `/models [install\|remove <id>]` | — | The models this machine can run: which are here, putting one on, taking one off |
 | `/v [verbose\|full\|compact]` | `:v` | Cycle or set reasoning & tool output verbosity |
 | `/tools` | `:tools`, `:ls` | List connected MCP servers (with counts) and all registered tools |
 | `/permissions [allow\|ask\|block] [tool\|reads\|writes\|runs\|network\|all]`, `/permissions reset` | — | Which tools ask before they run, by class; answer up front for one tool or a whole class, for the rest of the run |
