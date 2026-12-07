@@ -259,13 +259,19 @@ pub(crate) async fn install_in(
 	fetch_files_in(dir, model, model.files, &mut { tell }).await
 }
 
-/// The model on this machine, in its place under the cache.
+/// The model on this machine, in its place under the cache. Which models are here is read again
+/// afterwards: the tools the model is offered follow it.
 pub(crate) async fn install(
 	model: &'static Model,
 	tell: impl FnMut(Progress) + Send,
 ) -> Result<(), String> {
 	let cache = cache_dir().ok_or_else(no_home)?;
-	install_in(&dir_in(&cache, model), model, &cache.join("hf"), tell).await
+	let installed = install_in(&dir_in(&cache, model), model, &cache.join("hf"), &mut {
+		tell
+	})
+	.await;
+	refresh();
+	installed
 }
 
 /// Each of `files` fetched into `dir` unless it is there already.
