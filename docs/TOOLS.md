@@ -1,7 +1,11 @@
 # Native tool suite and the LINE#HASH protocol
 
-Seventy-six native tools are mounted in the root registry, a tool a file or a directory under
-`crates/tools/src/`, and the module doc of the tools crate's `lib.rs` lists them by module. Mounting is not
+Seventy-six native tools are mounted in the root registry. Sixty-one of them are the tools
+crate's, a tool a file or a directory under `crates/tools/src/`, and the module doc of the crate's
+`lib.rs` lists them by module. Seven are the memory crate's: `recall`, `remember`,
+`source_search`, `source_open` and the three dossier tools. The other eight are the application's,
+each beside what it drives: the swarm's own four, the decision tool, the two image tools, and the
+skill tool. Mounting is not
 exposure: the active profile narrows what a session's model sees, and the model on this machine
 keeps its seven.
 

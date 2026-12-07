@@ -129,7 +129,7 @@ crates/base/                    # refinery-base: paths, keys, configuration, bui
     ├── tool_class.rs           # What each tool does to a workspace: its class (it reads, it changes files, it runs commands) and its verb
     └── roles.rs + roles/       # The role table: the specialists (`specialists.rs`), the launch parsing (`role_launch.rs`), the types (`types.rs`)
 
-crates/memory/                  # refinery-memory: the notes, the ledger, the sources, and the migrations
+crates/memory/                  # refinery-memory: the notes, the ledger, the sources, the migrations, and the seven tools the model works them with
 ├── migrations/                 # The seven SQL files that make the tables, applied when the file opens
 └── src/
     ├── lib.rs                  # Crate root: the store, and `MIGRATOR`, the one migrator
@@ -145,7 +145,7 @@ crates/memory/                  # refinery-memory: the notes, the ledger, the so
     ├── tools.rs                # `recall` and `remember`: the model's side of the notes
     └── source_tools.rs         # `source_search` and `source_open`: the model's side of the sources
 
-crates/tools/                   # refinery-tools: the tools, the approval broker, the permission hook
+crates/tools/                   # refinery-tools: sixty-one of the native tools, the approval broker, the permission hook
 └── src/
     ├── lib.rs                  # The tool suite's root: the module list, and what the tools that reach the web share
     ├── workspace.rs + workspace/ # The canonical workspace: `anchors.rs` (`LINE#HASH`), `resolve.rs` (sandboxing, secret-path policy), `io.rs`, `glob.rs`, `scope.rs`, `policy.rs` (a task's tool policy), `context.rs`, `layout.rs` + `repo.rs` (the repository and its worktrees), `git.rs`, `verify.rs`, `target_dir.rs`

@@ -58,8 +58,8 @@ system prompt + tool schemas: 13035 tokens (fixed, not timed: the prompt 3005, 3
 ```
 
 Machine: AMD Ryzen AI 9 HX 370 w/ Radeon 890M, 12 cores / 24 threads, Linux x86_64,
-rustc 1.100.1. The largest file at the time was
-`src/loop_v1/tools/delegate/tests.rs` (1,963 lines), which `read_file`, `file_outline`,
+rustc 1.100.1. The largest file was and is the delegate tests, today at
+`src/loop_v1/swarm/delegate/tests.rs` (1,963 lines), which `read_file`, `file_outline`,
 and `diff` pick up.
 
 Read together: every tool call costs the harness under a millisecond. The rows above a
