@@ -3,7 +3,8 @@
 //!
 //! The engine (some tens of megabytes) and the model (2.6 GB) are fetched from their releases the
 //! first time an image is drawn, each checked against the checksum its release reports, and kept
-//! under `~/.cache/refinery/image`.
+//! under `~/.cache/refinery/image`. The model's files are pinned in [`crate::loop_v1::models`],
+//! where `/models` can put them here before the first image.
 
 use std::{
 	path::{Path, PathBuf},
@@ -15,6 +16,7 @@ use std::{
 use tokio::process::Command;
 
 use super::{fetch, note, zip};
+use crate::loop_v1::models;
 
 /// What the model is called in its release notes, and on screen.
 pub(crate) const MODEL: &str = "sd-turbo";
@@ -71,34 +73,6 @@ const PLATFORM: &str = if cfg!(all(target_arch = "x86_64", target_os = "linux"))
 /// Whether an engine can be had for this platform at all.
 pub(crate) const SUPPORTED: bool = ENGINE.is_some();
 
-/// The model on Hugging Face, at the one commit these checksums are of. It has a licence of its
-/// own, free to use for research and most other ends; for commercial use, see
-/// <https://stability.ai/license>.
-const MODEL_REPO: &str = "https://huggingface.co/stabilityai/sd-turbo/resolve/b261bac6fd2cf515557d5d0707481eafa0485ec2";
-
-/// The three files the model is made of: where each is in the repository, where the engine looks
-/// for it (the diffusers layout), how long it is, and what it must hash to.
-const WEIGHTS: [(&str, &str, u64, &str); 3] = [
-	(
-		"unet/diffusion_pytorch_model.fp16.safetensors",
-		"unet/diffusion_pytorch_model.safetensors",
-		1_731_904_736,
-		"40ec400881e27d1376c7c95c5bd495f407b33756e80eb6365e301c33a07af6e5",
-	),
-	(
-		"vae/diffusion_pytorch_model.fp16.safetensors",
-		"vae/diffusion_pytorch_model.safetensors",
-		167_335_342,
-		"3e4c08995484ee61270175e9e7a072b66a6e4eeb5f0c266667fe1f45b90daf9a",
-	),
-	(
-		"text_encoder/model.fp16.safetensors",
-		"text_encoder/model.safetensors",
-		680_820_392,
-		"bc1827c465450322616f06dea41596eac7d493f4e95904dcb51f0fc745c4e13f",
-	),
-];
-
 /// Past this, more threads made a draw slower rather than faster.
 const MAX_THREADS: usize = 16;
 /// How long one draw gets. The first reads 2.6 GB of weights off the disk.
@@ -120,15 +94,11 @@ fn engine_dir() -> Option<PathBuf> {
 }
 
 fn model_dir() -> Option<PathBuf> {
-	cache_dir().map(|dir| dir.join("models").join(MODEL))
+	models::dir(models::by(models::Kind::Draw))
 }
 
 fn no_home() -> String {
 	"no home directory: the image engine and the model live in ~/.cache/refinery".to_string()
-}
-
-fn whole(path: &Path, bytes: u64) -> bool {
-	std::fs::metadata(path).is_ok_and(|meta| meta.len() == bytes)
 }
 
 /// How many bytes are left to fetch before the first image: nothing, once the engine and the
@@ -138,13 +108,9 @@ pub(crate) fn outstanding() -> u64 {
 		(Some((_, bytes, _)), Some(dir)) if !dir.join(BINARY).is_file() => bytes,
 		_ => 0,
 	};
-	let weights = WEIGHTS
-		.iter()
-		.filter(|(_, local, bytes, _)| {
-			!model_dir().is_some_and(|dir| whole(&dir.join(local), *bytes))
-		})
-		.map(|(_, _, bytes, _)| bytes)
-		.sum::<u64>();
+	let draw = models::by(models::Kind::Draw);
+	let weights =
+		model_dir().map_or_else(|| draw.bytes(), |dir| models::outstanding_in(&dir, draw));
 	engine + weights
 }
 
@@ -187,20 +153,21 @@ pub(crate) async fn ensure() -> Result<PathBuf, String> {
 		}
 	}
 	let model_dir = model_dir().ok_or_else(no_home)?;
-	for (from, local, bytes, checksum) in WEIGHTS {
-		let dest = model_dir.join(local);
-		if whole(&dest, bytes) {
+	for file in models::by(models::Kind::Draw).files {
+		let dest = model_dir.join(file.at);
+		if fetch::whole(&dest, file.bytes) {
 			continue;
 		}
 		note(format!(
-			"fetching {MODEL}: {from} ({} MB, once)",
-			bytes / 1_000_000
+			"fetching {MODEL}: {} ({} MB, once)",
+			file.at,
+			file.bytes / 1_000_000
 		));
 		fetch::to_file(
 			&fetch::Pinned {
-				url: &format!("{MODEL_REPO}/{from}"),
-				bytes,
-				sha256: checksum,
+				url: file.url,
+				bytes: file.bytes,
+				sha256: file.sha256,
 			},
 			&dest,
 		)
@@ -345,22 +312,22 @@ mod tests {
 			model_dir().unwrap(),
 			cache.join("image").join("models").join(MODEL)
 		);
-		for (_, local, bytes, checksum) in WEIGHTS {
-			assert_eq!(checksum.len(), 64, "{local}");
-			assert!(bytes > 1_000_000, "{local}");
-		}
-		// The model as it is published: 2.6 GB in three files.
-		let total: u64 = WEIGHTS.iter().map(|(_, _, bytes, _)| bytes).sum();
-		assert_eq!(total, 2_580_060_470);
+		// The model is the catalog's drawing model, as it is published: 2.6 GB in three files.
+		let draw = models::by(models::Kind::Draw);
+		assert_eq!(MODEL, draw.id);
+		assert_eq!(draw.files.len(), 3);
+		assert_eq!(draw.bytes(), 2_580_060_470);
+		assert!(
+			draw.files
+				.iter()
+				.all(|file| file.at.ends_with(".safetensors"))
+		);
 		if let Some((file, bytes, checksum)) = ENGINE {
 			assert_eq!(checksum.len(), 64);
 			assert!(bytes > 1_000_000);
 			assert!(file.ends_with(".zip"));
 		}
 		assert!(RELEASE.ends_with("master-906-2a4ebba"));
-		assert!(
-			MODEL_REPO.starts_with("https://huggingface.co/stabilityai/sd-turbo/resolve/")
-		);
 	}
 
 	#[test]
