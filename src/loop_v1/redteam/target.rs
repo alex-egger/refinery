@@ -204,7 +204,9 @@ mod tests {
 					.as_nanos()
 			));
 			std::fs::create_dir_all(&dir).expect("temp dir");
-			Self(dir)
+			// The system's own path for it, without Windows' verbatim prefix: a workspace is
+			// compared canonicalized.
+			Self(crate::loop_v1::paths::canonicalize(&dir).expect("temp dir"))
 		}
 
 		fn path(&self) -> &std::path::Path {
