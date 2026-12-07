@@ -26,9 +26,12 @@ fn tool_names_at(role: &str, depth: usize, max_depth: usize) -> Vec<String> {
 fn outside_a_git_repository_nothing_that_needs_git_is_offered() {
 	let kimi = ModelSpec::Kimi;
 	let swarm = SwarmConfig::default();
+	// No MCP tool reaches this root whatever another test has connected at the same moment: an
+	// empty selector would expose every tool in the shared catalog.
+	let no_mcp = ["none".to_string()];
 	for mode in [OrchestratorMode::Standard, OrchestratorMode::Mayor] {
-		let with_git = root_tools(mode, &swarm, &[], &kimi, true, true);
-		let without = root_tools(mode, &swarm, &[], &kimi, false, true);
+		let with_git = root_tools(mode, &swarm, &no_mcp, &kimi, true, true);
+		let without = root_tools(mode, &swarm, &no_mcp, &kimi, false, true);
 		let needed: Vec<&str> = GIT_REQUIRED_TOOL_NAMES
 			.iter()
 			.copied()
@@ -46,7 +49,7 @@ fn outside_a_git_repository_nothing_that_needs_git_is_offered() {
 	let local = root_tools(
 		OrchestratorMode::Standard,
 		&swarm,
-		&[],
+		&no_mcp,
 		&ModelSpec::Local,
 		true,
 		true,
@@ -57,7 +60,7 @@ fn outside_a_git_repository_nothing_that_needs_git_is_offered() {
 		root_tools(
 			OrchestratorMode::Standard,
 			&swarm,
-			&[],
+			&no_mcp,
 			&ModelSpec::Local,
 			false,
 			true
@@ -68,7 +71,7 @@ fn outside_a_git_repository_nothing_that_needs_git_is_offered() {
 	let none = root_tools(
 		OrchestratorMode::Standard,
 		&swarm,
-		&[],
+		&no_mcp,
 		&ModelSpec::Local,
 		true,
 		false,
