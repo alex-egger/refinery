@@ -21,7 +21,7 @@ call that waits ten minutes refuses itself.
 ![A grep call waiting for the user's answer, after two reads were allowed](../assets/permissions.png)
 
 A tool other than `shell` reads like this: `grep wants to search for:` over
-`path src/loop_v1 · pattern pub (async )?fn run`, then `y once · a always for grep · n or esc
+`path src · pattern pub (async )?fn run`, then `y once · a always for grep · n or esc
 refuse`. The summary is made of the call's arguments: a long value shows its first line, cut short,
 and a list of tasks shows what each one is. The deck under it says `waiting for you`, for how long
 the call has waited, and repeats the keys.

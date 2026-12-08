@@ -61,7 +61,7 @@ The Tool-Pack Compiler is a pure mapping from `(role, depth, max_depth, may_dele
 
 The compiler is deterministic: a lead denied delegation or at its depth ceiling falls to the
 read-only research pack, and a specialist always gets the pack built for it. The packs are
-compiled in `src/loop_v1/catalog/tool_pack.rs`, from the one list of specialists,
+compiled in `src/catalog/tool_pack.rs`, from the one list of specialists,
 `crates/base/src/roles/specialists.rs` — an entry a specialist names its variant, its names and
 aliases, its pack kind and its method, and that one list is where a specialist is registered
 once.

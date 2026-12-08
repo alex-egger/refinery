@@ -304,7 +304,7 @@ check in `cite.rs`, the watches in `watches.rs`, the matrix in `ach.rs`, the dos
 `dossier.rs`, and the decisions in `decisions.rs`. The tools that read and write it live in the
 tools crate: the library under `crates/tools/src/library.rs` and `library/`, the watch tool
 under `watch.rs` and `watch/`, the matrix tool under `ach.rs` and `ach/`. The shell half,
-`refinery memory`, is `src/loop_v1/memory_cli.rs`, in the application beside the other command
+`refinery memory`, is `src/memory_cli.rs`, in the application beside the other command
 lines. The red team is
-`src/loop_v1/redteam.rs` with its stances, target and job beside it; the decision job is
-`src/loop_v1/decide.rs`, and the `decide` tool in `src/loop_v1/decide/tool.rs`.
+`src/redteam.rs` with its stances, target and job beside it; the decision job is
+`src/decide.rs`, and the `decide` tool in `src/decide/tool.rs`.

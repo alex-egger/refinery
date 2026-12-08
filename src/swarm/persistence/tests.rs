@@ -1,0 +1,401 @@
+use std::{
+	fs,
+	path::{Path, PathBuf},
+	sync::Mutex,
+	thread,
+};
+
+use super::recovery::requeue_running_tasks;
+use super::{
+	ConvoyStore, SNAPSHOT_VERSION, initialize,
+	lock::{LOCK_FILE_NAME, acquire_repo_lock},
+	reset_for_tests,
+	schema::{SNAPSHOT_FILE_NAME, SnapshotFile, write_snapshot_atomic},
+};
+use crate::swarm::{
+	convoy::{
+		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, claim_ready_wave,
+		collect_refinery_candidates, create_convoy, current_convoy_task, get_convoy,
+		list_convoys, list_escalations, record_escalation, update_convoy_task,
+	},
+	worktree::{resolve_repo_layout, tests::init_temp_git_repo},
+};
+
+static TEST_SERIAL: Mutex<()> = Mutex::new(());
+
+struct TestRepo {
+	_dir: PathBuf,
+	common_dir: PathBuf,
+}
+
+impl TestRepo {
+	fn new() -> Self {
+		let (dir, _) = init_temp_git_repo(None);
+		let layout = resolve_repo_layout(&dir).expect("temp repo layout");
+		Self {
+			_dir: dir,
+			common_dir: layout.git_common_dir,
+		}
+	}
+
+	fn snapshot_path(&self) -> PathBuf {
+		self.common_dir.join("loop").join(SNAPSHOT_FILE_NAME)
+	}
+
+	fn lock_path(&self) -> PathBuf {
+		self.common_dir.join("loop").join(LOCK_FILE_NAME)
+	}
+}
+
+fn spec(id: &str) -> ConvoyTaskSpec {
+	ConvoyTaskSpec {
+		id: id.to_string(),
+		title: id.to_string(),
+		prompt: format!("do {id}"),
+		role: None,
+		depends_on: Vec::new(),
+		touch_paths: Vec::new(),
+		acceptance_filter: None,
+		model: None,
+		max_turns: None,
+		contract: None,
+		autonomy: None,
+		tool_policy: None,
+	}
+}
+
+#[test]
+fn roundtrip_preserves_state_and_advances_counters() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	reset_for_tests();
+	let repo = TestRepo::new();
+	let first = initialize(&repo.common_dir).expect("initial init");
+	assert!(first.fresh);
+	assert!(first.durable);
+	let convoy = create_convoy("First", "goal", vec![spec("one")]).expect("create");
+	assert_eq!(convoy.id, "convoy-1");
+	let escalation = record_escalation(
+		None,
+		Some(convoy.id.clone()),
+		Some("one".to_string()),
+		None,
+		"blocked".to_string(),
+		"details".to_string(),
+		vec![],
+	);
+	assert_eq!(escalation.id, 1);
+
+	reset_for_tests();
+	let report = initialize(&repo.common_dir).expect("restart");
+	assert!(!report.fresh);
+	assert_eq!(report.convoys, 1);
+	assert_eq!(report.escalations, 1);
+	assert_eq!(list_convoys()[0].id, "convoy-1");
+	assert_eq!(list_escalations(false)[0].id, 1);
+	assert_eq!(
+		create_convoy("Second", "goal", vec![spec("two")])
+			.expect("create after restart")
+			.id,
+		"convoy-2"
+	);
+	assert_eq!(
+		record_escalation(None, None, None, None, "b".into(), "d".into(), vec![]).id,
+		2
+	);
+	let saved = fs::read(repo.snapshot_path()).expect("snapshot bytes");
+	let parsed: SnapshotFile = serde_json::from_slice(&saved).expect("valid snapshot JSON");
+	assert_eq!(parsed.version, SNAPSHOT_VERSION);
+	assert_eq!(parsed.next_convoy_num, 3);
+	assert_eq!(parsed.next_escalation_id, 3);
+	reset_for_tests();
+}
+
+#[test]
+fn running_tasks_are_requeued_with_fenced_generation_and_history() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init");
+	let convoy = create_convoy("Worker", "goal", vec![spec("worker")]).expect("create");
+	let wave = claim_ready_wave(&convoy.id).expect("claim");
+	assert_eq!(wave[0].1.attempt, 1);
+	update_convoy_task(&convoy.id, "worker", |task| {
+		task.subagent_id = Some(7);
+		task.branch = Some("loop/task-old".to_string());
+		task.commit_sha = Some("deadbeef".to_string());
+		task.worktree_git_root = Some(PathBuf::from("/tmp/old-worktree"));
+		task.artifact_summary = Some("partial result".to_string());
+	});
+	let assignment = ConvoyAssignment {
+		convoy_id: convoy.id.clone(),
+		task_id: "worker".to_string(),
+		attempt: 1,
+	};
+
+	reset_for_tests();
+	let report = initialize(&repo.common_dir).expect("restart");
+	assert_eq!(report.requeued_running, 1);
+	let restored = get_convoy(&convoy.id).expect("restored convoy");
+	let task = restored.tasks.first().expect("task").clone();
+	let history = &restored.history;
+	assert_eq!(task.status, ConvoyTaskStatus::Pending);
+	assert_eq!(task.attempt, 2);
+	assert!(task.subagent_id.is_none());
+	assert!(task.branch.is_none());
+	assert!(task.commit_sha.is_none());
+	assert!(task.worktree_git_root.is_none());
+	assert!(task.artifact_summary.is_none());
+	assert!(task.prompt.contains("Restart Recovery"));
+	assert_eq!(history.len(), 1);
+	assert_eq!(history[0].attempt, 1);
+	assert_eq!(history[0].branch.as_deref(), Some("loop/task-old"));
+	assert_eq!(history[0].commit_sha.as_deref(), Some("deadbeef"));
+	assert_eq!(
+		history[0].worktree_git_root.as_deref(),
+		Some(Path::new("/tmp/old-worktree"))
+	);
+
+	assert_eq!(
+		current_convoy_task(&assignment.convoy_id, &assignment.task_id, 1, Some(7))
+			.unwrap_err()
+			.to_string(),
+		"stale attempt 1 (current attempt 2)"
+	);
+	assert_eq!(
+		claim_ready_wave(&convoy.id).expect("re-claim")[0].1.attempt,
+		3
+	);
+	reset_for_tests();
+}
+
+#[test]
+fn ready_for_refinery_and_other_states_survive_restart_unchanged() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init");
+	let convoy = create_convoy(
+		"Mixed",
+		"goal",
+		vec![spec("ready"), spec("failed"), spec("pending")],
+	)
+	.expect("create");
+	let wave = claim_ready_wave(&convoy.id).expect("claim");
+	assert_eq!(wave.len(), 3);
+	update_convoy_task(&convoy.id, "ready", |task| {
+		task.status = ConvoyTaskStatus::ReadyForRefinery;
+		task.branch = Some("loop/task-ready".to_string());
+		task.commit_sha = Some("cafebabe".to_string());
+		task.worktree_git_root = Some(PathBuf::from("/tmp/ready-wt"));
+	});
+	update_convoy_task(&convoy.id, "failed", |task| {
+		task.status = ConvoyTaskStatus::Failed;
+	});
+	update_convoy_task(&convoy.id, "pending", |task| {
+		task.status = ConvoyTaskStatus::Pending;
+	});
+
+	reset_for_tests();
+	let report = initialize(&repo.common_dir).expect("restart");
+	assert_eq!(report.requeued_running, 0);
+	assert_eq!(report.ready_for_refinery, 1);
+	assert_eq!(report.failed, 1);
+	assert_eq!(report.pending, 1);
+	let restored = get_convoy(&convoy.id).expect("convoy");
+	let ready = restored.tasks.iter().find(|t| t.id == "ready").unwrap();
+	assert_eq!(ready.status, ConvoyTaskStatus::ReadyForRefinery);
+	assert_eq!(ready.branch.as_deref(), Some("loop/task-ready"));
+	assert_eq!(ready.commit_sha.as_deref(), Some("cafebabe"));
+	assert_eq!(
+		ready.worktree_git_root.as_deref(),
+		Some(Path::new("/tmp/ready-wt"))
+	);
+	assert!(restored.history.is_empty());
+	assert_eq!(
+		restored
+			.tasks
+			.iter()
+			.find(|t| t.id == "failed")
+			.unwrap()
+			.status,
+		ConvoyTaskStatus::Failed
+	);
+	assert_eq!(
+		restored
+			.tasks
+			.iter()
+			.find(|t| t.id == "pending")
+			.unwrap()
+			.status,
+		ConvoyTaskStatus::Pending
+	);
+	assert_eq!(collect_refinery_candidates(Some(&convoy.id)).len(), 1);
+	reset_for_tests();
+}
+
+#[test]
+fn malformed_and_unsupported_snapshots_fail_without_overwrite() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init");
+	let path = repo.snapshot_path();
+
+	let corrupt = b"{ not valid json".to_vec();
+	fs::write(&path, &corrupt).expect("corrupt snapshot");
+	reset_for_tests();
+	let error = initialize(&repo.common_dir).expect_err("malformed snapshot rejected");
+	assert!(error.contains("malformed"), "{error}");
+	assert_eq!(fs::read(&path).expect("bytes"), corrupt);
+
+	let wrong_version = br#"{"version":99,"convoys":[],"escalations":[]}"#.to_vec();
+	fs::write(&path, &wrong_version).expect("wrong version");
+	reset_for_tests();
+	let error = initialize(&repo.common_dir).expect_err("version rejected");
+	assert!(error.contains("version"), "{error}");
+	assert_eq!(fs::read(&path).expect("bytes"), wrong_version);
+	reset_for_tests();
+}
+
+#[test]
+fn snapshot_writes_are_complete_and_temps_are_cleaned_up() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init");
+	let path = repo.snapshot_path();
+	let parent = path.parent().unwrap();
+
+	thread::scope(|scope| {
+		for i in 0..8 {
+			let snapshot = SnapshotFile {
+				version: SNAPSHOT_VERSION,
+				convoys: vec![
+					create_convoy("Threaded", "goal", vec![spec(&format!("t{i}"))])
+						.expect("create"),
+				],
+				escalations: Vec::new(),
+				next_convoy_num: i + 1,
+				next_escalation_id: 1,
+			};
+			let path = &path;
+			scope.spawn(move || write_snapshot_atomic(path, &snapshot).expect("atomic write"));
+		}
+	});
+	let bytes = fs::read(&path).expect("final snapshot");
+	serde_json::from_slice::<SnapshotFile>(&bytes).expect("complete JSON, no torn write");
+	assert!(
+		!fs::read_dir(parent)
+			.expect("read dir")
+			.filter_map(Result::ok)
+			.any(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+	);
+
+	let target_dir = parent.join("not-a-file");
+	fs::create_dir_all(&target_dir).expect("target dir");
+	assert!(
+		write_snapshot_atomic(&target_dir, &SnapshotFile::from(&ConvoyStore::default()))
+			.is_err()
+	);
+	assert!(
+		!fs::read_dir(parent)
+			.expect("read dir")
+			.filter_map(Result::ok)
+			.any(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+	);
+	reset_for_tests();
+}
+
+#[cfg(unix)]
+#[test]
+fn repo_lock_excludes_a_second_harness() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init holds lock");
+	let lock_path = repo.lock_path();
+	let result = thread::spawn(move || acquire_repo_lock(&lock_path).map(|_| ()))
+		.join()
+		.expect("lock thread");
+	let error = result.expect_err("second lock rejected");
+	assert!(error.contains("another refinery"), "{error}");
+	reset_for_tests();
+}
+
+#[test]
+fn snapshot_preserves_contract_autonomy_and_evidence_through_recovery() {
+	let value = serde_json::json!({
+		"version": SNAPSHOT_VERSION,
+		"convoys": [{
+			"id": "convoy-legacy",
+			"title": "Legacy",
+			"goal": "preserve additive state",
+			"created_at_secs": 1,
+			"tasks": [{
+				"id": "one",
+				"title": "One",
+				"prompt": "do work",
+				"role": "polecat",
+				"depends_on": [],
+				"touch_paths": [],
+				"acceptance_filter": null,
+				"model": null,
+				"max_turns": null,
+				"status": "running",
+				"subagent_id": 7,
+				"branch": "loop/task-old",
+				"commit_sha": "deadbeef",
+				"worktree_git_root": null,
+				"artifact_summary": null,
+				"refinery_retries": 0,
+				"contract": { "objective": "Land it", "acceptance": ["cargo check green"] },
+				"autonomy": { "max_depth": 2, "may_delegate": false, "max_turns": 9 },
+				"evidence": [{
+					"kind": "worker_report",
+					"convoy_id": "convoy-legacy",
+					"task_id": "one",
+					"attempt": 1,
+					"subagent_id": 7,
+					"branch": "loop/task-old",
+					"commit_sha": "deadbeef",
+					"detail": "seen before restart",
+					"recorded_at_secs": 11
+				}]
+			}]
+		}],
+		"escalations": [],
+		"next_convoy_num": 2,
+		"next_escalation_id": 1
+	});
+	let snapshot: SnapshotFile =
+		serde_json::from_value(value).expect("snapshot with additive fields");
+	assert_eq!(snapshot.version, SNAPSHOT_VERSION);
+	let mut store = ConvoyStore::from(snapshot);
+	let original = &store.convoys[0].tasks[0];
+	assert_eq!(
+		original.contract.as_ref().expect("contract").objective,
+		"Land it"
+	);
+	let envelope = original.autonomy.expect("autonomy");
+	assert_eq!(
+		(
+			envelope.max_depth,
+			envelope.may_delegate,
+			envelope.max_turns
+		),
+		(2, false, Some(9))
+	);
+	let evidence_before = original.evidence.clone();
+	assert_eq!(evidence_before.len(), 1);
+
+	assert_eq!(requeue_running_tasks(&mut store), 1);
+	let recovered = &store.convoys[0].tasks[0];
+	assert_eq!(recovered.status, ConvoyTaskStatus::Pending);
+	assert_eq!(recovered.attempt, 1);
+	assert_eq!(
+		recovered.contract.as_ref().expect("contract").objective,
+		"Land it"
+	);
+	assert_eq!(recovered.autonomy.expect("autonomy").max_depth, 2);
+	assert_eq!(recovered.evidence, evidence_before);
+}

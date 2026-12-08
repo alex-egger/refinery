@@ -182,16 +182,16 @@ mod tests {
 		let tasks = serde_json::json!({
 			"summary_only": true,
 			"tasks": [
-				{"prompt": "Map src/loop_v1/tui: list each module and what it owns", "role": "research"},
-				{"prompt": "Map src/loop_v1/swarm: the same, briefly", "role": "research"},
+				{"prompt": "Map src/tui: list each module and what it owns", "role": "research"},
+				{"prompt": "Map src/swarm: the same, briefly", "role": "research"},
 				{"path": "src/lib.rs", "hash": "abc"}
 			]
 		});
 		assert_eq!(
 			summary(&tasks.to_string()),
 			concat!(
-				"tasks 3: \"Map src/loop_v1/tui: list each module and w…\" · ",
-				"\"Map src/loop_v1/swarm: the same, briefly\" · \"src/lib.rs\"",
+				"tasks 3: \"Map src/tui: list each module and what it o…\" · ",
+				"\"Map src/swarm: the same, briefly\" · \"src/lib.rs\"",
 				" · summary_only true"
 			),
 			"the list leads, each record by what it is, and the rest follows"

@@ -52,29 +52,27 @@ crates/tools/                 # refinery-tools: the tools, the approval broker, 
 
 src/                          # the application (`refinery`)
 ├── main.rs                   # Binary entry (`ExitCode` error reporting)
-├── lib.rs                    # Crate root (`Result<T>`, `AnyError`, `loop_v1`)
+├── lib.rs                    # Crate root (`Result<T>`, `AnyError`); module declarations, re-exports, and the `memory` and `tools` aliases
 ├── system.md                 # Embedded self-improvement system prompt
 ├── mayor_system.md           # Mayor-mode orchestrator contract
-├── loop_v1.rs                # Module declarations and re-exports; `memory` and `tools` are aliases of the two crates
-└── loop_v1/
-    ├── agent.rs + agent/     # Tokio select! loop, concurrent tab turns, prompt queue, TUI frames, bounded shutdown; commands/, turn/, prune/, session.rs, verification.rs
-    ├── catalog.rs + catalog/ # The one list of the native tools: `root_set.rs`, `profiles.rs`, `tool_pack.rs` + `tool_pack/`, the running `ToolRegistry` in `tool_registry.rs`
-    ├── budget.rs + budget/   # Turn/token/USD budget hook, limits, notices (the configuration is the base's)
-    ├── mcp.rs + mcp/         # stdio MCP child-process hub and the shared tool catalog
-    ├── model.rs              # Model client construction and token/cost accounting
-    ├── local.rs              # The model on this machine
-    ├── image/                # `image_gen` (`generate.rs`) and `image_read` (`read.rs` + `read/`), the local and cloud engines, the pinned fetches
-    ├── headless.rs + headless/ # Short-lived CLI facade (`refinery swarm`) and split test suite
-    ├── skills.rs + skills/   # Skills: built-in, user, workspace; the index in the prompt and the `skill` tool
-    ├── prompt_invariant.rs   # The guard: a shipped prompt may only name tools its reader can call
-    ├── memory_cli.rs         # `refinery memory`: the notes, the ledger, the sources, from a shell
-    ├── decide.rs + decide/   # `/decide`: the draft, challenge and score leaves, the report, the slug; the `decide` tool is `decide/tool.rs`
-    ├── redteam.rs + redteam/ # `/redteam`: four stance leaves, a synthesis, the report and its card
-    ├── proofpatch.rs + proofpatch/ # ProofPatch contracts, CLI, evidence, contract benches
-    ├── loop_lab.rs + loop_lab/ # Loop Lab schema, fixtures, runner, comparator
-    ├── wargame.rs + wargame/ # The matrix game: scenario.rs, briefing.rs, engine/ (machine, ruling, side, white_cell, after_action), tabs.rs, tools.rs, log.rs, cli.rs
-    ├── swarm.rs + swarm/     # Public swarm surface: convoy/, delegate.rs + delegate/ (`delegate_task`), host_patch.rs (the root-only verified host commit), orchestrate*.rs + orchestrate/, persistence/, prompts.rs, refinery/, refinery_guards/, runtime/, task_packet.rs, tool_exposure.rs, escalate.rs, formulas.rs, witness.rs, worker_result.rs, worktree/, contract.rs, config.rs
-    └── tui.rs + tui/         # Inline viewport, boot animation, chrome, composer, render, state; game.rs (a game's tables, asks and closing lines)
+├── agent.rs + agent/         # Tokio select! loop, concurrent tab turns, prompt queue, TUI frames, bounded shutdown; commands/, turn/, prune/, session.rs, verification.rs
+├── catalog.rs + catalog/     # The one list of the native tools: `root_set.rs`, `profiles.rs`, `tool_pack.rs` + `tool_pack/`, the running `ToolRegistry` in `tool_registry.rs`
+├── budget.rs + budget/       # Turn/token/USD budget hook, limits, notices (the configuration is the base's)
+├── mcp.rs + mcp/             # stdio MCP child-process hub and the shared tool catalog
+├── model.rs                  # Model client construction and token/cost accounting
+├── local.rs                  # The model on this machine
+├── image/                    # `image_gen` (`generate.rs`) and `image_read` (`read.rs` + `read/`), the local and cloud engines, the pinned fetches
+├── headless.rs + headless/   # Short-lived CLI facade (`refinery swarm`) and split test suite
+├── skills.rs + skills/       # Skills: built-in, user, workspace; the index in the prompt and the `skill` tool
+├── prompt_invariant.rs       # The guard: a shipped prompt may only name tools its reader can call
+├── memory_cli.rs             # `refinery memory`: the notes, the ledger, the sources, from a shell
+├── decide.rs + decide/       # `/decide`: the draft, challenge and score leaves, the report, the slug; the `decide` tool is `decide/tool.rs`
+├── redteam.rs + redteam/     # `/redteam`: four stance leaves, a synthesis, the report and its card
+├── proofpatch.rs + proofpatch/  # ProofPatch contracts, CLI, evidence, contract benches
+├── loop_lab.rs + loop_lab/   # Loop Lab schema, fixtures, runner, comparator
+├── wargame.rs + wargame/     # The matrix game: scenario.rs, briefing.rs, engine/ (machine, ruling, side, white_cell, after_action), tabs.rs, tools.rs, log.rs, cli.rs
+├── swarm.rs + swarm/         # Public swarm surface: convoy/, delegate.rs + delegate/ (`delegate_task`), host_patch.rs (the root-only verified host commit), orchestrate*.rs + orchestrate/, persistence/, prompts.rs, refinery/, refinery_guards/, runtime/, task_packet.rs, tool_exposure.rs, escalate.rs, formulas.rs, witness.rs, worker_result.rs, worktree/, contract.rs, config.rs
+└── tui.rs + tui/             # Inline viewport, boot animation, chrome, composer, render, state; game.rs (a game's tables, asks and closing lines)
 ```
 
 Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.example`, `.gitignore`.
@@ -93,12 +91,12 @@ Operator-facing artifacts: `README.md`, `docs/SWARM_RUNBOOK.md`, `.env.toml.exam
    keep the JSON schema minimal, resolve every path via
    `tools::workspace::resolve_workspace_path`, and never read/write real credential files
    (`.env`, `.env.toml`, `config.json`, keys) through tools. A tool is one entry in
-   `src/loop_v1/catalog.rs` — the `native_tools!` list that `ROOT_NATIVE_TOOL_NAMES` and
+   `src/catalog.rs` — the `native_tools!` list that `ROOT_NATIVE_TOOL_NAMES` and
    `NATIVE_TOOL_COUNT` (currently **76**) are derived from, with the schema byte table, the root
    server's mount chain and the per-name mount in `tool_pack` all expanding the same list — plus
    a line for its class in the base crate's `tool_class.rs`, and the model ceilings in
-   `src/loop_v1/catalog/profiles.rs` if a profile should keep it. Then add its name to a pack in
-   `src/loop_v1/catalog/tool_pack.rs` if a role should have it.
+   `src/catalog/profiles.rs` if a profile should keep it. Then add its name to a pack in
+   `src/catalog/tool_pack.rs` if a role should have it.
 4. **Add focused tests** in a local `#[cfg(test)] mod tests` (or `tests_workflow.rs` for
    cross-tool behavior). Prefer temp directories with RAII cleanup over mutating the host.
    Offline unit tests must not require a live API key.

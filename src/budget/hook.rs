@@ -1,0 +1,514 @@
+//! `rig` lifecycle hook enforcing live turn, token, and USD spend budgets.
+
+use std::sync::Arc;
+
+use rig::{
+	agent::{
+		AgentHook, CompletionCallAction, CompletionCallEvent, DispatchAction, DispatchEvent,
+		HookContext, ModelTurnAction, ModelTurnFinished, OutcomeAction, OutcomeEvent,
+		RequestPatch, StepEventKind,
+	},
+	completion::Message,
+	effect::EffectKind,
+};
+use tokio::sync::mpsc;
+
+use crate::catalog::root_allowed_tool_names_for_model;
+
+use crate::{
+	agent::prune::{GLOBAL_COMPACTION, PruneOptions, prune_messages_in_place_with_options},
+	llm_retry::GLOBAL_RATE_PACER,
+	model::{ModelSpec, TurnUsageSummary},
+	swarm::{
+		OrchestratorMode, swarm_config_snapshot,
+		witness::{WitnessState, WitnessVerdict},
+	},
+};
+
+use super::{
+	accounting::{estimate_arc_history_tokens, step_usage},
+	config::SharedBudget,
+	limits::{BudgetStepEvent, SubagentRunLimits},
+	notify,
+};
+
+/// Per-run scratchpad state accumulated across a hooked run.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RunScratchState {
+	pub(crate) tokens_used: u64,
+	pub(crate) cost_usd: f64,
+	pub(crate) synthesis_dispatched: bool,
+	pub(crate) exhausted_reason: Option<String>,
+	pub(crate) pending_tail_notice: Option<String>,
+	pub(crate) witness: WitnessState,
+}
+
+enum HookScope {
+	Orchestrator {
+		model: ModelSpec,
+	},
+	Subagent {
+		limits: SubagentRunLimits,
+		steer_rx: Option<Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<String>>>>,
+		on_event: Option<Arc<dyn Fn(BudgetStepEvent) + Send + Sync>>,
+		active_tools: Option<Vec<String>>,
+	},
+}
+
+/// `rig` lifecycle hook enforcing dynamic turn, token, and USD spend budgets with
+/// cache-preserving final synthesis and mid-flight subagent steering.
+enum BudgetBinding {
+	/// Fixed ledger used by focused tests and explicitly scoped subagents.
+	Fixed(Arc<SharedBudget>),
+	/// Resolve the orchestrator's ledger at each hook boundary from its interactive session.
+	ActiveSession,
+}
+
+pub struct BudgetEnforcementHook {
+	binding: BudgetBinding,
+	scope: HookScope,
+}
+
+impl BudgetEnforcementHook {
+	/// Build an orchestrator hook with a fixed ledger, as a test does without a session.
+	#[cfg(test)]
+	pub(crate) fn orchestrator(shared: Arc<SharedBudget>) -> Self {
+		Self {
+			binding: BudgetBinding::Fixed(shared),
+			scope: HookScope::Orchestrator {
+				model: ModelSpec::default(),
+			},
+		}
+	}
+
+	/// Build the shared interactive agent's hook without capturing one tab's ledger.
+	#[cfg(test)]
+	pub fn orchestrator_active_session() -> Self {
+		Self::orchestrator_active_session_for_model(ModelSpec::default())
+	}
+
+	/// Build the shared interactive agent's hook with its model-specific schema ceiling.
+	pub fn orchestrator_active_session_for_model(model: ModelSpec) -> Self {
+		Self {
+			binding: BudgetBinding::ActiveSession,
+			scope: HookScope::Orchestrator { model },
+		}
+	}
+
+	fn shared(&self) -> Arc<SharedBudget> {
+		match &self.binding {
+			BudgetBinding::Fixed(shared) => Arc::clone(shared),
+			BudgetBinding::ActiveSession => super::active_budget(),
+		}
+	}
+
+	/// Build a subagent hook with explicit per-task limits, optional live steering channel,
+	/// and step telemetry callback.
+	pub fn subagent(
+		shared: Arc<SharedBudget>,
+		limits: SubagentRunLimits,
+		steer_rx: Option<Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<String>>>>,
+		on_event: Option<Arc<dyn Fn(BudgetStepEvent) + Send + Sync>>,
+	) -> Self {
+		Self {
+			binding: BudgetBinding::Fixed(shared),
+			scope: HookScope::Subagent {
+				limits,
+				steer_rx,
+				on_event,
+				active_tools: None,
+			},
+		}
+	}
+	/// Narrow the subagent hook to an explicit active tools list per turn.
+	pub fn with_active_tools(mut self, active_tools: Vec<String>) -> Self {
+		if let HookScope::Subagent {
+			active_tools: slot, ..
+		} = &mut self.scope
+		{
+			*slot = Some(active_tools);
+		}
+		self
+	}
+
+	pub(crate) fn effective_limits(
+		&self,
+	) -> (usize, Option<u64>, Option<f64>, Option<f64>, bool) {
+		let cfg = self.shared().snapshot();
+		match &self.scope {
+			HookScope::Orchestrator { .. } => (
+				cfg.max_turns,
+				cfg.max_turn_tokens,
+				cfg.max_turn_cost_usd,
+				cfg.max_session_cost_usd,
+				cfg.soft_landing,
+			),
+			HookScope::Subagent { limits, .. } => (
+				limits.max_turns,
+				limits.max_tokens.or(cfg.max_turn_tokens),
+				limits.max_cost_usd.or(cfg.max_turn_cost_usd),
+				cfg.max_session_cost_usd,
+				cfg.soft_landing,
+			),
+		}
+	}
+
+	async fn drain_steering_directives(&self) -> Vec<String> {
+		let HookScope::Subagent {
+			steer_rx: Some(rx), ..
+		} = &self.scope
+		else {
+			return Vec::new();
+		};
+		let mut guard = rx.lock().await;
+		let mut notes = Vec::new();
+		while let Ok(msg) = guard.try_recv() {
+			let trimmed = msg.trim();
+			if !trimmed.is_empty() {
+				notes.push(trimmed.to_string());
+			}
+		}
+		notes
+	}
+
+	fn emit_event(&self, ev: BudgetStepEvent) {
+		if let HookScope::Subagent {
+			on_event: Some(cb), ..
+		} = &self.scope
+		{
+			cb(ev);
+		}
+	}
+}
+
+impl AgentHook for BudgetEnforcementHook {
+	fn name(&self) -> Option<String> {
+		Some("loop_budget_enforcement".to_string())
+	}
+
+	fn observes(&self, kind: StepEventKind) -> bool {
+		matches!(
+			kind,
+			StepEventKind::CompletionDispatch | StepEventKind::ToolDispatch
+		)
+	}
+
+	async fn on_completion_call(
+		&self,
+		ctx: &HookContext,
+		event: CompletionCallEvent<'_>,
+	) -> CompletionCallAction {
+		let (max_turns, max_tokens, max_cost_usd, max_session_cost_usd, soft_landing) =
+			self.effective_limits();
+		let steered = if event.turn > 1 {
+			self.drain_steering_directives().await
+		} else {
+			Vec::new()
+		};
+
+		let session_spent_base = self.shared().session_cost_usd();
+		let is_orchestrator = matches!(self.scope, HookScope::Orchestrator { .. });
+
+		let decision = ctx.scratchpad().update(|state: &mut RunScratchState| {
+			if state.synthesis_dispatched {
+				let reason = state
+					.exhausted_reason
+					.clone()
+					.unwrap_or_else(|| "execution budget exhausted".to_string());
+				return Err(reason);
+			}
+
+			// For orchestrator runs, `shared.session_cost_usd()` is updated at end-of-turn,
+			// so live session spend during an active turn is `base + state.cost_usd`.
+			// Subagents record each step directly to `shared`.
+			let live_session_cost = if is_orchestrator {
+				session_spent_base + state.cost_usd
+			} else {
+				session_spent_base
+			};
+
+			if event.turn == 1
+				&& let Some(cap) = max_session_cost_usd
+				&& live_session_cost >= cap
+			{
+				return Err(notify::session_start_reason(live_session_cost, cap));
+			}
+
+			let triggered = if event.turn > max_turns {
+				Some(notify::turn_reason(max_turns))
+			} else if event.turn > 1
+				&& let Some(tok_cap) = max_tokens
+				&& state.tokens_used >= tok_cap
+			{
+				Some(notify::token_reason(state.tokens_used, tok_cap))
+			} else if event.turn > 1
+				&& let Some(cost_cap) = max_cost_usd
+				&& state.cost_usd >= cost_cap
+			{
+				Some(notify::turn_spend_reason(state.cost_usd, cost_cap))
+			} else if event.turn > 1
+				&& let Some(sess_cap) = max_session_cost_usd
+				&& live_session_cost >= sess_cap
+			{
+				Some(notify::session_spend_reason(live_session_cost, sess_cap))
+			} else {
+				None
+			};
+
+			if let Some(reason) = triggered {
+				state.exhausted_reason = Some(reason.clone());
+				if !soft_landing {
+					return Err(reason);
+				}
+				state.synthesis_dispatched = true;
+				state.pending_tail_notice = Some(notify::synthesis_notice(&reason, &steered));
+				return Ok(Some((reason, true)));
+			}
+
+			if !steered.is_empty() {
+				notify::append_notice(
+					&mut state.pending_tail_notice,
+					&notify::steering_directive_block(&steered),
+				);
+			}
+			Ok(None)
+		});
+
+		match decision {
+			Err(stop_reason) => {
+				if is_orchestrator {
+					self.shared().set_last_exhausted_note(stop_reason.clone());
+				}
+				self.emit_event(BudgetStepEvent::BudgetTriggered {
+					reason: stop_reason.clone(),
+					soft_landing: false,
+				});
+				CompletionCallAction::stop(stop_reason)
+			}
+			Ok(Some((reason, _))) => {
+				if is_orchestrator {
+					self.shared().set_last_exhausted_note(reason.clone());
+				}
+				self.emit_event(BudgetStepEvent::BudgetTriggered {
+					reason,
+					soft_landing: true,
+				});
+				let active = Vec::<String>::new();
+				self.shared().set_effective_active_tools(active.clone());
+				CompletionCallAction::patch(RequestPatch::new().active_tools(active))
+			}
+			Ok(None) => {
+				if let HookScope::Subagent {
+					active_tools: Some(tools),
+					..
+				} = &self.scope
+				{
+					self.shared().set_effective_active_tools(tools.clone());
+					return CompletionCallAction::patch(
+						RequestPatch::new().active_tools(tools.clone()),
+					);
+				}
+				if is_orchestrator {
+					let swarm_cfg = swarm_config_snapshot();
+					let root_mcp = crate::mcp::root_mcp_exposure();
+					let HookScope::Orchestrator { model } = &self.scope else {
+						unreachable!("orchestrator scope checked above")
+					};
+					let tools = root_allowed_tool_names_for_model(
+						swarm_cfg.mode,
+						&swarm_cfg,
+						&root_mcp,
+						model,
+					);
+					self.shared().set_effective_active_tools(tools.clone());
+					return CompletionCallAction::patch(
+						RequestPatch::new().active_tools(tools),
+					);
+				}
+				CompletionCallAction::continue_run()
+			}
+		}
+	}
+
+	async fn on_dispatch(
+		&self,
+		ctx: &HookContext,
+		event: DispatchEvent<'_>,
+	) -> DispatchAction {
+		if let EffectKind::ToolCall { name, .. } = event.kind {
+			if let HookScope::Subagent {
+				active_tools: Some(tools),
+				..
+			} = &self.scope
+				&& !tools.iter().any(|t| t == name)
+			{
+				return DispatchAction::skip(format!(
+					"Tool `{name}` is withheld by the subagent's tool policy."
+				));
+			}
+			if let HookScope::Orchestrator { model } = &self.scope {
+				let swarm_cfg = swarm_config_snapshot();
+				let root_mcp = crate::mcp::root_mcp_exposure();
+				let allowed = root_allowed_tool_names_for_model(
+					swarm_cfg.mode,
+					&swarm_cfg,
+					&root_mcp,
+					model,
+				);
+				if !allowed.iter().any(|t| t == name) {
+					if swarm_cfg.mode == OrchestratorMode::Mayor {
+						return DispatchAction::skip(format!(
+							"Tool `{name}` is withheld in Mayor mode — delegate edits and Cargo verification to Polecats via `swarm_orchestrate` or `delegate_task`."
+						));
+					} else {
+						return DispatchAction::skip(format!(
+							"Tool `{name}` is withheld by the active role/model tool policy."
+						));
+					}
+				}
+			}
+		}
+
+		let EffectKind::Completion { request, stream } = event.kind else {
+			return DispatchAction::proceed();
+		};
+
+		// Smooth parallel subagent completion bursts when a recent 429 armed the global pacer.
+		if matches!(self.scope, HookScope::Subagent { .. })
+			&& let Some(delay) = GLOBAL_RATE_PACER.required_pacing_delay()
+		{
+			tokio::time::sleep(delay).await;
+		}
+
+		let notice = ctx
+			.scratchpad()
+			.update(|state: &mut RunScratchState| state.pending_tail_notice.take());
+
+		let ccfg = GLOBAL_COMPACTION.snapshot();
+		let needs_context_relief =
+			estimate_arc_history_tokens(&request.chat_history) >= ccfg.intra_turn_prune_tokens;
+
+		if notice.is_some() || needs_context_relief {
+			let mut patched_req = (**request).clone();
+			if needs_context_relief {
+				let mut plain_msgs: Vec<Message> = patched_req
+					.chat_history
+					.iter()
+					.map(|m| (**m).clone())
+					.collect();
+				let mut opts = PruneOptions::from_config(&ccfg);
+				opts.keep_recent_tool_turns = opts.keep_recent_tool_turns.max(1);
+				let stats = prune_messages_in_place_with_options(&mut plain_msgs, &opts);
+				if !stats.is_empty() {
+					patched_req.chat_history = plain_msgs.into_iter().map(Arc::new).collect();
+				}
+			}
+			if let Some(tail_text) = notice {
+				patched_req
+					.chat_history
+					.push(Arc::new(Message::user(tail_text)));
+			}
+			return DispatchAction::patch(EffectKind::Completion {
+				request: Arc::new(patched_req),
+				stream: *stream,
+			});
+		}
+
+		DispatchAction::proceed()
+	}
+
+	async fn on_outcome(&self, ctx: &HookContext, event: OutcomeEvent<'_>) -> OutcomeAction {
+		if !matches!(self.scope, HookScope::Subagent { .. }) {
+			return OutcomeAction::proceed();
+		}
+		let Some(tool_name) = event.tool_name() else {
+			return OutcomeAction::proceed();
+		};
+		let raw_args = event.tool_args().unwrap_or("");
+
+		let (is_error, maybe_text) = match event.tool_result() {
+			Some(tr) => {
+				let err = tr.is_error();
+				let txt = tr
+					.clone()
+					.into_result()
+					.ok()
+					.and_then(|out| out.as_text().map(str::to_string));
+				(err, txt)
+			}
+			None => (event.outcome.is_err(), None),
+		};
+
+		if let Some(txt) = &maybe_text
+			&& (notify::is_escalation_signal(txt) || notify::is_final_report(txt))
+		{
+			return OutcomeAction::stop(txt.clone());
+		}
+
+		if swarm_config_snapshot().witness_enabled {
+			let verdict = ctx.scratchpad().update(|state: &mut RunScratchState| {
+				let v = state
+					.witness
+					.observe_tool_outcome(tool_name, raw_args, is_error);
+				if let WitnessVerdict::Nudge(ref msg) = v {
+					notify::append_notice(&mut state.pending_tail_notice, msg);
+				}
+				v
+			});
+
+			if let WitnessVerdict::Abort(reason) = verdict {
+				return OutcomeAction::stop(reason);
+			}
+		}
+
+		OutcomeAction::proceed()
+	}
+
+	async fn on_model_turn_finished(
+		&self,
+		ctx: &HookContext,
+		event: ModelTurnFinished<'_>,
+	) -> ModelTurnAction {
+		let summary = TurnUsageSummary::from_usage(&event.usage);
+		let (step_tokens, step_cost) = step_usage(&summary);
+
+		ctx.scratchpad().update(|state: &mut RunScratchState| {
+			state.tokens_used = state.tokens_used.saturating_add(step_tokens);
+			if step_cost.is_finite() && step_cost > 0.0 {
+				state.cost_usd += step_cost;
+			}
+		});
+
+		if matches!(self.scope, HookScope::Subagent { .. }) {
+			self.shared().record_spend(step_cost, step_tokens);
+			let (max_turns, _, _, _, _) = self.effective_limits();
+			self.emit_event(BudgetStepEvent::TurnFinished {
+				turn: event.turn,
+				max_turns,
+				usage: summary,
+			});
+		}
+
+		ModelTurnAction::continue_run()
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use std::sync::Arc;
+
+	use super::{BudgetEnforcementHook, SharedBudget};
+	use crate::session::{SessionScope, with_session_scope};
+
+	#[tokio::test]
+	async fn active_orchestrator_binding_uses_current_session_budget() {
+		let hook = BudgetEnforcementHook::orchestrator_active_session();
+		for id in [81, 82] {
+			let budget = Arc::new(SharedBudget::default());
+			let expected = Arc::clone(&budget);
+			let scope = SessionScope::interactive(id, budget);
+			let selected = with_session_scope(scope, async { hook.shared() }).await;
+			assert!(Arc::ptr_eq(&selected, &expected));
+		}
+	}
+}

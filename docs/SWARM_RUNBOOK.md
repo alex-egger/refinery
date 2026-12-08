@@ -139,7 +139,7 @@ Notes:
 
 ### Supervised Autonomous Operation (`/swarm scheduler`, `pause`, `resume`)
 
-Automatic wave dispatch and Refinery progression are event-driven—triggered by worker completion and Refinery completion events—and serialized per Convoy through an in-memory advancement lock (`src/loop_v1/swarm/runtime/scheduler.rs`).
+Automatic wave dispatch and Refinery progression are event-driven—triggered by worker completion and Refinery completion events—and serialized per Convoy through an in-memory advancement lock (`src/swarm/runtime/scheduler.rs`).
 
 - **Interface:**
   - TUI commands: `/swarm scheduler [ID]`, `/swarm pause <id>`, `/swarm resume <id>` (alias: `/swarm start <id>`).

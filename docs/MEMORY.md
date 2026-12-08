@@ -249,9 +249,9 @@ opens by the memory crate's one migrator, `MIGRATOR`. The notes are in
 citation check in `cite.rs`, the watches in `watches.rs`, the matrices in `ach.rs`, the dossier
 in `dossier.rs`, the decisions in `decisions.rs`, the games in `games.rs`, the tools for notes in
 `tools.rs` and for sources in `source_tools.rs` — all beside `notes.rs` under
-`crates/memory/src/`. The command line, `refinery memory`, is `src/loop_v1/memory_cli.rs` in the
+`crates/memory/src/`. The command line, `refinery memory`, is `src/memory_cli.rs` in the
 application, beside the other command lines; and `/memory` with `/usage` is in
-`src/loop_v1/agent/commands/memory.rs` and `/sources`, `/watch`, `/ach`, `/dossier`, `/redteam`,
+`src/agent/commands/memory.rs` and `/sources`, `/watch`, `/ach`, `/dossier`, `/redteam`,
 `/decide` and `/audit` beside it.
 
 No test opens the user's file. One that needs a store writes through `#[sqlx::test]` into its own
