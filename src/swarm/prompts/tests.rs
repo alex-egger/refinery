@@ -10,6 +10,35 @@ fn all_contracts() -> Vec<String> {
 	prompts
 }
 
+/// The table above is hand-written beside the one list, so a specialist added to the list
+/// without a row there would escape every check it makes. This walks the list itself instead, so
+/// a 41st specialist is held to the same contract as the first forty.
+#[test]
+fn every_specialist_in_the_one_list_carries_a_method_and_its_rules() {
+	let specialists: Vec<SwarmRole> = SwarmRole::EVERY
+		.iter()
+		.copied()
+		.filter(|role| role.is_specialist())
+		.collect();
+	assert_eq!(specialists.len(), 40, "the one list of specialists");
+	for role in specialists {
+		let prompt = subagent_role_preamble(role, 2, 4, true);
+		assert!(prompt.contains("# Method"), "{role:?} carries a method");
+		assert!(prompt.contains("escalate_blocker"), "{role:?}");
+		assert!(prompt.contains("`source_open`"), "{role:?}");
+		assert!(
+			prompt.contains("waits for the user's approval"),
+			"{role:?} is told its shell asks"
+		);
+		for absent in ["write_file", "delegate_task", "swarm_orchestrate"] {
+			assert!(
+				!prompt.contains(absent),
+				"{role:?} must not mention `{absent}`"
+			);
+		}
+	}
+}
+
 #[test]
 fn specialists_get_their_method_and_no_write_or_delegation_tools() {
 	for (role, method, first_tool) in [

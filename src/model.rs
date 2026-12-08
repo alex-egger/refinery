@@ -20,7 +20,7 @@ use rig::{
 
 use crate::{
 	budget::{BudgetEnforcementHook, ENGINE_HARD_MAX_TURNS},
-	dotenv::{Env, Provider},
+	dotenv::{CompletionRoute, Env, Provider},
 	local,
 	memory::LedgerHook,
 	tools::permissions::PermissionHook,
@@ -47,6 +47,10 @@ fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 			} else {
 				config.with_base_url(&env.base_url)
 			};
+			let config = match completion_route(env) {
+				Some(route) => config.with_route(route),
+				None => config,
+			};
 			config.client().completion(model_spec.as_str()).erase()
 		}
 		// The server on this machine is talked to on chat completions: it is the one route on
@@ -59,6 +63,54 @@ fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 			.completion(local::wire_model_id())
 			.erase(),
 	}
+}
+
+/// Which completion endpoint an OpenAI-shaped provider is talked to on, when the choice is not
+/// the dialect's own. The configuration names one outright; without a word, a server on this
+/// machine is talked to on chat completions — the one endpoint every OpenAI-shaped server
+/// serves — and a hosted gateway is left on the endpoint its API leads with.
+fn completion_route(env: &Env) -> Option<Route> {
+	match env.route {
+		Some(CompletionRoute::Chat) => Some(Route::Chat),
+		Some(CompletionRoute::Responses) => Some(Route::Responses),
+		None if on_this_machine(&env.base_url) => Some(Route::Chat),
+		None => None,
+	}
+}
+
+/// Whether `base_url` names a server on this machine: `localhost`, the loopback block, or a
+/// wildcard address. No hosted gateway answers there, so the address alone is enough to say the
+/// server is a bare one, which speaks chat completions and may not speak anything else.
+fn on_this_machine(base_url: &str) -> bool {
+	let rest = base_url
+		.split_once("://")
+		.map(|(_, rest)| rest)
+		.unwrap_or(base_url);
+	let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+	let host = authority
+		.rsplit_once('@')
+		.map(|(_, host)| host)
+		.unwrap_or(authority);
+	let host = if let Some(inside) = host.strip_prefix('[') {
+		inside
+			.split_once(']')
+			.map(|(host, _)| host)
+			.unwrap_or(inside)
+	} else {
+		host.rsplit_once(':').map(|(host, _)| host).unwrap_or(host)
+	};
+	let host = host.trim_end_matches('.');
+	if host == "localhost" || host == "::1" || host == "0.0.0.0" {
+		return true;
+	}
+	// The loopback block, and nothing that merely starts with its first octet: a name like
+	// `127.0.0.1.example.com` is somebody else's host.
+	let octets: Vec<&str> = host.split('.').collect();
+	octets.len() == 4
+		&& octets[0] == "127"
+		&& octets.iter().all(|octet| {
+			!octet.is_empty() && octet.chars().all(|digit| digit.is_ascii_digit())
+		})
 }
 
 /// Construct a configured orchestrator [`rig::Agent`] wired to active-session budget enforcement
@@ -125,4 +177,52 @@ where
 		.add_hook(hook)
 		.add_hook(LedgerHook::new(agent, model_spec))
 		.build()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_server_on_this_machine_is_talked_to_on_chat_completions() {
+		for base in [
+			"http://127.0.0.1:8000/v1",
+			"http://localhost:8080/v1",
+			"http://[::1]:8000/v1",
+			"http://127.0.0.1/v1",
+			"http://user:pw@127.0.0.1:8000/v1",
+			"http://127.0.0.2:8000/v1",
+		] {
+			assert!(on_this_machine(base), "{base}");
+		}
+		for base in [
+			"https://openrouter.ai/api/v1",
+			"https://api.openai.com/v1",
+			"https://127.0.0.1.example.com/v1",
+			"",
+		] {
+			assert!(!on_this_machine(base), "{base}");
+		}
+	}
+
+	#[test]
+	fn the_configuration_names_the_route_and_the_address_only_guesses_at_it() {
+		let mut env = Env::from_toml_str(
+			"personal = \"local\"\nor_url = \"https://openrouter.ai/api/v1\"",
+		)
+		.expect("a minimal configuration");
+		assert_eq!(
+			completion_route(&env),
+			None,
+			"a hosted gateway keeps the endpoint its API leads with"
+		);
+		env.base_url = "http://127.0.0.1:8000/v1".to_string();
+		assert_eq!(completion_route(&env), Some(Route::Chat));
+		env.route = Some(CompletionRoute::Responses);
+		assert_eq!(
+			completion_route(&env),
+			Some(Route::Responses),
+			"a word in the configuration wins over the address"
+		);
+	}
 }

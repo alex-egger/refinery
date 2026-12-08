@@ -10,7 +10,7 @@ use crate::{
 	tools::workspace::{resolve_workspace_write_path, workspace_root},
 	tui::{InlineTui, SessionId},
 	wargame::{
-		engine::GameEvent,
+		engine::{GameEvent, Spend},
 		log,
 		tabs::{self, NoticeKind, TabNotice},
 	},
@@ -104,6 +104,20 @@ pub(in crate::agent) fn render_notice(tui: &mut InlineTui, notice: TabNotice) ->
 				// A tab that handed its tables to the white cell has it take this one now.
 				tabs::spawn_auto(session);
 			}
+			GameEvent::RulingTaken {
+				turn,
+				move_id,
+				word,
+				reason,
+				left,
+			} => {
+				tui.commit_system_note(
+					&format!("wargame · turn {turn}"),
+					vec![crate::tui::game::ruling_taken_line(
+						move_id, word, &reason, left,
+					)],
+				)?;
+			}
 			GameEvent::Ruled { turn, moves } => {
 				tui.commit_system_note(
 					&format!("wargame · turn {turn} · ruled"),
@@ -115,6 +129,8 @@ pub(in crate::agent) fn render_notice(tui: &mut InlineTui, notice: TabNotice) ->
 				note,
 				turns_played,
 				cost_usd,
+				tokens_used,
+				cached_tokens,
 				written_to,
 				watches,
 			} => {
@@ -124,7 +140,11 @@ pub(in crate::agent) fn render_notice(tui: &mut InlineTui, notice: TabNotice) ->
 						&reason,
 						&note,
 						turns_played,
-						cost_usd,
+						Spend {
+							cost_usd,
+							tokens: tokens_used,
+							cached_tokens,
+						},
 						written_to.as_deref(),
 						watches,
 					),

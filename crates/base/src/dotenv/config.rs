@@ -119,20 +119,37 @@ impl Default for WatchConfig {
 	}
 }
 
-/// What a wargame runs to. A game spends on every turn and every side; the cap is what stops it,
-/// and the game says so when it stops there.
+/// What a wargame runs to. A game spends on every turn and every side; the caps are what stop
+/// it, and the game says so when it stops there.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct WargameConfig {
 	/// The most one game may spend, in dollars (`max_cost_usd` in `[wargame]`). A scenario may
 	/// name its own.
 	pub max_cost_usd: f64,
+	/// The most one game's leaves may read and write between them, in tokens (`max_tokens` in
+	/// `[wargame]`). A model on this machine reports no cost, so this is the cap that stops a
+	/// game played on one; a scenario may name its own.
+	pub max_tokens: Option<u64>,
 }
 
 impl Default for WargameConfig {
 	fn default() -> Self {
-		Self { max_cost_usd: 1.0 }
+		Self {
+			max_cost_usd: 1.0,
+			max_tokens: None,
+		}
 	}
+}
+
+/// Which OpenAI-shaped endpoint a provider is talked to on, when the configuration names one
+/// (`route` in a config file). Chat completions is the one endpoint every OpenAI-shaped server
+/// serves; `responses` is the flagship of OpenAI's own API, which a bare server may not answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CompletionRoute {
+	Chat,
+	Responses,
 }
 
 /// A key for each lookup that can use one. Every lookup works without its key and says which
@@ -267,6 +284,11 @@ pub struct Env {
 	/// Which API the key unlocks.
 	#[serde(default)]
 	pub provider: Provider,
+	/// Which completion endpoint an OpenAI-shaped provider is talked to on (`route` in a config
+	/// file). `None` leaves it to the address: a server on this machine is talked to on chat
+	/// completions, a hosted gateway on the endpoint its API leads with.
+	#[serde(default)]
+	pub route: Option<CompletionRoute>,
 	/// Startup model preset or custom model ID (`kimi`, `glm`, `cheap`, or `provider/model`).
 	#[serde(default)]
 	pub model: ModelSpec,

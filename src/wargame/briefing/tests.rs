@@ -84,6 +84,46 @@ fn a_side_is_handed_the_history_and_its_own_notes_alone() {
 	assert!(!prompt.contains("kept out of the table"), "{prompt}");
 }
 
+/// A side's prompt keeps the head it shares with that side's earlier turns: what changes
+/// from turn to turn comes last, so a serving engine's prefix cache keeps the situation and
+/// the table instead of reading them again every turn.
+#[test]
+fn a_prompt_keeps_its_head_from_turn_to_turn_and_puts_the_turn_last() {
+	let scenario = scenario();
+	let blue = &scenario.sides[0];
+	let first = side_prompt(&SidePrompt {
+		scenario: &scenario,
+		side: blue,
+		turn: 1,
+		history: "",
+		own_notes: "",
+	});
+	let second = side_prompt(&SidePrompt {
+		scenario: &scenario,
+		side: blue,
+		turn: 2,
+		history: "",
+		own_notes: "",
+	});
+	assert!(
+		first.starts_with("The situation:\n\nA strait and a convoy."),
+		"{first}"
+	);
+	// Everything up to the turn line is the same text in both turns.
+	let head = first
+		.split_once("\nThis is turn ")
+		.map(|(head, _)| head)
+		.expect("the turn line is there");
+	assert!(second.starts_with(head), "{second}");
+	assert!(first.contains("This is turn 1 of 2."), "{first}");
+	assert!(second.contains("This is turn 2 of 2."), "{second}");
+	// And the turn line follows what the side alone holds.
+	assert!(
+		first.find("This is turn 1 of 2.") > first.find("Your own brief"),
+		"{first}"
+	);
+}
+
 #[test]
 fn an_unruled_move_says_so_in_the_table() {
 	let table = moves_table(&[StoredMove {
@@ -97,4 +137,25 @@ fn an_unruled_move_says_so_in_the_table() {
 		ruling: String::new(),
 	}]);
 	assert!(table.contains("not yet ruled"), "{table}");
+}
+
+/// The block that names the sides is one shape in a prompt and one in a log, and neither
+/// carries a side's private brief.
+#[test]
+fn the_sides_block_names_each_side_and_its_givens_and_no_brief() {
+	let scenario = scenario();
+	let lines: Vec<SideLine<'_>> = scenario.sides.iter().map(SideLine::from).collect();
+	let plain = sides_block(&lines, false);
+	assert!(
+		plain.contains("- Bluefleet (`blue`): Move the convoy."),
+		"{plain}"
+	);
+	assert!(plain.contains("may argue with: Six escorts."), "{plain}");
+	assert!(plain.contains("may not: No mines."), "{plain}");
+	assert!(!plain.contains("short on hours"), "{plain}");
+	let markdown = sides_block(&lines, true);
+	assert!(
+		markdown.contains("- **Bluefleet** (`blue`) — Move the convoy."),
+		"{markdown}"
+	);
 }

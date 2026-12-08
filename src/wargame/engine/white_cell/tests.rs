@@ -41,7 +41,8 @@ fn handle(scenario: &Scenario) -> GameHandle {
 			scenario: scenario.clone(),
 			slug: "test".into(),
 			max_cost_usd: 1.0,
-			spent: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
+			max_tokens: None,
+			ledger: super::super::Ledger::default(),
 			watch_minutes: 15,
 		},
 		None,
@@ -75,7 +76,10 @@ impl SideRunner for Ruling {
 				.await;
 		}
 		side::SideOutcome {
-			cost_usd: 0.01,
+			spend: side::Spend {
+				cost_usd: 0.01,
+				..side::Spend::default()
+			},
 			note: String::new(),
 		}
 	}
@@ -118,6 +122,7 @@ async fn the_white_cell_rules_the_table_and_hands_the_rulings_over() {
 		&handle(&scenario),
 		&Ruling(vec![3, 4]),
 		None,
+		None,
 	)
 	.await
 	.expect("ruled");
@@ -137,6 +142,7 @@ async fn a_run_that_ends_short_is_tried_once_more_and_then_handed_back() {
 		&handle(&scenario),
 		&HalfRuled(vec![3, 4]),
 		None,
+		None,
 	)
 	.await
 	.expect_err("a twice-short white cell comes back to the user");
@@ -153,6 +159,7 @@ async fn a_table_with_nothing_pending_costs_nothing_and_rules_nothing() {
 		vec![],
 		&handle(&scenario),
 		&Ruling(vec![]),
+		None,
 		None,
 	)
 	.await
@@ -173,7 +180,16 @@ async fn the_prompt_holds_the_truth_the_sides_and_the_table_but_no_private_brief
 			side::SideOutcome::default()
 		}
 	}
-	let _ = run_white_cell(&scenario, &moves, &[3], slot, &Spy(seen.clone()), None).await;
+	let _ = run_white_cell(
+		&scenario,
+		&moves,
+		&[3],
+		slot,
+		&Spy(seen.clone()),
+		None,
+		None,
+	)
+	.await;
 	let said = seen.lock().unwrap().clone();
 	assert!(said.contains("The batteries are short."), "{said}");
 	assert!(said.contains("may not: No mines."), "{said}");

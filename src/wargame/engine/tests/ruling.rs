@@ -23,7 +23,7 @@ fn rulings_parse_and_refuse_with_the_line_named() {
 async fn a_game_whose_side_names_an_unknown_method_refuses() {
 	let mut seeded = scenario();
 	seeded.sides[0].skill = Some("not-a-method".into());
-	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
+	let (events, seen) = mpsc::unbounded_channel::<GameEvent>();
 	let error = play(
 		seed(seeded),
 		None,
@@ -35,4 +35,12 @@ async fn a_game_whose_side_names_an_unknown_method_refuses() {
 	.expect_err("refused");
 	assert!(error.contains("not-a-method"), "{error}");
 	assert!(error.contains("blue"), "{error}");
+	// A game that cannot begin still closes itself, so its tab is never left waiting at a
+	// table that is not coming.
+	let walked = seen_events(seen);
+	let GameEvent::Finished { reason, .. } = walked.last().expect("the close").clone() else {
+		panic!("the game closed itself: {:?}", walked.last());
+	};
+	assert!(reason.starts_with("stopped:"), "{reason}");
+	assert!(reason.contains("not-a-method"), "{reason}");
 }

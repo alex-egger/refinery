@@ -6,37 +6,31 @@ use std::sync::Arc;
 
 use rig::tool::RegisteredTool;
 
+use crate::memory::{Analysis, GameRow, Store};
 use crate::wargame::{
-	briefing::{SIDE_RULES, SIDE_TOOLS, moves_table},
+	briefing::{SIDE_RULES, SideLine, moves_table, sides_block},
 	tools::{AnalysisSlot, WriteAnalysis},
 };
-use crate::{
-	budget::SubagentRunLimits,
-	memory::{Analysis, GameRow, Store},
-};
 
-use super::side::{EndTool, SideRun, SideRunner};
-use super::{SIDE_MAX_TOKENS, SIDE_MAX_TURNS};
+use super::side::{EndTool, SideRun, SideRunner, Spend};
 
 /// The after-action leaf: one briefed run over the whole log that writes the analysis and the
 /// indicators through its `write_analysis` tool. `slot` is made by the caller, so a test can
-/// fill it with a fake runner; the leaf's answer never reaches a side.
+/// fill it with a fake runner; the leaf's answer never reaches a side. What the leaf spent comes
+/// back with the analysis, so the game's figure and its cap count it.
 pub(crate) async fn run_after_action<R: SideRunner>(
 	store: Arc<Store>,
 	game: &GameRow,
 	slot: AnalysisSlot,
 	runner: &R,
-) -> Result<Analysis, String> {
+	max_cost_usd: Option<f64>,
+	max_tokens: Option<u64>,
+) -> Result<(Analysis, Spend), String> {
 	let sides = store.game_sides(game.id).await.unwrap_or_default();
 	let moves = store.game_moves(game.id).await.unwrap_or_default();
 	let log = moves_table(&moves);
-	let mut who = String::new();
-	for side in &sides {
-		who.push_str(&format!(
-			"- {} (`{}`): {}\n  may argue with: {}\n  may not: {}\n",
-			side.name, side.side_id, side.objective, side.can, side.cannot,
-		));
-	}
+	let lines: Vec<SideLine<'_>> = sides.iter().map(SideLine::from).collect();
+	let who = sides_block(&lines, false);
 	let instructions = format!(
 		"You are the after-action leaf of the played matrix game `{}`. Read the log you are \
 		 handed and write what the game teaches: the decision points it turned on, the \
@@ -48,22 +42,17 @@ pub(crate) async fn run_after_action<R: SideRunner>(
 	let prompt = format!(
 		"The game `{}` (from `{}`, {} turns planned) has been played. Its sides:\n\n{}\n\
 		 The moves and the rulings:\n\n{log}\nWrite the analysis with `write_analysis`.",
-		game.title, game.slug, game.turns, who
+		game.title, game.slug, game.turns, who,
 	);
 	let tool = RegisteredTool::from_tool(WriteAnalysis { slot: slot.clone() });
-	let run = SideRun {
-		label: Cow::Borrowed("analyst"),
+	let run = SideRun::leaf(
+		Cow::Borrowed("analyst"),
 		instructions,
 		prompt,
-		model: None,
-		limits: SubagentRunLimits {
-			max_turns: SIDE_MAX_TURNS,
-			max_tokens: Some(SIDE_MAX_TOKENS),
-			max_cost_usd: None,
-		},
-		tools: SIDE_TOOLS.iter().map(|name| Cow::Borrowed(*name)).collect(),
-		end_tool: EndTool::Analysis { tool },
-	};
+		EndTool::Analysis { tool },
+	)
+	.with_cost_cap(max_cost_usd)
+	.with_token_cap(max_tokens);
 	let outcome = runner.run_side(run).await;
 	let analysis = slot
 		.0
@@ -80,6 +69,9 @@ pub(crate) async fn run_after_action<R: SideRunner>(
 				}
 			)
 		})?;
-	let _ = store.store_analysis(game.id, &analysis).await;
-	Ok(analysis)
+	store
+		.store_analysis(game.id, &analysis)
+		.await
+		.map_err(|error| format!("the analysis could not be kept ({error})"))?;
+	Ok((analysis, outcome.spend))
 }

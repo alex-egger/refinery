@@ -5,10 +5,16 @@
 //! earlier private notes. It sees nothing of another side's brief or notes, and never the ground
 //! truth: that is the referee's alone. Every set of side instructions carries the same rules,
 //! and the method its scenario names is put into them.
+//!
+//! This module is also where the game's shared vocabulary lives: how a side is named in a prompt
+//! or a log, and how a turn's moves are laid out as a table. The engine, the after-action leaf,
+//! the white cell and the log all read those from here, so a move reads the same way wherever it
+//! is shown.
 
-use crate::memory::StoredMove;
+use crate::memory::{StoredMove, StoredSide};
 use crate::swarm::FINAL_MARKER;
 use crate::wargame::scenario::{Scenario, Side};
+use crate::wargame::text::first_line_cut;
 
 /// The rules every side's instructions carry, whatever the scenario is.
 pub(crate) const SIDE_RULES: &str = "\
@@ -29,6 +35,9 @@ pub(crate) const SIDE_TOOLS: &[&str] = &[
 	"web_fetch",
 ];
 
+/// How much of a move's intent a table's row keeps. The whole of it sits under the table.
+pub(crate) const ROW_MAX: usize = 80;
+
 /// The instructions a side runs under: who it is, what it may argue with, the rules, and the
 /// method its scenario named, when it did. `method` is the body of that method, already read.
 pub(crate) fn side_instructions(
@@ -36,13 +45,12 @@ pub(crate) fn side_instructions(
 	side: &Side,
 	method: Option<&str>,
 ) -> String {
+	// What every side of one game shares comes first and what is this side's alone comes last,
+	// so a serving engine's prefix cache reads the rules, the shape of a turn and the method
+	// once for the whole table instead of once a side.
 	let mut out = format!(
-		"You are {}, the `{}` side of the matrix game `{}`.\n\n\
-		 Your objective: {}\n\
-		 You may argue with: {}\n\
-		 You may not argue with: {}\n\n\
-		 {SIDE_RULES}\n",
-		side.name, side.id, scenario.title, side.objective, side.can, side.cannot,
+		"These rules hold for every side of the matrix game `{}`:\n\n{SIDE_RULES}\n",
+		scenario.title,
 	);
 	out.push_str(
 		"\nYou end your turn by calling `make_move` once, with your intent, your argument, the \
@@ -54,6 +62,13 @@ pub(crate) fn side_instructions(
 		out.push_str("\n# The method your scenario names\n");
 		out.push_str(method);
 	}
+	out.push_str(&format!(
+		"\n# Your side\n\nYou are {}, the `{}` side.\n\
+		 Your objective: {}\n\
+		 You may argue with: {}\n\
+		 You may not argue with: {}\n",
+		side.name, side.id, side.objective, side.can, side.cannot,
+	));
 	out
 }
 
@@ -69,14 +84,11 @@ pub(crate) struct SidePrompt<'a> {
 }
 
 pub(crate) fn side_prompt(prompt: &SidePrompt<'_>) -> String {
-	let mut out = format!(
-		"Turn {} of {}. The situation:\n\n{}\n\n\
-		 Your own brief, which no other side sees:\n\n{}\n",
-		prompt.turn,
-		prompt.scenario.turns,
-		prompt.scenario.situation,
-		prompt.side.private_brief,
-	);
+	// The situation and the table are every side's to read, so they lead; what this side alone
+	// holds comes after them, and what changes from turn to turn comes last of all. A serving
+	// engine's prefix cache keeps the longest run of tokens a request shares with one it has
+	// already read, so a turn number in the first line would end that run at the first token.
+	let mut out = format!("The situation:\n\n{}\n", prompt.scenario.situation);
 	if prompt.history.is_empty() {
 		out.push_str("\nNo move has been made yet: yours opens the game.\n");
 	} else {
@@ -84,6 +96,10 @@ pub(crate) fn side_prompt(prompt: &SidePrompt<'_>) -> String {
 		out.push_str(prompt.history);
 		out.push('\n');
 	}
+	out.push_str(&format!(
+		"\nYour own brief, which no other side sees:\n\n{}\n",
+		prompt.side.private_brief,
+	));
 	if prompt.own_notes.is_empty() {
 		out.push_str("\nYou hold no private notes from earlier turns.\n");
 	} else {
@@ -91,30 +107,104 @@ pub(crate) fn side_prompt(prompt: &SidePrompt<'_>) -> String {
 		out.push_str(prompt.own_notes);
 		out.push('\n');
 	}
-	out.push_str(
-		"\nArgue your move, then file it with `make_move`. One move; the run ends when the tool \
-		 answers with ",
-	);
+	out.push_str(&format!(
+		"\nThis is turn {} of {}. Argue your move, then file it with `make_move`. One move; \
+		 the run ends when the tool answers with ",
+		prompt.turn, prompt.scenario.turns,
+	));
 	out.push_str(FINAL_MARKER);
 	out.push('\n');
 	out
 }
 
+/// One side as a prompt, a table or a log names it: the key it is ruled under, its name, what it
+/// is for, and the givens it may and may not argue with. A private brief is never in it.
+pub(crate) struct SideLine<'a> {
+	pub(crate) id: &'a str,
+	pub(crate) name: &'a str,
+	pub(crate) objective: &'a str,
+	pub(crate) can: &'a str,
+	pub(crate) cannot: &'a str,
+}
+
+impl<'a> From<&'a Side> for SideLine<'a> {
+	fn from(side: &'a Side) -> Self {
+		Self {
+			id: &side.id,
+			name: &side.name,
+			objective: &side.objective,
+			can: &side.can,
+			cannot: &side.cannot,
+		}
+	}
+}
+
+impl<'a> From<&'a StoredSide> for SideLine<'a> {
+	fn from(side: &'a StoredSide) -> Self {
+		Self {
+			id: &side.side_id,
+			name: &side.name,
+			objective: &side.objective,
+			can: &side.can,
+			cannot: &side.cannot,
+		}
+	}
+}
+
+/// Every side named with its givens, one block: what the white cell and the after-action leaf are
+/// handed, and what a log opens with. `markdown` writes the log's own shape, with the name in
+/// bold; a prompt takes the plain one.
+pub(crate) fn sides_block(sides: &[SideLine<'_>], markdown: bool) -> String {
+	let mut out = String::new();
+	for side in sides {
+		if markdown {
+			out.push_str(&format!(
+				"- **{}** (`{}`) — {}\n  may argue with: {}\n  may not: {}\n",
+				side.name, side.id, side.objective, side.can, side.cannot,
+			));
+		} else {
+			out.push_str(&format!(
+				"- {} (`{}`): {}\n  may argue with: {}\n  may not: {}\n",
+				side.name, side.id, side.objective, side.can, side.cannot,
+			));
+		}
+	}
+	out
+}
+
+/// The head of a turn's table, as the table is written in a prompt and in a log.
+pub(crate) const MOVES_TABLE_HEAD: &str =
+	"| # | Side | Intent | Ruling |\n|---|---|---|---|\n";
+
+/// What a move's ruling says in one cell: `ok — the argument stands`, or that it wants one.
+pub(crate) fn ruling_text(play: &StoredMove) -> String {
+	match (play.outcome.as_str(), play.ruling.as_str()) {
+		("", _) => "not yet ruled".to_string(),
+		(word, "") => word.to_string(),
+		(word, reason) => format!("{word} — {reason}"),
+	}
+}
+
+/// One move as a table row: its number, its side, its intent cut to the column, and its ruling.
+pub(crate) fn move_row(play: &StoredMove) -> String {
+	format!(
+		"| {} | {} | {} | {} |\n",
+		play.id,
+		play.side_id,
+		first_line_cut(&play.intent, ROW_MAX),
+		ruling_text(play),
+	)
+}
+
 /// The turn's moves laid out for the next turn's reading, with the rulings beside them. This is
-/// the `history` a side is handed, and the table the log renders a turn of.
+/// the `history` a side is handed, and the table the after-action leaf and the white cell read.
 pub(crate) fn moves_table(moves: &[StoredMove]) -> String {
 	if moves.is_empty() {
 		return String::new();
 	}
-	let mut out = String::from("| # | Side | Intent | Ruling |\n|---|---|---|---|\n");
+	let mut out = String::from(MOVES_TABLE_HEAD);
 	for play in moves {
-		out.push_str(&format!(
-			"| {} | {} | {} | {} |\n",
-			play.id,
-			play.side_id,
-			one_line(&play.intent),
-			ruling_word(play),
-		));
+		out.push_str(&move_row(play));
 	}
 	out.push_str("\nThe moves in full:\n");
 	for play in moves {
@@ -122,35 +212,11 @@ pub(crate) fn moves_table(moves: &[StoredMove]) -> String {
 			"\n- #{} ({}) intent: {}\n  action: {}\n  argument: {}\n",
 			play.id, play.side_id, play.intent, play.action, play.argument,
 		));
-		if let Some(ruling) = ruled_line(play) {
-			out.push_str(&format!("  ruling: {ruling}\n"));
+		if !play.outcome.is_empty() {
+			out.push_str(&format!("  ruling: {}\n", ruling_text(play)));
 		}
 	}
 	out
-}
-
-/// `ok — the argument stands`, or `—` for a move the referee has not ruled yet.
-fn ruling_word(play: &StoredMove) -> String {
-	ruled_line(play).unwrap_or_else(|| "not yet ruled".to_string())
-}
-
-fn ruled_line(play: &StoredMove) -> Option<String> {
-	match (play.outcome.as_str(), play.ruling.as_str()) {
-		("", _) => None,
-		(word, "") => Some(word.to_string()),
-		(word, reason) => Some(format!("{word} — {reason}")),
-	}
-}
-
-/// The first sentence of a piece of a move, for the table's row. Long text is cut, the whole of
-/// it sits under the table.
-fn one_line(text: &str) -> String {
-	let line = text.lines().next().unwrap_or("").trim();
-	let mut cut: String = line.chars().take(80).collect();
-	if line.chars().count() > 80 {
-		cut.push('…');
-	}
-	cut
 }
 
 #[cfg(test)]

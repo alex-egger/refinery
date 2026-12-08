@@ -1,6 +1,4 @@
 use super::*;
-use std::sync::Arc;
-use std::sync::Mutex as StdMutex;
 
 fn scenario() -> Scenario {
 	crate::wargame::scenario::parse(
@@ -31,7 +29,8 @@ fn idle_game() -> TabGame {
 			scenario: played_scenario.clone(),
 			slug: "test".into(),
 			max_cost_usd: 1.0,
-			spent: Arc::new(StdMutex::new(0.0)),
+			max_tokens: None,
+			ledger: super::super::engine::Ledger::default(),
 			watch_minutes: 15,
 		},
 		None,
@@ -44,6 +43,7 @@ fn idle_game() -> TabGame {
 		scenario: played_scenario,
 		game_id: None,
 		cap: 1.0,
+		token_cap: None,
 		auto: false,
 		awaiting: false,
 		unruled: 0,
@@ -89,6 +89,8 @@ async fn the_events_move_the_tab_between_waiting_and_satisfied() {
 			note: String::new(),
 			turns_played: 2,
 			cost_usd: 0.4,
+			tokens_used: 0,
+			cached_tokens: 0,
 			written_to: None,
 			watches: 0,
 		},

@@ -55,6 +55,8 @@ async fn the_after_action_leaf_writes_the_analysis_and_the_indicators(pool: Sqli
 	let fake = Fake {
 		script: Mutex::new(BTreeMap::new()),
 		cost_per_side: 0.0,
+		tokens_per_side: 0,
+		cached_per_side: 0,
 		analysis: Some(WriteAnalysisArgs {
 			decision_points: vec!["Where the flight went first.".into()],
 			broken_assumptions: vec!["blue: the flight could be two places.".into()],
@@ -64,9 +66,10 @@ async fn the_after_action_leaf_writes_the_analysis_and_the_indicators(pool: Sqli
 			],
 		}),
 	};
-	let analysis = run_after_action(Arc::clone(&store), &game, slot.clone(), &fake)
-		.await
-		.expect("written");
+	let (analysis, _spend) =
+		run_after_action(Arc::clone(&store), &game, slot.clone(), &fake, None, None)
+			.await
+			.expect("written");
 	assert_eq!(analysis.decision_points.len(), 1);
 	assert_eq!(analysis.indicators.len(), 2);
 	let stored = store
@@ -172,7 +175,7 @@ async fn a_whole_game_on_the_store_runs_the_after_action_makes_watches_and_write
 #[tokio::test]
 async fn the_runs_spending_is_recorded_as_the_game_plays() {
 	let game_seed = seed(scenario());
-	let spent = Arc::clone(&game_seed.spent);
+	let ledger = game_seed.ledger.clone();
 	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
 	play(
 		game_seed,
@@ -183,9 +186,92 @@ async fn the_runs_spending_is_recorded_as_the_game_plays() {
 	)
 	.await
 	.expect("played");
-	let recorded = *spent.lock().unwrap_or_else(|error| error.into_inner());
+	let recorded = ledger.figures();
 	assert!(
-		(recorded - 0.4).abs() < 1e-9,
-		"the machine wrote what its runs spent: {recorded}"
+		(recorded.cost_usd - 0.4).abs() < 1e-9,
+		"the machine wrote what its runs spent: {recorded:?}"
 	);
+}
+
+/// A game that stops at its cap leaves nothing for the after-action, and says so rather than
+/// spending past the cap to write one.
+#[sqlx::test(migrations = "crates/memory/migrations")]
+async fn a_game_that_stops_at_its_cap_runs_no_after_action(pool: SqlitePool) {
+	let store = store_on(pool);
+	let (events, seen) = mpsc::unbounded_channel::<GameEvent>();
+	let mut capped = seed(scenario());
+	capped.max_cost_usd = 0.2;
+	let mut fake = Fake::game(script_two_turns());
+	fake.analysis = Some(WriteAnalysisArgs {
+		decision_points: vec!["Where the flight went first.".into()],
+		broken_assumptions: vec![],
+		indicators: vec![],
+	});
+	play(
+		capped,
+		Some(Arc::clone(&store)),
+		fake,
+		rulings_all(&[1, 2, 3, 4]),
+		events,
+	)
+	.await
+	.expect("played");
+	let walked = seen_events(seen);
+	let GameEvent::Finished {
+		reason,
+		note,
+		cost_usd,
+		..
+	} = walked.last().expect("the close").clone()
+	else {
+		panic!("the last event is the close: {:?}", walked.last());
+	};
+	assert!(reason.starts_with("cost cap:"), "{reason}");
+	assert!(
+		note.contains("the cap left nothing for the after-action"),
+		"{note}"
+	);
+	assert!((cost_usd - 0.2).abs() < 1e-9, "the cap held: {cost_usd}");
+}
+
+/// A game that stops at its token cap leaves nothing for the after-action, and says so rather
+/// than reading past the cap to write one.
+#[sqlx::test(migrations = "crates/memory/migrations")]
+async fn a_game_that_stops_at_its_token_cap_runs_no_after_action(pool: SqlitePool) {
+	let store = store_on(pool);
+	let (events, seen) = mpsc::unbounded_channel::<GameEvent>();
+	let mut capped = seed(scenario());
+	capped.max_tokens = Some(10_000);
+	let mut fake = Fake::game(script_two_turns());
+	fake.tokens_per_side = 6_000;
+	fake.analysis = Some(WriteAnalysisArgs {
+		decision_points: vec!["Where the flight went first.".into()],
+		broken_assumptions: vec![],
+		indicators: vec![],
+	});
+	play(
+		capped,
+		Some(Arc::clone(&store)),
+		fake,
+		rulings_all(&[1, 2, 3, 4]),
+		events,
+	)
+	.await
+	.expect("played");
+	let walked = seen_events(seen);
+	let GameEvent::Finished {
+		reason,
+		note,
+		tokens_used,
+		..
+	} = walked.last().expect("the close").clone()
+	else {
+		panic!("the last event is the close: {:?}", walked.last());
+	};
+	assert!(reason.starts_with("token cap:"), "{reason}");
+	assert!(
+		note.contains("the token cap left nothing for the after-action"),
+		"{note}"
+	);
+	assert_eq!(tokens_used, 12_000);
 }

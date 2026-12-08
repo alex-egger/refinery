@@ -52,6 +52,7 @@ personal = "sk-..."                       # with no address: OpenAI's, or Anthro
 or_url = "https://openrouter.ai/api/v1"   # any endpoint that speaks the OpenAI API
 # provider = "anthropic"                  # or "openai", or "compatible" (the default when or_url is set)
 # provider = "local"                      # the model on this machine, key or no key
+# route = "chat"                          # which endpoint an OpenAI-shaped server is talked to on; see below
 # image_model = "gpt-image-1"             # the image model image_gen draws with in the cloud; see below
 
 # Optional session defaults
@@ -105,6 +106,39 @@ It is a small model, and the session is set up for one unless the config says ot
 
 A `max_turns` or a compaction setting in a file is respected as written. To try the model with a
 key in place: `REFINERY_PROVIDER=local cargo run --release --locked`.
+
+## A server of your own
+
+Any server that speaks the OpenAI API can answer in a provider's place: vLLM, `llama-server`, an
+Ollama endpoint, a gateway on your own machine. Point the configuration at it:
+
+```toml
+personal = "local"                       # a key is required in the file; a bare server ignores it
+or_url = "http://127.0.0.1:8000/v1"      # the server's /v1
+model = "Qwen/Qwen3-30B-A3B"             # an id as /v1/models lists it
+# route = "chat"                         # chat completions; the default for an address on this machine
+```
+
+`provider` is `compatible` on its own once `or_url` is set. A server on this machine is talked to
+on `/chat/completions`, the one endpoint every OpenAI-shaped server serves; a hosted gateway keeps
+the endpoint its API leads with, and `route = "chat"` or `"responses"` says which either way.
+
+What a server of your own changes:
+
+- **Many models.** `model` goes out as the server names it, so a scenario's per-side `model` picks
+  one side's model off the same server.
+- **Batching is the server's.** A turn's sides are sent at once — one request a side, all in
+  flight together — and the server merges them into shared forward passes.
+  `LOOP_MAX_CONCURRENT_SUBAGENTS` (32 by default) is the ceiling on runs in flight at once.
+- **Prefix caching is the server's too.** vLLM caches the head concurrent prompts share and
+  `llama-server` keeps a prompt cache per slot. A side's instructions and prompt are ordered so
+  the text every side shares comes first and what differs — the private brief, the side's own
+  notes — comes last.
+- **A game is bounded in tokens.** A local server reports no cost, so `[wargame] max_cost_usd`
+  cannot stop a game played on one; `[wargame] max_tokens` does, and the line the game closes with
+  says what its runs read and wrote and how many of those tokens the server's cache served.
+- **Tools need a parser.** A server that offers tool calls needs its tool parser on (vLLM's
+  `--enable-auto-tool-choice` with `--tool-call-parser`), or a side cannot file its move.
 
 ## Notes and the ledger
 
@@ -162,17 +196,19 @@ interval_minutes = 15   # how often the loop runs the watches that are due, whil
 
 [wargame]
 max_cost_usd = 1.0      # what a game runs to by default; it stops at the cap and says so. A scenario may name its own
+# max_tokens = 250000   # what a game's leaves may read and write between them; the cap that stops a game on a model that prices nothing
 ```
 
 There is no daemon behind `[watch]`: the watches run while the TUI is open, on the tick, and
 nothing runs while refinery is closed. [docs/ANALYSIS.md](ANALYSIS.md) covers the watches.
 
-The TUI reads `[wargame] max_cost_usd` once, when the session starts, and holds it as the
-default cap of a game: `/wargame <scenario>` in a tab runs its sides until the turns are out or
-they reach that figure, and a scenario that names a `max_cost_usd` of its own overrules it. The
-card the command commits shows the cap that will be spent against, because starting the game is
-the approval to spend it. A game that reaches the cap stops there and says so, in the transcript
-and in the log's own line. [docs/WARGAMES.md](WARGAMES.md) is the page for the game; a watch a
+The TUI reads `[wargame] max_cost_usd` and `[wargame] max_tokens` once, when the session
+starts, and holds them as the default caps of a game: `/wargame <scenario>` in a tab runs its sides
+until the turns are out or they reach one of them, and a scenario that names a cap of its own
+overrules it. The card the command commits shows the caps that will be spent against, because
+starting the game is the approval to spend them. A game that reaches a cap stops there and says
+so, in the transcript and in the log's own line; the line it closes with carries the dollars, the
+tokens, and how many of those tokens the provider's prompt cache served. [docs/WARGAMES.md](WARGAMES.md) is the page for the game; a watch a
 decision point or a finished wargame makes runs on the same tick as your own.
 
 ## Drawing an image

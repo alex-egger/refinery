@@ -100,6 +100,8 @@ fn briefed(output: &str, final_report: Option<&str>) -> BriefedReport {
 		output: output.to_string(),
 		final_report: final_report.map(str::to_string),
 		cost_usd: 0.0,
+		tokens_used: 0,
+		cached_tokens: 0,
 	}
 }
 

@@ -33,13 +33,52 @@ mod white_cell;
 use machine::play;
 pub(crate) use machine::{GameEvent, GameSeed};
 use ruling::{ParsedRuling, parse_rulings};
-pub(crate) use side::{RealRunner, SideRunner};
+pub(crate) use side::{RealRunner, SideRunner, Spend};
 pub(crate) use white_cell::rule_the_table;
 
 /// The most turns of run one side gets. A side that argues this long is not playing a move.
 const SIDE_MAX_TURNS: usize = 30;
 /// What a side may read into its context, as any read-only leaf.
 const SIDE_MAX_TOKENS: u64 = 250_000;
+/// The least a run is given to spend, so a turn with almost nothing left still runs its sides
+/// and says what they did, rather than refusing them a penny and losing the turn.
+pub(crate) const MIN_RUN_BUDGET: f64 = 0.01;
+/// The least a run is given to read and write, for the same reason: a turn with a handful of
+/// tokens left still plays and says what it did.
+pub(crate) const MIN_RUN_TOKENS: u64 = 2_000;
+
+/// What every leaf of a game has spent so far, in one cell: the dollars a priced provider
+/// reported, the tokens any provider counted, and the tokens its prompt cache served. The caps
+/// and the close line read the same figures the leaves wrote, so a game on a server that prices
+/// nothing is still bounded — by its tokens.
+#[derive(Clone, Default)]
+pub(crate) struct Ledger(Arc<Mutex<Figures>>);
+
+/// The figures a [`Ledger`] holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Figures {
+	pub(crate) cost_usd: f64,
+	pub(crate) tokens: u64,
+	pub(crate) cached_tokens: u64,
+}
+
+impl Ledger {
+	/// Add what one run spent. A cost that is not a finite number of dollars is not added, and a
+	/// provider that reported no tokens adds none.
+	pub(crate) fn add(&self, spend: Spend) {
+		let mut figures = self.0.lock().unwrap_or_else(|error| error.into_inner());
+		if spend.cost_usd.is_finite() && spend.cost_usd > 0.0 {
+			figures.cost_usd += spend.cost_usd;
+		}
+		figures.tokens = figures.tokens.saturating_add(spend.tokens);
+		figures.cached_tokens = figures.cached_tokens.saturating_add(spend.cached_tokens);
+	}
+
+	/// The figures as they stand.
+	pub(crate) fn figures(&self) -> Figures {
+		*self.0.lock().unwrap_or_else(|error| error.into_inner())
+	}
+}
 
 /// What the TUI holds: the events to await, and where the referee's lines go.
 #[derive(Clone)]
@@ -48,8 +87,9 @@ pub(crate) struct GameHandle {
 	/// table in the order it was sent, and none is coalesced away.
 	events: Arc<Mutex<Option<mpsc::UnboundedReceiver<GameEvent>>>>,
 	rulings: mpsc::UnboundedSender<ParsedRuling>,
-	/// What the game's runs have spent so far, shared with the machine as it plays.
-	spent: Arc<Mutex<f64>>,
+	/// What the game's runs have spent so far, shared with the machine as it plays and with
+	/// every leaf that spends beside it.
+	ledger: Ledger,
 }
 
 impl GameHandle {
@@ -82,9 +122,20 @@ impl GameHandle {
 		}
 	}
 
-	/// What the game's runs have spent so far, as the machine has recorded it.
+	/// What the game's runs have spent so far, as every leaf of the game has recorded it.
 	pub(crate) fn spent_usd(&self) -> f64 {
-		*self.spent.lock().unwrap_or_else(|error| error.into_inner())
+		self.ledger.figures().cost_usd
+	}
+
+	/// The tokens the game's runs have read and written so far.
+	pub(crate) fn tokens_used(&self) -> u64 {
+		self.ledger.figures().tokens
+	}
+
+	/// Record what a leaf outside the machine spent — the white cell's runs. The game's own
+	/// figures, and so its caps, count every leaf of it and not the sides alone.
+	pub(crate) fn add_spend(&self, spend: Spend) {
+		self.ledger.add(spend);
 	}
 }
 
@@ -110,7 +161,7 @@ pub(crate) fn spawn_game_with<R: SideRunner>(
 ) -> (GameHandle, tokio::task::JoinHandle<Result<(), String>>) {
 	let (events_tx, events) = mpsc::unbounded_channel();
 	let (rulings_tx, rulings_rx) = mpsc::unbounded_channel();
-	let spent = seed.spent.clone();
+	let ledger = seed.ledger.clone();
 	let run = async move { play(seed, store, runner, rulings_rx, events_tx).await };
 	let join = match scope {
 		Some(scope) => spawn_with_session_scope(scope, run),
@@ -120,7 +171,7 @@ pub(crate) fn spawn_game_with<R: SideRunner>(
 		GameHandle {
 			events: Arc::new(Mutex::new(Some(events))),
 			rulings: rulings_tx,
-			spent,
+			ledger,
 		},
 		join,
 	)

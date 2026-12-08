@@ -10,7 +10,8 @@ use ratatui::{
 use crate::tui::cards::{accent, body, body_bold, muted, warn};
 use crate::{
 	memory::{RulingWord, StoredMove},
-	tui::theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN},
+	tui::theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BRAND_CYAN, TEXT_MUTED},
+	wargame::engine::Spend,
 };
 
 /// The most characters of an intent or an argument in the table's row. The whole of it sits in
@@ -160,12 +161,47 @@ pub(crate) fn moves_lines(
 
 /// The word a move's ruling carries and the colour it reads in; `None` while it waits.
 fn ruling_parts(play: &StoredMove) -> Option<(&'static str, Style)> {
-	let (word, style) = match RulingWord::parse(&play.outcome)? {
+	Some(word_style(RulingWord::parse(&play.outcome)?))
+}
+
+/// The word a ruling reads in, and the colour it takes. Colour never carries the word alone:
+/// `ok`, `part` and `fail` are written out.
+fn word_style(word: RulingWord) -> (&'static str, Style) {
+	match word {
 		RulingWord::Ok => ("ok", Style::default().fg(ACCENT_OK)),
 		RulingWord::Part => ("part", Style::default().fg(ACCENT_WARN)),
 		RulingWord::Fail => ("fail", Style::default().fg(ACCENT_ERR)),
+	}
+}
+
+/// The line a ruling lands on: the move's number, the word and its reason, and what the table
+/// still wants. Drawn as each word lands, so a referee watches the table fill in rather than
+/// waiting for the whole of it.
+pub(crate) fn ruling_taken_line(
+	move_id: i64,
+	word: RulingWord,
+	reason: &str,
+	left: usize,
+) -> Line<'static> {
+	let (label, style) = word_style(word);
+	let tail = match left {
+		0 => "the table is whole".to_string(),
+		1 => "1 move still wants a ruling".to_string(),
+		_ => format!("{left} moves still want a ruling"),
 	};
-	Some((word, style))
+	let said = if reason.is_empty() {
+		"no reason given"
+	} else {
+		reason
+	};
+	Line::from(vec![
+		Span::styled(format!("#{move_id} "), Style::default().fg(BRAND_CYAN)),
+		Span::styled(format!("{label} "), style),
+		Span::styled(
+			format!("— {said} · {tail}"),
+			Style::default().fg(TEXT_MUTED),
+		),
+	])
 }
 
 /// The table's ruling cell for one move: the word, or what waiting says.
@@ -177,21 +213,23 @@ fn ruling_cell(play: &StoredMove) -> String {
 	}
 }
 
-/// The lines a game closes with: why it stopped, what it played, what it cost, where the log
-/// went, and how many of its indicators became watches.
+/// The lines a game closes with: why it stopped, what it played, what it cost and read,
+/// where the log went, and how many of its indicators became watches.
 pub(crate) fn finished_lines(
 	reason: &str,
 	note: &str,
 	turns_played: usize,
-	cost_usd: f64,
+	spend: Spend,
 	written_to: Option<&std::path::Path>,
 	watches: usize,
 ) -> Vec<Line<'static>> {
 	let mut lines = vec![Line::from(vec![
 		muted("the game is over: "),
 		body(format!(
-			"{reason} · {turns_played} turn{} played · ${cost_usd:.4} spent",
+			"{reason} · {turns_played} turn{} played · ${:.4} spent · {}",
 			if turns_played == 1 { "" } else { "s" },
+			spend.cost_usd,
+			token_words(spend.tokens, spend.cached_tokens),
 		)),
 	])];
 	if !note.is_empty() {
@@ -211,14 +249,19 @@ pub(crate) fn finished_lines(
 	lines
 }
 
+/// What a game read and wrote, in the words its close line carries: the tokens, and how many
+/// of them the provider's prompt cache served when it served any.
+fn token_words(tokens: u64, cached: u64) -> String {
+	if cached == 0 {
+		format!("{tokens} tokens")
+	} else {
+		format!("{tokens} tokens ({cached} cached)")
+	}
+}
+
 /// The first sentence of a move's piece, cut where the table's column ends.
 fn cut(text: &str) -> String {
-	let line = text.lines().next().unwrap_or("").trim();
-	let mut cut: String = line.chars().take(CELL_MAX).collect();
-	if line.chars().count() > CELL_MAX {
-		cut.push('…');
-	}
-	cut
+	crate::wargame::text::first_line_cut(text, CELL_MAX)
 }
 
 #[cfg(test)]

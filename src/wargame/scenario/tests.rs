@@ -32,12 +32,14 @@ fn a_valid_scenario_parses_whole() {
 	assert_eq!(scenario.sides[1].cannot, "No mines.");
 	assert_eq!(scenario.ground_truth, None);
 	assert_eq!(scenario.max_cost_usd, None);
+	assert_eq!(scenario.max_tokens, None);
 }
 
 #[test]
 fn every_optional_field_is_taken_when_there() {
 	let with_referee = "title = \"The Test Strait\"\nturns = 3\nsituation = \"A strait and a convoy.\"\n\
 			ground_truth = \"The referee knows the batteries are short.\"\nmax_cost_usd = 0.5\n\
+			max_tokens = 250000\n\
 			[sides.blue]\nname = \"Bluefleet\"\nobjective = \"Move it.\"\ncan = \"Ships.\"\n\
 			cannot = \"No strikes.\"\nprivate = \"Yours.\"\n\
 			[sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\ncan = \"Guns.\"\n\
@@ -48,6 +50,7 @@ fn every_optional_field_is_taken_when_there() {
 		Some("The referee knows the batteries are short.")
 	);
 	assert_eq!(scenario.max_cost_usd, Some(0.5));
+	assert_eq!(scenario.max_tokens, Some(250_000));
 }
 
 #[test]
@@ -62,7 +65,7 @@ fn a_whole_number_cost_cap_is_taken() {
 fn each_broken_case_is_refused_with_where_it_is_wrong() {
 	let one_side = "[sides.a]\nname = \"n\"\nobjective = \"o\"\ncan = \"c\"\ncannot = \"x\"\nprivate = \"p\"\n";
 	let head = "title = \"t\"\nturns = 2\nsituation = \"s\"\n";
-	let cases: [(&str, &str); 9] = [
+	let cases: [(&str, &str); 10] = [
 		("not toml ==", "not TOML"),
 		("", "no `title`"),
 		(
@@ -79,6 +82,11 @@ fn each_broken_case_is_refused_with_where_it_is_wrong() {
 		),
 		(
 			"title = \"t\"\nturns = 2\nsituation = \"s\"\nmax_cost_usd = 0\n[sides.a]\nname = \"n\"\nobjective = \"o\"\ncan = \"c\"\ncannot = \"x\"\nprivate = \"p\"\n",
+			"more than zero",
+		),
+		(
+			"title = \"t\"\nturns = 2\nsituation = \"s\"\nmax_tokens = 0\n[sides.a]\nname = \"n\"\n\
+			 objective = \"o\"\ncan = \"c\"\ncannot = \"x\"\nprivate = \"p\"\n",
 			"more than zero",
 		),
 		(

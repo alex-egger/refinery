@@ -23,6 +23,7 @@ turns = 3
 situation = """…"""
 ground_truth = """…"""      # for the referee alone; the loop never shows it to a side
 max_cost_usd = 1.0          # the game's own cap, when the file names one
+# max_tokens = 250000       # the game's own token cap, when the file names one
 
 [sides.blue]
 name = "The Covenant of Suthland"
@@ -43,6 +44,9 @@ private = "…this side's own brief, never another side's…"
   the log never stores it.
 - A scenario may set `max_cost_usd` of its own; without one the game runs to the configured cap
   (`[wargame] max_cost_usd`, one dollar by default).
+- A scenario may set `max_tokens` of its own, in whole tokens; without one the game runs to the
+  configured cap (`[wargame] max_tokens`, none by default). A model on this machine prices
+  nothing, so this is the cap that stops a game played on one.
 - A side may name a `model` and a `skill`. Without a model, a side runs on the configured lead
   model, like every specialist.
 
@@ -84,7 +88,8 @@ Every side's instructions carry the same rules, whatever the scenario is:
   real timetable.
 
 A side's run is bounded on its own too: at most thirty turns of run, and a quarter-million
-tokens of reading.
+tokens of reading. A game's token cap narrows that further: what the cap has left, divided
+between the turn's sides.
 
 ## The referee
 
@@ -103,12 +108,34 @@ to read the rulings before they argue. The referee is you at the tab while a tab
 white-cell leaf when `/game auto` hands it the table; the section at the end of this page has
 both.
 
-## The cost cap
+## The caps
 
-A game spends on every turn and every side. `[wargame] max_cost_usd` caps it — one dollar by
-default, or the scenario's own figure — and what a turn took is added up as its sides report it.
-A game that reaches the cap stops there and says so, in the transcript and in the log's own
-line: the recorded cost against the cap, and the turn it stopped after.
+A game spends on every turn and every side. `[wargame] max_cost_usd` caps the dollars — one
+dollar by default, or the scenario's own figure — and what a turn took is added up as its sides
+report it. `[wargame] max_tokens` caps the tokens the same way, and a scenario may name its own:
+a model on this machine reports no cost, so the dollars cannot stop a game played on one and the
+tokens do.
+
+Both are ceilings on the whole game, and every leaf of it counts — the sides, the white cell and
+the after-action. What a turn hands each side is what the caps have left, divided between the
+turn's sides, so a four-side turn spends at most what one side was given; a turn with almost
+nothing left is still given a floor, so the game says what its sides did rather than losing the
+turn. A game that reaches
+a cap stops there and says so, in the transcript and in the log's own line: which cap it was, the
+figure against it, and the turn it stopped after. The after-action is a leaf of the game too: it
+runs on what the caps have left, and a game that stops at a cap says that it did not run rather
+than spending past it.
+
+The line a game closes with carries both figures: the dollars its runs spent, the tokens they
+read and wrote, and how many of those tokens the provider's prompt cache served.
+
+## A game on a server of your own
+
+A game can be played wholly on this machine. Point the configuration at a vLLM or `llama-server`
+endpoint — `provider = "compatible"`, an `or_url` on localhost, the model the server names — and
+bound the game in tokens. A turn's sides are sent at once and the server batches them into shared
+forward passes; the head their prompts share is what its prefix cache can serve.
+[docs/CONFIGURATION.md](CONFIGURATION.md) covers the settings.
 
 ## The log
 
@@ -122,7 +149,8 @@ The harness renders the log as Markdown: the title, a line for the game and its 
 with their objectives and givens, then a table a turn with each move beside its ruling. After
 the last turn, one leaf reads the whole log and writes the after-action through a typed tool:
 the decision points, the assumptions each side held that broke, and the indicators to watch next
-time. Together they are `wargames/<slug>-<date>.md` in the workspace. When a game plays out,
+time. Together they are `wargames/<slug>-<date>-<id>.md` in the workspace — the game's own
+number keeps two games of one day apart. When a game plays out,
 each indicator of the after-action that a query can be run for becomes a search watch named for
 the game — `strait #3: <the indicator>` — run on the watch tick like any other; the count of
 the watches a game made is in the line it closes with. A game ended with `/game end` writes the
@@ -160,16 +188,19 @@ for a reason that still stands fails again the same way.
 - **The rulings are a judgement**, and the after-action is one leaf's reading of the log: both
   are written down so they can be argued with, the way an ACH rating is.
 - **The cost figures are what the provider reports.** A provider that reports no cost reports
-  none here either, and the cap cannot count what it is not told.
+  none here either, and the dollar cap cannot count what it is not told. The token figures are
+  what any provider counts, so `[wargame] max_tokens` is the cap that holds on a model that
+  prices nothing.
 
 ## The referee in the terminal
 
 `/wargame <scenario>` starts a game in the tab that asked for it; `<scenario>` is a stem under
 `wargames/` — `strait`, `grid`, `berlin-1961` — or the path of a scenario file in the
 workspace, at most 256 KiB of it. The card it commits names the game, its sides, its turns and
-its cap, and says the two things a person starting a game should read: that after each turn it
-asks you to rule, with the shape of a ruling line, and that starting the game is your approval
-to spend — its sides run until the turns are out or they reach the cap. A second
+its cap — and its token cap, when it has one — and says the two things a person starting a game
+should read: that after each turn it asks you to rule, with the shape of a ruling line, and that
+starting the game is your approval to spend — its sides run until the turns are out or they reach
+a cap. A second
 `/wargame` in a tab that already has a game running is refused until `/game end` ends the
 first.
 
