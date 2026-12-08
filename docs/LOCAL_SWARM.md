@@ -16,8 +16,14 @@ Two things matter more than the model's size:
 - **The model must call tools.** A side ends its turn by calling `make_move`; a model that never
   calls a tool leaves "did not move this turn" on the table, and the game plays on without it.
 - **A turn is minutes, not seconds.** A side reads its instructions, the table so far and its own
-  notes, then writes a move. On CPU a 4–8B instruct model at Q4 is the sane band, and a two-sided
+  notes, then writes a move. On CPU a 3–8B instruct model at Q4 is the sane band, and a two-sided
   turn takes a few minutes.
+
+Three models are already on this machine, in `/home/seneca/python-app/models/`:
+`qwen2.5-1.5b-instruct-q4_k_m.gguf` (1.1 GB), `qwen2.5-3b-instruct-q4_k_m.gguf` (2.0 GB) and
+`LFM2.5-8B-A1B-Q4_K_M.gguf` (4.9 GB). All three carry a tool-calling chat template — the Qwen2.5
+pair writes `<tool_call>` blocks and the Liquid model `<|tool_call_start|>` — so a side can file
+its move on any of them; the 3B is the one to try first.
 
 ## Start a server
 
@@ -25,7 +31,7 @@ Two things matter more than the model's size:
 
 ```bash
 llama-server \
-  -m models/qwen3-4b-q4_k_m.gguf \
+  -m /home/seneca/python-app/models/qwen2.5-3b-instruct-q4_k_m.gguf \
   --host 127.0.0.1 --port 8080 \
   -c 32768 --kv-unified-per-slot 8192 \
   -np 4 -cb \
@@ -45,13 +51,15 @@ What each flag buys, and what the server does without it, from the
 | `--cache-reuse N` | the smallest chunk it will re-use by shifting the KV cache | `0` |
 | `-cram, --cache-ram N` | MiB of prompt cache held in RAM | `8192` |
 | `--cache-idle-slots` | save an idle slot's cache for the next task | on, needs `--cache-ram` |
-| `--jinja` | OpenAI-style tool calls, from the model's own template or `--chat-template-file` | off |
+| `--jinja` | OpenAI-style tool calls, from the model's own template or `--chat-template-file` | on in this build |
 | `-c, --ctx-size N` | the prompt context the server holds | `0`, the model's own |
 | `--kv-unified-per-slot N` | a context limit per slot; without `-c` it sizes the pool to slots × N | unset |
 | `-t` / `-tb` | threads for generation / for prompt processing | `-1` / same as `-t` |
 
-Tool calling needs `--jinja`: without it a side cannot file a move. `--cache-reuse` is what lets a
-slot re-use a prefix that does not start at the very beginning of the new prompt.
+Tool calling needs the jinja template engine. The build on this machine has it on by default;
+older builds want `--jinja`, and passing it is harmless either way. `--cache-reuse` is what lets a
+slot re-use a prefix that does not start at the very beginning of the new prompt. This build
+listens on 9931 unless `--port` says otherwise; the command above pins 8080.
 
 A response carries `usage.prompt_tokens_details.cached_tokens` (and `timings.cache_n`), which is
 what a game's close line reads: a game on this server says how many of its tokens the prompt cache
@@ -91,7 +99,7 @@ personal = "local"                     # a key is required in the file; a bare s
 provider = "compatible"
 or_url = "http://127.0.0.1:8080/v1"    # the server's /v1
 route = "chat"                         # the default for an address on this machine; named anyway
-model = "qwen3-4b"                     # an id as GET /v1/models lists it; mistral.rs takes "default"
+model = "/home/seneca/python-app/models/qwen2.5-3b-instruct-q4_k_m.gguf"   # an id as GET /v1/models lists it; mistral.rs takes "default"
 
 [wargame]
 max_tokens = 250000                    # a local server prices nothing, so tokens are the cap
@@ -115,8 +123,9 @@ tokens its runs read and wrote, and how many of those the server's cache served.
 `cargo test` never runs this one: it needs a server, so it is ignored.
 
 ```bash
+# The model id is what `curl .../v1/models` prints; this build names a model by its path.
 REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
-REFINERY_LOCAL_SMOKE_MODEL=qwen3-4b \
+REFINERY_LOCAL_SMOKE_MODEL=/home/seneca/python-app/models/qwen2.5-3b-instruct-q4_k_m.gguf \
   cargo test a_game_on_a_server_of_your_own_plays_out -- --ignored --nocapture
 ```
 
