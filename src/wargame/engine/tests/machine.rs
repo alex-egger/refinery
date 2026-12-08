@@ -574,3 +574,64 @@ fn a_leaf_that_names_no_model_runs_on_the_model_the_environment_names() {
 	// A side the scenario named keeps the model it named.
 	assert_eq!(leaf_model(Some(ModelSpec::Glm), &env), Some(ModelSpec::Glm));
 }
+
+/// A model on a server of your own must call a tool before a game plays on it. A side ends its
+/// turn by calling `make_move`; a model that answers in prose instead leaves "did not move this
+/// turn" on the table, and the game plays on without it. This is the gate every model passes
+/// before a game uses it, and it runs a side's real leaf — the real tool schema, the real
+/// instructions, the real tool set — so a model that only calls a simpler tool does not pass:
+///
+///     REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
+///     REFINERY_LOCAL_SMOKE_MODEL=<an id /v1/models lists> \
+///       cargo test a_model_on_a_server_of_your_own_calls_the_move_tool -- --ignored --nocapture
+///
+/// Every sample must file a move: a model that calls the tool only some of the time leaves turns
+/// empty. `REFINERY_LOCAL_SMOKE_SAMPLES` says how many samples to run, three by default.
+#[tokio::test]
+#[ignore = "needs a model server on this machine: set REFINERY_LOCAL_SMOKE to its /v1 address"]
+async fn a_model_on_a_server_of_your_own_calls_the_move_tool() {
+	let Ok(base_url) = std::env::var("REFINERY_LOCAL_SMOKE") else {
+		eprintln!(
+			"skipped: set REFINERY_LOCAL_SMOKE to the server's /v1 address to play this"
+		);
+		return;
+	};
+	let model =
+		std::env::var("REFINERY_LOCAL_SMOKE_MODEL").unwrap_or_else(|_| "default".to_string());
+	let samples: usize = std::env::var("REFINERY_LOCAL_SMOKE_SAMPLES")
+		.ok()
+		.and_then(|value| value.parse().ok())
+		.unwrap_or(3)
+		.clamp(1, 10);
+	let env = Env::from_toml_str(&format!(
+		"personal = \"local\"\nprovider = \"compatible\"\nor_url = \"{base_url}\"\n\
+		 route = \"chat\"\nmodel = \"{model}\"\n"
+	))
+	.expect("a configuration for the server");
+	let runner = RealRunner { env };
+	let mut filed = 0usize;
+	let mut notes: Vec<String> = Vec::new();
+	for _ in 0..samples {
+		let slot = MoveSlot::new();
+		let tool = RegisteredTool::from_tool(MakeMove { slot: slot.clone() });
+		let run = SideRun::leaf(
+			Cow::Borrowed("probe"),
+			"You are Bluefleet in a matrix game. You end your run by calling make_move."
+				.to_string(),
+			"The situation: a strait and a convoy. It is turn 1. File your move.".to_string(),
+			EndTool::Move { tool },
+		)
+		.with_model(Some(ModelSpec::Custom(model.clone())));
+		let outcome = runner.run_side(run).await;
+		if slot.take().is_some() {
+			filed += 1;
+		} else {
+			notes.push(outcome.note);
+		}
+	}
+	eprintln!("{model}: {filed} of {samples} runs called make_move");
+	assert_eq!(
+		filed, samples,
+		"a model that does not call the tool every time cannot play a game: {notes:?}"
+	);
+}
