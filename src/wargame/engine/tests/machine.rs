@@ -556,3 +556,21 @@ async fn a_game_on_a_server_of_your_own_plays_out() {
 		"the server counted no tokens, so no token cap could bound a game on it: {note}"
 	);
 }
+
+/// A leaf that names no model runs on the one this environment is configured for, and never on
+/// the swarm's lead model: a game on a server of your own must not reach for a hosted model no
+/// leaf of it named.
+#[test]
+fn a_leaf_that_names_no_model_runs_on_the_model_the_environment_names() {
+	let env = Env::from_toml_str(
+		"personal = \"local\"\nprovider = \"compatible\"\nor_url = \"http://127.0.0.1:8080/v1\"\n\
+		 model = \"qwen2.5-3b-instruct-q4_k_m\"\n",
+	)
+	.expect("a configuration for the server");
+	assert_eq!(
+		leaf_model(None, &env),
+		Some(ModelSpec::Custom("qwen2.5-3b-instruct-q4_k_m".into()))
+	);
+	// A side the scenario named keeps the model it named.
+	assert_eq!(leaf_model(Some(ModelSpec::Glm), &env), Some(ModelSpec::Glm));
+}

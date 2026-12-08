@@ -35,8 +35,8 @@ private = "…this side's own brief, never another side's…"
 # skill = "matrix-game"     # a method put into the side's instructions
 ```
 
-- `title`, `turns` and `situation` are required. A game is at most twelve turns: one longer is
-  a campaign, not a game.
+- `title`, `turns` and `situation` are required. A game is at most thirty turns: past that a
+  side reads more table than game.
 - Up to four `[sides.<id>]` tables. The table's key (`blue`) is how the log, the rulings and
   the sides name it. Each side carries `name`, `objective`, `can` (what it may argue with, as
   the scenario's givens), `cannot` (what it may not), and `private` (its own brief).

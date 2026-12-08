@@ -12,10 +12,11 @@ use tokio::sync::mpsc;
 use super::after_action::run_after_action;
 use super::machine::{GameEvent, GameSeed, play};
 use super::ruling::{ParsedRuling, parse_rulings};
-use super::side::{EndTool, SideOutcome, SideRun, SideRunner, Spend};
+use super::side::{EndTool, SideOutcome, SideRun, SideRunner, Spend, leaf_model};
 use super::*;
 use crate::dotenv::Env;
 use crate::memory::{NewGame, NewMove, NewSide, RulingWord, Store, StoredMove};
+use crate::model::ModelSpec;
 use crate::wargame::scenario::Scenario;
 use crate::wargame::tools::{AnalysisSlot, WriteAnalysisArgs};
 

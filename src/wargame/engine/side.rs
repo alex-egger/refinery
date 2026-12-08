@@ -125,6 +125,14 @@ pub(crate) trait SideRunner: Send + Sync + 'static {
 	fn run_side(&self, run: SideRun) -> impl Future<Output = SideOutcome> + Send;
 }
 
+/// The model a leaf of a game runs on: the one the scenario named for it, or else the one this
+/// environment is configured for. A leaf never falls back to the swarm's lead model: a game
+/// played on a server of your own would reach for a hosted model no leaf of it named, and the
+/// server would refuse a model it does not serve.
+pub(crate) fn leaf_model(named: Option<ModelSpec>, env: &Env) -> Option<ModelSpec> {
+	named.or_else(|| Some(env.model.clone()))
+}
+
 /// The runner a real game runs on: each side is a briefed run under the caller's session scope.
 pub(crate) struct RealRunner {
 	pub(crate) env: Env,
@@ -142,7 +150,7 @@ impl SideRunner for RealRunner {
 				| EndTool::Analysis { tool }
 				| EndTool::Rule { tool } => vec![tool],
 			},
-			model: run.model,
+			model: leaf_model(run.model, &self.env),
 			limits: run.limits,
 		};
 		let report = run_briefed(brief, &self.env).await;

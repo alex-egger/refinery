@@ -132,6 +132,13 @@ impl GameHandle {
 		self.ledger.figures().tokens
 	}
 
+	/// How many of those tokens the provider's prompt cache served. For the tests that read a
+	/// game's figures as it plays, and print them a turn at a time.
+	#[cfg(test)]
+	pub(crate) fn cached_tokens_used(&self) -> u64 {
+		self.ledger.figures().cached_tokens
+	}
+
 	/// Record what a leaf outside the machine spent — the white cell's runs. The game's own
 	/// figures, and so its caps, count every leaf of it and not the sides alone.
 	pub(crate) fn add_spend(&self, spend: Spend) {
