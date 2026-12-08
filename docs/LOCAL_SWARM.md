@@ -2,28 +2,39 @@
 
 refinery's swarms and wargames can run wholly on this machine. A model server of your own answers
 in a provider's place — nothing leaves the box — and the harness sends a turn's sides at once, so
-the server batches them. This page is the runbook: start a server, point refinery at it, play a
-game, and prove the whole path with one test.
+the server batches them. This page is the runbook: start a server, point refinery at it, prove a
+model calls tools, play a game, and prove the whole path with one test.
 
 ## What to run it on
 
-The machine this was written on has an AMD Ryzen AI 9 HX 370 (24 threads), 62 GB of memory and no
-NVIDIA GPU, so everything here is CPU inference. That rules vLLM out — it wants CUDA — and leaves
-llama.cpp and mistral.rs, which both run on CPU.
+The machine this was written on has an AMD Ryzen AI 9 HX 370 (24 threads), 62 GB of memory, a
+Radeon 890M iGPU and no NVIDIA GPU. That rules vLLM out — it wants CUDA — and leaves llama.cpp and
+mistral.rs, which both run on CPU; llama.cpp also runs on the iGPU through Vulkan, which is about
+twice as fast here ([A GPU build](#a-gpu-build)).
 
 Two things matter more than the model's size:
 
-- **The model must call tools.** A side ends its turn by calling `make_move`; a model that never
-  calls a tool leaves "did not move this turn" on the table, and the game plays on without it.
+- **The model must call tools, every time.** A side ends its turn by calling `make_move`; a model
+  that answers in prose instead leaves "did not move this turn" on the table, and the game plays on
+  without it. A chat template that *carries* tools is not enough — what matters is whether the
+  model calls the harness's own tool, with the harness's own schema — so prove a model before a
+  game uses it: [the gate](#the-gate-a-model-must-call-tools).
 - **A turn is minutes, not seconds.** A side reads its instructions, the table so far and its own
-  notes, then writes a move. On CPU a 3–8B instruct model at Q4 is the sane band, and a two-sided
-  turn takes a few minutes.
+  notes, then writes a move. A 3–8B instruct model at Q4 is the sane band.
 
-Three models are already on this machine, in `/home/seneca/python-app/models/`:
-`qwen2.5-1.5b-instruct-q4_k_m.gguf` (1.1 GB), `qwen2.5-3b-instruct-q4_k_m.gguf` (2.0 GB) and
-`LFM2.5-8B-A1B-Q4_K_M.gguf` (4.9 GB). All three carry a tool-calling chat template — the Qwen2.5
-pair writes `<tool_call>` blocks and the Liquid model `<|tool_call_start|>` — so a side can file
-its move on any of them; the 3B is the one to try first.
+The models on this machine, in `/home/seneca/python-app/models/`, and what the gate says of each:
+
+| Model | Size | Calls `make_move` |
+|---|---|---|
+| `qwen2.5-3b-instruct-q4_k_m.gguf` | 2.0 GB | 3 of 3 |
+| `Qwen2.5-7B-Instruct-Q4_K_M.gguf` | 4.7 GB | 3 of 3 |
+| `Llama-3.1-8B-Instruct-Q4_K_M.gguf` | 4.9 GB | 3 of 3 |
+| `qwen2.5-1.5b-instruct-q4_k_m.gguf` | 1.1 GB | 0 of 3 — answers in prose |
+| `LFM2.5-8B-A1B-Q4_K_M.gguf` | 4.9 GB | 0 of 3 — reasons, then writes the move as text |
+| `Mistral-7B-Instruct-v0.3-Q4_K_M.gguf` | 4.4 GB | 0 of 3 — writes `make_move(...)` as text |
+
+Play on the first three. The rest are kept only as evidence: each one looks like a tool-calling
+model and is not one, and a game on them runs with empty turns.
 
 ## Start a server
 
@@ -64,6 +75,41 @@ listens on 9931 unless `--port` says otherwise; the command above pins 8080.
 A response carries `usage.prompt_tokens_details.cached_tokens` (and `timings.cache_n`), which is
 what a game's close line reads: a game on this server says how many of its tokens the prompt cache
 served.
+
+#### A GPU build
+
+A llama.cpp built with `-DGGML_VULKAN=ON` offloads the model to the Radeon 890M with `-ngl 99`, and
+on this machine that is about twice as fast as the CPU, both one request at a time and with a
+turn's sides in flight together (three concurrent requests on the 3B: 7 s against 14 s). A build
+that needs no system packages is a clone and a cmake:
+
+```bash
+git clone --depth 1 https://github.com/ggml-org/llama.cpp.git
+cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DGGML_NATIVE=ON
+cmake --build llama.cpp/build -j 24 --target llama-server llama-bench
+./llama.cpp/build/bin/llama-bench --list-devices    # the iGPU, when the Vulkan backend is in
+```
+
+Add `-ngl 99` to the server command above. Without a Vulkan ICD and headers already on the box,
+point cmake at vendored copies (`-DVulkan_INCLUDE_DIR=…`, `-DSPIRV-Headers_DIR=…`); nothing needs
+installing system-wide.
+
+#### Several models at once
+
+The router serves every GGUF in a directory and names each by its file stem, so a scenario can put
+one model on each side:
+
+```bash
+llama-server --models-dir /home/seneca/python-app/models --models-max 3 \
+  -c 131072 --kv-unified-per-slot 65536 -np 3 -cb --jinja \
+  --cache-prompt --cache-reuse 64 -t 24 -tb 24 -ngl 99 --host 127.0.0.1 --port 8080
+```
+
+`GET /v1/models` lists the ids to name in a scenario's `model`. A GGUF can ship a chat template
+with no tools in it at all — the Mistral v0.3 quantisations do — and then the model never sees the
+tool schema; `--chat-template-file` (or a `--models-preset` INI naming it for that model) points
+it at a tool-aware one. That fixes the template and still may not fix the model: Mistral v0.3
+calls a simplified `make_move` and refuses the harness's own.
 
 ### mistral.rs
 
@@ -118,6 +164,24 @@ the game closes with says why it stopped, the dollars (none, on a server that pr
 tokens its runs read and wrote, and how many of those the server's cache served. The log is
 `wargames/<slug>-<date>-<id>.md` in the workspace.
 
+## The gate: a model must call tools
+
+Every model passes this before a game uses it. It runs a side's real leaf — the real instructions,
+the real tool set, the real `make_move` schema — and fails unless every sample files a move, so a
+model that calls tools only now and then is refused. Like the smoke test it needs a server, so it
+is ignored by default:
+
+```bash
+REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
+REFINERY_LOCAL_SMOKE_MODEL=<an id /v1/models lists> \
+  cargo test a_model_on_a_server_of_your_own_calls_the_move_tool -- --ignored --nocapture
+```
+
+It prints `3 of 3 runs called make_move` and passes, or the prose the model wrote instead and
+fails. `REFINERY_LOCAL_SMOKE_SAMPLES` says how many samples to run, three by default. Run it for
+every new model, and for a model already on the box whenever the server build or the template
+changes: this is the check that keeps a side from silently never moving.
+
 ## The smoke test
 
 `cargo test` never runs this one: it needs a server, so it is ignored.
@@ -135,6 +199,16 @@ side filed a move, that the game played out, and that the server counted tokens.
 to the workspace, and it prints the close line — reason, tokens, cached tokens — so a run you did
 not watch still says what happened. Without `REFINERY_LOCAL_SMOKE` it says it is skipping and
 passes, so `--ignored` stays safe to run across the workspace.
+
+A long game through the whole path — a store that keeps the moves, the white cell as the referee,
+and the after-action leaf at the end — is the same shape with the turns turned up:
+
+```bash
+REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
+REFINERY_LOCAL_SMOKE_MODEL=<an id /v1/models lists> \
+REFINERY_LOCAL_SMOKE_TURNS=30 \
+  cargo test a_long_game_on_a_server_of_your_own_plays_out -- --ignored --nocapture
+```
 
 ## Batching, prefix caching and the KV cache
 
@@ -157,8 +231,10 @@ passes, so `--ignored` stays safe to run across the workspace.
 
 | What you see | What it is |
 |---|---|
-| Every side "did not move this turn" | Tool calling is off (`--jinja` on llama.cpp, a tool-capable template on mistral.rs), or the model is too small to call a tool. |
+| Every side "did not move this turn" | Tool calling is off (`--jinja` on llama.cpp, a tool-capable template on mistral.rs), or the model is too small to call a tool. Run the gate. |
+| A side's note reads `make_move(` or opens a JSON block | The model is writing its move as text instead of calling the tool: it is not a tool-calling model for this schema, whatever its template says. Run the gate. |
+| A 500 with `Unexpected empty grammar stack` | llama.cpp's tool grammar throws when a model starts writing a tool call as text. Same cause, and the same cure. |
 | A 404 on `/v1/responses` | The route: set `route = "chat"`. |
 | A 400 about the model | `model` must be an id `GET /v1/models` lists; mistral.rs takes `default`. |
 | The close line says 0 tokens | The server reports no usage, so no token cap can bound a game on it. |
-| A turn takes many minutes | CPU inference: a smaller model, fewer slots, or a shorter scenario. |
+| A turn takes many minutes | CPU inference: a smaller model, fewer slots, a GPU build, or a shorter scenario. |

@@ -1,10 +1,11 @@
 //! Tests for the machine: whole games through the headless loop and the seam, rulings
 //! that arrive a line at a time, and the after-action leaf on a store of its own.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use rig::tool::ToolContext;
+use rig::tool::{RegisteredTool, ToolContext};
 use serde_json::json;
 use sqlx::SqlitePool;
 use tokio::sync::mpsc;
@@ -18,7 +19,7 @@ use crate::dotenv::Env;
 use crate::memory::{NewGame, NewMove, NewSide, RulingWord, Store, StoredMove};
 use crate::model::ModelSpec;
 use crate::wargame::scenario::Scenario;
-use crate::wargame::tools::{AnalysisSlot, WriteAnalysisArgs};
+use crate::wargame::tools::{AnalysisSlot, MakeMove, MoveSlot, WriteAnalysisArgs};
 
 /// The store a store test runs on.
 fn store_on(pool: SqlitePool) -> Arc<Store> {
