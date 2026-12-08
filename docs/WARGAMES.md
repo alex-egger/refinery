@@ -135,7 +135,9 @@ A game can be played wholly on this machine. Point the configuration at a vLLM o
 endpoint — `provider = "compatible"`, an `or_url` on localhost, the model the server names — and
 bound the game in tokens. A turn's sides are sent at once and the server batches them into shared
 forward passes; the head their prompts share is what its prefix cache can serve.
-[docs/CONFIGURATION.md](CONFIGURATION.md) covers the settings.
+[docs/CONFIGURATION.md](CONFIGURATION.md) covers the settings, and
+[docs/LOCAL_SWARM.md](LOCAL_SWARM.md) is the runbook: start a server, play on it, and run the
+smoke test that proves the path.
 
 ## The log
 

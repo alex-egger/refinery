@@ -140,6 +140,9 @@ What a server of your own changes:
 - **Tools need a parser.** A server that offers tool calls needs its tool parser on (vLLM's
   `--enable-auto-tool-choice` with `--tool-call-parser`), or a side cannot file its move.
 
+Starting a server, playing a game on it and proving the path with one test is
+[docs/LOCAL_SWARM.md](LOCAL_SWARM.md).
+
 ## Notes and the ledger
 
 refinery keeps the notes the model saves, and a count of what each run took, in one SQLite file
