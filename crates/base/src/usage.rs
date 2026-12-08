@@ -17,14 +17,21 @@ pub struct TurnUsageSummary {
 impl TurnUsageSummary {
 	/// Extract usage counters and total cost from a [`rig::completion::Usage`] payload.
 	pub fn from_usage(usage: &Usage) -> Self {
-		let cached_tokens = serde_json::to_value(usage).ok().and_then(|val| {
-			val.get("cached_tokens")
-				.or_else(|| val.get("cache_read_input_tokens"))
-				.or_else(|| {
-					val.get("prompt_tokens_details")
-						.and_then(|d| d.get("cached_tokens"))
-				})
-				.and_then(|v| v.as_u64())
+		// rig normalises every dialect's cached-prompt count onto one field: OpenAI's
+		// `prompt_tokens_details.cached_tokens`, Anthropic's cache reads, Mistral's
+		// `num_cached_tokens`, DeepSeek's `prompt_cache_hit_tokens`. The shapes a raw payload
+		// used to carry are still read from the serialized value, for a `Usage` that came from
+		// somewhere else — but the field is what a live turn reports.
+		let cached_tokens = usage.cached_input_tokens.or_else(|| {
+			serde_json::to_value(usage).ok().and_then(|val| {
+				val.get("cached_tokens")
+					.or_else(|| val.get("cache_read_input_tokens"))
+					.or_else(|| {
+						val.get("prompt_tokens_details")
+							.and_then(|d| d.get("cached_tokens"))
+					})
+					.and_then(|v| v.as_u64())
+			})
 		});
 		Self {
 			input_tokens: usage.input_tokens,
