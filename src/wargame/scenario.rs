@@ -11,9 +11,9 @@ use std::path::Path;
 
 use crate::tools::workspace::read_bounded_utf8;
 
-/// The most turns a scenario may ask for. A game spends on every turn; one longer than this is a
-/// campaign, not a game.
-pub(crate) const MAX_TURNS: usize = 12;
+/// The most turns a scenario may ask for. A game spends on every turn and the table it argues
+/// over grows with them: past this a side reads more table than game.
+pub(crate) const MAX_TURNS: usize = 30;
 /// The most sides a game may have.
 pub(crate) const MAX_SIDES: usize = 4;
 /// How much of a scenario file is read.

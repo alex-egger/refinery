@@ -78,7 +78,7 @@ fn each_broken_case_is_refused_with_where_it_is_wrong() {
 		),
 		(
 			"title = \"t\"\nturns = 99\nsituation = \"s\"\n[sides.a]\nname = \"n\"\nobjective = \"o\"\ncan = \"c\"\ncannot = \"x\"\nprivate = \"p\"\n",
-			"1 to 12 turns",
+			"1 to 30 turns",
 		),
 		(
 			"title = \"t\"\nturns = 2\nsituation = \"s\"\nmax_cost_usd = 0\n[sides.a]\nname = \"n\"\nobjective = \"o\"\ncan = \"c\"\ncannot = \"x\"\nprivate = \"p\"\n",

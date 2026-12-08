@@ -275,3 +275,192 @@ async fn a_game_that_stops_at_its_token_cap_runs_no_after_action(pool: SqlitePoo
 	);
 	assert_eq!(tokens_used, 12_000);
 }
+
+/// A long game on a server of your own, through the whole path: a store that keeps the moves, the
+/// white cell as the referee, and the after-action leaf at the end. It is the soak test, so it
+/// reports every turn rather than asserting a tidy ending — what it must show is that the game
+/// closes at all. It needs a server, so it is ignored by default:
+///
+///     REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
+///     REFINERY_LOCAL_SMOKE_MODEL=<an id /v1/models lists> \
+///     REFINERY_LOCAL_SMOKE_TURNS=30 \
+///       cargo test a_long_game_on_a_server_of_your_own_plays_out -- --ignored --nocapture
+///
+/// REFINERY_LOCAL_SMOKE_MODEL_BLUE, _RED and _GREEN put a side on a model of its own; naming a
+/// green one adds a third side. REFINERY_LOCAL_SMOKE_MAX_TOKENS bounds the game and
+/// REFINERY_LOCAL_SMOKE_SLUG names the log it writes.
+#[sqlx::test(migrations = "crates/memory/migrations")]
+#[ignore = "needs a model server on this machine: set REFINERY_LOCAL_SMOKE to its /v1 address"]
+async fn a_long_game_on_a_server_of_your_own_plays_out(pool: SqlitePool) {
+	let Ok(base_url) = std::env::var("REFINERY_LOCAL_SMOKE") else {
+		eprintln!(
+			"skipped: set REFINERY_LOCAL_SMOKE to the server's /v1 address to play this"
+		);
+		return;
+	};
+	let model =
+		std::env::var("REFINERY_LOCAL_SMOKE_MODEL").unwrap_or_else(|_| "default".into());
+	let side_model = |name: &str| std::env::var(name).unwrap_or_else(|_| model.clone());
+	let blue = side_model("REFINERY_LOCAL_SMOKE_MODEL_BLUE");
+	let red = side_model("REFINERY_LOCAL_SMOKE_MODEL_RED");
+	let green = std::env::var("REFINERY_LOCAL_SMOKE_MODEL_GREEN").ok();
+	let turns: usize = std::env::var("REFINERY_LOCAL_SMOKE_TURNS")
+		.ok()
+		.and_then(|value| value.parse().ok())
+		.unwrap_or(crate::wargame::scenario::MAX_TURNS)
+		.clamp(1, crate::wargame::scenario::MAX_TURNS);
+	let max_tokens: u64 = std::env::var("REFINERY_LOCAL_SMOKE_MAX_TOKENS")
+		.ok()
+		.and_then(|value| value.parse().ok())
+		.unwrap_or(4_000_000);
+	let slug = std::env::var("REFINERY_LOCAL_SMOKE_SLUG").unwrap_or_else(|_| "soak".into());
+
+	let env = Env::from_toml_str(&format!(
+		"personal = \"local\"\nprovider = \"compatible\"\nor_url = \"{base_url}\"\n\
+		 route = \"chat\"\nmodel = \"{model}\"\n"
+	))
+	.expect("a configuration for the server");
+	let runner = RealRunner { env: env.clone() };
+
+	let side = |id: &str, name: &str, objective: &str, model: &str| {
+		format!(
+			"[sides.{id}]\nname = \"{name}\"\nobjective = \"{objective}\"\n\
+			 can = \"Ships.\"\ncannot = \"No strikes.\"\nprivate = \"Yours alone.\"\n\
+			 model = \"{model}\"\n"
+		)
+	};
+	let mut text = format!(
+		"title = \"The Soak Strait\"\nturns = {turns}\nsituation = \"A strait and a convoy.\"\n\
+		 {}{}",
+		side("blue", "Bluefleet", "Bring it through.", &blue),
+		side("red", "Redmar", "Stop it.", &red),
+	);
+	if let Some(green) = &green {
+		text.push_str(&side("green", "Greenmark", "Keep the peace.", green));
+	}
+	let scenario = crate::wargame::scenario::parse(&text).expect("a scenario");
+
+	let store = store_on(pool);
+	let seed = GameSeed {
+		scenario: scenario.clone(),
+		slug: slug.clone(),
+		max_cost_usd: 1.0,
+		max_tokens: Some(max_tokens),
+		ledger: Ledger::default(),
+		watch_minutes: 15,
+	};
+	let (handle, join) = spawn_game(seed, Some(Arc::clone(&store)), env, None);
+	let mut events = handle.subscribe().expect("the events are taken once");
+	let started = std::time::Instant::now();
+	let mut turn_started = started;
+	let mut white_cell_tried: BTreeMap<usize, bool> = BTreeMap::new();
+	let mut close = None;
+	let mut tables = 0usize;
+	while let Some(event) = events.recv().await {
+		match event {
+			GameEvent::MovesTable { turn, moves, notes } => {
+				tables += 1;
+				eprintln!(
+					"turn {turn}: {} move(s) filed, {notes:?} · {} tokens ({} cached) · {:.0}s",
+					moves.len(),
+					handle.tokens_used(),
+					handle.cached_tokens_used(),
+					turn_started.elapsed().as_secs_f64(),
+				);
+				turn_started = std::time::Instant::now();
+			}
+			GameEvent::AwaitingRuling {
+				turn,
+				moves,
+				unruled,
+			} if !unruled.is_empty() => {
+				let tokens_left = max_tokens.saturating_sub(handle.tokens_used());
+				if white_cell_tried.insert(turn, true).is_some() {
+					// The white cell was asked once already and left this table short: the driver
+					// rules what is left, so the game is not wedged at it.
+					let lines = unruled
+						.iter()
+						.map(|id| format!("{id} ok - the soak driver rules it"))
+						.collect::<Vec<_>>()
+						.join("\n");
+					eprintln!(
+						"turn {turn}: the white cell left {} unruled; the driver rules them",
+						unruled.len()
+					);
+					handle.submit_rulings(&lines).expect("the rulings parse");
+					continue;
+				}
+				match rule_the_table(
+					&scenario,
+					&moves,
+					unruled.clone(),
+					&handle,
+					&runner,
+					Some(1.0),
+					Some(tokens_left.max(MIN_RUN_TOKENS)),
+				)
+				.await
+				{
+					Ok(handed) => eprintln!(
+						"turn {turn}: the white cell ruled {handed} of {}",
+						unruled.len()
+					),
+					Err(sentence) => {
+						eprintln!("turn {turn}: the white cell came up short: {sentence}");
+						let lines = unruled
+							.iter()
+							.map(|id| format!("{id} ok - the soak driver rules it"))
+							.collect::<Vec<_>>()
+							.join("\n");
+						handle.submit_rulings(&lines).expect("the rulings parse");
+					}
+				}
+			}
+			GameEvent::Finished {
+				reason,
+				note,
+				turns_played,
+				cost_usd,
+				tokens_used,
+				cached_tokens,
+				written_to,
+				watches,
+				..
+			} => {
+				close = Some((
+					reason,
+					note,
+					turns_played,
+					cost_usd,
+					tokens_used,
+					cached_tokens,
+					written_to,
+					watches,
+				));
+			}
+			_ => {}
+		}
+	}
+	let played = join.await.expect("the game joined");
+	let (
+		reason,
+		note,
+		turns_played,
+		cost_usd,
+		tokens_used,
+		cached_tokens,
+		written_to,
+		watches,
+	) = close.expect("the game closed");
+	eprintln!(
+		"closed: {reason} · {turns_played} turn(s) of {turns} · {tables} table(s) · \
+		 {tokens_used} tokens ({cached_tokens} cached) · cost {cost_usd:.4} · \
+		 {watches} watch(es) · log {written_to:?} · {note} · {:.0}s",
+		started.elapsed().as_secs_f64(),
+	);
+	assert!(
+		played.is_ok(),
+		"the game came back with an error: {}",
+		played.unwrap_err()
+	);
+}
