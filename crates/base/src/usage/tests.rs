@@ -29,3 +29,20 @@ fn accumulate_prefers_total_tokens_and_falls_back_to_sum() {
 	assert_eq!(tokens, 225);
 	assert!((cost - 0.0125).abs() < 1e-9);
 }
+
+#[test]
+fn a_turns_cached_tokens_are_the_ones_rig_normalised() {
+	// rig 0.47 carries the cached-prompt count on `cached_input_tokens`; a lookup for a
+	// `cached_tokens` key in the serialized value finds nothing, and reports none.
+	let usage = Usage::new()
+		.input_tokens(1_000)
+		.output_tokens(200)
+		.total_tokens(1_200)
+		.cached_input_tokens(900);
+	let summary = TurnUsageSummary::from_usage(&usage);
+	assert_eq!(summary.cached_tokens, Some(900));
+	assert_eq!(summary.total_tokens, Some(1_200));
+	// A turn that reported no cache read reports none, rather than a zero that reads as a miss.
+	let plain = TurnUsageSummary::from_usage(&Usage::new().input_tokens(10).output_tokens(2));
+	assert_eq!(plain.cached_tokens, None);
+}
