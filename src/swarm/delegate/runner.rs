@@ -428,6 +428,11 @@ pub(crate) struct BriefedReport {
 	pub(crate) final_report: Option<String>,
 	/// What the run is recorded as having cost.
 	pub(crate) cost_usd: f64,
+	/// The tokens the run read and wrote, as the provider counted them. A server that prices
+	/// nothing still counts these, so a run on one can be bounded and read.
+	pub(crate) tokens_used: u64,
+	/// How many of those tokens the provider's prompt cache served.
+	pub(crate) cached_tokens: u64,
 }
 
 impl BriefedReport {
@@ -437,6 +442,8 @@ impl BriefedReport {
 			output: error,
 			final_report: None,
 			cost_usd: 0.0,
+			tokens_used: 0,
+			cached_tokens: 0,
 		}
 	}
 }
@@ -596,12 +603,19 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	let final_report = output
 		.split_once(FINAL_MARKER)
 		.map(|(_, after)| after.trim_start().to_string());
-	let cost_usd = get_subagent_record(task_id).map_or(0.0, |rec| rec.cost_usd);
+	// One read of the record: what the run cost, the tokens it took, and how many of them the
+	// provider's prompt cache served.
+	let record = get_subagent_record(task_id);
+	let cost_usd = record.as_ref().map_or(0.0, |rec| rec.cost_usd);
+	let tokens_used = record.as_ref().map_or(0, |rec| rec.tokens_used);
+	let cached_tokens = record.as_ref().map_or(0, |rec| rec.cached_tokens);
 
 	BriefedReport {
 		output,
 		final_report,
 		cost_usd,
+		tokens_used,
+		cached_tokens,
 	}
 }
 

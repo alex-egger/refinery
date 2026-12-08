@@ -16,6 +16,7 @@ pub(crate) mod briefing;
 pub(crate) mod engine;
 pub(crate) mod scenario;
 pub(crate) mod tabs;
+pub(crate) mod text;
 pub(crate) mod tools;
 
 /// `refinery wargame`: the command's code is the process's.

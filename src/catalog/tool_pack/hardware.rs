@@ -14,19 +14,10 @@ pub(super) const HARDWARE_TOOLS: &[&str] = pack![
 ];
 
 /// Small arms as the public record has them: a fact sheet, a budget line, the awards and the
-/// open solicitations, a table, and the budget-walk method.
-pub(super) const SMALL_ARMS_TOOLS: &[&str] = pack![
-	FILESYSTEM,
-	TABLES,
-	WEB_SOURCES,
-	"pdf_read",
-	FEDERAL_AWARDS,
-	"country_profile",
-	"skill",
-	"sam_lookup",
-	"library_search",
-	SHELL_ESCALATE,
-];
+/// open solicitations, a table, and the budget-walk method. The same nineteen tools the defense
+/// specialist reads, so it is that pack and not a second copy of it: a change to one is a change
+/// to both, until the two roles genuinely need different tools.
+pub(super) const SMALL_ARMS_TOOLS: &[&str] = super::defense::DEFENSE_TOOLS;
 
 /// Conventional ammunition at the depth of a published fact sheet: the same documents, tables
 /// and open solicitations.
@@ -43,15 +34,6 @@ pub(super) const MUNITIONS_TOOLS: &[&str] = pack![
 ];
 
 /// The industrial loop behind it: the budget documents, the awards, the open solicitations, a
-/// table, and the budget-walk method.
-pub(super) const BUILD_CHAIN_TOOLS: &[&str] = pack![
-	FILESYSTEM,
-	TABLES,
-	WEB_SOURCES,
-	"pdf_read",
-	FEDERAL_AWARDS,
-	"country_profile",
-	"skill",
-	"sam_lookup",
-	SHELL_ESCALATE,
-];
+/// table, and the budget-walk method. The same eighteen tools, so it is the munitions pack and
+/// not a second copy of it.
+pub(super) const BUILD_CHAIN_TOOLS: &[&str] = MUNITIONS_TOOLS;

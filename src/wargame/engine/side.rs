@@ -1,5 +1,9 @@
 //! A side's run: the run the machine asks the runner for, the typed tool the run ends
 //! itself with, and the real runner behind it — a briefed run under the caller's scope.
+//!
+//! Every leaf of a game — a side, the after-action, the white cell — is a `SideRun` with the
+//! same tools and the same limits, and differs in its label, its instructions, its prompt and
+//! the tool it ends itself with. [`SideRun::leaf`] builds that shape once.
 
 use std::borrow::Cow;
 
@@ -10,13 +14,24 @@ use crate::{
 	dotenv::Env,
 	model::ModelSpec,
 	swarm::delegate::{Brief, run_briefed},
+	wargame::{briefing::SIDE_TOOLS, text::first_line_cut},
 };
 
+/// What one run of a game spent. The dollars are what a priced provider reported; the tokens
+/// are what any provider counted, and the cached ones are those its prompt cache served. A
+/// model on this machine prices nothing, so a game on bare metal is bounded by its tokens.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Spend {
+	pub(crate) cost_usd: f64,
+	pub(crate) tokens: u64,
+	pub(crate) cached_tokens: u64,
+}
+
 /// What a run hands the machine when it comes back. The move itself travels by its slot; this
-/// carries what the run cost, and what ended it when no move was filed.
+/// carries what the run spent, and what ended it when no move was filed.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SideOutcome {
-	pub(crate) cost_usd: f64,
+	pub(crate) spend: Spend,
 	pub(crate) note: String,
 }
 
@@ -33,7 +48,19 @@ pub(crate) enum EndTool {
 	Rule { tool: RegisteredTool },
 }
 
-/// One run the machine or the after-action leaf asks the runner for.
+/// What every leaf of a game runs under: a side's pace and a leaf's reading. A run that argues
+/// this long is not playing a move. A leaf's own cost and token caps are set by the caller,
+/// because only the machine knows what the game's caps have left.
+pub(crate) const LEAF_LIMITS: SubagentRunLimits = SubagentRunLimits {
+	max_turns: super::SIDE_MAX_TURNS,
+	max_tokens: Some(super::SIDE_MAX_TOKENS),
+	max_cost_usd: None,
+};
+
+/// How much of a run's output the note carries, when a run ended without filing anything.
+const NOTE_MAX: usize = 160;
+
+/// One run the machine, the after-action leaf or the white cell asks the runner for.
 #[derive(Clone)]
 pub(crate) struct SideRun {
 	/// The ledger label, as `blue` or `analyst`.
@@ -45,6 +72,51 @@ pub(crate) struct SideRun {
 	/// The named native tools the run may call, besides its ending tool.
 	pub(crate) tools: Vec<Cow<'static, str>>,
 	pub(crate) end_tool: EndTool,
+}
+
+impl SideRun {
+	/// A leaf's run: the label the ledger records it under, its instructions, the prompt it is
+	/// handed, and the typed tool it ends itself with. Every leaf reads with the same tools and
+	/// runs under the same limits; the builders below narrow those.
+	pub(crate) fn leaf(
+		label: impl Into<Cow<'static, str>>,
+		instructions: String,
+		prompt: String,
+		end_tool: EndTool,
+	) -> Self {
+		Self {
+			label: label.into(),
+			instructions,
+			prompt,
+			model: None,
+			limits: LEAF_LIMITS,
+			tools: SIDE_TOOLS.iter().map(|name| Cow::Borrowed(*name)).collect(),
+			end_tool,
+		}
+	}
+
+	/// Run this leaf on a model of its own, when the scenario names one for the side.
+	pub(crate) fn with_model(mut self, model: Option<ModelSpec>) -> Self {
+		self.model = model;
+		self
+	}
+
+	/// Bound what this leaf may spend. A leaf of a capped game is never left unbounded: the
+	/// machine hands the cap's remainder, divided so the turn as a whole cannot pass it.
+	pub(crate) fn with_cost_cap(mut self, cap: Option<f64>) -> Self {
+		self.limits.max_cost_usd = cap;
+		self
+	}
+
+	/// Bound what this leaf may read and write, in tokens: the same division of the game's token
+	/// cap. A leaf's own ceiling still stands, so a game cap wider than a leaf narrows to the
+	/// leaf's, and a game with no token cap leaves every leaf at its own.
+	pub(crate) fn with_token_cap(mut self, cap: Option<u64>) -> Self {
+		if let Some(cap) = cap {
+			self.limits.max_tokens = Some(cap.min(super::SIDE_MAX_TOKENS));
+		}
+		self
+	}
 }
 
 /// How a side's turn is run. The machine calls this; the real runner is a briefed run, and the
@@ -77,24 +149,15 @@ impl SideRunner for RealRunner {
 		let note = match report.final_report {
 			// The run ended itself the way it was told to; the slot has what it filed.
 			Some(_) => String::new(),
-			None => first_words(&report.output),
+			None => first_line_cut(&report.output, NOTE_MAX),
 		};
 		SideOutcome {
-			cost_usd: report.cost_usd,
+			spend: Spend {
+				cost_usd: report.cost_usd,
+				tokens: report.tokens_used,
+				cached_tokens: report.cached_tokens,
+			},
 			note,
 		}
 	}
-}
-
-/// The first sentence or so of a run's output, for the note that says why no move was filed.
-fn first_words(text: &str) -> String {
-	let line = text
-		.lines()
-		.find(|line| !line.trim().is_empty())
-		.unwrap_or("");
-	let mut cut: String = line.trim().chars().take(160).collect();
-	if line.trim().chars().count() > 160 {
-		cut.push('…');
-	}
-	cut
 }

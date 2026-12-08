@@ -12,21 +12,21 @@ use std::borrow::Cow;
 use rig::tool::RegisteredTool;
 
 use crate::wargame::{
-	briefing::{SIDE_TOOLS, moves_table},
+	briefing::{SideLine, moves_table, sides_block},
 	scenario::Scenario,
 	tools::{Rule, RulingSlot},
 };
-use crate::{budget::SubagentRunLimits, memory::StoredMove, skills};
+use crate::{memory::StoredMove, skills};
 
-use super::side::{EndTool, SideRun, SideRunner};
-use super::{SIDE_MAX_TOKENS, SIDE_MAX_TURNS};
+use super::side::{EndTool, SideRun, SideRunner, Spend};
 
 /// The method the white cell runs under: how a referee rules, the same text `/skills` shows.
 const METHOD: &str = "white-cell";
 
 /// Run the white cell over one table. `pending` are the numbers of the moves that still want a
-/// ruling; the rulings land in `slot`, and the caller reads them there. An `Err` says the run
-/// ended with moves still unruled, and the caller may try once more.
+/// ruling; the rulings land in `slot`, and the caller reads them there. What the run spent comes
+/// back beside the outcome, and an `Err` says the run ended with moves still unruled, so the
+/// caller may try once more.
 pub(crate) async fn run_white_cell<R: SideRunner>(
 	scenario: &Scenario,
 	moves: &[StoredMove],
@@ -34,15 +34,11 @@ pub(crate) async fn run_white_cell<R: SideRunner>(
 	slot: RulingSlot,
 	runner: &R,
 	max_cost_usd: Option<f64>,
-) -> Result<(), String> {
+	max_tokens: Option<u64>,
+) -> (Spend, Result<(), String>) {
 	let method = skills::builtin(METHOD).unwrap_or_default();
-	let mut who = String::new();
-	for side in &scenario.sides {
-		who.push_str(&format!(
-			"- {} (`{}`): {}\n  may argue with: {}\n  may not: {}\n",
-			side.name, side.id, side.objective, side.can, side.cannot,
-		));
-	}
+	let lines: Vec<SideLine<'_>> = scenario.sides.iter().map(SideLine::from).collect();
+	let who = sides_block(&lines, false);
 	let mut truth = String::new();
 	if let Some(ground_truth) = &scenario.ground_truth {
 		truth.push_str(&format!(
@@ -76,22 +72,17 @@ pub(crate) async fn run_white_cell<R: SideRunner>(
 		},
 	);
 	let tool = RegisteredTool::from_tool(Rule { slot: slot.clone() });
-	let run = SideRun {
-		label: Cow::Borrowed("white-cell"),
+	let run = SideRun::leaf(
+		Cow::Borrowed("white-cell"),
 		instructions,
 		prompt,
-		model: None,
-		limits: SubagentRunLimits {
-			max_turns: SIDE_MAX_TURNS,
-			max_tokens: Some(SIDE_MAX_TOKENS),
-			max_cost_usd,
-		},
-		tools: SIDE_TOOLS.iter().map(|name| Cow::Borrowed(*name)).collect(),
-		end_tool: EndTool::Rule { tool },
-	};
+		EndTool::Rule { tool },
+	)
+	.with_cost_cap(max_cost_usd)
+	.with_token_cap(max_tokens);
 	let outcome = runner.run_side(run).await;
 	let filed = slot.filed_len();
-	if filed >= pending.len() {
+	let whole = if filed >= pending.len() {
 		Ok(())
 	} else {
 		Err(format!(
@@ -103,7 +94,8 @@ pub(crate) async fn run_white_cell<R: SideRunner>(
 				outcome.note.clone()
 			}
 		))
-	}
+	};
+	(outcome.spend, whole)
 }
 
 /// Rule the table in hand: the white cell is tried, a run that ends short is tried once more,
@@ -116,6 +108,7 @@ pub(crate) async fn rule_the_table<R: SideRunner>(
 	handle: &super::GameHandle,
 	runner: &R,
 	max_cost_usd: Option<f64>,
+	max_tokens: Option<u64>,
 ) -> Result<usize, String> {
 	if pending.is_empty() {
 		return Ok(0);
@@ -124,28 +117,24 @@ pub(crate) async fn rule_the_table<R: SideRunner>(
 	let mut last = String::new();
 	for _ in 0..2 {
 		let slot = RulingSlot::new(pending.clone());
-		match run_white_cell(
+		let (spend, whole) = run_white_cell(
 			scenario,
 			moves,
 			&pending,
 			slot.clone(),
 			runner,
 			max_cost_usd,
+			max_tokens,
 		)
-		.await
-		{
-			Ok(()) => {
-				let rulings = slot.take();
-				let count = rulings.len();
-				handle.submit_ruling_list(&rulings);
-				return Ok(handed + count);
-			}
-			Err(error) => {
-				let rulings = slot.take();
-				handed += rulings.len();
-				handle.submit_ruling_list(&rulings);
-				last = error;
-			}
+		.await;
+		// What the white cell spent is the game's spend: the caps count every leaf of it.
+		handle.add_spend(spend);
+		let rulings = slot.take();
+		handed += rulings.len();
+		handle.submit_ruling_list(&rulings);
+		match whole {
+			Ok(()) => return Ok(handed),
+			Err(error) => last = error,
 		}
 	}
 	Err(format!(

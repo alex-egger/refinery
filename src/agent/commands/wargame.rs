@@ -62,11 +62,13 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 		);
 	};
 	let cap = scenario.max_cost_usd.unwrap_or_else(tabs::default_cap);
+	let token_cap = scenario.max_tokens.or_else(tabs::default_token_cap);
 	let seed = crate::wargame::engine::machine::GameSeed {
-		spent: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
 		scenario: scenario.clone(),
 		slug,
 		max_cost_usd: cap,
+		max_tokens: token_cap,
+		ledger: crate::wargame::engine::Ledger::default(),
 		watch_minutes: env.watch.interval_minutes,
 	};
 	let scope = SessionScope::capture();
@@ -79,6 +81,7 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 			scenario,
 			game_id: None,
 			cap,
+			token_cap,
 			auto: false,
 			awaiting: false,
 			unruled: 0,
@@ -86,14 +89,20 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 		},
 	);
 	// The scenario was cloned into the seed; draw the card from what the tab now holds.
-	let card = tabs::with_game(tab, |game| started_note(&game.scenario, game.cap))
-		.unwrap_or_default();
+	let card = tabs::with_game(tab, |game| {
+		started_note(&game.scenario, game.cap, game.token_cap)
+	})
+	.unwrap_or_default();
 	tui.commit_system_note("wargame", card)
 }
 
 /// The card a game starts with: the game, its sides, its turns, its cap, and the two sentences
 /// that keep the referee and the cost honest.
-pub(crate) fn started_note(scenario: &Scenario, cap: f64) -> Vec<Line<'static>> {
+pub(crate) fn started_note(
+	scenario: &Scenario,
+	cap: f64,
+	token_cap: Option<u64>,
+) -> Vec<Line<'static>> {
 	let sides = scenario
 		.sides
 		.iter()
@@ -113,10 +122,16 @@ pub(crate) fn started_note(scenario: &Scenario, cap: f64) -> Vec<Line<'static>> 
 			"after each turn it asks you to rule: `<n> ok|part|fail - reason`, one a line · \
 			 `/game auto` hands the table to a white-cell leaf",
 		)),
-		Line::from(warn(format!(
-			"starting the game is your approval to spend: its sides run until the turns are \
-				 out or they reach ${cap:.2}"
-		))),
+		Line::from(warn(match token_cap {
+			Some(tokens) => format!(
+				"starting the game is your approval to spend: its sides run until the turns \
+				 are out, or they reach ${cap:.2} or {tokens} tokens"
+			),
+			None => format!(
+				"starting the game is your approval to spend: its sides run until the turns \
+				 are out or they reach ${cap:.2}"
+			),
+		})),
 	]
 }
 

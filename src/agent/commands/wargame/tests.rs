@@ -12,7 +12,7 @@ fn the_started_card_says_what_the_game_is_and_what_it_may_cost() {
 			 cannot = \"No mines.\"\nprivate = \"Red's.\"\n",
 	)
 	.expect("a valid scenario");
-	let lines: Vec<String> = started_note(&scenario, 0.5)
+	let lines: Vec<String> = started_note(&scenario, 0.5, None)
 		.iter()
 		.map(|line| line.to_string())
 		.collect();
@@ -36,6 +36,13 @@ fn the_started_card_says_what_the_game_is_and_what_it_may_cost() {
 		"{}",
 		lines[2]
 	);
+	// A game capped in tokens says so beside the dollars: the cap that stops a game on a
+	// model that prices nothing.
+	let capped: Vec<String> = started_note(&scenario, 0.5, Some(250_000))
+		.iter()
+		.map(|line| line.to_string())
+		.collect();
+	assert!(capped[2].contains("250000 tokens"), "{}", capped[2]);
 }
 
 #[test]

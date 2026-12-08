@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use super::after_action::run_after_action;
 use super::machine::{GameEvent, GameSeed, play};
 use super::ruling::{ParsedRuling, parse_rulings};
-use super::side::{EndTool, SideOutcome, SideRun, SideRunner};
+use super::side::{EndTool, SideOutcome, SideRun, SideRunner, Spend};
 use super::*;
 use crate::memory::{NewGame, NewMove, NewSide, RulingWord, Store, StoredMove};
 use crate::wargame::scenario::Scenario;
@@ -40,7 +40,8 @@ fn seed(scenario: Scenario) -> GameSeed {
 		scenario,
 		slug: "test".into(),
 		max_cost_usd: 1.0,
-		spent: Arc::new(Mutex::new(0.0)),
+		max_tokens: None,
+		ledger: Ledger::default(),
 		watch_minutes: 15,
 	}
 }
@@ -53,11 +54,23 @@ struct Fake {
 	script: Mutex<BTreeMap<String, VecDeque<Option<&'static str>>>>,
 	/// What each side's run costs.
 	cost_per_side: f64,
+	/// The tokens each side's run reads and writes, and how many of them the cache served.
+	tokens_per_side: u64,
+	cached_per_side: u64,
 	/// An analyst run, when one comes, files this analysis instead of a move.
 	analysis: Option<WriteAnalysisArgs>,
 }
 
 impl Fake {
+	/// What a side's run of this fake spent.
+	fn spend(&self) -> Spend {
+		Spend {
+			cost_usd: self.cost_per_side,
+			tokens: self.tokens_per_side,
+			cached_tokens: self.cached_per_side,
+		}
+	}
+
 	fn game(script: BTreeMap<String, Vec<Option<&'static str>>>) -> Self {
 		Self {
 			script: Mutex::new(
@@ -67,6 +80,8 @@ impl Fake {
 					.collect(),
 			),
 			cost_per_side: 0.1,
+			tokens_per_side: 0,
+			cached_per_side: 0,
 			analysis: None,
 		}
 	}
@@ -99,13 +114,13 @@ impl SideRunner for Fake {
 						.await;
 					if filed.is_error() {
 						return SideOutcome {
-							cost_usd: self.cost_per_side,
+							spend: self.spend(),
 							note: "the move was refused".into(),
 						};
 					}
 				}
 				SideOutcome {
-					cost_usd: self.cost_per_side,
+					spend: self.spend(),
 					note: String::new(),
 				}
 			}

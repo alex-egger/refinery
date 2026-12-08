@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 
 use crate::{dotenv::Env, memory::open_store};
 
-use super::engine::{GameEvent, GameHandle, RealRunner, rule_the_table};
+use super::engine::{GameEvent, GameHandle, MIN_RUN_TOKENS, RealRunner, rule_the_table};
 use super::scenario::Scenario;
 
 /// The games, by the tab that started them.
@@ -36,6 +36,8 @@ pub(crate) struct TabGame {
 	pub(crate) game_id: Option<i64>,
 	/// The cap the game was started under, in dollars.
 	pub(crate) cap: f64,
+	/// The cap the game was started under, in tokens, when it has one.
+	pub(crate) token_cap: Option<u64>,
 	/// Whether the white cell rules each table from here on.
 	pub(crate) auto: bool,
 	/// Whether the game stands at a table that still wants a ruling.
@@ -88,6 +90,12 @@ pub(crate) fn env() -> Option<Env> {
 /// What a game costs by default, as the configuration set it: the cap a scenario may overrule.
 pub(crate) fn default_cap() -> f64 {
 	env().map(|env| env.wargame.max_cost_usd).unwrap_or(1.0)
+}
+
+/// What a game may read and write by default, as the configuration set it: the token cap a
+/// scenario may overrule. `None` leaves a game bounded by its turns and its dollars alone.
+pub(crate) fn default_token_cap() -> Option<u64> {
+	env().and_then(|env| env.wargame.max_tokens)
 }
 
 /// Put a game in its tab, and start the forwarder that turns the machine's events into notices.
@@ -161,6 +169,12 @@ pub(crate) fn note_event(session: u64, event: &GameEvent) {
 			game.awaiting = !unruled.is_empty();
 			game.unruled = unruled.len();
 		}
+		GameEvent::RulingTaken { left, .. } => {
+			// A ruling landed: the hint and the composer's line follow the table as it fills in,
+			// so a referee is asked again only for what is left.
+			game.awaiting = *left > 0;
+			game.unruled = *left;
+		}
 		GameEvent::Ruled { moves, .. } => {
 			let left = moves.iter().filter(|play| play.outcome.is_empty()).count();
 			game.awaiting = left > 0;
@@ -178,12 +192,23 @@ pub(crate) fn note_event(session: u64, event: &GameEvent) {
 /// waits. The rulings go to the game through its handle; a twice-short run turns `auto` off and
 /// says why. `false` when there was nothing for it to take.
 pub(crate) fn spawn_auto(session: u64) -> bool {
-	let Some((scenario, handle, left)) = with_game(session, |game| {
+	let Some((scenario, handle, left, tokens_left)) = with_game(session, |game| {
 		if !game.auto || !game.awaiting || !game.running {
 			return None;
 		}
 		let remaining = (game.cap - game.handle.spent_usd()).max(0.01);
-		Some((game.scenario.clone(), game.handle.clone(), Some(remaining)))
+		// What the token cap has left, when the game has one: the white cell is a leaf of the
+		// game and reads against its caps like any side.
+		let tokens_left = game.token_cap.map(|cap| {
+			cap.saturating_sub(game.handle.tokens_used())
+				.max(MIN_RUN_TOKENS)
+		});
+		Some((
+			game.scenario.clone(),
+			game.handle.clone(),
+			Some(remaining),
+			tokens_left,
+		))
 	})
 	.flatten() else {
 		return false;
@@ -224,8 +249,16 @@ pub(crate) fn spawn_auto(session: u64) -> bool {
 			.map(|play| play.id)
 			.collect();
 		let runner = RealRunner { env };
-		if let Err(sentence) =
-			rule_the_table(&scenario, &moves, pending, &handle, &runner, left).await
+		if let Err(sentence) = rule_the_table(
+			&scenario,
+			&moves,
+			pending,
+			&handle,
+			&runner,
+			left,
+			tokens_left,
+		)
+		.await
 		{
 			auto_off(session, sentence);
 		}

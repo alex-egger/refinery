@@ -29,6 +29,9 @@ pub(crate) struct Scenario {
 	pub(crate) ground_truth: Option<String>,
 	/// The game's own cap, when the file names one. `None` runs on the configured one.
 	pub(crate) max_cost_usd: Option<f64>,
+	/// The game's own token cap, when the file names one: what bounds a game played on a model
+	/// that prices nothing. `None` runs on the configured one.
+	pub(crate) max_tokens: Option<u64>,
 	pub(crate) sides: Vec<Side>,
 }
 
@@ -84,6 +87,7 @@ pub(crate) fn parse(text: &str) -> Result<Scenario, String> {
 	let situation = text_field(&table, "situation")?;
 	let ground_truth = optional_text(&table, "ground_truth")?;
 	let max_cost_usd = cost_field(&table)?;
+	let max_tokens = tokens_field(&table)?;
 
 	let Some(sides) = table.get("sides") else {
 		return Err(
@@ -164,6 +168,7 @@ pub(crate) fn parse(text: &str) -> Result<Scenario, String> {
 		situation,
 		ground_truth,
 		max_cost_usd,
+		max_tokens,
 		sides: parsed,
 	})
 }
@@ -222,6 +227,24 @@ fn cost_field(table: &toml::Table) -> Result<Option<f64>, String> {
 				));
 			}
 			Ok(Some(cost))
+		}
+	}
+}
+
+/// A token cap, when the file names one. Zero and less is not a cap.
+fn tokens_field(table: &toml::Table) -> Result<Option<u64>, String> {
+	match table.get("max_tokens") {
+		None => Ok(None),
+		Some(value) => {
+			let tokens = value.as_integer().ok_or_else(|| {
+				"the scenario's `max_tokens` is not a whole number of tokens".to_string()
+			})?;
+			if tokens <= 0 {
+				return Err(format!(
+					"the scenario's `max_tokens` is {tokens}: a cap is more than zero"
+				));
+			}
+			Ok(Some(tokens as u64))
 		}
 	}
 }

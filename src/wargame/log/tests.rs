@@ -113,10 +113,15 @@ fn an_unruled_move_and_an_early_game_read_plainly() {
 	assert!(waiting.contains("not yet ruled"), "{waiting}");
 }
 
+/// The file's name carries the game's own number, so a second game of one scenario on one
+/// day does not write over the first.
 #[test]
-fn the_markdown_file_is_named_from_the_slug_and_the_day() {
+fn the_markdown_file_is_named_from_the_slug_the_day_and_the_game() {
 	let path = markdown_path(Path::new("/work"), &game());
-	assert_eq!(path, Path::new("/work/wargames/strait-2026-12-05.md"));
+	assert_eq!(path, Path::new("/work/wargames/strait-2026-12-05-3.md"));
+	let mut other = game();
+	other.id = 4;
+	assert_ne!(markdown_path(Path::new("/work"), &other), path);
 }
 
 #[test]

@@ -21,9 +21,13 @@ async fn a_whole_game_walks_every_transition_in_order() {
 				GameEvent::Started { .. },
 				GameEvent::MovesTable { .. },
 				GameEvent::AwaitingRuling { .. },
+				GameEvent::RulingTaken { .. },
+				GameEvent::RulingTaken { .. },
 				GameEvent::Ruled { .. },
 				GameEvent::MovesTable { .. },
 				GameEvent::AwaitingRuling { .. },
+				GameEvent::RulingTaken { .. },
+				GameEvent::RulingTaken { .. },
 				GameEvent::Ruled { .. },
 				GameEvent::Finished { .. },
 			]
@@ -136,6 +140,8 @@ async fn the_cost_cap_stops_the_game_and_says_so() {
 				GameEvent::Started { .. },
 				GameEvent::MovesTable { .. },
 				GameEvent::AwaitingRuling { .. },
+				GameEvent::RulingTaken { .. },
+				GameEvent::RulingTaken { .. },
 				GameEvent::Ruled { .. },
 				GameEvent::Finished { .. },
 			]
@@ -240,6 +246,15 @@ async fn a_two_turn_game_reads_as_the_lines_the_user_sees() {
 					.join("\n");
 				handle.submit_rulings(&reply).expect("the line is a ruling");
 			}
+			GameEvent::RulingTaken {
+				move_id,
+				word,
+				reason,
+				left,
+				..
+			} => said.push(
+				crate::tui::game::ruling_taken_line(move_id, word, &reason, left).to_string(),
+			),
 			GameEvent::Ruled { turn, moves } => said.extend(
 				crate::tui::game::moves_lines(turn, &moves, &[])
 					.iter()
@@ -250,6 +265,8 @@ async fn a_two_turn_game_reads_as_the_lines_the_user_sees() {
 				note,
 				turns_played,
 				cost_usd,
+				tokens_used,
+				cached_tokens,
 				written_to,
 				watches,
 			} => {
@@ -258,7 +275,11 @@ async fn a_two_turn_game_reads_as_the_lines_the_user_sees() {
 						&reason,
 						&note,
 						turns_played,
-						cost_usd,
+						Spend {
+							cost_usd,
+							tokens: tokens_used,
+							cached_tokens,
+						},
 						written_to.as_deref(),
 						watches,
 					)
@@ -277,6 +298,7 @@ async fn a_two_turn_game_reads_as_the_lines_the_user_sees() {
 		"the game is on: \"The Test Strait\" — Bluefleet vs Redmar · 2 turns",
 		"turn 1 · 2 moves · ruled by you",
 		"you are the referee: rule #1 and #2 — `<n> ok|part|fail - reason`, one a line",
+		"#1 ok — the argument stands on the givens · 1 move still wants a ruling",
 		"turn 1 · 2 moves · ruled by you",
 		"ok",
 		"the game is over: played out · 2 turns played · $0.4000 spent",
@@ -288,5 +310,143 @@ async fn a_two_turn_game_reads_as_the_lines_the_user_sees() {
 	assert!(
 		!said.contains("Yours alone") && !said.contains("Red's own"),
 		"no private brief reaches the user's lines:\n{said}"
+	);
+}
+
+/// What a turn hands each of its sides to spend: what the cap has left, divided between them,
+/// so the turn as a whole cannot pass the cap. A four-side turn spends at most what one side
+/// was given.
+#[tokio::test]
+async fn a_turn_shares_what_the_cap_has_left_between_its_sides() {
+	struct Caps(Arc<Mutex<Vec<Option<f64>>>>);
+	impl SideRunner for Caps {
+		async fn run_side(&self, run: SideRun) -> SideOutcome {
+			self.0
+				.lock()
+				.unwrap_or_else(|error| error.into_inner())
+				.push(run.limits.max_cost_usd);
+			// No move is filed, so no table waits and the game runs its turns out.
+			SideOutcome {
+				spend: Spend {
+					cost_usd: 0.1,
+					..Spend::default()
+				},
+				note: String::new(),
+			}
+		}
+	}
+	let seen = Arc::new(Mutex::new(Vec::new()));
+	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
+	play(
+		seed(scenario()),
+		None,
+		Caps(Arc::clone(&seen)),
+		rulings_all(&[]),
+		events,
+	)
+	.await
+	.expect("played");
+	let caps = seen
+		.lock()
+		.unwrap_or_else(|error| error.into_inner())
+		.clone();
+	// Turn 1 has the whole dollar between two sides; turn 2 has what turn 1 left.
+	assert_eq!(
+		caps,
+		vec![Some(0.5), Some(0.5), Some(0.4), Some(0.4)],
+		"{caps:?}"
+	);
+}
+
+/// A game played on a model that prices nothing is bounded by its tokens: the cap stops it where
+/// the dollars cannot, and the close says which cap it was and what the runs read and wrote.
+#[tokio::test]
+async fn a_game_stops_at_its_token_cap_and_says_so() {
+	let (events, seen) = mpsc::unbounded_channel::<GameEvent>();
+	let mut capped = seed(scenario());
+	capped.max_tokens = Some(10_000);
+	let mut fake = Fake::game(script_two_turns());
+	fake.tokens_per_side = 6_000;
+	fake.cached_per_side = 1_500;
+	play(capped, None, fake, rulings_all(&[1, 2, 101, 102]), events)
+		.await
+		.expect("played");
+	let walked = seen_events(seen);
+	// Two sides at 6,000 tokens each pass the 10,000 the cap allows inside the first turn, so no
+	// second table is announced.
+	assert!(
+		matches!(
+			&walked[..],
+			[
+				GameEvent::Started { .. },
+				GameEvent::MovesTable { .. },
+				GameEvent::AwaitingRuling { .. },
+				GameEvent::RulingTaken { .. },
+				GameEvent::RulingTaken { .. },
+				GameEvent::Ruled { .. },
+				GameEvent::Finished { .. },
+			]
+		),
+		"{walked:?}"
+	);
+	let GameEvent::Finished {
+		reason,
+		turns_played,
+		tokens_used,
+		cached_tokens,
+		..
+	} = walked.last().expect("the close").clone()
+	else {
+		panic!("the last event is the close: {:?}", walked.last());
+	};
+	assert!(reason.starts_with("token cap:"), "{reason}");
+	assert_eq!(turns_played, 1, "{walked:?}");
+	assert_eq!(tokens_used, 12_000);
+	assert_eq!(cached_tokens, 3_000);
+}
+
+/// What a turn hands each of its sides to read and write: what the token cap has left, divided
+/// between them, so the turn as a whole cannot pass it.
+#[tokio::test]
+async fn a_turn_shares_what_the_token_cap_has_left_between_its_sides() {
+	struct Caps(Arc<Mutex<Vec<Option<u64>>>>);
+	impl SideRunner for Caps {
+		async fn run_side(&self, run: SideRun) -> SideOutcome {
+			self.0
+				.lock()
+				.unwrap_or_else(|error| error.into_inner())
+				.push(run.limits.max_tokens);
+			// No move is filed, so no table waits and the game runs its turns out.
+			SideOutcome {
+				spend: Spend {
+					tokens: 1_000,
+					..Spend::default()
+				},
+				note: String::new(),
+			}
+		}
+	}
+	let seen = Arc::new(Mutex::new(Vec::new()));
+	let (events, _kept) = mpsc::unbounded_channel::<GameEvent>();
+	let mut capped = seed(scenario());
+	capped.max_tokens = Some(100_000);
+	play(
+		capped,
+		None,
+		Caps(Arc::clone(&seen)),
+		rulings_all(&[]),
+		events,
+	)
+	.await
+	.expect("played");
+	let caps = seen
+		.lock()
+		.unwrap_or_else(|error| error.into_inner())
+		.clone();
+	// Turn 1 has the whole cap between two sides; turn 2 has what turn 1 left.
+	assert_eq!(
+		caps,
+		vec![Some(50_000), Some(50_000), Some(49_000), Some(49_000)],
+		"{caps:?}"
 	);
 }

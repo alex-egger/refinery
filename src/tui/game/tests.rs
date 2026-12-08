@@ -140,9 +140,25 @@ fn a_game_opens_with_its_name_its_sides_and_its_turns() {
 fn a_game_closes_with_why_what_where_and_what_to_watch() {
 	// The path is shown as this platform writes it, and the line is read the same way.
 	let log = std::path::Path::new("/work/wargames/strait-2026-12-06.md");
-	let lines = drawn(&finished_lines("played out", "", 2, 0.4, Some(log), 2));
+	let lines = drawn(&finished_lines(
+		"played out",
+		"",
+		2,
+		Spend {
+			cost_usd: 0.4,
+			tokens: 12_000,
+			cached_tokens: 4_000,
+		},
+		Some(log),
+		2,
+	));
 	assert!(
 		lines[0].contains("the game is over: played out · 2 turns played · $0.4000 spent"),
+		"{}",
+		lines[0]
+	);
+	assert!(
+		lines[0].contains("12000 tokens (4000 cached)"),
 		"{}",
 		lines[0]
 	);
@@ -157,8 +173,16 @@ fn a_game_closes_with_why_what_where_and_what_to_watch() {
 		lines[2]
 	);
 	assert!(lines[2].contains("/watch"), "{}", lines[2]);
-	let bare = drawn(&finished_lines("played out", "", 1, 0.0, None, 0));
+	let bare = drawn(&finished_lines(
+		"played out",
+		"",
+		1,
+		Spend::default(),
+		None,
+		0,
+	));
 	assert!(bare[0].contains("1 turn played"), "{}", bare[0]);
+	assert!(bare[0].contains("0 tokens"), "{}", bare[0]);
 	assert!(bare[1].contains("no log was written"), "{}", bare[1]);
 	assert!(bare[2].contains("no indicator"), "{}", bare[2]);
 }
@@ -169,7 +193,10 @@ fn a_failed_after_action_is_said_under_the_close() {
 		"played out",
 		"the after-action leaf did not run: no analysis was written",
 		1,
-		0.1,
+		Spend {
+			cost_usd: 0.1,
+			..Spend::default()
+		},
 		None,
 		0,
 	));

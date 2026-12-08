@@ -15,7 +15,7 @@ use std::path::PathBuf;
 mod config;
 mod load;
 
-pub use config::{Env, Keys, Provider};
+pub use config::{CompletionRoute, Env, Keys, Provider};
 pub use load::key_lookup_message;
 
 /// Where this OS keeps the user's refinery configuration: `%APPDATA%\refinery`,

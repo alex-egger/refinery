@@ -1,5 +1,5 @@
 //! The game's log as a person reads it: title, sides, a table a turn, and the after-action
-//! analysis beside it. Together they are `wargames/<slug>-<date>.md` in the workspace.
+//! analysis beside it. Together they are `wargames/<slug>-<date>-<id>.md` in the workspace.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -7,6 +7,9 @@ use std::sync::Arc;
 use crate::memory::Store;
 
 use crate::memory::{GameRow, StoredMove, StoredSide};
+use crate::wargame::briefing::{
+	MOVES_TABLE_HEAD, SideLine, move_row, ruling_text, sides_block,
+};
 
 /// The log of one game as Markdown. A private note is never in it: only the side that wrote one
 /// saw it, through its own prompt.
@@ -29,12 +32,8 @@ pub(crate) fn render(game: &GameRow, sides: &[StoredSide], moves: &[StoredMove])
 		game.max_cost_usd,
 	));
 	out.push_str("## Sides\n\n");
-	for side in sides {
-		out.push_str(&format!(
-			"- **{}** (`{}`) — {}\n  may argue with: {}\n  may not: {}\n",
-			side.name, side.side_id, side.objective, side.can, side.cannot,
-		));
-	}
+	let lines: Vec<SideLine<'_>> = sides.iter().map(SideLine::from).collect();
+	out.push_str(&sides_block(&lines, true));
 	if moves.is_empty() {
 		out.push_str("\nNo move has been made.\n");
 	} else {
@@ -43,20 +42,9 @@ pub(crate) fn render(game: &GameRow, sides: &[StoredSide], moves: &[StoredMove])
 			if play.turn != turn {
 				turn = play.turn;
 				out.push_str(&format!("\n## Turn {turn}\n\n"));
-				out.push_str("| # | Side | Intent | Ruling |\n|---|---|---|---|\n");
+				out.push_str(MOVES_TABLE_HEAD);
 			}
-			let ruling = match (play.outcome.as_str(), play.ruling.as_str()) {
-				("", _) => "not yet ruled".to_string(),
-				(word, "") => word.to_string(),
-				(word, reason) => format!("{word} — {reason}"),
-			};
-			out.push_str(&format!(
-				"| {} | {} | {} | {} |\n",
-				play.id,
-				play.side_id,
-				first_line(&play.intent),
-				first_line(&ruling),
-			));
+			out.push_str(&move_row(play));
 		}
 		out.push_str("\nThe moves in full:\n");
 		for play in moves {
@@ -64,8 +52,8 @@ pub(crate) fn render(game: &GameRow, sides: &[StoredSide], moves: &[StoredMove])
 				"\n- **#{} · {} · turn {}** — intent: {}\n  action: {}\n  argument: {}\n",
 				play.id, play.side_id, play.turn, play.intent, play.action, play.argument,
 			));
-			if !play.outcome.is_empty() && !play.ruling.is_empty() {
-				out.push_str(&format!("  ruled {} — {}\n", play.outcome, play.ruling));
+			if !play.outcome.is_empty() {
+				out.push_str(&format!("  ruled {}\n", ruling_text(play)));
 			}
 		}
 	}
@@ -76,11 +64,13 @@ pub(crate) fn render(game: &GameRow, sides: &[StoredSide], moves: &[StoredMove])
 	out
 }
 
-/// The file a played game is written to: `wargames/<slug>-<date>.md` under `root`.
+/// The file a played game is written to: `wargames/<slug>-<date>-<id>.md` under `root`. The
+/// game's own number is in the name, so two games of one scenario on one day each keep a file
+/// instead of the second writing over the first.
 pub(crate) fn markdown_path(root: &Path, game: &GameRow) -> PathBuf {
 	let date = crate::memory::date_of(&game.started_at).unwrap_or("undated");
 	root.join("wargames")
-		.join(format!("{}-{}.md", game.slug, date))
+		.join(format!("{}-{}-{}.md", game.slug, date, game.id))
 }
 
 /// Render `game` whole and write it to its file in the workspace, and give the path back.
@@ -115,16 +105,6 @@ pub(crate) async fn render_game(store: &Arc<Store>, game: &GameRow) -> String {
 	let sides = store.game_sides(game.id).await.unwrap_or_default();
 	let moves = store.game_moves(game.id).await.unwrap_or_default();
 	render(game, &sides, &moves)
-}
-
-/// The first line of a piece of a move, for the table's row.
-fn first_line(text: &str) -> String {
-	let line = text.lines().next().unwrap_or("").trim();
-	let mut cut: String = line.chars().take(72).collect();
-	if line.chars().count() > 72 {
-		cut.push('…');
-	}
-	cut
 }
 
 #[cfg(test)]
