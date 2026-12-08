@@ -1,4 +1,4 @@
-use refinery::loop_v1::AgentLoop;
+use refinery::AgentLoop;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -15,19 +15,19 @@ fn main() -> ExitCode {
 	if args.len() > 1 {
 		match args[1].as_str() {
 			"headless" | "swarm" => {
-				return refinery::loop_v1::headless::run_swarm_cli(&args[2..]);
+				return refinery::headless::run_swarm_cli(&args[2..]);
 			}
 			"memory" => {
-				return refinery::loop_v1::run_memory_cli(&args[2..]);
+				return refinery::run_memory_cli(&args[2..]);
 			}
 			"wargame" => {
-				return refinery::loop_v1::run_wargame_cli(&args[2..]);
+				return refinery::run_wargame_cli(&args[2..]);
 			}
 			"proofpatch" => {
-				return refinery::loop_v1::proofpatch::run_proofpatch_cli(&args[2..]);
+				return refinery::proofpatch::run_proofpatch_cli(&args[2..]);
 			}
 			"bench" => {
-				let code = refinery::loop_v1::bench::run_bench_cli(&args[2..]);
+				let code = refinery::bench::run_bench_cli(&args[2..]);
 				return ExitCode::from(code as u8);
 			}
 			"--help" | "-h" | "help" => {

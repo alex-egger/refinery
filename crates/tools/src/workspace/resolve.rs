@@ -265,7 +265,7 @@ mod tests {
 		assert!(!is_secret_path(Path::new(".env.example")));
 		assert!(!is_secret_path(Path::new(".env.toml.example")));
 		assert!(!is_secret_path(Path::new(".env.sample")));
-		assert!(!is_secret_path(Path::new("src/loop_v1/dotenv.rs")));
+		assert!(!is_secret_path(Path::new("src/dotenv.rs")));
 
 		assert!(resolve_workspace_path(".env.toml").is_err());
 		assert!(resolve_workspace_path(".env").is_err());
