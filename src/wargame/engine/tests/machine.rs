@@ -450,3 +450,109 @@ async fn a_turn_shares_what_the_token_cap_has_left_between_its_sides() {
 		"{caps:?}"
 	);
 }
+
+/// A whole game played for real against a server on this machine: the smoke test that says the
+/// harness reaches one end to end. It needs a server, so it is ignored by default. Start one
+/// (docs/LOCAL_SWARM.md), then run it against the address it serves:
+///
+///     REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
+///     REFINERY_LOCAL_SMOKE_MODEL=qwen3-4b \
+///       cargo test a_game_on_a_server_of_your_own_plays_out -- --ignored --nocapture
+///
+/// The test plays the referee, ruling every move ok as a table arrives. It runs on no store, so
+/// nothing is written to the workspace and no after-action runs: what it shows is that a side's
+/// briefed run reaches the server on chat completions, files its move through the make_move tool,
+/// and comes back with the tokens the server counted.
+#[tokio::test]
+#[ignore = "needs a model server on this machine: set REFINERY_LOCAL_SMOKE to its /v1 address"]
+async fn a_game_on_a_server_of_your_own_plays_out() {
+	let Ok(base_url) = std::env::var("REFINERY_LOCAL_SMOKE") else {
+		eprintln!(
+			"skipped: set REFINERY_LOCAL_SMOKE to the server's /v1 address to play this"
+		);
+		return;
+	};
+	let model =
+		std::env::var("REFINERY_LOCAL_SMOKE_MODEL").unwrap_or_else(|_| "default".to_string());
+	// The route is named outright: this test is for a chat-completions server, wherever it runs.
+	let env = Env::from_toml_str(&format!(
+		"personal = \"local\"\nprovider = \"compatible\"\nor_url = \"{base_url}\"\n\
+		 route = \"chat\"\nmodel = \"{model}\"\n"
+	))
+	.expect("a configuration for the server");
+	// Each side names the model, so a run never falls back to the configured lead model.
+	let scenario = crate::wargame::scenario::parse(&format!(
+		"title = \"The Smoke Strait\"\nturns = 1\nsituation = \"A strait and a convoy.\"\n\
+		 [sides.blue]\nname = \"Bluefleet\"\nobjective = \"Bring it through.\"\n\
+		 can = \"Ships.\"\ncannot = \"No strikes.\"\nprivate = \"Yours alone.\"\n\
+		 model = \"{model}\"\n\
+		 [sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\n\
+		 can = \"Ships.\"\ncannot = \"No strikes.\"\nprivate = \"Yours alone.\"\n\
+		 model = \"{model}\"\n"
+	))
+	.expect("a scenario");
+	let mut seed = seed(scenario);
+	seed.slug = "local-smoke".to_string();
+	// A server that prices nothing is bounded by its tokens, not by dollars.
+	seed.max_tokens = Some(200_000);
+	let (handle, join) = spawn_game(seed, None, env, None);
+	let mut events = handle.subscribe().expect("the events are taken once");
+	let mut filed = 0usize;
+	let mut said: Vec<String> = Vec::new();
+	let mut close = None;
+	while let Some(event) = events.recv().await {
+		match event {
+			GameEvent::MovesTable { moves, notes, .. } => {
+				filed += moves.len();
+				said.extend(notes);
+			}
+			GameEvent::AwaitingRuling { unruled, .. } if !unruled.is_empty() => {
+				let lines = unruled
+					.iter()
+					.map(|id| format!("{id} ok - the smoke test rules it"))
+					.collect::<Vec<_>>()
+					.join("\n");
+				handle
+					.submit_rulings(&lines)
+					.expect("the rulings are lines that parse");
+			}
+			GameEvent::Finished {
+				reason,
+				note,
+				turns_played,
+				cost_usd,
+				tokens_used,
+				cached_tokens,
+				..
+			} => {
+				close = Some((
+					reason,
+					note,
+					turns_played,
+					cost_usd,
+					tokens_used,
+					cached_tokens,
+				));
+			}
+			_ => {}
+		}
+	}
+	let played = join.await.expect("the game joined");
+	let (reason, note, turns_played, cost_usd, tokens_used, cached_tokens) =
+		close.expect("the game closed");
+	eprintln!(
+		"the game closed: {reason} · {turns_played} turn(s) · {tokens_used} tokens \
+		 ({cached_tokens} of them cached) · cost {cost_usd:.4} · {note}"
+	);
+	assert!(
+		played.is_ok(),
+		"the game came back with an error: {}",
+		played.unwrap_err()
+	);
+	assert!(filed > 0, "no side filed a move: {said:?}");
+	assert_eq!(reason, "played out", "{note}");
+	assert!(
+		tokens_used > 0,
+		"the server counted no tokens, so no token cap could bound a game on it: {note}"
+	);
+}
