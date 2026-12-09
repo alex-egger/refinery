@@ -1,12 +1,17 @@
-//! Process-local autonomous Convoy supervision.
+//! Autonomous Convoy supervision with a durable pause flag.
 //!
-//! This module deliberately has no persistence or Convoy-store dependencies. An absent entry is
-//! running for backward compatibility; pausing only affects automatic runtime advancement.
+//! Pausing only affects automatic runtime advancement, but the flag itself is persisted in the
+//! Convoy snapshot: a process-local-only pause would silently resume after a harness restart,
+//! which is precisely what the operator asked to stop. The process-local control entry mirrors
+//! the persisted flag and stays the linearization point for the synchronous claim and Refinery
+//! admission gates; an absent entry is seeded from the snapshot.
 
 use std::{
 	collections::HashMap,
 	sync::{Arc, LazyLock, Mutex},
 };
+
+use crate::swarm::convoy;
 
 /// Whether automatic advancement is enabled for one Convoy in this process.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -43,11 +48,22 @@ pub(super) struct ConvoyControl {
 }
 
 impl ConvoyControl {
-	fn new() -> Self {
+	fn new(supervisor: ConvoySupervisorState) -> Self {
 		Self {
-			state: Mutex::new(ControlState::default()),
+			state: Mutex::new(ControlState {
+				supervisor,
+				automatic_refineries: 0,
+			}),
 			advance: Arc::new(tokio::sync::Mutex::new(())),
 		}
+	}
+}
+
+fn persisted_supervisor_state(convoy_id: &str) -> ConvoySupervisorState {
+	if convoy::convoy_paused(convoy_id) {
+		ConvoySupervisorState::Paused
+	} else {
+		ConvoySupervisorState::Running
 	}
 }
 
@@ -56,50 +72,54 @@ static CONTROLS: LazyLock<Mutex<HashMap<String, Arc<ConvoyControl>>>> =
 
 fn control_for(convoy_id: &str) -> Arc<ConvoyControl> {
 	let mut controls = CONTROLS.lock().unwrap_or_else(|error| error.into_inner());
-	Arc::clone(
-		controls
-			.entry(convoy_id.to_string())
-			.or_insert_with(|| Arc::new(ConvoyControl::new())),
-	)
+	Arc::clone(controls.entry(convoy_id.to_string()).or_insert_with(|| {
+		Arc::new(ConvoyControl::new(persisted_supervisor_state(convoy_id)))
+	}))
 }
 
-/// Pause new automatic claims and Refinery admissions. Existing workers and admitted Refinery
-/// batches are not cancelled or awaited.
-pub(crate) fn pause_convoy(convoy_id: &str) -> ConvoySupervisorState {
+/// Pause new automatic claims and Refinery admissions, durably. Existing workers and admitted
+/// Refinery batches are not cancelled or awaited.
+///
+/// The persisted flag is written while the linearization lock is held, so no claim can slip
+/// between the durable write and the in-process gate. A failed write leaves the Convoy running
+/// and returns the error rather than reporting a pause that would not survive a restart.
+pub(crate) fn pause_convoy(convoy_id: &str) -> Result<ConvoySupervisorState, String> {
 	let control = control_for(convoy_id);
 	let mut state = control
 		.state
 		.lock()
 		.unwrap_or_else(|error| error.into_inner());
+	convoy::set_convoy_paused(convoy_id, true)?;
 	state.supervisor = ConvoySupervisorState::Paused;
-	state.supervisor
+	Ok(state.supervisor)
 }
 
-/// Mark a Convoy running without scanning or advancing it. The scheduler's public resume entry
-/// point follows this with targeted advancement; manual dispatch uses this lightweight operation.
-pub(super) fn resume_convoy(convoy_id: &str) -> ConvoySupervisorState {
+/// Mark a Convoy running without scanning or advancing it, clearing the durable pause flag. The
+/// scheduler's public resume entry point follows this with targeted advancement.
+pub(super) fn resume_convoy(convoy_id: &str) -> Result<ConvoySupervisorState, String> {
 	let control = control_for(convoy_id);
 	let mut state = control
 		.state
 		.lock()
 		.unwrap_or_else(|error| error.into_inner());
+	convoy::set_convoy_paused(convoy_id, false)?;
 	state.supervisor = ConvoySupervisorState::Running;
-	state.supervisor
+	Ok(state.supervisor)
 }
 
-/// Inspect process-local supervision. Unknown Convoys intentionally default to running.
+/// Inspect supervision. A Convoy with no process-local entry reports its persisted flag, so a
+/// restart cannot silently present a paused Convoy as running.
 pub(crate) fn convoy_supervisor_status(convoy_id: &str) -> ConvoySupervisorState {
 	let controls = CONTROLS.lock().unwrap_or_else(|error| error.into_inner());
-	controls
-		.get(convoy_id)
-		.map(|control| {
-			control
-				.state
-				.lock()
-				.unwrap_or_else(|error| error.into_inner())
-				.supervisor
-		})
-		.unwrap_or_default()
+	if let Some(control) = controls.get(convoy_id) {
+		return control
+			.state
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.supervisor;
+	}
+	drop(controls);
+	persisted_supervisor_state(convoy_id)
 }
 
 pub(super) fn advancement_lock(convoy_id: &str) -> Arc<tokio::sync::Mutex<()>> {

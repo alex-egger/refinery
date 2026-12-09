@@ -54,6 +54,14 @@ pub fn validate_convoy_specs(specs: &[ConvoyTaskSpec]) -> Result<(), String> {
 			validate_no_amplification(None, Some(envelope))
 				.map_err(|e| format!("convoy task `{id}`: {e}"))?;
 		}
+		for path in &spec.touch_paths {
+			if crate::tools::workspace::is_protected_rel(&normalize_touch_path(path)) {
+				return Err(format!(
+					"convoy task `{id}` claims `{}`, which is part of the harness's own verification apparatus; no task may own it",
+					path.trim()
+				));
+			}
+		}
 		if !ids.insert(id.to_string()) {
 			return Err(format!("duplicate convoy task id `{id}`"));
 		}

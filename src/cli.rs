@@ -138,6 +138,9 @@ pub struct SwarmArgs {
 	/// Turn the automatic Refinery on or off.
 	#[arg(long, value_name = "ON|OFF", value_parser = ["on", "off"], group = "swarm-action")]
 	pub auto_refinery: Option<String>,
+	/// Offer the local model the swarm orchestration tools.
+	#[arg(long, value_name = "ON|OFF", value_parser = ["on", "off"], group = "swarm-action")]
+	pub local_orchestration: Option<String>,
 	/// Run the headless JSON control facade instead of opening the UI: a JSON object, `-` for
 	/// stdin, or `--help` for its own page.
 	#[arg(
@@ -345,6 +348,8 @@ impl SwarmArgs {
 			format!("/swarm auto-worktree {setting}")
 		} else if let Some(setting) = &self.auto_refinery {
 			format!("/swarm auto-refinery {setting}")
+		} else if let Some(setting) = &self.local_orchestration {
+			format!("/swarm local-orchestration {setting}")
 		} else {
 			"/swarm".to_string()
 		};

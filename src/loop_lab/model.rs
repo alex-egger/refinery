@@ -13,6 +13,8 @@ mod trial;
 mod validate;
 
 pub(crate) use parse::{candidate_fingerprint, parse_lab_run_report_json, suite_fingerprint};
+// The ledger names a baseline with the same rules a case id follows, so one validator serves
+// both rather than two drifting apart.
 #[cfg(test)]
 pub(crate) use parse::{parse_candidate_config_toml, parse_lab_suite_toml};
 pub(crate) use report::{
@@ -20,9 +22,14 @@ pub(crate) use report::{
 };
 pub(crate) use suite::{CandidateConfig, LabCase, LabSuite};
 pub(crate) use trial::{AcceptanceRecord, AgentTelemetry, FixtureEvidence, TrialRecord};
+pub(crate) use validate::validate_safe_token;
 
 /// Only Loop Lab schema version understood by this crate.
-pub(crate) const LAB_SCHEMA_VERSION: u32 = 1;
+///
+/// Version 2 requires held-out acceptance evidence on every trial. A version 1 report was
+/// judged only by the test the agent was told about, so it can measure a patch that teaches
+/// to the test and nothing else; it is refused rather than compared.
+pub(crate) const LAB_SCHEMA_VERSION: u32 = 2;
 /// Hard ceiling on a raw TOML/JSON input document (1 MiB, matching ProofPatch inputs).
 pub(crate) const MAX_RAW_INPUT_BYTES: usize = 1024 * 1024;
 

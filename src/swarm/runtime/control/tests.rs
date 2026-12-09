@@ -13,7 +13,10 @@ fn absent_state_is_running_and_pause_resume_status_is_per_convoy() {
 		ConvoySupervisorState::Running
 	);
 
-	assert_eq!(pause_convoy(first), ConvoySupervisorState::Paused);
+	assert_eq!(
+		pause_convoy(first).expect("pause"),
+		ConvoySupervisorState::Paused
+	);
 	assert_eq!(
 		convoy_supervisor_status(first),
 		ConvoySupervisorState::Paused
@@ -23,7 +26,10 @@ fn absent_state_is_running_and_pause_resume_status_is_per_convoy() {
 		ConvoySupervisorState::Running
 	);
 
-	assert_eq!(resume_convoy(first), ConvoySupervisorState::Running);
+	assert_eq!(
+		resume_convoy(first).expect("resume"),
+		ConvoySupervisorState::Running
+	);
 	assert_eq!(
 		convoy_supervisor_status(first),
 		ConvoySupervisorState::Running
@@ -33,7 +39,7 @@ fn absent_state_is_running_and_pause_resume_status_is_per_convoy() {
 #[test]
 fn paused_automatic_claim_and_refinery_admission_are_rejected() {
 	let id = "supervisor-test-paused-gates";
-	pause_convoy(id);
+	pause_convoy(id).expect("pause");
 	let claimed = claim_automatic(id, || -> Result<(), String> {
 		panic!("a paused automatic claim must not call the Convoy store")
 	})
@@ -41,12 +47,12 @@ fn paused_automatic_claim_and_refinery_admission_are_rejected() {
 	assert!(claimed.is_none());
 	assert!(begin_automatic_refinery(id).is_none());
 
-	resume_convoy(id);
+	resume_convoy(id).expect("resume");
 	let admitted = begin_automatic_refinery(id).expect("running Refinery admission");
-	pause_convoy(id);
+	pause_convoy(id).expect("pause");
 	drop(admitted);
 	assert!(begin_automatic_refinery(id).is_none());
-	resume_convoy(id);
+	resume_convoy(id).expect("resume");
 }
 
 #[tokio::test]

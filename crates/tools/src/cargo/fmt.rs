@@ -96,7 +96,7 @@ pub(super) async fn run_fmt_unlocked() -> Result<Option<String>, ToolExecutionEr
 		}
 		run_cargo_command(&args, timeout, "cargo fmt").await?
 	} else {
-		run_cargo_command(&["fmt"], timeout, "cargo fmt").await?
+		run_cargo_command(&["fmt", "--all"], timeout, "cargo fmt").await?
 	};
 
 	if out.status.success() {

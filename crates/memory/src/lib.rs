@@ -40,7 +40,7 @@ pub use games::{
 	Analysis, BrokenAssumption, GameRow, Indicator, NewGame, NewMove, NewSide, RulingWord,
 	StoredMove, StoredSide,
 };
-pub use ledger::{LedgerHook, ToolMarks};
+pub use ledger::{Attempt, AttemptRecord, LedgerHook, ToolMarks};
 pub use source_tools::{SourceOpen, SourceSearch, SourceSearchArgs, source_search_in};
 pub use sources::{NewSource, Origin, Source, Stored, Unit, blocks, pattern};
 pub use tools::{Recall, RecallArgs, Remember, recall_in};

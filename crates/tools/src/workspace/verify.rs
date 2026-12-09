@@ -33,6 +33,8 @@ pub enum WorkerVerificationState {
 #[derive(Debug, Default)]
 struct VerifyInner {
 	dirty_files: BTreeSet<String>,
+	/// A mutation the tracker cannot name: a shell command may write anywhere.
+	untracked_mutation: bool,
 	check_passed: bool,
 	test_passed: bool,
 	mutation_gen: u64,
@@ -77,6 +79,24 @@ impl VerificationTracker {
 		))
 	}
 
+	/// Record a mutation the tracker cannot name. A shell command may write any file, so the
+	/// workspace is unverified until a full `cargo_verify` passes again.
+	pub fn record_untracked_mutation(&self) -> Option<String> {
+		let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+		guard.untracked_mutation = true;
+		guard.stale_after_verify |= guard.verified_source_revision.is_some();
+		guard.check_passed = false;
+		guard.test_passed = false;
+		guard.verified_source_revision = None;
+		guard.last_failed = false;
+		guard.last_test_filtered = false;
+		guard.mutation_gen = guard.mutation_gen.wrapping_add(1);
+		Some(
+			"[verify: a shell command may have changed build files — run `cargo_verify`]"
+				.to_string(),
+		)
+	}
+
 	/// Current monotonic mutation generation counter.
 	pub fn current_generation(&self) -> u64 {
 		let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -99,6 +119,7 @@ impl VerificationTracker {
 		guard.check_passed = true;
 		if guard.test_passed {
 			guard.dirty_files.clear();
+			guard.untracked_mutation = false;
 		}
 	}
 
@@ -132,6 +153,7 @@ impl VerificationTracker {
 		guard.test_passed = true;
 		guard.check_passed = true;
 		guard.dirty_files.clear();
+		guard.untracked_mutation = false;
 	}
 
 	/// Atomically restore full check + test state and optionally stamp the exact source covered
@@ -150,6 +172,7 @@ impl VerificationTracker {
 		guard.check_passed = true;
 		guard.test_passed = true;
 		guard.dirty_files.clear();
+		guard.untracked_mutation = false;
 		guard.verified_source_revision = source_revision;
 		guard.full_verify_recorded = true;
 		guard.stale_after_verify = false;
@@ -177,12 +200,15 @@ impl VerificationTracker {
 		self.record_test_for_gen(ok, filtered, gen_now);
 	}
 
-	/// Reset dirty tracking when workspace state is reverted to a clean checkpoint.
+	/// Mark the workspace unverified after files were rewritten outside the tracker, whether by
+	/// a checkpoint restore or a host fast-forward. Nothing was compiled against them, so the
+	/// badge must not claim a verification that never happened.
 	pub fn clear_after_restore(&self) {
 		let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
 		guard.dirty_files.clear();
-		guard.check_passed = true;
-		guard.test_passed = true;
+		guard.untracked_mutation = true;
+		guard.check_passed = false;
+		guard.test_passed = false;
 		guard.verified_source_revision = None;
 		guard.last_failed = false;
 		guard.last_test_filtered = false;
@@ -193,13 +219,13 @@ impl VerificationTracker {
 
 	pub fn needs_verification(&self) -> bool {
 		let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-		!guard.dirty_files.is_empty()
+		!guard.dirty_files.is_empty() || guard.untracked_mutation
 	}
 
-	/// Count of currently unverified build-relevant files.
+	/// Count of currently unverified build-relevant files, plus one for an unnamed mutation.
 	pub fn unverified_count(&self) -> usize {
 		let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-		guard.dirty_files.len()
+		guard.dirty_files.len() + usize::from(guard.untracked_mutation)
 	}
 
 	/// Capture only the evidence the worker lifecycle may use for a terminal decision.
@@ -219,6 +245,7 @@ impl VerificationTracker {
 			&& guard.check_passed
 			&& guard.test_passed
 			&& guard.dirty_files.is_empty()
+			&& !guard.untracked_mutation
 			&& revision_current;
 		let state = if !mutations {
 			WorkerVerificationState::NotRequired
@@ -244,7 +271,7 @@ impl VerificationTracker {
 	/// Snapshot of unverified build-relevant file paths and current check/test flags.
 	pub fn pending_summary(&self) -> Option<(Vec<String>, bool, bool)> {
 		let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-		if guard.dirty_files.is_empty() {
+		if guard.dirty_files.is_empty() && !guard.untracked_mutation {
 			None
 		} else {
 			Some((
@@ -261,6 +288,7 @@ fn is_verifiable_build_file(rel_path: &str) -> bool {
 		|| rel_path.ends_with("Cargo.toml")
 		|| rel_path.ends_with("Cargo.lock")
 		|| rel_path == "src/system.md"
+		|| rel_path == "src/local_system.md"
 		|| rel_path == "src/mayor_system.md"
 }
 

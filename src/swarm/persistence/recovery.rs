@@ -2,7 +2,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::swarm::convoy::{ConvoyTaskHistory, ConvoyTaskStatus};
+use crate::swarm::convoy::{ConvoyTaskHistory, ConvoyTaskStatus, TaskFeedbackKind};
 
 use super::schema::ConvoyStore;
 
@@ -60,14 +60,19 @@ pub(super) fn requeue_running_tasks(store: &mut ConvoyStore) -> usize {
 					continue;
 				}
 				let old_attempt = task.attempt;
-				task.prompt.push_str(&format!(
-					"\n\n### Restart Recovery\nThe harness restarted while attempt {old_attempt} was `Running`. It is now requeued as attempt {} (previous branch/worktree/commit pointers preserved in task history). Re-inspect the old worktree if needed; this task was NOT auto-dispatched.\n",
-					old_attempt.saturating_add(1)
-				));
+				task.record_feedback(
+					TaskFeedbackKind::RestartRecovery,
+					old_attempt,
+					format!(
+						"Restart recovery: the harness restarted while attempt {old_attempt} was `Running`. It is now requeued as attempt {} (previous branch/worktree/commit pointers are preserved in task history). Re-inspect the old worktree if needed; this task was NOT auto-dispatched.",
+						old_attempt.saturating_add(1)
+					),
+				);
 				task.attempt = task.attempt.saturating_add(1);
 				task.status = ConvoyTaskStatus::Pending;
 				task.subagent_id = None;
-				task.refinery_retries = 0;
+				// The Refinery retry budget is deliberately NOT refunded: a restart must not buy a
+				// task another round of automatic fix-ups it had already spent.
 				ConvoyTaskHistory {
 					task_id: task.id.clone(),
 					attempt: old_attempt,

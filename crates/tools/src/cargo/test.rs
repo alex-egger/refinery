@@ -19,7 +19,12 @@ pub(super) async fn run_test_unlocked(
 ) -> Result<(bool, TestRunSummary, String, String), ToolExecutionError> {
 	let tracker = active_verify_tracker();
 	let start_gen = tracker.current_generation();
-	let mut args = vec!["test", "--message-format=json", "--color=never"];
+	let mut args = vec![
+		"test",
+		"--workspace",
+		"--message-format=json",
+		"--color=never",
+	];
 	let trimmed_filter = filter.map(str::trim).filter(|s| !s.is_empty());
 	if let Some(f) = trimmed_filter {
 		args.push(f);
@@ -89,7 +94,12 @@ pub(super) async fn run_fused_verify_test_unlocked()
 -> Result<(bool, ParsedCheckReport, TestRunSummary, String, String), ToolExecutionError> {
 	let tracker = active_verify_tracker();
 	let start_gen = tracker.current_generation();
-	let args = ["test", "--message-format=json", "--color=never"];
+	let args = [
+		"test",
+		"--workspace",
+		"--message-format=json",
+		"--color=never",
+	];
 	let timeout = env_timeout("LOOP_CARGO_TEST_TIMEOUT_SECS", DEFAULT_TEST_TIMEOUT_SECS);
 	let out = run_cargo_command(&args, timeout, "cargo test").await?;
 

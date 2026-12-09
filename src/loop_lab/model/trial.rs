@@ -95,7 +95,11 @@ impl AgentTelemetry {
 	}
 }
 
-/// Initial (unpatched) and final (patched) acceptance evidence for a trial.
+/// Initial (unpatched) and final (patched) acceptance evidence for a trial, for the test the
+/// agent was shown and for the one it was not.
+///
+/// The held-out fields default so a version 1 report still parses and is then refused by its
+/// schema version, with a sentence that says why, instead of failing on a missing key.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AcceptanceRecord {
@@ -107,6 +111,20 @@ pub(crate) struct AcceptanceRecord {
 	pub final_exit_code: Option<i32>,
 	pub initial_log: String,
 	pub final_log: String,
+	#[serde(default)]
+	pub held_out_initial_passed: bool,
+	#[serde(default)]
+	pub held_out_initial_exit_code: Option<i32>,
+	#[serde(default)]
+	pub held_out_initial_log: String,
+	#[serde(default)]
+	pub held_out_passed: bool,
+	#[serde(default)]
+	pub held_out_exit_code: Option<i32>,
+	#[serde(default)]
+	pub held_out_log: String,
+	#[serde(default)]
+	pub held_out_command: String,
 }
 
 impl AcceptanceRecord {
@@ -118,6 +136,24 @@ impl AcceptanceRecord {
 			true,
 		)?;
 		validate_optional_text("acceptance.final_log", &self.final_log, MAX_LOG_CHARS, true)?;
+		validate_optional_text(
+			"acceptance.held_out_initial_log",
+			&self.held_out_initial_log,
+			MAX_LOG_CHARS,
+			true,
+		)?;
+		validate_optional_text(
+			"acceptance.held_out_log",
+			&self.held_out_log,
+			MAX_LOG_CHARS,
+			true,
+		)?;
+		validate_optional_text(
+			"acceptance.held_out_command",
+			&self.held_out_command,
+			MAX_COMMAND_CHARS,
+			false,
+		)?;
 		Ok(())
 	}
 }

@@ -14,9 +14,10 @@ use super::{
 };
 use crate::swarm::{
 	convoy::{
-		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, EscalationInput, claim_ready_wave,
-		collect_refinery_candidates, create_convoy, current_convoy_task, get_convoy,
-		list_convoys, list_escalations, record_escalation, update_convoy_task,
+		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, EscalationInput, TaskFeedbackKind,
+		claim_ready_wave, collect_refinery_candidates, convoy_paused, create_convoy,
+		current_convoy_task, get_convoy, list_convoys, list_escalations, record_escalation,
+		set_convoy_paused, update_convoy_task,
 	},
 	worktree::{resolve_repo_layout, tests::init_temp_git_repo},
 };
@@ -52,6 +53,7 @@ fn spec(id: &str) -> ConvoyTaskSpec {
 		id: id.to_string(),
 		title: id.to_string(),
 		prompt: format!("do {id}"),
+		touch_paths: vec![format!("src/{id}.rs")],
 		..Default::default()
 	}
 }
@@ -126,6 +128,7 @@ fn running_tasks_are_requeued_with_fenced_generation_and_history() {
 		task.commit_sha = Some("deadbeef".to_string());
 		task.worktree_git_root = Some(PathBuf::from("/tmp/old-worktree"));
 		task.artifact_summary = Some("partial result".to_string());
+		task.refinery_retries = 2;
 	});
 	let assignment = ConvoyAssignment {
 		convoy_id: convoy.id.clone(),
@@ -146,7 +149,21 @@ fn running_tasks_are_requeued_with_fenced_generation_and_history() {
 	assert!(task.commit_sha.is_none());
 	assert!(task.worktree_git_root.is_none());
 	assert!(task.artifact_summary.is_none());
-	assert!(task.prompt.contains("Restart Recovery"));
+	let recovery = task
+		.prior_feedback
+		.last()
+		.expect("restart recovery feedback");
+	assert_eq!(recovery.kind, TaskFeedbackKind::RestartRecovery);
+	assert_eq!(recovery.attempt, 1);
+	assert!(recovery.detail.contains("Restart recovery"), "{recovery:?}");
+	assert_eq!(
+		task.prompt, "do worker",
+		"recovery feedback must not be appended to the clipped prompt"
+	);
+	assert_eq!(
+		task.refinery_retries, 2,
+		"a restart must not refund the Refinery retry budget"
+	);
 	assert_eq!(history.len(), 1);
 	assert_eq!(history[0].attempt, 1);
 	assert_eq!(history[0].branch.as_deref(), Some("loop/task-old"));
@@ -235,6 +252,32 @@ fn ready_for_refinery_and_other_states_survive_restart_unchanged() {
 }
 
 #[test]
+fn pause_flag_survives_restart_and_resume_clears_it() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init");
+	let convoy = create_convoy("Paused", "goal", vec![spec("held")]).expect("create");
+	assert!(
+		!convoy_paused(&convoy.id),
+		"an untouched Convoy runs by default"
+	);
+
+	set_convoy_paused(&convoy.id, true).expect("pause");
+
+	reset_for_tests();
+	initialize(&repo.common_dir).expect("restart");
+	assert!(
+		convoy_paused(&convoy.id),
+		"a harness restart must not silently resume a paused Convoy"
+	);
+
+	set_convoy_paused(&convoy.id, false).expect("resume");
+	assert!(!convoy_paused(&convoy.id));
+	reset_for_tests();
+}
+
+#[test]
 fn malformed_and_unsupported_snapshots_fail_without_overwrite() {
 	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
 	reset_for_tests();
@@ -278,6 +321,7 @@ fn snapshot_writes_are_complete_and_temps_are_cleaned_up() {
 				escalations: Vec::new(),
 				next_convoy_num: i + 1,
 				next_escalation_id: 1,
+				paused_convoys: Vec::new(),
 			};
 			let path = &path;
 			scope.spawn(move || write_snapshot_atomic(path, &snapshot).expect("atomic write"));

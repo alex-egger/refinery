@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tINSERT INTO attempts\n\t\t\t\t(run_id, session_id, agent, kind, model, outcome, detail, source_fingerprint,\n\t\t\t\t started_at, ended_at)\n\t\t\tVALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)\n\t\t\tON CONFLICT (run_id) DO NOTHING\n\t\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "6d85d1de0a70bd9977cf99085fe2d8d6264b2d70e110d73a32004d89b9c0f5a0"
+}

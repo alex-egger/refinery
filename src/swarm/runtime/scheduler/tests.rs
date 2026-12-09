@@ -9,7 +9,7 @@ fn test_env() -> Env {
 #[tokio::test]
 async fn paused_automatic_refinery_does_not_touch_git_or_the_convoy_store() {
 	let id = "supervisor-test-paused-refinery";
-	control::pause_convoy(id);
+	control::pause_convoy(id).expect("pause");
 	let outcome = automatic_refinery_after_completion(&test_env(), id)
 		.await
 		.expect("pause is not a Refinery error");
@@ -18,5 +18,5 @@ async fn paused_automatic_refinery_does_not_touch_git_or_the_convoy_store() {
 		control::convoy_supervisor_status(id),
 		control::ConvoySupervisorState::Paused
 	);
-	control::resume_convoy(id);
+	control::resume_convoy(id).expect("resume");
 }

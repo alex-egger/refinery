@@ -32,6 +32,7 @@ async fn child_context_refuses_prune_but_allows_read_only_actions() {
 			id: "t".to_string(),
 			title: "Task".to_string(),
 			prompt: "do it".to_string(),
+			touch_paths: vec!["src/t.rs".to_string()],
 			..Default::default()
 		}],
 	)

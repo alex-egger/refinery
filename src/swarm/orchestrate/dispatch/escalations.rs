@@ -42,7 +42,7 @@ pub(super) fn list(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 
 /// Resolve one escalation, and dispatch the next wave of its Convoy when requeueing was asked
 /// for.
-pub(super) fn resolve(args: &SwarmOrchestrateArgs) -> Result<String, String> {
+pub(super) async fn resolve(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 	let id = args
 		.escalation_id
 		.ok_or_else(|| "`escalation_id` is required".to_string())?;
@@ -53,7 +53,7 @@ pub(super) fn resolve(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 	if requeue && let Some(convoy_id) = record.convoy_id {
 		let env = Env::new().map_err(|e| format!("env error: {e}"))?;
 		output.push('\n');
-		output.push_str(&dispatch_ready_wave(&env, &convoy_id)?);
+		output.push_str(&dispatch_ready_wave(&env, &convoy_id).await?);
 	}
 	Ok(output)
 }

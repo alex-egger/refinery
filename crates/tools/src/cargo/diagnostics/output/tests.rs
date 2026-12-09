@@ -41,3 +41,26 @@ fn caps_diagnostic_entries_chars_and_writes_overflow_log_pointer() {
 
 	let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn a_filtered_run_is_green_on_the_targeted_badge_and_never_on_the_full_one() {
+	let full = "cargo verify: ok (fmt ✓ · check ✓ · test ✓) [workspace verified ✓]";
+	let targeted = "cargo verify (targeted `auth`): ok (fmt ✓ · targeted test ✓) [targeted verify ✓ — filtered subset only; run unfiltered `cargo_verify` for full verification]";
+
+	// An unfiltered run is judged by the full-suite badge alone.
+	assert!(verify_output_is_green(full, false));
+	assert!(!verify_output_is_green(targeted, false));
+
+	// A filtered run never carries the full-suite badge, so it is judged by the targeted one.
+	assert!(verify_output_is_green(targeted, true));
+	assert!(!verify_output_is_green(full, true));
+}
+
+#[test]
+fn a_failed_run_is_never_green_whatever_the_badge_says() {
+	let failed = "cargo verify: failed during `cargo fmt`\nerror: could not format";
+	assert!(!verify_output_is_green(failed, false));
+	assert!(!verify_output_is_green(failed, true));
+	assert!(!verify_output_is_green("", false));
+	assert!(!verify_output_is_green("", true));
+}

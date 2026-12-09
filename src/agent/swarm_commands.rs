@@ -72,11 +72,12 @@ fn swarm_payload(arg: &str) -> std::result::Result<Value, String> {
 				.map_err(|e| e.to_string())?;
 			Ok(json!({"action": "config", "max_depth": depth}))
 		}
-		"witness" | "auto-worktree" | "auto-refinery" => {
+		"witness" | "auto-worktree" | "auto-refinery" | "local-orchestration" => {
 			let enabled = parse_bool(rest.first().ok_or("expected on/off")?)?;
 			let key = match sub {
 				"witness" => "witness_enabled",
 				"auto-worktree" => "auto_worktree",
+				"local-orchestration" => "local_orchestration",
 				_ => "auto_refinery",
 			};
 			Ok(json!({"action": "config", key: enabled}))
@@ -95,7 +96,7 @@ fn swarm_payload(arg: &str) -> std::result::Result<Value, String> {
 			_ => Err(format!("usage: /swarm {sub} <convoy-id>")),
 		},
 		"help" => Err(
-			"/swarm [status|scheduler [ID]|pause ID|resume ID|start ID|mode mayor|standard|depth N|witness on|off|auto-worktree on|off|auto-refinery on|off]"
+			"/swarm [status|scheduler [ID]|pause ID|resume ID|start ID|mode mayor|standard|depth N|witness on|off|auto-worktree on|off|auto-refinery on|off|local-orchestration on|off]"
 				.to_string(),
 		),
 		_ => Err(format!("unknown /swarm subcommand `{sub}`")),

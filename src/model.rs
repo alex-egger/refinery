@@ -122,6 +122,7 @@ pub fn build_agent(
 	tool_server: ToolServerHandle,
 ) -> Agent {
 	let model = client(env, model_spec);
+	let run = RunKind::root();
 
 	builder(env, model, system_prompt, tool_server.clone())
 		.default_max_turns(ENGINE_HARD_MAX_TURNS)
@@ -133,7 +134,7 @@ pub fn build_agent(
 				crate::image::approval("image_gen", args)
 			}),
 		)
-		.add_hook(LedgerHook::new("root", model_spec))
+		.add_hook(LedgerHook::with_kind(run.agent, run.kind, model_spec))
 		.build()
 }
 
@@ -155,16 +156,54 @@ fn builder(
 	}
 }
 
+/// What a run is recorded as in the ledger: the label its calls and its attempt are filed
+/// under, and the kind of run it was.
+///
+/// The two travel together because a reader of the attempts asks one question of them —
+/// what was tried, and how — and an attempt with only half the answer is not worth much.
+pub struct RunKind {
+	/// `root`, or the label of the worker it rode on: a role, or a side's own name in a game.
+	pub agent: Cow<'static, str>,
+	/// `root`, `worker`, or `briefed`.
+	pub kind: &'static str,
+}
+
+impl RunKind {
+	/// The root session's own runs.
+	pub fn root() -> Self {
+		Self {
+			agent: Cow::Borrowed("root"),
+			kind: "root",
+		}
+	}
+
+	/// A delegated worker, filed under the role it runs as, so `/usage` reads `blue` and not
+	/// `side-1`.
+	pub fn worker(agent: impl Into<Cow<'static, str>>) -> Self {
+		Self {
+			agent: agent.into(),
+			kind: "worker",
+		}
+	}
+
+	/// A briefed run, filed under the brief's own label.
+	pub fn briefed(agent: impl Into<Cow<'static, str>>) -> Self {
+		Self {
+			agent: agent.into(),
+			kind: "briefed",
+		}
+	}
+}
+
 /// Construct a configured subagent [`rig::Agent`] with an explicit turn limit and lifecycle hook.
-/// `agent` is the label the ledger records its calls under: a role's name, or a side's own in a
-/// game, so `/usage` reads `blue` and not `side-1`.
+/// `run` is what the ledger records it as, as [`RunKind`] names it.
 pub fn build_agent_with_hook<H>(
 	env: &Env,
 	model_spec: &ModelSpec,
 	system_prompt: &str,
 	tool_server: ToolServerHandle,
 	engine_max_turns: usize,
-	agent: impl Into<Cow<'static, str>>,
+	run: RunKind,
 	hook: H,
 ) -> Agent
 where
@@ -175,7 +214,7 @@ where
 	builder(env, model, system_prompt, tool_server)
 		.default_max_turns(engine_max_turns)
 		.add_hook(hook)
-		.add_hook(LedgerHook::new(agent, model_spec))
+		.add_hook(LedgerHook::with_kind(run.agent, run.kind, model_spec))
 		.build()
 }
 

@@ -267,7 +267,7 @@ pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, 
 		"dispatch" => {
 			let id = required(args.convoy_id.as_deref(), "convoy_id")?;
 			let env = Env::new().map_err(|e| format!("env error: {e}"))?;
-			dispatch_ready_wave(&env, id)
+			dispatch_ready_wave(&env, id).await
 		}
 		"refinery" => {
 			let id = required(args.convoy_id.as_deref(), "convoy_id")?;
@@ -280,7 +280,7 @@ pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, 
 			Ok(output)
 		}
 		"escalations" => escalations::list(&args),
-		"resolve_escalation" => escalations::resolve(&args),
+		"resolve_escalation" => escalations::resolve(&args).await,
 		"worktrees" => worktrees::list(&args),
 		"prune" => worktrees::prune(&args),
 		"config" => config::apply(&args),

@@ -21,6 +21,9 @@ const PROMPT_MAX_CHARS: usize = 6000;
 const MIN_DEPENDENCY_CONTEXT_CHARS: usize = 48;
 const MAX_ACCEPTANCE_CRITERIA: usize = 8;
 const ACCEPTANCE_CRITERION_MAX_CHARS: usize = CONTEXT_DETAIL_MAX_CHARS;
+const MAX_FEEDBACK_ENTRIES: usize = 3;
+const FEEDBACK_ENTRY_MAX_CHARS: usize = 480;
+const FEEDBACK_BLOCK_MAX_CHARS: usize = 1500;
 
 const LEAD_CONTRACT: &str = "Spawn child tasks with delegate_task or swarm_orchestrate, wait for every descendant to finish, synthesize their results, and only then complete this task. Do not claim completion while children remain queued/running.";
 const WORKER_RESULT_CONTRACT: &str = "Make the LAST output section `[[WORKER_RESULT]]` followed by a fenced json object with `status` (`complete` or `blocked`), `summary`, `findings`, `changed_files`, and `verification`. Do not add prose after that object.";
@@ -45,6 +48,12 @@ pub struct TaskPacket {
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub acceptance_criteria: Vec<String>,
 	pub acceptance: String,
+	/// Newest-last feedback the next attempt must read (Refinery rejections, restart recovery).
+	///
+	/// Kept out of `instructions` on purpose: `instructions` is clipped to `FIELD_MAX_CHARS`, so
+	/// feedback folded into the prompt was truncated before a worker could act on it.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub prior_feedback: Vec<String>,
 }
 
 /// Category of a bounded context fragment.
@@ -100,6 +109,11 @@ impl TaskPacket {
 				.as_deref()
 				.map(|filter| clean(filter, FIELD_MAX_CHARS))
 				.unwrap_or_default(),
+			prior_feedback: bound_feedback(
+				task.prior_feedback
+					.iter()
+					.map(|entry| entry.detail.as_str()),
+			),
 		}
 	}
 
@@ -120,6 +134,7 @@ impl TaskPacket {
 			.map(|criterion| clean(criterion, ACCEPTANCE_CRITERION_MAX_CHARS))
 			.filter(|criterion| !criterion.is_empty())
 			.collect();
+		self.prior_feedback = bound_feedback(self.prior_feedback.iter().map(String::as_str));
 		self
 	}
 
@@ -302,6 +317,7 @@ pub(crate) fn render_task_packet(packet: &TaskPacket, context: &ContextManifest)
 		"\n#### Task Instructions\n{}{}",
 		lead_contract, packet.instructions
 	);
+	let feedback_block = render_prior_feedback(&packet.prior_feedback);
 	let worker_contract = format!("\n#### Worker Result Contract\n{WORKER_RESULT_CONTRACT}\n");
 	let contract_header = "\n#### Task Contract\n";
 	let objective_line = format!(
@@ -327,6 +343,7 @@ pub(crate) fn render_task_packet(packet: &TaskPacket, context: &ContextManifest)
 		+ contract_header.chars().count()
 		+ objective_line.chars().count()
 		+ instructions.chars().count()
+		+ feedback_block.chars().count()
 		+ worker_contract.chars().count();
 	let mut budget = PROMPT_MAX_CHARS.saturating_sub(mandatory_chars);
 	let touch_line = clip_chars(&touch_line, budget.min(touch_line.chars().count()));
@@ -342,17 +359,51 @@ pub(crate) fn render_task_packet(packet: &TaskPacket, context: &ContextManifest)
 	let dependency_block = render_dependencies(&dependencies, budget);
 
 	let mut rendered = format!(
-		"{identity}{touch_line}{filter_line}{contract_header}{objective_line}{criteria_block}{dependency_block}{instructions}{worker_contract}"
+		"{identity}{touch_line}{filter_line}{contract_header}{objective_line}{criteria_block}{dependency_block}{instructions}{feedback_block}{worker_contract}"
 	);
 	if rendered.chars().count() > PROMPT_MAX_CHARS {
 		// Defensive path: dependency prose is always the first thing sacrificed.
 		let tail = format!(
-			"{filter_line}{contract_header}{objective_line}{instructions}{worker_contract}"
+			"{filter_line}{contract_header}{objective_line}{instructions}{feedback_block}{worker_contract}"
 		);
 		let head_budget = PROMPT_MAX_CHARS.saturating_sub(tail.chars().count());
 		rendered = format!("{}{tail}", clip_chars(&identity, head_budget));
 	}
 	rendered
+}
+
+/// Keep only the newest bounded feedback entries, oldest-first within the kept window.
+fn bound_feedback<'a>(entries: impl DoubleEndedIterator<Item = &'a str>) -> Vec<String> {
+	entries
+		.rev()
+		.take(MAX_FEEDBACK_ENTRIES)
+		.collect::<Vec<_>>()
+		.into_iter()
+		.rev()
+		.map(|detail| clean(detail, FEEDBACK_ENTRY_MAX_CHARS))
+		.filter(|detail| !detail.is_empty())
+		.collect()
+}
+
+/// Render the newest feedback entries in their own mandatory section.
+///
+/// This is deliberately not folded into `instructions`: that field is clipped to
+/// `FIELD_MAX_CHARS`, which previously truncated rejection diagnostics out of the prompt.
+fn render_prior_feedback(entries: &[String]) -> String {
+	if entries.is_empty() {
+		return String::new();
+	}
+	let mut rendered = String::from(
+		"\n#### Prior Feedback\nA previous attempt of this task did not land. The instructions above still apply; correct every failure reported below before concluding.\n",
+	);
+	for (index, detail) in entries.iter().enumerate() {
+		rendered.push_str(&format!(
+			"\n##### Feedback {} of {}\n{detail}\n",
+			index + 1,
+			entries.len()
+		));
+	}
+	clip_chars(&rendered, FEEDBACK_BLOCK_MAX_CHARS)
 }
 
 fn render_acceptance_criteria(lines: &[String], budget: usize) -> String {

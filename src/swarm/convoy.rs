@@ -16,8 +16,9 @@ pub use escalations::{
 	record_escalation_checked, resolve_escalation,
 };
 pub use ops::{
-	claim_ready_wave, collect_refinery_candidates, create_convoy, current_assignment_task,
-	get_convoy, list_convoys, update_current_assignment_task, update_current_convoy_task,
+	claim_ready_wave, collect_refinery_candidates, convoy_paused, create_convoy,
+	current_assignment_task, get_convoy, list_convoys, set_convoy_paused,
+	update_current_assignment_task, update_current_convoy_task,
 };
 /// Unchecked task writes and the reason one is refused, for the tests.
 #[cfg(test)]
@@ -27,7 +28,7 @@ pub use prompt::compose_convoy_task_prompt;
 pub use types::ConvoyUpdateRejected;
 pub use types::{
 	Convoy, ConvoyAssignment, ConvoyTask, ConvoyTaskHistory, ConvoyTaskSpec, ConvoyTaskStatus,
-	EscalationRecord,
+	EscalationRecord, TaskFeedbackKind,
 };
 pub use validation::{touch_paths_overlap, validate_convoy_specs};
 

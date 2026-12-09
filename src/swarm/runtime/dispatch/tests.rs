@@ -42,8 +42,9 @@ fn escalation_count_for(convoy_id: &str) -> usize {
 		.count()
 }
 
-#[test]
-fn pause_before_claim_linearizes_without_later_claim_or_provider_activity() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[allow(clippy::await_holding_lock)]
+async fn pause_before_claim_linearizes_without_later_claim_or_provider_activity() {
 	let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 	let convoy = create_convoy(
 		"Paused automatic dispatch",
@@ -64,15 +65,17 @@ fn pause_before_claim_linearizes_without_later_claim_or_provider_activity() {
 	probe::PARK_BEFORE_AUTOMATIC_CLAIM.store(true, Ordering::SeqCst);
 	let convoy_id = convoy.id.clone();
 	let dispatcher =
-		std::thread::spawn(move || dispatch_ready_wave_automatic(&test_env(), &convoy_id));
+		tokio::spawn(
+			async move { dispatch_ready_wave_automatic(&test_env(), &convoy_id).await },
+		);
 
 	// The dispatcher is parked before its final running check and the synchronous claim. Pause
 	// must return before it is released; a stale pre-pause decision must not leak through.
 	probe::AUTOMATIC_CLAIM_PARKED.wait();
-	pause_convoy(&convoy.id);
+	pause_convoy(&convoy.id).expect("pause");
 	probe::AUTOMATIC_CLAIM_RELEASE.wait();
 	let output = dispatcher
-		.join()
+		.await
 		.expect("automatic dispatcher did not panic")
 		.expect("pause is ok");
 	assert!(output.is_none(), "paused dispatch must be skipped");
@@ -89,15 +92,16 @@ fn pause_before_claim_linearizes_without_later_claim_or_provider_activity() {
 		convoy_supervisor_status(&convoy.id),
 		ConvoySupervisorState::Paused
 	);
-	resume_convoy(&convoy.id);
+	resume_convoy(&convoy.id).expect("resume");
 }
 
-#[test]
-fn manual_dispatch_resumes_and_preserves_empty_wave_behavior() {
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn manual_dispatch_stays_ungated_without_unpausing_the_convoy() {
 	let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 	let convoy = create_convoy(
-		"Manual dispatch resumes",
-		"Manual empty-wave dispatch remains available while resuming automation",
+		"Manual dispatch leaves pause intact",
+		"A manual wave must never silently restart automatic advancement",
 		vec![ConvoyTaskSpec {
 			id: "already-running".into(),
 			title: "Already running".into(),
@@ -110,23 +114,28 @@ fn manual_dispatch_resumes_and_preserves_empty_wave_behavior() {
 	)
 	.expect("valid convoy");
 	assert_eq!(claim_ready_wave(&convoy.id).expect("claim").len(), 1);
-	pause_convoy(&convoy.id);
+	pause_convoy(&convoy.id).expect("pause");
 	reset_test_launch_probe();
 	probe::reset();
 
-	let output = dispatch_ready_wave(&test_env(), &convoy.id).expect("manual dispatch");
+	let output = dispatch_ready_wave(&test_env(), &convoy.id)
+		.await
+		.expect("manual dispatch");
 	assert!(output.contains("No dependency-ready tasks"), "{output}");
 	assert_eq!(
 		convoy_supervisor_status(&convoy.id),
-		ConvoySupervisorState::Running
+		ConvoySupervisorState::Paused,
+		"a manual wave must not un-pause a Convoy the operator stopped"
 	);
 	assert_eq!(probe::PREPARED_ID.load(Ordering::SeqCst), 0);
 	assert_eq!(test_spawn_calls(), 0);
 	assert_eq!(test_drive_starts(), 0);
+	resume_convoy(&convoy.id).expect("resume");
 }
 
-#[test]
-fn binding_precedes_drive_and_stale_claim_never_launches() {
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn binding_precedes_drive_and_stale_claim_never_launches() {
 	let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 	let convoy = create_convoy(
 		"Dispatch race",
@@ -151,7 +160,9 @@ fn binding_precedes_drive_and_stale_claim_never_launches() {
 
 	// No worker needs to run: preparation allocates the ID, then the stale attempt is
 	// detected before the spawn point, so dispatch can be driven synchronously.
-	let output = dispatch_ready_wave(&test_env(), &convoy.id).expect("dispatch");
+	let output = dispatch_ready_wave(&test_env(), &convoy.id)
+		.await
+		.expect("dispatch");
 	let task = get_convoy(&convoy.id)
 		.expect("convoy present")
 		.tasks
@@ -210,8 +221,9 @@ fn binding_precedes_drive_and_stale_claim_never_launches() {
 	);
 }
 
-#[test]
-fn same_attempt_already_bound_discards_without_escalation_or_task_mutation() {
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn same_attempt_already_bound_discards_without_escalation_or_task_mutation() {
 	let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 	let convoy = create_convoy(
 		"Dispatch already-bound race",
@@ -235,7 +247,9 @@ fn same_attempt_already_bound_discards_without_escalation_or_task_mutation() {
 	let escalations_before = escalation_count_for(&convoy.id);
 	let failed_before = failed_subagent_count();
 
-	let output = dispatch_ready_wave(&test_env(), &convoy.id).expect("dispatch");
+	let output = dispatch_ready_wave(&test_env(), &convoy.id)
+		.await
+		.expect("dispatch");
 	let task = task_of(&convoy.id);
 	assert!(output.contains("Launch failures"), "{output}");
 	assert_eq!(task.attempt, 1, "generation must be untouched");

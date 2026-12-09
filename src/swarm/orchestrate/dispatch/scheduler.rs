@@ -91,7 +91,7 @@ impl SchedulerOutput {
 		Self {
 			action: "scheduler",
 			scheduler_action: scheduler_action.to_string(),
-			scope: "process-local",
+			scope: "durable",
 			convoy_id,
 			convoys: Vec::new(),
 			report: None,
@@ -104,7 +104,7 @@ impl SchedulerOutput {
 		}
 
 		let mut lines = vec![format!(
-			"Process-local Convoy supervisor {} (pause state is not durable).",
+			"Durable Convoy supervisor {} (pause state survives a harness restart).",
 			self.scheduler_action
 		)];
 		if self.convoys.is_empty() {
@@ -177,7 +177,7 @@ pub(super) async fn handle_scheduler_with_env(
 	let mut output = SchedulerOutput::new(&scheduler_action, Some(id.clone()));
 	match scheduler_action.as_str() {
 		"pause" => {
-			pause_convoy(&id);
+			pause_convoy(&id)?;
 			output.report = Some(
 				"Automatic advancement paused; existing workers and admitted Refinery batches are not cancelled."
 					.to_string(),

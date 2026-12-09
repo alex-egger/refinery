@@ -22,13 +22,22 @@ const DEFAULT_CHECK_TIMEOUT_SECS: u64 = 180;
 pub(super) async fn run_check_unlocked(
 	include_tests: bool,
 	clippy: bool,
+	deny_warnings: bool,
 ) -> Result<(bool, ParsedCheckReport, String, String), ToolExecutionError> {
 	let tracker = active_verify_tracker();
 	let start_gen = tracker.current_generation();
 	let subcmd = if clippy { "clippy" } else { "check" };
-	let mut args = vec![subcmd, "--message-format=json", "--color=never"];
+	let mut args = vec![
+		subcmd,
+		"--workspace",
+		"--message-format=json",
+		"--color=never",
+	];
 	if include_tests {
 		args.push("--all-targets");
+	}
+	if deny_warnings {
+		args.extend(["--", "-D", "warnings"]);
 	}
 
 	let label = if clippy {
@@ -52,9 +61,10 @@ pub(super) async fn run_check_unlocked(
 pub(super) async fn run_check_internal(
 	include_tests: bool,
 	clippy: bool,
+	deny_warnings: bool,
 ) -> Result<(bool, ParsedCheckReport, String, String), ToolExecutionError> {
 	let _lock = active_cargo_lock().lock_owned().await;
-	run_check_unlocked(include_tests, clippy).await
+	run_check_unlocked(include_tests, clippy, deny_warnings).await
 }
 
 /// A `cargo test` run failed to compile when no suite ran and rustc emitted diagnostics.

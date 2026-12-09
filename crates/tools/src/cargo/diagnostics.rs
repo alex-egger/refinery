@@ -8,6 +8,8 @@
 mod output;
 mod parse;
 
+pub use output::verify_output_is_green;
+
 #[cfg(test)]
 pub(super) use output::format_check_output;
 pub(super) use output::{

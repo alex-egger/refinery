@@ -39,6 +39,19 @@ pub fn failed_verify_badge() -> &'static str {
 	"[verify: failed — fix errors and re-run `cargo_verify`]"
 }
 
+/// Whether a `cargo_verify` output string reports success for this run.
+///
+/// A filtered run never emits the full-suite badge, so judging it by that badge would reject
+/// every acceptance filter. A filtered run is green when it carries the targeted badge; an
+/// unfiltered run is green only when it carries the full-suite badge.
+pub fn verify_output_is_green(output: &str, filtered: bool) -> bool {
+	if filtered {
+		output.contains("[targeted verify ✓")
+	} else {
+		output.contains("[workspace verified ✓]")
+	}
+}
+
 pub fn truncate_middle_tracked(text: &str, max_chars: usize) -> (String, bool) {
 	let char_count = text.chars().count();
 	if char_count <= max_chars {

@@ -29,6 +29,7 @@ pub(super) fn rejected_task(retries: u32) -> ConvoyTask {
 		worktree_git_root: Some(PathBuf::from("/tmp/loop-worktrees/task-42")),
 		artifact_summary: Some("stale worker result".into()),
 		refinery_retries: retries,
+		prior_feedback: Vec::new(),
 		contract: None,
 		autonomy: None,
 		tool_policy: None,

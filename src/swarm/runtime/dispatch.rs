@@ -2,15 +2,17 @@
 
 use crate::{
 	dotenv::Env,
-	swarm::delegate::{
-		SubagentSpec, discard_unspawned_subagent, prepare_subagent, spawn_subagent,
-	},
+	model::ModelSpec,
 	swarm::{
 		SwarmConfig,
+		capability::ensure_models_call_tools,
 		convoy::{
-			Convoy, ConvoyAssignment, ConvoyTask, EscalationInput, claim_ready_wave,
-			compose_convoy_task_prompt, get_convoy, record_escalation_checked,
-			update_current_convoy_task,
+			Convoy, ConvoyAssignment, ConvoyTask, ConvoyTaskStatus, EscalationInput,
+			claim_ready_wave, compose_convoy_task_prompt, get_convoy,
+			record_escalation_checked, update_current_convoy_task,
+		},
+		delegate::{
+			SubagentSpec, discard_unspawned_subagent, prepare_subagent, spawn_subagent,
 		},
 		swarm_config_snapshot,
 	},
@@ -85,18 +87,54 @@ fn dispatch_spec(convoy: &Convoy, task: &ConvoyTask, cfg: &SwarmConfig) -> Subag
 	}
 }
 
+/// The models a claim of `convoy_id`'s pending work would run on, read without claiming it.
+///
+/// A superset is fine: a task whose dependencies are not ready yet names a model that may never
+/// run, and proving it once costs one probe per process.
+fn pending_wave_models(convoy_id: &str, cfg: &SwarmConfig) -> Vec<ModelSpec> {
+	let Some(convoy) = get_convoy(convoy_id) else {
+		return Vec::new();
+	};
+	let mut models: Vec<ModelSpec> = Vec::new();
+	for task in &convoy.tasks {
+		if task.status != ConvoyTaskStatus::Pending {
+			continue;
+		}
+		let model = task
+			.model
+			.as_deref()
+			.and_then(|name| name.parse::<ModelSpec>().ok())
+			.unwrap_or_else(|| task.role.default_model(cfg));
+		if !models.contains(&model) {
+			models.push(model);
+		}
+	}
+	models
+}
+
+/// Refuse a wave whose models have not been shown to call a tool.
+///
+/// This runs before the claim: refusing afterwards would leave tasks `Running` with no worker
+/// behind them, and the Convoy would look like it was making progress while nothing ran.
+async fn prove_wave_models(env: &Env, convoy_id: &str) -> Result<(), String> {
+	let cfg = swarm_config_snapshot();
+	ensure_models_call_tools(&pending_wave_models(convoy_id, &cfg), env).await
+}
+
 /// Manually dispatch one dependency-ready, path-disjoint wave as background subagents.
 ///
-/// Manual dispatch retains its ungated behavior and explicitly resumes automatic advancement.
-pub(crate) fn dispatch_ready_wave(env: &Env, convoy_id: &str) -> Result<String, String> {
-	super::control::resume_convoy(convoy_id);
+/// Manual dispatch stays ungated by the supervisor, but it deliberately does NOT un-pause a
+/// Convoy: an operator who paused automatic advancement must resume it explicitly, so a one-off
+/// manual wave cannot silently restart the automatic loop.
+pub(crate) async fn dispatch_ready_wave(env: &Env, convoy_id: &str) -> Result<String, String> {
+	prove_wave_models(env, convoy_id).await?;
 	let wave = claim_ready_wave(convoy_id)?;
 	dispatch_claimed_wave(env, convoy_id, wave)
 }
 
 /// Automatically dispatch only if the supervisor admits the synchronous claim. `Ok(None)` means
-/// paused: no task was claimed and no worker preparation or provider activity occurred.
-pub(super) fn dispatch_ready_wave_automatic(
+/// paused: no task was claimed, no probe ran, and no provider activity occurred.
+pub(super) async fn dispatch_ready_wave_automatic(
 	env: &Env,
 	convoy_id: &str,
 ) -> Result<Option<String>, String> {
@@ -105,6 +143,10 @@ pub(super) fn dispatch_ready_wave_automatic(
 		probe::AUTOMATIC_CLAIM_PARKED.wait();
 		probe::AUTOMATIC_CLAIM_RELEASE.wait();
 	}
+	if !super::control::is_running(convoy_id) {
+		return Ok(None);
+	}
+	prove_wave_models(env, convoy_id).await?;
 	let Some(wave) =
 		super::control::claim_automatic(convoy_id, || claim_ready_wave(convoy_id))?
 	else {

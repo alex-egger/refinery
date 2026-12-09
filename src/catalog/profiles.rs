@@ -175,10 +175,45 @@ pub(super) const LOCAL_SEEING: &[&str] = pack![
 	"image_read",
 ];
 
-/// The tools the model on this machine is offered. A picture is read only where a vision model is
-/// on this machine to read it.
-fn local_ceiling(vision_here: bool) -> &'static [&'static str] {
-	if vision_here { LOCAL_SEEING } else { LOCAL }
+/// The same plus the three tools a swarm needs, for a local model that is allowed to
+/// orchestrate. Roughly 14 KB of schema a turn, so it is paid only when
+/// `swarm.local_orchestration` asks for it rather than always.
+const LOCAL_ORCHESTRATING: &[&str] = pack![
+	FILESYSTEM,
+	"grep",
+	"write_file",
+	"patch_lines",
+	"shell",
+	"image_gen",
+	"delegate_task",
+	"swarm_orchestrate",
+	"escalate_blocker",
+];
+
+/// The same, with a vision model beside it.
+const LOCAL_SEEING_ORCHESTRATING: &[&str] = pack![
+	FILESYSTEM,
+	"grep",
+	"write_file",
+	"patch_lines",
+	"shell",
+	"image_gen",
+	"image_read",
+	"delegate_task",
+	"swarm_orchestrate",
+	"escalate_blocker",
+];
+
+/// The tools the model on this machine is offered. A picture is read only where a vision
+/// model is on this machine to read it; the swarm tools are offered only where the operator
+/// turned `swarm.local_orchestration` on.
+fn local_ceiling(vision_here: bool, orchestrate: bool) -> &'static [&'static str] {
+	match (vision_here, orchestrate) {
+		(false, false) => LOCAL,
+		(true, false) => LOCAL_SEEING,
+		(false, true) => LOCAL_ORCHESTRATING,
+		(true, true) => LOCAL_SEEING_ORCHESTRATING,
+	}
 }
 
 pub(crate) fn model_tool_ceiling(model: &ModelSpec) -> &'static [&'static str] {
@@ -186,7 +221,10 @@ pub(crate) fn model_tool_ceiling(model: &ModelSpec) -> &'static [&'static str] {
 		ModelSpec::Cheap | ModelSpec::Hy4 => MINIMAL,
 		ModelSpec::Custom(_) => COMPACT,
 		ModelSpec::Glm | ModelSpec::Kimi => FULL,
-		ModelSpec::Local => local_ceiling(crate::models::vision_here()),
+		ModelSpec::Local => local_ceiling(
+			crate::models::vision_here(),
+			crate::swarm::local_orchestration_enabled(),
+		),
 	}
 }
 

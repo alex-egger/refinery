@@ -195,6 +195,20 @@ fn validate_trial_execution(trial: &TrialRecord) -> Result<(), String> {
 			trial.trial_id
 		));
 	}
+	if trial.acceptance.held_out_initial_exit_code.is_none()
+		|| trial.acceptance.held_out_exit_code.is_none()
+	{
+		return Err(format!(
+			"trial `{}` must record both held-out acceptance exit codes",
+			trial.trial_id
+		));
+	}
+	if trial.acceptance.held_out_command.trim().is_empty() {
+		return Err(format!(
+			"trial `{}` has no held-out acceptance command",
+			trial.trial_id
+		));
+	}
 	Ok(())
 }
 
@@ -220,15 +234,41 @@ fn validate_trial_acceptance(trial: &TrialRecord) -> Result<(), String> {
 			trial.trial_id
 		));
 	}
+	let held_out = &trial.acceptance;
+	if held_out.held_out_initial_passed != (held_out.held_out_initial_exit_code == Some(0)) {
+		return Err(format!(
+			"trial `{}` held_out_initial_passed {} disagrees with held-out initial exit code {:?}",
+			trial.trial_id,
+			held_out.held_out_initial_passed,
+			held_out.held_out_initial_exit_code
+		));
+	}
+	if held_out.held_out_passed != (held_out.held_out_exit_code == Some(0)) {
+		return Err(format!(
+			"trial `{}` held_out_passed {} disagrees with held-out exit code {:?}",
+			trial.trial_id, held_out.held_out_passed, held_out.held_out_exit_code
+		));
+	}
+	if held_out.held_out_initial_passed {
+		return Err(format!(
+			"trial `{}` reports a held-out initial pass; a held-out test that passed before the patch certifies nothing",
+			trial.trial_id
+		));
+	}
 	Ok(())
 }
 
-/// A verified patch must have passed after it, stayed in scope, and come from a completed agent.
+/// A verified patch must have passed after it on the test the agent was shown and on the one
+/// it was not, stayed in scope, and come from a completed agent.
 fn validate_verified_trial(trial: &TrialRecord) -> Result<(), String> {
 	let agent_completed = trial.agent.as_ref().is_some_and(|agent| agent.completed());
-	if !trial.acceptance.final_passed || !trial.fixture.scope_passed || !agent_completed {
+	if !trial.acceptance.final_passed
+		|| !trial.acceptance.held_out_passed
+		|| !trial.fixture.scope_passed
+		|| !agent_completed
+	{
 		return Err(format!(
-			"trial `{}` is verified without final pass, clean scope, and completed agent",
+			"trial `{}` is verified without final pass, held-out pass, clean scope, and completed agent",
 			trial.trial_id
 		));
 	}

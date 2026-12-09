@@ -2,9 +2,9 @@
 
 use serde_json::json;
 
-use crate::proofpatch::ChangeSpec;
+use crate::proofpatch::{CHANGE_SPEC_SCHEMA_VERSION, ChangeSpec};
 
-use super::{LAB_SCHEMA_VERSION, MAX_ARTIFACT_PATH_CHARS, MAX_CASES, MAX_RAW_INPUT_BYTES};
+use super::{MAX_ARTIFACT_PATH_CHARS, MAX_CASES, MAX_RAW_INPUT_BYTES};
 
 pub(super) fn ensure_bounded_raw(raw: &str) -> Result<(), String> {
 	if raw.len() > MAX_RAW_INPUT_BYTES {
@@ -72,8 +72,9 @@ pub(super) fn validate_artifact_path(
 	validate_text(field, value, MAX_ARTIFACT_PATH_CHARS, false, allow_empty)
 }
 
-/// Case IDs and model names that are safe to pass as CLI arguments or filenames.
-pub(super) fn validate_safe_token(
+/// Case IDs, model names and baseline names that are safe to pass as CLI arguments or
+/// filenames.
+pub(crate) fn validate_safe_token(
 	field: &str,
 	value: &str,
 	max_chars: usize,
@@ -123,8 +124,10 @@ pub(super) fn normalize_allowed_paths(paths: &[String]) -> Result<Vec<String>, S
 			"allowed_paths must contain between 1 and {MAX_CASES} paths"
 		));
 	}
+	// ProofPatch's own version, not Loop Lab's: this is a `ChangeSpec` being parsed, and the
+	// two schemas move independently.
 	let input = json!({
-		"schema_version": LAB_SCHEMA_VERSION,
+		"schema_version": CHANGE_SPEC_SCHEMA_VERSION,
 		"title": "loop lab allowed paths",
 		"goal": "validate workspace-relative scope",
 		"allowed_paths": paths,
