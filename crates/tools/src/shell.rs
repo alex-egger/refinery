@@ -82,7 +82,7 @@ pub async fn run_own_command(
 		));
 	}
 	note_recent_command(&command);
-	active_verify_tracker().record_mutation("<shell>");
+	active_verify_tracker().record_untracked_mutation();
 	let output = run_process(&command, &workspace_root(), timeout).await?;
 	Ok(OwnCommandOutput {
 		shown: format!("{}{}", status_words(output.status), streams(&output)),
@@ -181,7 +181,7 @@ pub async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionError> {
 
 	// A shell is an arbitrary mutation capability, so every approved invocation marks this
 	// task's independent build-verification baseline stale.
-	active_verify_tracker().record_mutation("<shell>");
+	active_verify_tracker().record_untracked_mutation();
 	let output = run_process(&args.command, &cwd, timeout).await?;
 	Ok(render_output(&args.command, &cwd, timeout_secs, &output))
 }

@@ -50,8 +50,8 @@ async fn explicit_tasks_take_precedence_and_validate_dag() {
 		"dispatch": false,
 		"json_output": true,
 		"tasks": [
-			{"id": "a", "title": "A", "prompt": "first"},
-			{"id": "b", "title": "B", "prompt": "second", "depends_on": ["a"]}
+			{"id": "a", "title": "A", "prompt": "first", "touch_paths": ["src/a.rs"]},
+			{"id": "b", "title": "B", "prompt": "second", "depends_on": ["a"], "touch_paths": ["src/b.rs"]}
 		]
 	}));
 	let output = run(&args).await.expect("explicit convoy");
@@ -123,7 +123,7 @@ async fn convoy_creation_rejects_amplified_autonomy_and_turns_and_inherits_paren
 
 	let narrowed = create_args(json!({
 		"id": "a", "title": "A", "prompt": "do it",
-		"max_turns": 3
+		"max_turns": 3, "touch_paths": ["src/a.rs"]
 	}));
 	let output = with_task_workspace(parent(), run(&narrowed))
 		.await
@@ -168,7 +168,7 @@ async fn legacy_parent_context_persists_max_depth_and_blocks_ceiling_reset() {
 	let legacy = || SwarmTaskContext::new_root(1, 2);
 	let args = create_args(json!({
 		"id": "a", "title": "A", "prompt": "do it",
-		"max_turns": 3
+		"max_turns": 3, "touch_paths": ["src/a.rs"]
 	}));
 	let output = with_task_workspace(legacy(), run(&args))
 		.await
@@ -214,6 +214,7 @@ async fn convoy_creation_inherits_and_narrows_parent_tool_policy() {
 		"id": "child",
 		"title": "Child task",
 		"prompt": "do work",
+		"touch_paths": ["src/child.rs"],
 		"tool_policy": {
 			"native_tools": ["read_file", "write_file"],
 			"mcp_tools": ["time", "ddgs"]

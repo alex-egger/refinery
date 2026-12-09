@@ -18,6 +18,7 @@ fn scheduler_task(id: &str) -> ConvoyTaskSpec {
 		id: id.to_string(),
 		title: id.to_string(),
 		prompt: "scheduler control fixture".to_string(),
+		touch_paths: vec![format!("src/{id}.rs")],
 		..Default::default()
 	}
 }
@@ -53,7 +54,7 @@ async fn scheduler_status_defaults_and_pause_reports_scope_and_counts() {
 	assert!(paused.is_object());
 	assert_eq!(paused["action"], "scheduler");
 	assert_eq!(paused["scheduler_action"], "pause");
-	assert_eq!(paused["scope"], "process-local");
+	assert_eq!(paused["scope"], "durable");
 	assert_eq!(paused["convoy_id"], convoy.id);
 	assert_eq!(paused["convoys"][0]["state"], "paused");
 	assert_eq!(paused["convoys"][0]["task_counts"]["total"], 2);
@@ -82,7 +83,7 @@ async fn scheduler_status_defaults_and_pause_reports_scope_and_counts() {
 	})))
 	.await
 	.expect("human scheduler status");
-	assert!(human.contains("Process-local"), "{human}");
+	assert!(human.contains("Durable"), "{human}");
 	assert!(human.contains("paused"), "{human}");
 	assert!(human.contains("2 total"), "{human}");
 	assert!(human.contains("1 completed"), "{human}");
@@ -140,7 +141,7 @@ async fn scheduler_resume_and_start_resume_without_blocking_on_completed_work() 
 	}
 
 	for operation in ["resume", "start"] {
-		pause_convoy(&convoy.id);
+		pause_convoy(&convoy.id).expect("pause");
 		let output = handle_scheduler_with_env(
 			&args(json!({
 				"action": "scheduler",
@@ -159,7 +160,7 @@ async fn scheduler_resume_and_start_resume_without_blocking_on_completed_work() 
 		.unwrap_or_else(|error| panic!("{operation} failed: {error}"));
 		let output: Value = serde_json::from_str(&output).expect("control JSON");
 		assert_eq!(output["scheduler_action"], operation);
-		assert_eq!(output["scope"], "process-local");
+		assert_eq!(output["scope"], "durable");
 		assert_eq!(output["convoys"][0]["state"], "running");
 		assert_eq!(output["convoys"][0]["task_counts"]["completed"], 2);
 		assert!(output["report"].as_str().unwrap().contains("running"));

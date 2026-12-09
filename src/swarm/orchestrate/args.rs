@@ -60,6 +60,8 @@ pub struct SwarmOrchestrateArgs {
 	#[serde(default)]
 	pub witness_enabled: Option<bool>,
 	#[serde(default)]
+	pub local_orchestration: Option<bool>,
+	#[serde(default)]
 	pub mayor_mcp_allowlist: Option<Vec<String>>,
 	#[serde(default)]
 	pub worker_mcp_ceiling: Option<Vec<String>>,

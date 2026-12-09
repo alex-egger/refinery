@@ -140,6 +140,14 @@ pub fn ensure_workspace_write_allowed(resolved: &Path) -> Result<(), ToolExecuti
 		return Ok(());
 	};
 	let rel = canonical_rel_in_root(&ctx.root, resolved)?;
+	// Below the task scope: inside a task workspace the harness's own verification apparatus is
+	// never writable, whatever `owns` says. The interactive root session is unaffected.
+	if TASK_WORKSPACE_CTX.try_with(|_| ()).is_ok() && super::protected::is_protected_rel(&rel)
+	{
+		return Err(ToolExecutionError::permission_denied(format!(
+			"write access to '{rel}' is denied: it is part of the harness's own verification apparatus, which a delegated task may not modify"
+		)));
+	}
 	if !ctx.scope.allows_read_rel(&rel) {
 		return Err(ToolExecutionError::permission_denied(format!(
 			"write access to '{rel}' is denied by task read scope (allowed reads: [{}])",

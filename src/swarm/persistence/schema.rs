@@ -30,6 +30,9 @@ pub(crate) struct ConvoyStore {
 	pub(crate) next_convoy_num: u64,
 	#[serde(default)]
 	pub(crate) next_escalation_id: u64,
+	/// Convoys whose automatic advancement is durably paused; an absent id means running.
+	#[serde(default)]
+	pub(crate) paused_convoys: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -43,6 +46,9 @@ pub(super) struct SnapshotFile {
 	pub(super) next_convoy_num: u64,
 	#[serde(default)]
 	pub(super) next_escalation_id: u64,
+	/// Convoys whose automatic advancement is durably paused; an absent id means running.
+	#[serde(default)]
+	pub(super) paused_convoys: Vec<String>,
 }
 
 impl From<&ConvoyStore> for SnapshotFile {
@@ -53,6 +59,7 @@ impl From<&ConvoyStore> for SnapshotFile {
 			escalations: store.escalations.clone(),
 			next_convoy_num: store.next_convoy_num,
 			next_escalation_id: store.next_escalation_id,
+			paused_convoys: store.paused_convoys.clone(),
 		}
 	}
 }
@@ -64,6 +71,7 @@ impl From<SnapshotFile> for ConvoyStore {
 			escalations: file.escalations,
 			next_convoy_num: file.next_convoy_num,
 			next_escalation_id: file.next_escalation_id,
+			paused_convoys: file.paused_convoys,
 		}
 	}
 }

@@ -106,6 +106,7 @@ tool_impl! {
 									"auto_refinery": { "type": "boolean" },
 									"max_refinery_retries": { "type": "integer" },
 									"witness_enabled": { "type": "boolean" },
+									"local_orchestration": { "type": "boolean", "description": "Offer the local model delegate_task, swarm_orchestrate and escalate_blocker (about 3,500 tokens a turn)" },
 									"mayor_mcp_allowlist": { "type": "array", "items": { "type": "string" } }
 					,
 									"worker_mcp_ceiling": { "type": "array", "items": { "type": "string" } }

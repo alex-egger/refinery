@@ -200,7 +200,7 @@ async fn commit_host_patch_exec(
 
 	// Mandatory full verification first: `auto_fmt = true` can edit files, so checkpointing and
 	// committing happen only afterwards. Filtered/targeted runs never satisfy this boundary.
-	let verify_output = cargo_verify(Some(true), Some(false), None)
+	let verify_output = cargo_verify(Some(true), Some(true), None)
 		.await
 		.map_err(|e| ToolExecutionError::other(e.to_string()))?;
 	let verification = HostPatchVerification::from_verifier_output(&verify_output)

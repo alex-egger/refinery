@@ -39,6 +39,13 @@ pub fn instantiate_formula(
 	if goal_trimmed.is_empty() {
 		return Err("formula `goal` must not be empty".to_string());
 	}
+	// Every formula below creates at least one mutation-capable task, and such a task must name
+	// the paths it owns.
+	if targets.iter().all(|target| target.trim().is_empty()) {
+		return Err(format!(
+			"formula `{formula}` requires non-empty `targets`: the tasks it creates change files, so each must name the paths it owns"
+		));
+	}
 
 	match formula.trim().to_ascii_lowercase().as_str() {
 		"recon-plan-execute" | "recon_plan_execute" => {
@@ -105,12 +112,6 @@ pub fn instantiate_formula(
 			},
 		]),
 		"parallel-module-sweep" | "parallel_module_sweep" => {
-			if targets.is_empty() {
-				return Err(
-					"formula `parallel-module-sweep` requires non-empty `targets` (one path/module per worker)"
-						.to_string(),
-				);
-			}
 			Ok(targets
 				.iter()
 				.enumerate()

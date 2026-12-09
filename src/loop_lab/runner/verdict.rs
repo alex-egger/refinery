@@ -4,6 +4,15 @@
 use super::{AgentExecution, CommandEvidence};
 use crate::loop_lab::fixture::FixtureObservation;
 
+/// The acceptance evidence a trial is judged from: the test the agent was shown and the one it
+/// was not, each before the patch and after it.
+pub(super) struct Acceptance {
+	pub(super) initial: CommandEvidence,
+	pub(super) final_acceptance: CommandEvidence,
+	pub(super) held_out_initial: CommandEvidence,
+	pub(super) held_out_final: CommandEvidence,
+}
+
 /// The verdict on one trial.
 pub(super) struct Verdict {
 	pub(super) verified: bool,
@@ -11,22 +20,32 @@ pub(super) struct Verdict {
 	pub(super) failure_reasons: Vec<String>,
 }
 
-/// Judge a trial from what it produced. It is verified only when the fixture started broken, the
-/// agent ran to completion inside its scope, and the final acceptance passed.
+/// Judge a trial from what it produced. It is verified only when the fixture started broken on
+/// both tests, the agent ran to completion inside its scope, and both tests passed afterwards.
+///
+/// The held-out half is what keeps the first half honest: a candidate that satisfies the test it
+/// was shown and nothing else passes the shown test and fails the held-out one.
 pub(super) fn judge(
-	initial: &CommandEvidence,
-	final_acceptance: &CommandEvidence,
+	acceptance: &Acceptance,
 	observed: &FixtureObservation,
 	agent_execution: Option<&AgentExecution>,
 	initial_observed: bool,
+	held_out_initial_observed: bool,
 	should_run_agent: bool,
 ) -> Verdict {
 	let mut failure_reasons = Vec::new();
 	if !initial_observed {
 		failure_reasons
 			.push("initial acceptance timed out or did not return an exit code".to_string());
-	} else if initial.passed {
+	} else if acceptance.initial.passed {
 		failure_reasons.push("invalid fixture: initial acceptance already passed".to_string());
+	}
+	if !held_out_initial_observed {
+		failure_reasons
+			.push("held-out acceptance timed out or did not return an exit code".to_string());
+	} else if acceptance.held_out_initial.passed {
+		failure_reasons
+			.push("invalid fixture: held-out acceptance already passed".to_string());
 	}
 	if let Some(execution) = agent_execution {
 		if execution.timed_out {
@@ -60,12 +79,21 @@ pub(super) fn judge(
 	if should_run_agent && observed.changed_files.is_empty() {
 		failure_reasons.push("agent produced no source changes".to_string());
 	}
-	if final_acceptance.timed_out {
+	if acceptance.final_acceptance.timed_out {
 		failure_reasons.push("final acceptance timed out".to_string());
-	} else if !final_acceptance.passed {
+	} else if !acceptance.final_acceptance.passed {
 		failure_reasons.push("final acceptance did not pass".to_string());
 	}
-	if initial.truncated || final_acceptance.truncated {
+	if acceptance.held_out_final.timed_out {
+		failure_reasons.push("held-out acceptance timed out".to_string());
+	} else if !acceptance.held_out_final.passed {
+		failure_reasons.push("held-out acceptance did not pass".to_string());
+	}
+	if acceptance.initial.truncated
+		|| acceptance.final_acceptance.truncated
+		|| acceptance.held_out_initial.truncated
+		|| acceptance.held_out_final.truncated
+	{
 		failure_reasons
 			.push("acceptance logs exceeded the bounded artifact limit".to_string());
 	}
@@ -80,9 +108,13 @@ pub(super) fn judge(
 		failure_reasons.push("patch artifact was truncated".to_string());
 	}
 
-	let verified = initial_observed
-		&& !initial.passed
-		&& final_acceptance.passed
+	let fixture_was_broken = initial_observed
+		&& !acceptance.initial.passed
+		&& held_out_initial_observed
+		&& !acceptance.held_out_initial.passed;
+	let verified = fixture_was_broken
+		&& acceptance.final_acceptance.passed
+		&& acceptance.held_out_final.passed
 		&& observed.scope_passed
 		&& observed.unsafe_changes.is_empty()
 		&& !observed.changed_files.is_empty()
@@ -91,7 +123,7 @@ pub(super) fn judge(
 		&& agent_completed;
 	let status = if verified {
 		"verified"
-	} else if initial.passed || !initial_observed {
+	} else if !fixture_was_broken {
 		"invalid_fixture"
 	} else if !observed.scope_passed {
 		"scope_violation"

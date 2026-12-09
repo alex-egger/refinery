@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use crate::swarm::SwarmRole;
 use crate::swarm::contract::{AutonomyEnvelope, EvidenceReceipt, TaskContract};
+use crate::swarm::worker_result::clip_chars;
 
 use serde::{Deserialize, Serialize};
 
@@ -32,10 +33,6 @@ impl ConvoyTaskStatus {
 			Self::Escalated => "escalated",
 			Self::Failed => "failed",
 		}
-	}
-
-	pub fn is_terminal_success(self) -> bool {
-		matches!(self, Self::Completed | Self::ReadyForRefinery)
 	}
 }
 
@@ -138,6 +135,36 @@ pub struct ConvoyTaskHistory {
 	pub recorded_at_secs: u64,
 }
 
+/// Newest-last cap on feedback entries retained per task.
+pub const MAX_TASK_FEEDBACK_ENTRIES: usize = 4;
+/// Per-entry bound on stored feedback prose.
+pub const MAX_TASK_FEEDBACK_CHARS: usize = 1200;
+
+/// Why one piece of feedback was recorded for a task's next attempt.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskFeedbackKind {
+	/// The Refinery rejected a verified merge and requeued the task for a fix-up.
+	#[default]
+	RefineryRejection,
+	/// The harness restarted while the task was `Running` and requeued it.
+	RestartRecovery,
+}
+
+/// Feedback the next attempt of a task must read.
+///
+/// Deliberately separate from [`ConvoyTask::prompt`]: the task packet clips `prompt` to a
+/// bounded field, so feedback appended there was truncated away before a worker could see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskFeedback {
+	#[serde(default)]
+	pub kind: TaskFeedbackKind,
+	/// Generation the feedback describes.
+	#[serde(default)]
+	pub attempt: u64,
+	pub detail: String,
+}
+
 /// Live runtime state of a single task node in a [`Convoy`] DAG.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConvoyTask {
@@ -160,6 +187,10 @@ pub struct ConvoyTask {
 	pub worktree_git_root: Option<PathBuf>,
 	pub artifact_summary: Option<String>,
 	pub refinery_retries: u32,
+	/// Newest-last feedback the next attempt must read (Refinery rejections, restart recovery).
+	/// Rendered in its own packet section so prompt clipping can never drop it.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub prior_feedback: Vec<TaskFeedback>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub contract: Option<TaskContract>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -168,6 +199,28 @@ pub struct ConvoyTask {
 	pub tool_policy: Option<super::super::types::tool_exposure::TaskToolPolicy>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub evidence: Vec<EvidenceReceipt>,
+}
+
+impl ConvoyTask {
+	/// Record one feedback entry for the next attempt, dropping the oldest beyond the cap.
+	pub fn record_feedback(&mut self, kind: TaskFeedbackKind, attempt: u64, detail: String) {
+		let detail = clip_chars(detail.trim(), MAX_TASK_FEEDBACK_CHARS);
+		if detail.is_empty() {
+			return;
+		}
+		self.prior_feedback.push(TaskFeedback {
+			kind,
+			attempt,
+			detail,
+		});
+		let overflow = self
+			.prior_feedback
+			.len()
+			.saturating_sub(MAX_TASK_FEEDBACK_ENTRIES);
+		if overflow > 0 {
+			self.prior_feedback.drain(..overflow);
+		}
+	}
 }
 
 /// A cohesive DAG wave of tasks coordinated across Git worktrees.

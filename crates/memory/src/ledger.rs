@@ -7,7 +7,7 @@
 use std::{
 	borrow::Cow,
 	collections::HashMap,
-	sync::Arc,
+	sync::{Arc, LazyLock, Mutex},
 	time::{Duration, Instant},
 };
 
@@ -15,7 +15,7 @@ use rig::{
 	agent::{
 		AgentHook, CompletionCallAction, CompletionCallEvent, DispatchAction, DispatchEvent,
 		HookContext, ModelTurnAction, ModelTurnFinished, OutcomeAction, OutcomeEvent,
-		RunSettled, Scratchpad, StepEventKind,
+		RunSettled, RunStart, RunStartAction, Scratchpad, SettledOutcome, StepEventKind,
 	},
 	effect::{Answered, EffectId, EffectKind},
 };
@@ -77,6 +77,89 @@ pub struct ByModel {
 	pub model: String,
 	pub calls: i64,
 	pub cost: f64,
+}
+
+/// One settled run, as it is written.
+pub struct Attempt<'a> {
+	/// The run's own id, so a second hook on the same run cannot write it twice.
+	pub run_id: &'a str,
+	pub session: i64,
+	/// `root`, or the label of the worker it rode on.
+	pub agent: &'a str,
+	/// `root`, `worker`, or `briefed`.
+	pub kind: &'a str,
+	pub model: &'a str,
+	/// `ok` or `error`.
+	pub outcome: &'a str,
+	/// Why it ended in an error, one bounded line. Never a reply.
+	pub detail: &'a str,
+	/// What the workspace's source was when the attempt ran.
+	pub source_fingerprint: &'a str,
+	pub started_at: &'a str,
+	pub ended_at: &'a str,
+}
+
+/// One attempt as the file holds it.
+pub struct AttemptRecord {
+	pub id: i64,
+	pub agent: String,
+	pub kind: String,
+	pub model: String,
+	pub outcome: String,
+	pub detail: String,
+	pub source_fingerprint: String,
+	pub started_at: String,
+	pub ended_at: String,
+}
+
+/// How much of why a run failed is kept: one line, bounded.
+const DETAIL_MAX_CHARS: usize = 240;
+
+/// Why a run failed, as one bounded line.
+fn detail_of(error: &str) -> String {
+	let line = error
+		.lines()
+		.map(str::trim)
+		.find(|line| !line.is_empty())
+		.unwrap_or("");
+	line.chars().take(DETAIL_MAX_CHARS).collect()
+}
+
+/// One `git` answer in `workspace`, trimmed; `None` when git could not answer.
+fn git(workspace: &str, args: &[&str]) -> Option<String> {
+	let output = std::process::Command::new("git")
+		.arg("-C")
+		.arg(workspace)
+		.args(args)
+		.output()
+		.ok()?;
+	if !output.status.success() {
+		return None;
+	}
+	Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+/// What this workspace's source was when this process first asked: its `HEAD`, with
+/// `-dirty` when the tree has uncommitted changes.
+///
+/// Computed once per workspace. An attempt records what it ran against, so a later reader
+/// can tell which code a run actually saw instead of guessing from when it happened.
+fn source_fingerprint(workspace: &str) -> String {
+	static CACHE: LazyLock<Mutex<HashMap<String, String>>> =
+		LazyLock::new(|| Mutex::new(HashMap::new()));
+	let mut cache = CACHE.lock().unwrap_or_else(|error| error.into_inner());
+	if let Some(fingerprint) = cache.get(workspace) {
+		return fingerprint.clone();
+	}
+	let head = git(workspace, &["rev-parse", "HEAD"]);
+	let dirty = git(workspace, &["status", "--porcelain"]).is_some_and(|out| !out.is_empty());
+	let fingerprint = match head {
+		Some(head) if dirty => format!("{head}-dirty"),
+		Some(head) => head,
+		None => String::new(),
+	};
+	cache.insert(workspace.to_string(), fingerprint.clone());
+	fingerprint
 }
 
 /// A duration as the ledger keeps it.
@@ -248,6 +331,52 @@ impl Store {
 		.await
 	}
 
+	/// One settled run: what it ran as, how it ended, and the source it ran against.
+	///
+	/// Written once per run; a second write for the same `run_id` is dropped rather than
+	/// failing, so a stacked hook cannot turn a duplicate into a lost ledger.
+	pub async fn attempt(&self, attempt: Attempt<'_>) -> sqlx::Result<()> {
+		sqlx::query!(
+			r#"
+			INSERT INTO attempts
+				(run_id, session_id, agent, kind, model, outcome, detail, source_fingerprint,
+				 started_at, ended_at)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+			ON CONFLICT (run_id) DO NOTHING
+			"#,
+			attempt.run_id,
+			attempt.session,
+			attempt.agent,
+			attempt.kind,
+			attempt.model,
+			attempt.outcome,
+			attempt.detail,
+			attempt.source_fingerprint,
+			attempt.started_at,
+			attempt.ended_at
+		)
+		.execute(&self.pool)
+		.await?;
+		Ok(())
+	}
+
+	/// The most recent attempts in the file, newest first.
+	pub async fn recent_attempts(&self, limit: i64) -> sqlx::Result<Vec<AttemptRecord>> {
+		sqlx::query_as!(
+			AttemptRecord,
+			r#"
+			SELECT id, agent, kind, model, outcome, detail, source_fingerprint, started_at,
+			       ended_at
+			FROM attempts
+			ORDER BY id DESC
+			LIMIT ?1
+			"#,
+			limit
+		)
+		.fetch_all(&self.pool)
+		.await
+	}
+
 	/// Which models the file's calls went to, the most costly first.
 	pub async fn by_model(&self) -> sqlx::Result<Vec<ByModel>> {
 		sqlx::query_as!(
@@ -272,6 +401,12 @@ impl Store {
 #[derive(Clone, Default)]
 struct ModelCall {
 	started: Option<Instant>,
+}
+
+/// When this run began, so a settled attempt can say how long it took.
+#[derive(Clone, Default)]
+struct RunBegan {
+	started_at: String,
 }
 
 /// What the hooks have seen of a run's tool calls, by dispatch. The permission hook and the
@@ -354,13 +489,25 @@ fn outcome_of(outcome: &Result<Answered, rig::ErrorReport>) -> Outcome {
 pub struct LedgerHook {
 	/// `root`, or the label of the worker it rides on: a role, or a side's own name in a game.
 	agent: Cow<'static, str>,
+	/// What kind of run it rides on: `root`, `worker`, or `briefed`.
+	kind: &'static str,
 	model: String,
 }
 
 impl LedgerHook {
 	pub fn new(agent: impl Into<Cow<'static, str>>, model: &ModelSpec) -> Self {
+		Self::with_kind(agent, "worker", model)
+	}
+
+	/// The same, naming what kind of run it rides on, so an attempt says what was tried.
+	pub fn with_kind(
+		agent: impl Into<Cow<'static, str>>,
+		kind: &'static str,
+		model: &ModelSpec,
+	) -> Self {
 		Self {
 			agent: agent.into(),
+			kind,
 			model: model.as_str().to_string(),
 		}
 	}
@@ -425,6 +572,42 @@ impl LedgerHook {
 		}
 	}
 
+	/// The run is over: record what it ran as, how it ended, and the source it ran against.
+	async fn attempt(&self, ctx: &HookContext, event: RunSettled<'_>) {
+		let Some((store, session)) = self.row().await else {
+			return;
+		};
+		let (outcome, detail) = match event.outcome {
+			SettledOutcome::Response(_) => ("ok", String::new()),
+			SettledOutcome::Error(error) => ("error", detail_of(error)),
+		};
+		let started_at = ctx
+			.scratchpad()
+			.get::<RunBegan>()
+			.map(|began| began.started_at.clone())
+			.unwrap_or_else(now);
+		let ended_at = now();
+		let run_id = ctx.run_id().to_string();
+		let fingerprint = source_fingerprint(&store.workspace);
+		if let Err(error) = store
+			.attempt(Attempt {
+				run_id: &run_id,
+				session,
+				agent: &self.agent,
+				kind: self.kind,
+				model: &self.model,
+				outcome,
+				detail: &detail,
+				source_fingerprint: &fingerprint,
+				started_at: &started_at,
+				ended_at: &ended_at,
+			})
+			.await
+		{
+			fail("a settled run could not be recorded in it", error);
+		}
+	}
+
 	/// The calls a hook refused since the last look. They get no outcome of their own.
 	async fn write_refused(&self, pad: &Scratchpad) {
 		for mark in ToolMarks::waiting(pad) {
@@ -439,7 +622,10 @@ impl AgentHook for LedgerHook {
 	}
 
 	fn observes(&self, kind: StepEventKind) -> bool {
-		matches!(kind, StepEventKind::ToolDispatch)
+		matches!(
+			kind,
+			StepEventKind::ToolDispatch | StepEventKind::RunStart | StepEventKind::RunSettled
+		)
 	}
 
 	async fn on_completion_call(
@@ -486,8 +672,14 @@ impl AgentHook for LedgerHook {
 		ModelTurnAction::continue_run()
 	}
 
-	async fn on_run_settled(&self, ctx: &HookContext, _event: RunSettled<'_>) {
+	async fn on_run_start(&self, ctx: &HookContext, _event: RunStart<'_>) -> RunStartAction {
+		ctx.scratchpad().insert(RunBegan { started_at: now() });
+		RunStartAction::Continue
+	}
+
+	async fn on_run_settled(&self, ctx: &HookContext, event: RunSettled<'_>) {
 		self.write_refused(ctx.scratchpad()).await;
+		self.attempt(ctx, event).await;
 	}
 }
 

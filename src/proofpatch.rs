@@ -10,7 +10,9 @@ mod io;
 mod spec;
 
 pub use cli::run_proofpatch_cli;
-pub use spec::{ChangeSpec, compile_change_spec, parse_change_spec};
+pub use spec::{
+	CHANGE_SPEC_SCHEMA_VERSION, ChangeSpec, compile_change_spec, parse_change_spec,
+};
 
 #[cfg(test)]
 mod tests;

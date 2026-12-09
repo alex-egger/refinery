@@ -10,7 +10,7 @@ use crate::loop_lab::model::{
 fn suite() -> LabSuite {
 	parse_lab_suite_toml(
 		r#"
-schema_version = 1
+schema_version = 2
 name = "loop-lab-test"
 repetitions = 2
 timeout_secs = 60
@@ -22,12 +22,14 @@ template = "fixtures/arithmetic"
 goal = "Implement add_one."
 allowed_paths = ["src/lib.rs"]
 cargo_test_filter = "tests::adds_one"
+held_out_filter = "tests::held_out_adds_one"
 
 [[cases]]
 id = "normalize-title"
 template = "fixtures/normalize-title"
 goal = "Implement normalize_title."
 allowed_paths = ["src/lib.rs"]
+held_out_filter = "tests::held_out_trims_and_collapses_whitespace"
 "#,
 	)
 	.expect("valid suite")
@@ -36,7 +38,7 @@ allowed_paths = ["src/lib.rs"]
 fn candidate() -> CandidateConfig {
 	parse_candidate_config_toml(
 		r#"
-schema_version = 1
+schema_version = 2
 name = "candidate-a"
 model = "cheap"
 max_turns = 20
@@ -46,6 +48,96 @@ prompt_suffix = "stay in scope"
 "#,
 	)
 	.expect("valid candidate")
+}
+
+/// A second configuration, so a comparison has a change to attribute a delta to. Comparing a
+/// run against another run of the same configuration measures noise and is refused.
+fn other_candidate() -> CandidateConfig {
+	parse_candidate_config_toml(
+		r#"
+schema_version = 2
+name = "candidate-b"
+model = "cheap"
+max_turns = 20
+max_tokens = 40000
+max_cost_usd = 0.2
+prompt_suffix = "read the tests before you change anything"
+"#,
+	)
+	.expect("valid candidate")
+}
+
+/// The same two cases at eight repetitions each: sixteen matched pairs, which is the smallest
+/// sample these tests can reach significance with. Four pairs never can, at any split.
+fn wide_suite() -> LabSuite {
+	parse_lab_suite_toml(
+		r#"
+schema_version = 2
+name = "loop-lab-test"
+repetitions = 8
+timeout_secs = 60
+max_total_cost_usd = 8.0
+
+[[cases]]
+id = "add-one"
+template = "fixtures/arithmetic"
+goal = "Implement add_one."
+allowed_paths = ["src/lib.rs"]
+cargo_test_filter = "tests::adds_one"
+held_out_filter = "tests::held_out_adds_one"
+
+[[cases]]
+id = "normalize-title"
+template = "fixtures/normalize-title"
+goal = "Implement normalize_title."
+allowed_paths = ["src/lib.rs"]
+held_out_filter = "tests::held_out_trims_and_collapses_whitespace"
+"#,
+	)
+	.expect("valid suite")
+}
+
+fn options() -> CompareOptions {
+	CompareOptions::default()
+}
+
+fn with_cost_limit(limit: f64) -> CompareOptions {
+	CompareOptions {
+		max_cost_increase_percent: Some(limit),
+		..CompareOptions::default()
+	}
+}
+
+/// The default options, which is what most of these tests mean.
+fn compare(
+	baseline: &LabRunReport,
+	candidate: &LabRunReport,
+) -> Result<LabComparison, String> {
+	compare_reports(baseline, candidate, options())
+}
+
+/// A baseline and a candidate report under two different configurations, which is the only
+/// shape a comparison accepts.
+fn reports(
+	baseline_trials: Vec<TrialRecord>,
+	candidate_trials: Vec<TrialRecord>,
+) -> (LabRunReport, LabRunReport) {
+	let suite = suite();
+	(
+		report(&suite, &candidate(), baseline_trials),
+		report(&suite, &other_candidate(), candidate_trials),
+	)
+}
+
+fn wide_reports(
+	baseline_trials: Vec<TrialRecord>,
+	candidate_trials: Vec<TrialRecord>,
+) -> (LabRunReport, LabRunReport) {
+	let suite = wide_suite();
+	(
+		report(&suite, &candidate(), baseline_trials),
+		report(&suite, &other_candidate(), candidate_trials),
+	)
 }
 
 fn trial(
@@ -84,6 +176,13 @@ fn trial(
 			final_exit_code: Some(if verified { 0 } else { 1 }),
 			initial_log: "initial failed".to_string(),
 			final_log: "final passed".to_string(),
+			held_out_initial_passed: false,
+			held_out_initial_exit_code: Some(101),
+			held_out_initial_log: "held out failed".to_string(),
+			held_out_passed: verified,
+			held_out_exit_code: Some(if verified { 0 } else { 1 }),
+			held_out_log: "held out".to_string(),
+			held_out_command: "[\"cargo\",\"test\",\"--\",\"tests::held_out\"]".to_string(),
 		},
 		agent: Some(AgentTelemetry {
 			status: "completed".to_string(),
@@ -127,6 +226,28 @@ fn four_trials(verified: [bool; 4], costs: [f64; 4], reported: [bool; 4]) -> Vec
 			)
 		})
 		.collect()
+}
+
+/// Every case of `suite` at every repetition, in case order, verified or not as `verified`
+/// says. One entry per trial; the pattern repeats if it is shorter than the grid.
+fn grid(suite: &LabSuite, verified: &[bool]) -> Vec<TrialRecord> {
+	let mut trials = Vec::new();
+	let mut index = 0_usize;
+	for case in &suite.cases {
+		for repetition in 1..=suite.repetitions {
+			trials.push(trial(
+				&case.id,
+				repetition,
+				verified[index % verified.len()],
+				true,
+				0.1,
+				10 + index as u64,
+				true,
+			));
+			index += 1;
+		}
+	}
+	trials
 }
 
 fn report(

@@ -54,7 +54,7 @@ pub(super) async fn commit_and_advance(
 		&format!("loop(task-{subagent_id}): isolated worker changes"),
 	) {
 		Ok(WorktreeCommitOutcome::NoChanges) => {
-			no_changes::advance(subagent_id, assignment, worktree, branch, summary, env).await
+			no_changes::advance(subagent_id, assignment, worktree, branch, summary).await
 		}
 		Ok(WorktreeCommitOutcome::Committed {
 			branch,

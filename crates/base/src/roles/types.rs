@@ -149,6 +149,10 @@ pub struct SwarmConfig {
 	pub max_refinery_retries: u32,
 	/// Deterministic Witness stall/loop detection for subagents.
 	pub witness_enabled: bool,
+	/// Offer the local model the swarm orchestration tools (`delegate_task`,
+	/// `swarm_orchestrate`, `escalate_blocker`). Off by default: those three schemas cost
+	/// roughly 3,500 tokens of context every turn a local model runs.
+	pub local_orchestration: bool,
 	/// Default model for mid-tier `rig_lead` and `convoy_lead` agents.
 	pub lead_model: ModelSpec,
 	/// Default model for leaf `polecat` and `research` workers.
@@ -176,6 +180,7 @@ impl Default for SwarmConfig {
 			auto_refinery: true,
 			max_refinery_retries: 2,
 			witness_enabled: true,
+			local_orchestration: false,
 			lead_model: ModelSpec::Glm,
 			worker_model: ModelSpec::Cheap,
 			mayor_mcp_allowlist: vec!["sequential_thinking".to_string()],

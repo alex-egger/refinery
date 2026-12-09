@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::swarm::contract::TaskContract;
-use crate::swarm::convoy::ConvoyTaskStatus;
+use crate::swarm::convoy::{ConvoyTaskStatus, TaskFeedbackKind};
 
 fn convoy_with(dependency_summary: Option<String>, dependencies: Vec<String>) -> Convoy {
 	Convoy {
@@ -28,6 +28,7 @@ fn convoy_with(dependency_summary: Option<String>, dependencies: Vec<String>) ->
 				worktree_git_root: Some(PathBuf::from("/tmp/wt")),
 				artifact_summary: dependency_summary,
 				refinery_retries: 0,
+				prior_feedback: Vec::new(),
 				contract: None,
 				autonomy: None,
 				tool_policy: None,
@@ -51,6 +52,7 @@ fn convoy_with(dependency_summary: Option<String>, dependencies: Vec<String>) ->
 				worktree_git_root: None,
 				artifact_summary: None,
 				refinery_retries: 0,
+				prior_feedback: Vec::new(),
 				contract: None,
 				autonomy: None,
 				tool_policy: None,
@@ -155,6 +157,63 @@ fn total_prompt_is_capped_and_huge_upstream_artifact_is_bounded() {
 	assert!(prompt.contains("#### Worker Result Contract"));
 	assert_eq!(prompt.matches(WORKER_RESULT_MARKER).count(), 1);
 	assert!(prompt.contains("artifact"));
+}
+
+#[test]
+fn rejection_feedback_survives_instruction_clipping() {
+	let convoy = convoy_with(None, vec![]);
+	let mut task = convoy.tasks[1].clone();
+	// Far longer than FIELD_MAX_CHARS: the old prompt-append path clipped the note away,
+	// so the next worker never saw the diagnostics it was supposed to fix.
+	task.prompt = "x".repeat(FIELD_MAX_CHARS * 2);
+	task.record_feedback(
+		TaskFeedbackKind::RefineryRejection,
+		4,
+		"Refinery rejection #1 of attempt 4.\nDiagnostics:\ncargo test failed in crates/tools"
+			.to_string(),
+	);
+
+	let packet = TaskPacket::from_convoy(&convoy, &task);
+	assert_eq!(packet.instructions.chars().count(), FIELD_MAX_CHARS);
+	assert_eq!(packet.prior_feedback.len(), 1);
+
+	let prompt = compile_task_packet_prompt(&convoy, &task);
+	assert!(prompt.contains("#### Prior Feedback"), "{prompt}");
+	assert!(
+		prompt.contains("cargo test failed in crates/tools"),
+		"feedback must survive instruction clipping: {prompt}"
+	);
+	assert!(prompt.chars().count() <= PROMPT_MAX_CHARS);
+}
+
+#[test]
+fn only_the_newest_feedback_entries_reach_the_packet() {
+	let convoy = convoy_with(None, vec![]);
+	let mut task = convoy.tasks[1].clone();
+	for attempt in 1..=5u64 {
+		task.record_feedback(
+			TaskFeedbackKind::RefineryRejection,
+			attempt,
+			format!("rejection-{attempt}"),
+		);
+	}
+	assert_eq!(
+		task.prior_feedback
+			.iter()
+			.map(|entry| entry.attempt)
+			.collect::<Vec<_>>(),
+		vec![2, 3, 4, 5],
+		"stored feedback keeps only the newest bounded window"
+	);
+
+	let packet = TaskPacket::from_convoy(&convoy, &task);
+	assert_eq!(
+		packet.prior_feedback,
+		vec!["rejection-3", "rejection-4", "rejection-5"]
+	);
+	let prompt = compile_task_packet_prompt(&convoy, &task);
+	assert!(!prompt.contains("rejection-2"), "{prompt}");
+	assert!(prompt.contains("rejection-5"), "{prompt}");
 }
 
 #[test]

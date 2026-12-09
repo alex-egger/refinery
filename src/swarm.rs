@@ -18,6 +18,7 @@
 //! - [`prompts`]: Orchestrator/role prompts, Mayor tool policy, and escalation signalling.
 //! - [`escalate`]: Worker `escalate_blocker` tool with turn-stop signalling for the Budget hook.
 
+pub(crate) mod capability;
 pub(crate) mod contract;
 pub(crate) mod convoy;
 pub(crate) mod delegate;
@@ -43,7 +44,9 @@ pub(crate) use refinery_base::role_launch;
 pub(crate) use refinery_base::specialists;
 pub(crate) mod types;
 
-pub(crate) use config::{swarm_config_snapshot, update_swarm_config};
+pub(crate) use config::{
+	local_orchestration_enabled, swarm_config_snapshot, update_swarm_config,
+};
 pub(crate) use contract::EvidenceKind;
 #[cfg(test)]
 pub(crate) use contract::EvidenceReceipt;

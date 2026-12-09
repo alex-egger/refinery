@@ -340,7 +340,7 @@ async fn run_live_cargo_verify_pipeline(
 			"cargo check"
 		};
 		let (check_ok, report, stderr, check_raw) =
-			run_check_unlocked(true, use_clippy).await?;
+			run_check_unlocked(true, use_clippy, use_clippy).await?;
 		if !check_ok {
 			return Ok(VerifyRunOutcome {
 				ok: false,

@@ -27,7 +27,7 @@ pub(crate) async fn finish_create(
 	}
 
 	let env = Env::new().map_err(|error| format!("env error: {error}"))?;
-	let report = dispatch_ready_wave(&env, &convoy.id)?;
+	let report = dispatch_ready_wave(&env, &convoy.id).await?;
 
 	if json_output {
 		serde_json::to_string_pretty(&json!({

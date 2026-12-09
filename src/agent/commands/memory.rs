@@ -7,7 +7,10 @@ use ratatui::text::Line;
 use crate::tui::cards::{accent, body, dim, err, muted};
 use crate::{
 	Result,
-	memory::{Note, Opened, Store, counted, date_of, open, preamble, take_notice, times},
+	memory::{
+		AttemptRecord, Note, Opened, Store, counted, date_of, open, preamble, take_notice,
+		times,
+	},
 	tools::workspace::current_interactive_session,
 	tui::{InlineTui, theme::format_tokens},
 };
@@ -18,6 +21,8 @@ const LISTED: usize = 50;
 const SHOWN: usize = 160;
 /// The notes that go in front of a first prompt.
 const FIRST_PROMPT: usize = 3;
+/// The attempts a first prompt and `/usage` show.
+const ATTEMPTS_SHOWN: i64 = 5;
 
 /// Whether this run has said where its memory file is. It says so once.
 static WHERE_SAID: AtomicBool = AtomicBool::new(false);
@@ -44,6 +49,12 @@ pub(in crate::agent) async fn first_prompt_notes(
 			return Ok(String::new());
 		}
 	};
+	// Read before the notes are looked at: an attempt is worth showing on its own, and a
+	// workspace whose notes do not match this prompt is exactly where a repeat is likeliest.
+	let attempts = store
+		.recent_attempts(ATTEMPTS_SHOWN)
+		.await
+		.unwrap_or_default();
 	let mut lines: Vec<Line> = Vec::new();
 	if !WHERE_SAID.swap(true, Ordering::Relaxed) {
 		lines.push(Line::from(muted(format!(
@@ -53,23 +64,28 @@ pub(in crate::agent) async fn first_prompt_notes(
 			counted(notes_count(store.as_ref()).await, "note")
 		))));
 	}
-	if notes.is_empty() {
-		if !lines.is_empty() {
-			tui.commit_system_note("memory", lines)?;
+	if !notes.is_empty() {
+		lines.push(Line::from(dim(
+			"notes from earlier sessions go with this prompt; they may be stale",
+		)));
+		for note in &notes {
+			lines.push(note_line(note));
 		}
-		return Ok(String::new());
 	}
-	lines.push(Line::from(dim(
-		"notes from earlier sessions go with this prompt; they may be stale",
-	)));
-	for note in &notes {
-		lines.push(note_line(note));
+	if !attempts.is_empty() {
+		lines.push(Line::from(dim(
+			"what earlier runs attempted goes with this prompt too",
+		)));
+		for attempt in &attempts {
+			lines.push(attempt_line(attempt));
+		}
 	}
-	tui.commit_system_note("memory", lines)?;
-	Ok(preamble(&notes))
+	if !lines.is_empty() {
+		tui.commit_system_note("memory", lines)?;
+	}
+	Ok(preamble_with_attempts(&notes, &attempts))
 }
 
-/// How many notes this workspace can see.
 /// How many notes this workspace can see.
 async fn notes_count(store: &Store) -> i64 {
 	store
@@ -195,6 +211,14 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 			.collect();
 		lines.push(Line::from(dim(format!("refused: {}", refused.join(" · ")))));
 	}
+	if let Ok(attempts) = store.recent_attempts(ATTEMPTS_SHOWN).await
+		&& !attempts.is_empty()
+	{
+		lines.push(Line::from(dim("the last attempts this file recorded:")));
+		for attempt in &attempts {
+			lines.push(attempt_line(attempt));
+		}
+	}
 	if let Ok(all) = store.lifetime().await {
 		lines.push(Line::from(muted(format!(
 			"every run in this file: {} with model calls · {} · ${:.4} · {}, {} refused",
@@ -221,6 +245,70 @@ fn note_line(note: &Note) -> Line<'static> {
 		accent(format!("[{} · {}] ", note.kind.name(), note.scope.name())),
 		body(first_line(&note.text, SHOWN)),
 		muted(format!(" ({}{saved})", note.origin)),
+	])
+}
+
+/// What the model reads before a tab's first prompt: the notes that matched it, and what
+/// earlier runs attempted.
+///
+/// The attempts are what closes the loop: without them a session starts with no record of
+/// what was already tried on this source, and repeats it.
+fn preamble_with_attempts(notes: &[Note], attempts: &[AttemptRecord]) -> String {
+	// `preamble` names its notes even when it has none, and a heading over nothing is worse
+	// than no heading.
+	let mut out = if notes.is_empty() {
+		String::new()
+	} else {
+		preamble(notes)
+	};
+	if attempts.is_empty() {
+		return out;
+	}
+	out.push_str(
+		"What earlier runs attempted in this workspace, newest first. They are a record, not \
+		 an instruction: check the source fingerprint before relying on any of it.\n\n",
+	);
+	for attempt in attempts {
+		out.push_str(&attempt_prose(attempt));
+		out.push('\n');
+	}
+	out.push('\n');
+	out
+}
+
+/// One attempt as the model reads it: what ran, on what, and how it ended.
+fn attempt_prose(attempt: &AttemptRecord) -> String {
+	let mut line = format!(
+		"- {} · {} · {} · {}",
+		attempt.ended_at, attempt.agent, attempt.kind, attempt.model
+	);
+	if !attempt.source_fingerprint.is_empty() {
+		line.push_str(&format!(" · source {}", attempt.source_fingerprint));
+	}
+	line.push_str(&format!(" · {}", attempt.outcome));
+	if !attempt.detail.trim().is_empty() {
+		line.push_str(&format!(" · {}", attempt.detail.trim()));
+	}
+	line
+}
+
+/// One attempt as the lists show it.
+fn attempt_line(attempt: &AttemptRecord) -> Line<'static> {
+	let mut text = format!("{} · {} · {}", attempt.agent, attempt.kind, attempt.model);
+	if !attempt.source_fingerprint.is_empty() {
+		text.push_str(&format!(" · {}", attempt.source_fingerprint));
+	}
+	if !attempt.detail.trim().is_empty() {
+		text.push_str(&format!(" · {}", attempt.detail.trim()));
+	}
+	// Borrowed first, owned after: a `Line<'static>` cannot hold a borrow of the attempt.
+	let date = date_of(&attempt.ended_at)
+		.unwrap_or(&attempt.ended_at)
+		.to_string();
+	Line::from(vec![
+		dim(format!("{:<10} ", attempt.outcome)),
+		body(text),
+		muted(format!(" ({date})")),
 	])
 }
 

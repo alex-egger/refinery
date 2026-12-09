@@ -20,8 +20,8 @@ use super::{
 	agent::{AgentRequest, LAB_AGENT_REQUEST_VERSION, failed_telemetry},
 	fixture::{observe_fixture, prepare_fixture},
 	model::{
-		AcceptanceRecord, AgentTelemetry, CandidateConfig, LabCase, LabRunReport, LabSuite,
-		RunSummary, TrialRecord, summarize, validate_report,
+		AcceptanceRecord, AgentTelemetry, CandidateConfig, LAB_SCHEMA_VERSION, LabCase,
+		LabRunReport, LabSuite, RunSummary, TrialRecord, summarize, validate_report,
 	},
 	process::{MAX_LOG_BYTES, ProcessRequest, args, run_process},
 };
@@ -141,12 +141,12 @@ struct CommandEvidence {
 
 fn run_acceptance(
 	root: &Path,
-	case: &LabCase,
+	filter: Option<&str>,
 	timeout: Duration,
 ) -> Result<CommandEvidence, String> {
 	let mut command = args(&["test", "--locked", "--color", "never"]);
-	if let Some(filter) = &case.cargo_test_filter {
-		command.push(filter.clone());
+	if let Some(filter) = filter {
+		command.push(filter.to_string());
 	}
 	let output = run_process(ProcessRequest {
 		program: Path::new("cargo"),
@@ -173,9 +173,9 @@ fn run_acceptance(
 	})
 }
 
-fn acceptance_command(case: &LabCase) -> String {
+fn acceptance_command(filter: Option<&str>) -> String {
 	let mut parts = vec!["cargo", "test", "--locked", "--color", "never"];
-	if let Some(filter) = &case.cargo_test_filter {
+	if let Some(filter) = filter {
 		parts.push(filter);
 	}
 	parts.join(" ")
@@ -200,6 +200,8 @@ fn save_command_logs(
 	Ok((stdout, stderr))
 }
 
+/// The prompt the agent gets. It names the goal and the writable paths and says nothing at all
+/// about the held-out filter: a held-out test the agent knows about is not held out.
 fn trial_prompt(case: &LabCase, candidate: &CandidateConfig) -> String {
 	let mut prompt = format!(
 		"Implement this bounded benchmark task in the current isolated fixture repository.\n\nTASK:\n{}\n\nALLOWED WRITE PATHS:\n{}\n\nYou must make a real source change, stay within those paths, and run the required acceptance command. Do not edit tests unless one is explicitly listed as writable. Return structured completion evidence when finished.",
@@ -229,14 +231,29 @@ fn execute_trial_at(
 	let artifacts = trial_dir.join("artifacts");
 	fs::create_dir_all(&artifacts).map_err(|error| error.to_string())?;
 	let prepared = prepare_fixture(suite_root, &case.template, &repo)?;
-	let command = acceptance_command(case);
+	let shown = case.cargo_test_filter.as_deref();
+	let held_out = case.held_out_filter.as_str();
+	let command = acceptance_command(shown);
+	let held_out_command = acceptance_command(Some(held_out));
 	let timeout = Duration::from_secs(suite.timeout_secs);
 
-	let initial = run_acceptance(&repo, case, timeout)?;
+	let initial = run_acceptance(&repo, shown, timeout)?;
 	let (initial_log, _) =
 		save_command_logs(trial_dir, &trial_id, "acceptance-initial", &initial)?;
 	let initial_observed = !initial.timed_out && initial.exit_code.is_some();
-	let should_run_agent = initial_observed && !initial.passed;
+
+	// The held-out test is run before the agent as well as after. One that already passes on
+	// the pristine fixture can never tell a real fix from a taught-to-the-test one, so the
+	// trial is invalid and no money is spent finding that out afterwards.
+	let held_out_initial = run_acceptance(&repo, Some(held_out), timeout)?;
+	let (held_out_initial_log, _) =
+		save_command_logs(trial_dir, &trial_id, "held-out-initial", &held_out_initial)?;
+	let held_out_initial_observed =
+		!held_out_initial.timed_out && held_out_initial.exit_code.is_some();
+	let should_run_agent = initial_observed
+		&& !initial.passed
+		&& held_out_initial_observed
+		&& !held_out_initial.passed;
 
 	let request = AgentRequest {
 		schema_version: LAB_AGENT_REQUEST_VERSION,
@@ -255,9 +272,12 @@ fn execute_trial_at(
 			worker::save_logs(trial_dir, &trial_id, execution)?;
 	}
 
-	let final_acceptance = run_acceptance(&repo, case, timeout)?;
+	let final_acceptance = run_acceptance(&repo, shown, timeout)?;
 	let (final_log, _) =
 		save_command_logs(trial_dir, &trial_id, "acceptance-final", &final_acceptance)?;
+	let held_out_final = run_acceptance(&repo, Some(held_out), timeout)?;
+	let (held_out_log, _) =
+		save_command_logs(trial_dir, &trial_id, "held-out-final", &held_out_final)?;
 	let observed = observe_fixture(&repo, &prepared, &case.allowed_paths);
 	let patch_file = format!("{trial_id}/artifacts/patch.diff");
 	write_atomic(
@@ -265,12 +285,18 @@ fn execute_trial_at(
 		observed.patch.as_bytes(),
 	)?;
 
+	let acceptance = verdict::Acceptance {
+		initial,
+		final_acceptance,
+		held_out_initial,
+		held_out_final,
+	};
 	let verdict = verdict::judge(
-		&initial,
-		&final_acceptance,
+		&acceptance,
 		&observed,
 		agent_execution.as_ref(),
 		initial_observed,
+		held_out_initial_observed,
 		should_run_agent,
 	);
 
@@ -282,10 +308,14 @@ fn execute_trial_at(
 		.unwrap_or_else(|| {
 			failed_telemetry(
 				&request,
-				if initial.passed {
+				if acceptance.initial.passed {
 					"agent not invoked: initial acceptance already passed".to_string()
-				} else {
+				} else if !initial_observed {
 					"agent not invoked: initial acceptance did not complete".to_string()
+				} else if acceptance.held_out_initial.passed {
+					"agent not invoked: held-out acceptance already passed".to_string()
+				} else {
+					"agent not invoked: held-out acceptance did not complete".to_string()
 				},
 			)
 		});
@@ -311,12 +341,19 @@ fn execute_trial_at(
 			patch_file,
 		},
 		acceptance: AcceptanceRecord {
-			initial_passed: initial.passed,
-			final_passed: final_acceptance.passed,
-			initial_exit_code: initial.exit_code,
-			final_exit_code: final_acceptance.exit_code,
+			initial_passed: acceptance.initial.passed,
+			final_passed: acceptance.final_acceptance.passed,
+			initial_exit_code: acceptance.initial.exit_code,
+			final_exit_code: acceptance.final_acceptance.exit_code,
 			initial_log,
 			final_log,
+			held_out_initial_passed: acceptance.held_out_initial.passed,
+			held_out_initial_exit_code: acceptance.held_out_initial.exit_code,
+			held_out_initial_log,
+			held_out_passed: acceptance.held_out_final.passed,
+			held_out_exit_code: acceptance.held_out_final.exit_code,
+			held_out_log,
+			held_out_command,
 		},
 		agent: Some(agent),
 		failure_reasons: verdict.failure_reasons,
@@ -464,7 +501,7 @@ pub(crate) fn run_lab_with_executor(
 	let summary: RunSummary = summarize(&suite, &trials);
 	let complete = trials.len() == planned && host_after.is_some();
 	let report = LabRunReport {
-		schema_version: 1,
+		schema_version: LAB_SCHEMA_VERSION,
 		suite_name: suite.name.clone(),
 		suite_fingerprint: super::suite_fingerprint(&suite)?,
 		candidate_name: candidate.name.clone(),

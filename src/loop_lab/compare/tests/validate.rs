@@ -70,26 +70,20 @@ fn strict_validation_and_json_defaults() {
 
 #[test]
 fn zero_verified_runs_are_comparable_but_not_self_certifying() {
-	let suite = suite();
-	let candidate = candidate();
-	let baseline = report(
-		&suite,
-		&candidate,
+	let (baseline, candidate_report) = reports(
 		four_trials([false; 4], [0.1; 4], [true; 4]),
-	);
-	let candidate_report = report(
-		&suite,
-		&candidate,
 		four_trials([false; 4], [0.1; 4], [true; 4]),
 	);
 	assert_eq!(baseline.summary.cost_per_verified_patch, None);
-	let comparison = compare_reports(&baseline, &candidate_report, None).expect("comparable");
+	let comparison = compare(&baseline, &candidate_report).expect("comparable");
 	assert!(comparison.passed);
 	assert_eq!(comparison.candidate_verified_trials, 0);
 	assert_eq!(comparison.cost_gate_status, "not_enforced");
+	assert_eq!(comparison.neither_verified, 4);
+	assert_eq!(comparison.verdict, "inconclusive");
 
-	let enforced =
-		compare_reports(&baseline, &candidate_report, Some(5.0)).expect("comparable");
+	let enforced = compare_reports(&baseline, &candidate_report, with_cost_limit(5.0))
+		.expect("comparable");
 	assert!(!enforced.passed);
 	assert_eq!(enforced.cost_gate_status, "unavailable");
 }
@@ -112,6 +106,66 @@ fn incomplete_trial_evaluations_are_rejected() {
 	trials[0].agent = None;
 	let missing_agent = report(&suite, &candidate, trials);
 	assert!(missing_agent.validate().is_err());
+}
+
+#[test]
+fn a_patch_that_only_satisfies_the_shown_test_cannot_be_verified() {
+	let suite = suite();
+	let candidate = candidate();
+	let mut trials = four_trials([true; 4], [0.1; 4], [true; 4]);
+	// The shown test passes and the patch is in scope and the agent completed: everything the
+	// version 1 report would have called verified.
+	trials[0].acceptance.held_out_passed = false;
+	trials[0].acceptance.held_out_exit_code = Some(101);
+	let mut taught = report(&suite, &candidate, trials);
+	let error = taught.validate().unwrap_err();
+	assert!(error.contains("held-out pass"), "{error}");
+
+	// And a held-out test that never ran is not evidence either way.
+	let mut unevaluated = report(
+		&suite,
+		&candidate,
+		four_trials([true; 4], [0.1; 4], [true; 4]),
+	);
+	unevaluated.trials[0].acceptance.held_out_exit_code = None;
+	let error = unevaluated.validate().unwrap_err();
+	assert!(error.contains("held-out acceptance exit codes"), "{error}");
+
+	// Nor is one that passed before the patch was made.
+	let mut already_green = report(
+		&suite,
+		&candidate,
+		four_trials([true; 4], [0.1; 4], [true; 4]),
+	);
+	already_green.trials[0].acceptance.held_out_initial_passed = true;
+	already_green.trials[0]
+		.acceptance
+		.held_out_initial_exit_code = Some(0);
+	let error = already_green.validate().unwrap_err();
+	assert!(error.contains("held-out initial pass"), "{error}");
+
+	// The shown and held-out filters must not be the same test.
+	let mut same_test = suite.clone();
+	same_test.cases[0].held_out_filter = same_test.cases[0].cargo_test_filter.clone().unwrap();
+	let error = same_test.validate().unwrap_err();
+	assert!(error.contains("holds out nothing"), "{error}");
+
+	// A version 1 report is refused outright rather than compared.
+	let mut old = report(
+		&suite,
+		&candidate,
+		four_trials([true; 4], [0.1; 4], [true; 4]),
+	);
+	old.schema_version = 1;
+	let error = old.validate().unwrap_err();
+	assert!(error.contains("schema_version"), "{error}");
+
+	taught.trials[0].verified = false;
+	taught.summary = summarize(&suite, &taught.trials);
+	assert!(
+		taught.validate().is_ok(),
+		"an unverified trial may fail a held-out test"
+	);
 }
 
 #[test]

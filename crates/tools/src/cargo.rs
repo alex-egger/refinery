@@ -19,6 +19,7 @@ mod run;
 mod test;
 mod verify;
 
+pub use diagnostics::verify_output_is_green;
 pub(super) use fmt::run_fmt_internal;
 pub use verify::{CargoVerify, cargo_verify};
 
@@ -34,7 +35,7 @@ use rig::tool::ToolExecutionError;
 
 /// Inline check helper invoked by `refactor_rename` when `verify: "check"`.
 pub(super) async fn run_inline_check() -> Result<String, ToolExecutionError> {
-	let (ok, report, stderr, raw) = run_check_internal(true, false).await?;
+	let (ok, report, stderr, raw) = run_check_internal(true, false, false).await?;
 	Ok(format_check_output_with_overflow(
 		"cargo check",
 		ok,
@@ -46,7 +47,7 @@ pub(super) async fn run_inline_check() -> Result<String, ToolExecutionError> {
 
 /// Pre-flight compilation check helper (caller must hold `active_cargo_lock()`) returning `(passed, formatted_diagnostics)`.
 pub async fn run_preflight_check_locked() -> Result<(bool, String), ToolExecutionError> {
-	let (ok, report, stderr, raw) = run_check_unlocked(true, false).await?;
+	let (ok, report, stderr, raw) = run_check_unlocked(true, false, false).await?;
 	Ok((
 		ok,
 		format_check_output_with_overflow("cargo check", ok, &report, &stderr, Some(&raw)),
@@ -89,7 +90,7 @@ pub async fn cargo_check(
 		"cargo check"
 	};
 	let (ok, report, stderr, raw) =
-		run_check_unlocked(include_tests.unwrap_or(true), use_clippy).await?;
+		run_check_unlocked(include_tests.unwrap_or(true), use_clippy, false).await?;
 	Ok(format_check_output_with_overflow(
 		label,
 		ok,

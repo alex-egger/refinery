@@ -3,7 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{check_cross_fixture_identity, check_internal_fixture_identity, group_by_case};
+use super::{
+	CompareOptions, check_cross_fixture_identity, check_internal_fixture_identity,
+	group_by_case,
+};
 use crate::loop_lab::model::{LAB_SCHEMA_VERSION, LabRunReport, TrialRecord, validate_report};
 
 /// Both reports' trials grouped by case, in case order, once they are known to be comparable.
@@ -19,7 +22,7 @@ pub(super) struct Grouped<'a> {
 pub(super) fn check_compatible<'a>(
 	baseline: &'a LabRunReport,
 	candidate: &'a LabRunReport,
-	max_cost_increase_percent: Option<f64>,
+	options: CompareOptions,
 ) -> Result<Grouped<'a>, String> {
 	validate_report(baseline).map_err(|error| format!("invalid baseline report: {error}"))?;
 	validate_report(candidate)
@@ -61,10 +64,22 @@ pub(super) fn check_compatible<'a>(
 			baseline.repetitions, candidate.repetitions
 		));
 	}
-	if let Some(limit) = max_cost_increase_percent
+	if let Some(limit) = options.max_cost_increase_percent
 		&& (!limit.is_finite() || limit < 0.0)
 	{
 		return Err("max_cost_increase_percent must be finite and nonnegative".to_string());
+	}
+	if !options.alpha.is_finite() || options.alpha <= 0.0 || options.alpha > 1.0 {
+		return Err("alpha must be finite and within (0, 1]".to_string());
+	}
+	// Two runs of the same configuration measure only run-to-run noise. Reporting that as a
+	// candidate result is the failure this whole gate exists to prevent, so it is refused here
+	// rather than turned into a number nobody can act on.
+	if baseline.candidate_fingerprint == candidate.candidate_fingerprint {
+		return Err(format!(
+			"both reports use candidate fingerprint `{}`: nothing was changed between them, so there is no delta to attribute",
+			baseline.candidate_fingerprint
+		));
 	}
 
 	let grouped = Grouped {

@@ -318,3 +318,81 @@ async fn the_hook_writes_through_the_installed_file_and_never_opens_one() {
 	assert_eq!(store.sessions.lock().await.len(), 1);
 	reset_for_tests();
 }
+
+/// One attempt as a run would write it, with every field the reader checks named.
+fn attempt_record<'a>(run_id: &'a str, outcome: &'a str, session: i64) -> Attempt<'a> {
+	Attempt {
+		run_id,
+		session,
+		agent: "root",
+		kind: "root",
+		model: "z-ai/glm-5.3",
+		outcome,
+		detail: "the model refused the tool call",
+		source_fingerprint: "2a94ea8-dirty",
+		started_at: "2026-12-04T18:03:11Z",
+		ended_at: "2026-12-04T18:04:02Z",
+	}
+}
+
+#[sqlx::test]
+async fn an_attempt_is_written_once_and_read_back_newest_first(pool: SqlitePool) {
+	let store = app(pool);
+	let session = store.session(Some(1)).await.unwrap();
+	store
+		.attempt(attempt_record("run-1", "ok", session))
+		.await
+		.unwrap();
+	store
+		.attempt(attempt_record("run-2", "error", session))
+		.await
+		.unwrap();
+	// A second hook riding the same run must not write it twice, and must not lose the file
+	// over it either.
+	store
+		.attempt(attempt_record("run-1", "error", session))
+		.await
+		.unwrap();
+
+	let attempts = store.recent_attempts(10).await.unwrap();
+	assert_eq!(attempts.len(), 2, "the duplicate run was dropped");
+	assert_eq!(attempts[0].outcome, "error", "newest first");
+	assert_eq!(attempts[1].outcome, "ok", "and the first write stands");
+	let first = &attempts[1];
+	assert_eq!(first.agent, "root");
+	assert_eq!(first.kind, "root");
+	assert_eq!(first.model, "z-ai/glm-5.3");
+	assert_eq!(first.detail, "the model refused the tool call");
+	assert_eq!(first.source_fingerprint, "2a94ea8-dirty");
+	assert_eq!(first.started_at, "2026-12-04T18:03:11Z");
+	assert_eq!(first.ended_at, "2026-12-04T18:04:02Z");
+
+	let newest = store.recent_attempts(1).await.unwrap();
+	assert_eq!(newest.len(), 1, "a limit keeps the newest");
+	assert_eq!(newest[0].outcome, "error");
+}
+
+#[test]
+fn why_a_run_failed_is_one_bounded_line() {
+	assert_eq!(
+		detail_of("  \n  the model refused  \nmore"),
+		"the model refused"
+	);
+	assert_eq!(detail_of("   \n\t"), "");
+	let long = "x".repeat(DETAIL_MAX_CHARS + 20);
+	assert_eq!(detail_of(&long).chars().count(), DETAIL_MAX_CHARS);
+}
+
+#[test]
+fn a_source_git_cannot_answer_has_no_fingerprint() {
+	assert_eq!(source_fingerprint("/no/such/loop-lab-workspace"), "");
+}
+
+#[test]
+fn the_hook_watches_a_run_from_its_start_to_its_settle() {
+	let hook = LedgerHook::new("root", &ModelSpec::default());
+	assert!(hook.observes(StepEventKind::RunStart));
+	assert!(hook.observes(StepEventKind::RunSettled));
+	assert!(hook.observes(StepEventKind::ToolDispatch));
+	assert!(!hook.observes(StepEventKind::CompletionDispatch));
+}

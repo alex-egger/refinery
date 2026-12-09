@@ -157,6 +157,7 @@ async fn compact_show_excludes_detail_and_summary_only_false_restores_it() {
 		id: "t1".into(),
 		title: "Compact task".into(),
 		prompt: "SECRET_PROMPT_BODY".into(),
+		touch_paths: vec!["src/t1.rs".into()],
 		..Default::default()
 	};
 	let convoy = create_convoy("Compact detail", "goal", vec![spec]).expect("convoy fixture");

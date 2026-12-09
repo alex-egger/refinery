@@ -8,6 +8,7 @@
 //! - resolve: Path sandboxing, task-scope read/write enforcement, and secret-path policy.
 //! - io: Bounded reads, atomic writes, binary sniffing, and anchored line reads.
 //! - glob: Compiled file glob matching for workspace file filters.
+//! - protected: Paths a delegated task may never write, whatever its scope says.
 
 mod anchors;
 mod context;
@@ -16,6 +17,7 @@ mod glob;
 mod io;
 mod layout;
 pub mod policy;
+mod protected;
 pub mod repo;
 mod resolve;
 pub mod scope;
@@ -39,6 +41,7 @@ pub use io::{
 	MAX_TOOL_FILE_BYTES, atomic_write_file, has_nul_byte, read_bounded_bytes,
 	read_bounded_utf8, read_workspace_anchored_line,
 };
+pub use protected::is_protected_rel;
 pub use refinery_base::WORKSPACE_ROOT;
 pub use resolve::{
 	display_relative, ensure_not_workspace_root, ensure_workspace_read_allowed,

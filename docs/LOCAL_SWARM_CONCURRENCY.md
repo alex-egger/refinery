@@ -135,14 +135,18 @@ owns the permit count.
 
 ## The blocker that is not about capacity
 
-Throughput was never what stops a local swarm. `ModelSpec::Local` is capped at six tools
-in `src/catalog/profiles.rs` and none of them are `delegate_task` or `swarm_orchestrate`,
-so a local-model root is never offered the tools that start a swarm. Workers have the
-mirror problem: every swarm worker role requires `escalate_blocker`, which the local
-ceiling strips.
+Throughput was never what stops a local swarm. By default `ModelSpec::Local` is capped at
+seven tools in `src/catalog/profiles.rs` and none of them are `delegate_task`,
+`swarm_orchestrate` or `escalate_blocker`, so a local-model root is never offered the tools
+that start a swarm and a worker can never report a blocker.
 
-That is a policy decision, not a capacity one — and now the capacity question has an
-answer too: about 6 concurrent, for about 1.8x.
+That was a policy decision, not a capacity one, and it is now a switch rather than a
+constant: `swarm.local_orchestration` — `/swarm local-orchestration on`, or
+`swarm_orchestrate(action: 'config', local_orchestration: true)` — adds exactly those three
+tools to the local ceiling. The price is about 14 KB of schema, roughly 3,500 tokens a turn,
+so it stays off until an operator pays it deliberately.
+
+With it off the capacity answer stands: about 6 concurrent, for about 1.8x.
 
 ## Open questions
 

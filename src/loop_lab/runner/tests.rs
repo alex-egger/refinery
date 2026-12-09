@@ -92,15 +92,18 @@ fn write_suite(root: &Path, normalize: bool) -> (PathBuf, PathBuf, PathBuf) {
 	} else {
 		"Implement add_one"
 	};
-	let filter = if normalize {
-		"tests::trims_and_collapses_whitespace"
+	let (filter, held_out) = if normalize {
+		(
+			"tests::trims_and_collapses_whitespace",
+			"tests::held_out_trims_and_collapses_whitespace",
+		)
 	} else {
-		"tests::adds_one"
+		("tests::adds_one", "tests::held_out_adds_one")
 	};
 	let suite = suite_root.join("suite.toml");
-	fs::write(&suite, format!("schema_version=1\nname=\"fake-suite\"\nrepetitions=1\ntimeout_secs=60\nmax_total_cost_usd=1.0\n[[cases]]\nid=\"case\"\ntemplate=\"fixtures/case\"\ngoal=\"{goal}\"\nallowed_paths=[\"src/lib.rs\"]\ncargo_test_filter=\"{filter}\"\n")).unwrap();
+	fs::write(&suite, format!("schema_version=2\nname=\"fake-suite\"\nrepetitions=1\ntimeout_secs=60\nmax_total_cost_usd=1.0\n[[cases]]\nid=\"case\"\ntemplate=\"fixtures/case\"\ngoal=\"{goal}\"\nallowed_paths=[\"src/lib.rs\"]\ncargo_test_filter=\"{filter}\"\nheld_out_filter=\"{held_out}\"\n")).unwrap();
 	let candidate = root.join("candidate.toml");
-	fs::write(&candidate, "schema_version=1\nname=\"fake\"\nmodel=\"cheap\"\nmax_turns=10\nmax_tokens=1000\nmax_cost_usd=0.1\n").unwrap();
+	fs::write(&candidate, "schema_version=2\nname=\"fake\"\nmodel=\"cheap\"\nmax_turns=10\nmax_tokens=1000\nmax_cost_usd=0.1\n").unwrap();
 	(suite, candidate, root.join("runs"))
 }
 
@@ -137,6 +140,9 @@ fn fake_agent_produces_real_verified_patch_and_durable_artifacts() {
 	let trial = &output.report.trials[0];
 	assert!(!trial.acceptance.initial_passed);
 	assert!(trial.acceptance.final_passed);
+	assert!(!trial.acceptance.held_out_initial_passed);
+	assert!(trial.acceptance.held_out_passed);
+	assert!(trial.verified);
 	assert!(trial.fixture.scope_checked && trial.fixture.scope_passed);
 	assert!(output.run_dir.join(&trial.fixture.patch_file).is_file());
 	assert!(output.report_path.is_file());
@@ -158,6 +164,82 @@ fn off_scope_fake_agent_cannot_be_verified() {
 	assert_eq!(output.report.summary.verified_trials, 0);
 	assert_eq!(output.report.summary.scope_violations, 1);
 	assert!(!output.report.trials[0].verified);
+	let _ = fs::remove_dir_all(root);
+}
+
+/// An agent that satisfies the test it was shown and nothing else: the patch is in scope, the
+/// worker completes, and the shown acceptance passes. Only the held-out test can tell.
+struct ShownOnlyAgent;
+
+impl LabAgentExecutor for ShownOnlyAgent {
+	fn execute(
+		&self,
+		request: &AgentRequest,
+		cwd: &Path,
+		_timeout: Duration,
+	) -> Result<AgentExecution, String> {
+		let source = std::fs::read_to_string(cwd.join("src/lib.rs")).expect("fixture source");
+		let source = source.replace(
+			"value\n}",
+			"if value == 41 || value == -1 { value + 1 } else { value }\n}",
+		);
+		std::fs::write(cwd.join("src/lib.rs"), source)
+			.expect("write taught-to-the-test patch");
+		Ok(AgentExecution {
+			telemetry: AgentTelemetry {
+				status: "completed".to_string(),
+				model: "tencent/hy4-flash".to_string(),
+				output: "taught to the test".to_string(),
+				error: None,
+				turns_used: 1,
+				max_turns: request.max_turns,
+				tokens_used: 100,
+				prompt_tokens: Some(80),
+				completion_tokens: Some(20),
+				cached_tokens: 0,
+				cost_usd: 0.01,
+				cost_reported: true,
+				retries: 0,
+				budget_exhausted: None,
+				structured_status: Some("complete".to_string()),
+				stop_reason: Some("completed".to_string()),
+				elapsed_ms: 1,
+			},
+			stdout: "fake".to_string(),
+			stderr: String::new(),
+			exit_code: Some(0),
+			timed_out: false,
+			logs_truncated: false,
+		})
+	}
+}
+
+#[test]
+fn a_patch_taught_to_the_shown_test_is_not_verified() {
+	let root = temp_root();
+	let (suite, candidate, runs) = write_suite(&root, false);
+	let output =
+		run_lab_with_executor(&suite, &candidate, &runs, "taught", &ShownOnlyAgent).unwrap();
+	let trial = &output.report.trials[0];
+	// Everything the shown test can see says this patch worked.
+	assert!(!trial.acceptance.initial_passed);
+	assert!(trial.acceptance.final_passed);
+	assert!(trial.fixture.scope_passed);
+	assert!(trial.agent.as_ref().is_some_and(|agent| agent.completed()));
+	// The held-out test is what refuses it.
+	assert!(!trial.acceptance.held_out_initial_passed);
+	assert!(!trial.acceptance.held_out_passed);
+	assert!(!trial.verified);
+	assert_eq!(trial.status, "unverified");
+	assert!(
+		trial
+			.failure_reasons
+			.iter()
+			.any(|reason| reason.contains("held-out acceptance did not pass")),
+		"{:?}",
+		trial.failure_reasons
+	);
+	assert_eq!(output.report.summary.verified_trials, 0);
 	let _ = fs::remove_dir_all(root);
 }
 

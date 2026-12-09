@@ -14,6 +14,7 @@ struct CompactConfigView {
 	auto_refinery: bool,
 	max_refinery_retries: u32,
 	witness_enabled: bool,
+	local_orchestration: bool,
 }
 
 /// Apply whatever overrides the args carry, then render the resulting config as JSON.
@@ -45,6 +46,9 @@ pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 		if let Some(value) = args.witness_enabled {
 			config.witness_enabled = value;
 		}
+		if let Some(value) = args.local_orchestration {
+			config.local_orchestration = value;
+		}
 		if let Some(value) = &args.mayor_mcp_allowlist {
 			config.mayor_mcp_allowlist = value.clone();
 		}
@@ -62,6 +66,7 @@ pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 		auto_refinery: config.auto_refinery,
 		max_refinery_retries: config.max_refinery_retries,
 		witness_enabled: config.witness_enabled,
+		local_orchestration: config.local_orchestration,
 	};
 	serde_json::to_string_pretty(&view).map_err(|e| e.to_string())
 }

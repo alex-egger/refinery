@@ -27,6 +27,7 @@ fn convoy_with_evidence(evidence: Vec<EvidenceReceipt>) -> Convoy {
 			worktree_git_root: None,
 			artifact_summary: None,
 			refinery_retries: 0,
+			prior_feedback: Vec::new(),
 			contract: None,
 			autonomy: None,
 			tool_policy: None,

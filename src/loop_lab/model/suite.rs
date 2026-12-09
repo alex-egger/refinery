@@ -39,6 +39,11 @@ pub(crate) struct LabCase {
 	pub allowed_paths: Vec<String>,
 	#[serde(default)]
 	pub cargo_test_filter: Option<String>,
+	/// A second Cargo test filter the agent is never told about and never sees.
+	///
+	/// Without it a verified patch only proves the agent satisfied the test it was shown, which
+	/// is the one thing a candidate that games the fixture can always do.
+	pub held_out_filter: String,
 }
 
 impl LabCase {
@@ -56,6 +61,22 @@ impl LabCase {
 			if filter.starts_with('-') {
 				return Err("case.cargo_test_filter must not start with `-`".to_string());
 			}
+		}
+		self.held_out_filter = self.held_out_filter.trim().to_string();
+		validate_nonempty(
+			"case.held_out_filter",
+			&self.held_out_filter,
+			MAX_FILTER_CHARS,
+			false,
+		)?;
+		if self.held_out_filter.starts_with('-') {
+			return Err("case.held_out_filter must not start with `-`".to_string());
+		}
+		if self.cargo_test_filter.as_deref() == Some(self.held_out_filter.as_str()) {
+			return Err(
+				"case.held_out_filter must differ from case.cargo_test_filter: a held-out test the agent was shown holds out nothing"
+					.to_string(),
+			);
 		}
 		Ok(())
 	}
@@ -112,6 +133,7 @@ impl LabSuite {
 				json!(case.cargo_test_filter),
 			);
 			entry.insert("goal".to_string(), json!(case.goal));
+			entry.insert("held_out_filter".to_string(), json!(case.held_out_filter));
 			entry.insert("id".to_string(), json!(case.id));
 			entry.insert("template".to_string(), json!(case.template));
 			cases.push(Value::Object(entry.into_iter().collect()));

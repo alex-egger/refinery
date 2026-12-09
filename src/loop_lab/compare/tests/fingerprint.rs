@@ -69,10 +69,9 @@ fn acceptance_flags_must_match_exit_codes_and_initial_must_fail() {
 #[test]
 fn cross_fixture_identity_handles_different_repetition_sets_without_panicking() {
 	let suite = suite();
-	let candidate = candidate();
 	let baseline = report(
 		&suite,
-		&candidate,
+		&candidate(),
 		four_trials([true; 4], [0.1; 4], [true; 4]),
 	);
 	let mut shifted_trials = four_trials([true; 4], [0.1; 4], [true; 4]);
@@ -81,14 +80,14 @@ fn cross_fixture_identity_handles_different_repetition_sets_without_panicking() 
 			trial.repetition = 3;
 		}
 	}
-	let shifted = report(&suite, &candidate, shifted_trials);
+	let shifted = report(&suite, &other_candidate(), shifted_trials);
 
 	let error =
 		check_cross_fixture_identity(&group_by_case(&baseline), &group_by_case(&shifted))
 			.expect_err("baseline repetition 2 must not be looked up as repetition 3");
 	assert!(error.contains("repetition 2"), "{error}");
 
-	let error = compare_reports(&baseline, &shifted, None).unwrap_err();
+	let error = compare(&baseline, &shifted).unwrap_err();
 	assert!(error.contains("repetition"), "{error}");
 }
 

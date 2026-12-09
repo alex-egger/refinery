@@ -4,6 +4,7 @@ mod agent;
 mod cli;
 mod compare;
 mod fixture;
+mod ledger;
 mod model;
 mod process;
 mod runner;
@@ -21,5 +22,4 @@ impl crate::AgentLoop {
 	}
 }
 
-pub(crate) use compare::compare_reports;
 pub(crate) use model::{candidate_fingerprint, suite_fingerprint};

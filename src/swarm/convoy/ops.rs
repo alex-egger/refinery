@@ -36,6 +36,20 @@ pub fn create_convoy(
 				.map_err(|e| format!("convoy task `{}`: {e}", s.id.trim()))
 		})
 		.collect::<Result<Vec<_>, _>>()?;
+	// A task that may write must say what it owns. Without `touch_paths` its write scope is the
+	// whole workspace, which is how two workers clobber each other and how a task reaches past
+	// what it was asked to change.
+	for (spec, role) in specs.iter().zip(roles.iter()) {
+		if role.mutates_workspace()
+			&& spec.touch_paths.iter().all(|path| path.trim().is_empty())
+		{
+			return Err(format!(
+				"convoy task `{}` has the mutation-capable role `{}` and no `touch_paths`; name the paths it owns",
+				spec.id.trim(),
+				role.as_str()
+			));
+		}
+	}
 	let title = title.into();
 	let goal = goal.into();
 	let mut guard = write_store();
@@ -88,6 +102,7 @@ pub fn create_convoy(
 					worktree_git_root: None,
 					artifact_summary: None,
 					refinery_retries: 0,
+					prior_feedback: Vec::new(),
 					contract: Some(contract),
 					autonomy: Some(s.autonomy.unwrap_or(AutonomyEnvelope::default())),
 					tool_policy: s.tool_policy,
@@ -107,6 +122,43 @@ pub fn create_convoy(
 		store.convoys.push(convoy.clone());
 		convoy
 	})
+}
+
+/// Upper bound on persisted pause flags, so a long-lived store cannot grow without limit.
+const MAX_PAUSED_CONVOYS: usize = 512;
+
+/// Persist the supervisor pause flag for one Convoy.
+///
+/// Pause must survive a restart: a process-local flag would silently resume automatic
+/// advancement after the harness restarts, which is exactly what the operator asked to stop.
+pub fn set_convoy_paused(convoy_id: &str, paused: bool) -> Result<(), String> {
+	let id = convoy_id.trim().to_string();
+	if id.is_empty() {
+		return Err("cannot change supervisor state for an empty convoy id".to_string());
+	}
+	let mut guard = write_store();
+	guard.mutate(move |store| {
+		store.paused_convoys.retain(|existing| existing != &id);
+		if paused {
+			store.paused_convoys.push(id);
+			let overflow = store
+				.paused_convoys
+				.len()
+				.saturating_sub(MAX_PAUSED_CONVOYS);
+			if overflow > 0 {
+				store.paused_convoys.drain(..overflow);
+			}
+		}
+	})
+}
+
+/// Read the persisted supervisor pause flag for one Convoy; absent means running.
+pub fn convoy_paused(convoy_id: &str) -> bool {
+	let id = convoy_id.trim();
+	read_store()
+		.paused_convoys
+		.iter()
+		.any(|existing| existing == id)
 }
 
 pub fn list_convoys() -> Vec<Convoy> {
@@ -159,11 +211,14 @@ pub fn claim_ready_wave(convoy_id: &str) -> Result<Vec<(Convoy, ConvoyTask)>, St
 			if task.status != ConvoyTaskStatus::Pending {
 				continue;
 			}
+			// A dependency must be `Completed`, not merely `ReadyForRefinery`: a branch that has
+			// not been merged is not on the base the dependent would build from, so starting it
+			// early silently drops the upstream work.
 			let deps_ready = task.depends_on.iter().all(|dep_id| {
 				status_by_id
 					.get(dep_id)
 					.copied()
-					.is_some_and(ConvoyTaskStatus::is_terminal_success)
+					.is_some_and(|status| status == ConvoyTaskStatus::Completed)
 			});
 			if !deps_ready {
 				continue;

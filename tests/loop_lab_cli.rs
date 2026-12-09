@@ -44,7 +44,7 @@ fn excessive_cost_cap_fails_before_agent_spawn() {
 	let _ = fs::remove_dir_all(&root);
 	fs::create_dir_all(&root).unwrap();
 	let candidate = root.join("candidate.toml");
-	fs::write(&candidate, "schema_version = 1\nname = \"too-expensive\"\nmodel = \"cheap\"\nmax_turns = 4\nmax_cost_usd = 1000.0\n").unwrap();
+	fs::write(&candidate, "schema_version = 2\nname = \"too-expensive\"\nmodel = \"cheap\"\nmax_turns = 4\nmax_cost_usd = 1000.0\n").unwrap();
 	let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks/loop-lab/suite.toml");
 
 	let output = Command::new(env!("CARGO_BIN_EXE_refinery"))

@@ -1,7 +1,7 @@
 //! Retry policy tests for the swarm runtime.
 
 use super::support::rejected_task;
-use crate::swarm::convoy::ConvoyTaskStatus;
+use crate::swarm::convoy::{ConvoyTaskStatus, TaskFeedbackKind};
 use crate::swarm::runtime::retry::{
 	RefineryRetryAction, apply_refinery_rejection, refinery_retry_action,
 };
@@ -29,9 +29,23 @@ fn below_cap_rejection_requeues_with_fixup_history_and_no_stale_fields() {
 	assert!(task.commit_sha.is_none());
 	assert!(task.worktree_git_root.is_none());
 	assert!(task.artifact_summary.is_none());
-	assert!(task.prompt.contains("loop/task-42"));
-	assert!(task.prompt.contains("cargo check failed on line 7"));
-	assert!(task.prompt.contains("Fix-up directive"));
+	let feedback = task
+		.prior_feedback
+		.last()
+		.expect("rejection feedback")
+		.clone();
+	assert_eq!(feedback.kind, TaskFeedbackKind::RefineryRejection);
+	assert_eq!(
+		feedback.attempt, 5,
+		"feedback names the rejected generation"
+	);
+	assert!(feedback.detail.contains("loop/task-42"));
+	assert!(feedback.detail.contains("cargo check failed on line 7"));
+	assert!(feedback.detail.contains("Fix-up directive"));
+	assert_eq!(
+		task.prompt, "Implement the fix.",
+		"rejection feedback must not be appended to the clipped prompt"
+	);
 }
 
 #[test]
@@ -44,8 +58,15 @@ fn at_cap_rejection_escalates_and_preserves_the_rejected_branch() {
 	assert_eq!(task.refinery_retries, 3);
 	assert_eq!(task.branch.as_deref(), Some("loop/task-42"));
 	assert!(task.worktree_git_root.is_some());
-	assert!(task.prompt.contains("still failing"));
-	assert!(task.prompt.contains("loop/task-42"));
+	let feedback = task
+		.prior_feedback
+		.last()
+		.expect("rejection feedback")
+		.clone();
+	assert_eq!(feedback.kind, TaskFeedbackKind::RefineryRejection);
+	assert!(feedback.detail.contains("still failing"));
+	assert!(feedback.detail.contains("loop/task-42"));
+	assert_eq!(task.prompt, "Implement the fix.");
 }
 
 #[test]

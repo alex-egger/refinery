@@ -19,7 +19,7 @@ use crate::{
 	catalog::tool_pack::mount_tool,
 	dotenv::Env,
 	llm_retry::{GLOBAL_RATE_PACER, LlmErrorKind, classify_llm_error, compute_backoff_delay},
-	model::{ModelSpec, build_agent_with_hook},
+	model::{ModelSpec, RunKind, build_agent_with_hook},
 	session::{SessionScope, spawn_with_session_scope},
 	swarm::{
 		FINAL_MARKER, swarm_config_snapshot,
@@ -344,7 +344,7 @@ async fn drive_subagent_execution_inner(
 		&system_prompt,
 		tool_server,
 		engine_max_turns,
-		prepared.role,
+		RunKind::worker(prepared.role),
 		hook,
 	);
 
@@ -550,7 +550,7 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 		&brief.instructions,
 		server.run(),
 		engine_max_turns,
-		brief.label.clone(),
+		RunKind::briefed(brief.label.clone()),
 		hook,
 	);
 

@@ -1,15 +1,17 @@
 //! Pure baseline comparator for Loop Lab runs.
 //!
 //! The comparator never executes code. It rejects structurally incomparable reports outright
-//! (`Err`) and returns a [`LabComparison`] with `passed = false` for benchmark regressions,
-//! candidate scope violations, or a failed cost gate. Latency, token, and retry figures are
-//! reported as observations only and never decide the gate.
+//! (`Err`) and returns a [`LabComparison`] with `passed = false` for a significant regression,
+//! candidate scope violations, a failed cost gate, or a delta it cannot attribute to the
+//! candidate. Latency, token, and retry figures are reported as observations only and never
+//! decide the gate.
 //!
 //! Submodules:
 //! - [`compat`]: the checks that reject a pair outright, and both runs grouped by case.
 //! - [`identity`]: harness versions, and whether both runs were built the same way.
 //! - [`cases`]: verified rates case by case, and the cases that regressed.
 //! - [`cost`]: cost per verified patch on each side, and the gate over it.
+//! - [`significance`]: whether a verified-rate change is more than chance.
 
 use std::collections::BTreeMap;
 
@@ -21,17 +23,43 @@ mod cases;
 mod compat;
 mod cost;
 mod identity;
+mod significance;
 
 use cases::compare_cases;
 use compat::check_compatible;
 use cost::cost_gate;
 use identity::build_identity;
+pub(crate) use significance::DEFAULT_ALPHA;
+use significance::{exact_mcnemar_p, pair_up};
 
 /// Comparison schema version, emitted for stable downstream JSON consumers.
 pub(crate) const COMPARISON_SCHEMA_VERSION: u32 = 1;
 
 /// Tolerance for comparing floating-point verified rates (rates are ratios of small integers).
 const RATE_EPSILON: f64 = 1e-12;
+
+/// What a comparison is asked to enforce beyond the structural checks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CompareOptions {
+	/// The most the candidate's cost per verified patch may rise, as a percent of the
+	/// baseline's. `None` enforces no ceiling.
+	pub max_cost_increase_percent: Option<f64>,
+	/// The level the verified-rate change is tested at.
+	pub alpha: f64,
+	/// Compare even when the two runs were not built the same way, which leaves the delta
+	/// unattributable to the candidate.
+	pub allow_unattributable: bool,
+}
+
+impl Default for CompareOptions {
+	fn default() -> Self {
+		Self {
+			max_cost_increase_percent: None,
+			alpha: DEFAULT_ALPHA,
+			allow_unattributable: false,
+		}
+	}
+}
 
 /// Verified-rate outcome for one case in the baseline vs the candidate.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -47,6 +75,15 @@ pub(crate) struct LabCaseComparison {
 	pub verified_rate_delta: f64,
 	pub baseline_scope_violations: usize,
 	pub candidate_scope_violations: usize,
+	/// Matched pairs this case lost: the baseline verified and the candidate did not.
+	pub baseline_only_verified: usize,
+	/// Matched pairs this case gained: the candidate verified and the baseline did not.
+	pub candidate_only_verified: usize,
+	/// The two-sided exact McNemar p-value over this case's discordant pairs.
+	pub mcnemar_p_value: f64,
+	/// Whether `mcnemar_p_value` is below the comparison's alpha.
+	pub significant: bool,
+	/// Whether the verified rate fell. An observation: only a significant fall is a failure.
 	pub regression: bool,
 }
 
@@ -75,8 +112,32 @@ pub(crate) struct LabComparison {
 	pub baseline_verified_rate: f64,
 	pub candidate_verified_rate: f64,
 	pub verified_rate_delta: f64,
+	/// The level the verified-rate change was tested at.
+	pub alpha: f64,
+	/// Matched pairs both runs evaluated.
+	pub paired_trials: usize,
+	/// Pairs the baseline verified and the candidate did not.
+	pub baseline_only_verified: usize,
+	/// Pairs the candidate verified and the baseline did not.
+	pub candidate_only_verified: usize,
+	pub both_verified: usize,
+	pub neither_verified: usize,
+	/// The two-sided exact McNemar p-value over the discordant pairs.
+	pub mcnemar_p_value: f64,
+	/// Whether `mcnemar_p_value` is below `alpha`.
+	pub significant: bool,
+	/// `improved`, `regressed`, or `inconclusive`. Never read a pass as an improvement: a pass
+	/// with `inconclusive` means no harm was shown, not that anything got better.
+	pub verdict: String,
+	/// `candidate` when the delta can be attributed to the candidate, `unattributable` when the
+	/// two runs were built differently.
+	pub attribution: String,
 	pub cases: Vec<LabCaseComparison>,
+	/// Cases whose verified rate fell, whether or not the fall is more than chance.
 	pub new_regressions: Vec<String>,
+	/// The subset of `new_regressions` whose fall is statistically significant. A non-empty
+	/// list fails the comparison.
+	pub significant_regressions: Vec<String>,
 	pub baseline_scope_violations: usize,
 	pub candidate_scope_violations: usize,
 	pub baseline_cost_per_verified: Option<f64>,
@@ -204,15 +265,52 @@ fn note_build_identity(
 pub(crate) fn compare_reports(
 	baseline: &LabRunReport,
 	candidate: &LabRunReport,
-	max_cost_increase_percent: Option<f64>,
+	options: CompareOptions,
 ) -> Result<LabComparison, String> {
-	let grouped = check_compatible(baseline, candidate, max_cost_increase_percent)?;
+	let grouped = check_compatible(baseline, candidate, options)?;
 
 	let mut failures = Vec::new();
 	let mut diagnostics = Vec::new();
 
 	let identity = build_identity(baseline, candidate, &mut diagnostics);
-	let (cases, new_regressions) = compare_cases(&grouped, &mut failures);
+	// A delta between two runs of differently built harnesses belongs to the build as much as to
+	// the candidate, so by default it is refused rather than reported as a candidate result.
+	let attribution = if identity.matches {
+		"candidate"
+	} else {
+		"unattributable"
+	};
+	if !identity.matches && !options.allow_unattributable {
+		failures.push(
+			"attribution fail-closed: the two runs were built differently, so the delta cannot be attributed to the candidate; pass --allow-unattributable to compare anyway"
+				.to_string(),
+		);
+	}
+
+	let (cases, new_regressions, significant_regressions) =
+		compare_cases(&grouped, options.alpha, &mut failures, &mut diagnostics);
+
+	let paired = pair_up(&grouped);
+	let mcnemar_p_value = exact_mcnemar_p(paired.lost, paired.gained);
+	let significant = mcnemar_p_value < options.alpha;
+	let verdict = if !significant {
+		"inconclusive"
+	} else if paired.gained > paired.lost {
+		"improved"
+	} else {
+		"regressed"
+	};
+	if significant && paired.lost > paired.gained {
+		failures.push(format!(
+			"significant regression: {} matched pair(s) lost against {} gained, exact p = {mcnemar_p_value:.4} < alpha {}",
+			paired.lost, paired.gained, options.alpha
+		));
+	} else if !significant {
+		diagnostics.push(format!(
+			"the verified-rate change is not more than chance: {} pair(s) lost against {} gained, exact p = {mcnemar_p_value:.4} at alpha {}",
+			paired.lost, paired.gained, options.alpha
+		));
+	}
 
 	// Scope is recomputed from trials, not trusted from the candidate summary.
 	let baseline_scope_violations = scope_violations(&baseline.trials);
@@ -226,7 +324,7 @@ pub(crate) fn compare_reports(
 	let cost = cost_gate(
 		baseline,
 		candidate,
-		max_cost_increase_percent,
+		options.max_cost_increase_percent,
 		&mut failures,
 	);
 
@@ -259,14 +357,25 @@ pub(crate) fn compare_reports(
 		baseline_verified_rate,
 		candidate_verified_rate,
 		verified_rate_delta: candidate_verified_rate - baseline_verified_rate,
+		alpha: options.alpha,
+		paired_trials: paired.pairs as usize,
+		baseline_only_verified: paired.lost as usize,
+		candidate_only_verified: paired.gained as usize,
+		both_verified: paired.both_verified as usize,
+		neither_verified: paired.neither_verified as usize,
+		mcnemar_p_value,
+		significant,
+		verdict: verdict.to_string(),
+		attribution: attribution.to_string(),
 		cases,
 		new_regressions,
+		significant_regressions,
 		baseline_scope_violations,
 		candidate_scope_violations,
 		baseline_cost_per_verified: cost.baseline_cost_per_verified,
 		candidate_cost_per_verified: cost.candidate_cost_per_verified,
 		cost_delta_percent: cost.cost_delta_percent,
-		max_cost_increase_percent,
+		max_cost_increase_percent: options.max_cost_increase_percent,
 		cost_gate_status: cost.status,
 		baseline_p50_latency_ms: baseline.summary.p50_latency_ms,
 		candidate_p50_latency_ms: candidate.summary.p50_latency_ms,

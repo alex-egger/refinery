@@ -132,7 +132,10 @@ fn scope_violations(
 				.map(|task| {
 					changed_files
 						.iter()
-						.filter(|path| !path_in_scope(path, &task.touch_paths))
+						.filter(|path| {
+							crate::tools::workspace::is_protected_rel(path)
+								|| !path_in_scope(path, &task.touch_paths)
+						})
 						.cloned()
 						.collect::<Vec<_>>()
 				})
@@ -150,7 +153,10 @@ fn escalate(
 	commit_sha: String,
 	scope_violations: Vec<String>,
 ) -> String {
-	let details = format!("Out-of-scope files: {}", scope_violations.join(", "));
+	let details = format!(
+		"Out-of-scope or protected files: {}",
+		scope_violations.join(", ")
+	);
 	if let Some(assignment) = assignment {
 		if update_current_assignment_task(&assignment, subagent_id, |task| {
 			task.status = ConvoyTaskStatus::Escalated;
@@ -179,7 +185,8 @@ fn escalate(
 			&assignment,
 			subagent_id,
 			Some(branch.clone()),
-			"Worker changed files outside `touch_paths`".to_string(),
+			"Worker changed files outside `touch_paths`, or touched the harness's verification apparatus"
+				.to_string(),
 			details,
 			vec!["Split or revert the out-of-scope commit before Refinery.".to_string()],
 		);

@@ -27,7 +27,7 @@ pub(crate) async fn automatic_dispatch(
 	let _guard = advancement.lock().await;
 	// Admission happens after the await, inside the synchronous claim gate. A pause that won the
 	// state race while this operation was queued therefore cannot be bypassed.
-	dispatch_ready_wave_automatic(env, convoy_id)
+	dispatch_ready_wave_automatic(env, convoy_id).await
 }
 
 /// Run the existing committed-completion Refinery trigger under per-Convoy serialization.
@@ -46,7 +46,7 @@ pub(crate) async fn automatic_refinery_after_completion(
 	if result.dispatch_ready {
 		// Re-enter the synchronous running gate even when this operation admitted Refinery before a
 		// pause. An admitted batch may finish, but it must not advance a newly paused Convoy.
-		let _ = dispatch_ready_wave_automatic(env, convoy_id)?;
+		let _ = dispatch_ready_wave_automatic(env, convoy_id).await?;
 	}
 	Ok(Some(result.outcome))
 }
@@ -58,7 +58,7 @@ fn paused_report(convoy_id: &str) -> String {
 /// Resume one Convoy and drive only its currently ready Refinery candidates and pending work.
 /// There is deliberately no process-startup or all-Convoy scan.
 pub(crate) async fn resume_convoy(env: &Env, convoy_id: &str) -> Result<String, String> {
-	control::resume_convoy(convoy_id);
+	control::resume_convoy(convoy_id)?;
 	let advancement = control::advancement_lock(convoy_id);
 	let _guard = advancement.lock().await;
 	if !control::is_running(convoy_id) {
@@ -85,7 +85,7 @@ pub(crate) async fn resume_convoy(env: &Env, convoy_id: &str) -> Result<String, 
 		));
 	}
 
-	match dispatch_ready_wave_automatic(env, convoy_id)? {
+	match dispatch_ready_wave_automatic(env, convoy_id).await? {
 		Some(report) => reports.push(report),
 		None => reports.push(paused_report(convoy_id)),
 	}

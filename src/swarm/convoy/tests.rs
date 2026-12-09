@@ -10,6 +10,7 @@ fn role_spec(id: &str, role: Option<&str>) -> ConvoyTaskSpec {
 		title: id.into(),
 		prompt: format!("task {id}"),
 		role: role.map(str::to_string),
+		touch_paths: vec![format!("src/{id}.rs")],
 		..Default::default()
 	}
 }
@@ -209,6 +210,48 @@ fn wave_scheduler_serializes_overlapping_touch_paths_and_unlocks_dependents() {
 }
 
 #[test]
+fn dependents_wait_for_a_merged_dependency_not_an_unmerged_branch() {
+	let convoy = create_convoy(
+		"Merge gate",
+		"Dependents must not start from a base that lacks the upstream work",
+		vec![
+			role_spec("upstream", Some("polecat")),
+			ConvoyTaskSpec {
+				id: "downstream".into(),
+				title: "Downstream".into(),
+				prompt: "build on upstream".into(),
+				role: Some("polecat".into()),
+				depends_on: vec!["upstream".into()],
+				touch_paths: vec!["src/downstream.rs".into()],
+				..Default::default()
+			},
+		],
+	)
+	.expect("valid convoy");
+
+	let wave = claim_ready_wave(&convoy.id).expect("claim");
+	assert_eq!(wave.len(), 1);
+	assert_eq!(wave[0].1.id, "upstream");
+
+	update_convoy_task(&convoy.id, "upstream", |t| {
+		t.status = ConvoyTaskStatus::ReadyForRefinery;
+		t.branch = Some("loop/task-upstream".into());
+		t.commit_sha = Some("cafebabe".into());
+	});
+	assert!(
+		claim_ready_wave(&convoy.id).expect("claim").is_empty(),
+		"a dependency that has not been merged must not unlock its dependents"
+	);
+
+	update_convoy_task(&convoy.id, "upstream", |t| {
+		t.status = ConvoyTaskStatus::Completed;
+	});
+	let wave = claim_ready_wave(&convoy.id).expect("claim");
+	assert_eq!(wave.len(), 1);
+	assert_eq!(wave[0].1.id, "downstream");
+}
+
+#[test]
 fn attempt_is_serde_defaulted_and_bumped_on_claim() {
 	let old_assignment: ConvoyAssignment = serde_json::from_value(serde_json::json!({
 		"convoy_id": "convoy-legacy",
@@ -224,6 +267,7 @@ fn attempt_is_serde_defaulted_and_bumped_on_claim() {
 			id: "legacy".into(),
 			title: "Legacy".into(),
 			prompt: "do work".into(),
+			touch_paths: vec!["src/legacy.rs".into()],
 			..Default::default()
 		}],
 	)
@@ -256,6 +300,7 @@ fn create_convoy_preserves_task_tool_policy() {
 			title: "Narrowed Task".into(),
 			prompt: "do work".into(),
 			role: Some("polecat".into()),
+			touch_paths: vec!["src/policy_task.rs".into()],
 			tool_policy: Some(policy.clone()),
 			..Default::default()
 		}],

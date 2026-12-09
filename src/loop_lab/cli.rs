@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 
 use super::{
 	agent::{AgentRequest, run_lab_agent},
-	compare_reports,
+	compare::{CompareOptions, compare_reports},
+	ledger,
 	model::{LabRunReport, parse_lab_run_report_json, validate_report},
 	runner::{LabRunOutput, run_lab, run_lab_at},
 };
@@ -19,8 +20,8 @@ use super::{
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_AGENT_REQUEST_BYTES: u64 = 1024 * 1024;
 const RUN_USAGE: &str = "usage: lab run SUITE.toml --candidate CANDIDATE.toml [--output-dir DIR] [--agent-program PATH]";
-const COMPARE_USAGE: &str =
-	"usage: lab compare BASELINE.json CANDIDATE.json [--max-cost-increase-percent N]";
+const COMPARE_USAGE: &str = "usage: lab compare (BASELINE.json | --baseline NAME) CANDIDATE.json [--ledger PATH] [--max-cost-increase-percent N] [--alpha P] [--allow-unattributable]";
+const LEDGER_USAGE: &str = "usage: lab ledger list [--ledger PATH] | lab ledger record REPORT.json --name NAME [--ledger PATH] [--replace]";
 
 pub fn run_lab_cli(args: &[String]) -> i32 {
 	match dispatch(args) {
@@ -39,6 +40,7 @@ fn dispatch(args: &[String]) -> Result<(i32, Value), (i32, String)> {
 	match args[0].as_str() {
 		"run" => run_command(&args[1..]),
 		"compare" => compare_command(&args[1..]),
+		"ledger" => ledger_command(&args[1..]),
 		unknown => Err((
 			2,
 			format!("unknown lab subcommand `{unknown}`; use `lab help`"),
@@ -94,37 +96,108 @@ fn run_command(args: &[String]) -> Result<(i32, Value), (i32, String)> {
 }
 
 fn compare_command(args: &[String]) -> Result<(i32, Value), (i32, String)> {
-	if args.len() < 2 {
-		return Err((2, COMPARE_USAGE.to_string()));
-	}
-	let baseline = load_report(Path::new(&args[0]))?;
-	let candidate = load_report(Path::new(&args[1]))?;
-	let mut limit = None;
-	let mut index = 2;
+	let mut positional: Vec<&str> = Vec::new();
+	let mut baseline_name: Option<String> = None;
+	let mut ledger_path: Option<PathBuf> = None;
+	let mut options = CompareOptions::default();
+	let mut limit_given = false;
+	let mut alpha_given = false;
+	let mut index = 0;
 	while index < args.len() {
-		if args[index] != "--max-cost-increase-percent" {
-			return Err((2, format!("unknown comparison argument `{}`", args[index])));
+		match args[index].as_str() {
+			"--allow-unattributable" => {
+				options.allow_unattributable = true;
+				index += 1;
+				continue;
+			}
+			"--baseline" => {
+				index += 1;
+				let raw = args
+					.get(index)
+					.ok_or_else(|| (2, "--baseline requires a name".to_string()))?;
+				if baseline_name.replace(raw.clone()).is_some() {
+					return Err((2, "duplicate --baseline".to_string()));
+				}
+			}
+			"--ledger" => {
+				index += 1;
+				let raw = args
+					.get(index)
+					.ok_or_else(|| (2, "--ledger requires a path".to_string()))?;
+				if ledger_path.replace(PathBuf::from(raw)).is_some() {
+					return Err((2, "duplicate --ledger".to_string()));
+				}
+			}
+			"--max-cost-increase-percent" => {
+				index += 1;
+				let raw = args
+					.get(index)
+					.ok_or_else(|| (2, "cost limit requires a number".to_string()))?;
+				let parsed: f64 = raw
+					.parse()
+					.map_err(|_| (2, format!("invalid cost limit `{raw}`")))?;
+				if !parsed.is_finite() || parsed < 0.0 || parsed > 1_000_000.0 {
+					return Err((
+						2,
+						"cost limit must be finite and between 0 and 1000000".to_string(),
+					));
+				}
+				if limit_given {
+					return Err((2, "duplicate cost limit".to_string()));
+				}
+				limit_given = true;
+				options.max_cost_increase_percent = Some(parsed);
+			}
+			"--alpha" => {
+				index += 1;
+				let raw = args
+					.get(index)
+					.ok_or_else(|| (2, "alpha requires a number".to_string()))?;
+				let parsed: f64 = raw
+					.parse()
+					.map_err(|_| (2, format!("invalid alpha `{raw}`")))?;
+				if !parsed.is_finite() || parsed <= 0.0 || parsed > 1.0 {
+					return Err((2, "alpha must be finite and within (0, 1]".to_string()));
+				}
+				if alpha_given {
+					return Err((2, "duplicate alpha".to_string()));
+				}
+				alpha_given = true;
+				options.alpha = parsed;
+			}
+			unknown if unknown.starts_with('-') => {
+				return Err((2, format!("unknown comparison argument `{unknown}`")));
+			}
+			path => positional.push(path),
 		}
 		index += 1;
-		let raw = args
-			.get(index)
-			.ok_or_else(|| (2, "cost limit requires a number".to_string()))?;
-		let parsed: f64 = raw
-			.parse()
-			.map_err(|_| (2, format!("invalid cost limit `{raw}`")))?;
-		if !parsed.is_finite() || parsed < 0.0 || parsed > 1_000_000.0 {
+	}
+	let (baseline, candidate) = match (baseline_name.as_deref(), positional.len()) {
+		(Some(name), 1) => (
+			load_named_baseline(name, ledger_path.as_deref())?,
+			load_report(Path::new(positional[0]))?,
+		),
+		(None, 2) => (
+			load_report(Path::new(positional[0]))?,
+			load_report(Path::new(positional[1]))?,
+		),
+		(Some(_), 0) => {
 			return Err((
 				2,
-				"cost limit must be finite and between 0 and 1000000".to_string(),
+				"--baseline needs a candidate report as its argument".to_string(),
 			));
 		}
-		if limit.replace(parsed).is_some() {
-			return Err((2, "duplicate cost limit".to_string()));
+		(Some(_), _) => {
+			return Err((
+				2,
+				"--baseline replaces the first report argument; give exactly one candidate report"
+					.to_string(),
+			));
 		}
-		index += 1;
-	}
+		(None, _) => return Err((2, COMPARE_USAGE.to_string())),
+	};
 	let comparison =
-		compare_reports(&baseline, &candidate, limit).map_err(|error| (2, error))?;
+		compare_reports(&baseline, &candidate, options).map_err(|error| (2, error))?;
 	let passed = comparison.passed;
 	let value = serde_json::to_value(comparison).map_err(|error| (1, error.to_string()))?;
 	Ok((if passed { 0 } else { 1 }, value))
@@ -157,6 +230,91 @@ pub fn run_lab_agent_cli() -> i32 {
 			Err(error) => cli_error((1, error.to_string())),
 		},
 		Err(error) => cli_error((1, error)),
+	}
+}
+
+/// The baseline a name in the ledger points at, read through the report it names.
+fn load_named_baseline(
+	name: &str,
+	ledger_path: Option<&Path>,
+) -> Result<LabRunReport, (i32, String)> {
+	let path = ledger_path
+		.map(Path::to_path_buf)
+		.unwrap_or_else(ledger::default_ledger_path);
+	let entry = ledger::resolve(&path, name).map_err(|error| (2, error))?;
+	load_report(Path::new(&entry.report_path))
+}
+
+/// `lab ledger list` and `lab ledger record`.
+fn ledger_command(args: &[String]) -> Result<(i32, Value), (i32, String)> {
+	let mut positional: Vec<&str> = Vec::new();
+	let mut name: Option<String> = None;
+	let mut ledger_path: Option<PathBuf> = None;
+	let mut replace = false;
+	let mut index = 0;
+	while index < args.len() {
+		match args[index].as_str() {
+			"--replace" => {
+				replace = true;
+				index += 1;
+				continue;
+			}
+			"--name" => {
+				index += 1;
+				let raw = args
+					.get(index)
+					.ok_or_else(|| (2, "--name requires a value".to_string()))?;
+				if name.replace(raw.clone()).is_some() {
+					return Err((2, "duplicate --name".to_string()));
+				}
+			}
+			"--ledger" => {
+				index += 1;
+				let raw = args
+					.get(index)
+					.ok_or_else(|| (2, "--ledger requires a path".to_string()))?;
+				if ledger_path.replace(PathBuf::from(raw)).is_some() {
+					return Err((2, "duplicate --ledger".to_string()));
+				}
+			}
+			unknown if unknown.starts_with('-') => {
+				return Err((2, format!("unknown ledger argument `{unknown}`")));
+			}
+			value => positional.push(value),
+		}
+		index += 1;
+	}
+	let path = ledger_path.unwrap_or_else(ledger::default_ledger_path);
+	let shown = path.to_string_lossy().into_owned();
+	match positional.as_slice() {
+		["list"] => {
+			let entries = ledger::entries(&path).map_err(|error| (2, error))?;
+			Ok((
+				0,
+				json!({"schema_version": 1, "ledger": shown, "entries": entries}),
+			))
+		}
+		["record", report] => {
+			let name =
+				name.ok_or_else(|| (2, "ledger record requires --name NAME".to_string()))?;
+			let report_path = Path::new(report);
+			let loaded = load_report(report_path)?;
+			// Absolute, so a name resolves the same way from any working directory.
+			let absolute = std::path::absolute(report_path).map_err(|error| {
+				(
+					2,
+					format!("cannot resolve {}: {error}", report_path.display()),
+				)
+			})?;
+			let entry = ledger::entry_from_report(&loaded, &name, &absolute.to_string_lossy())
+				.map_err(|error| (2, error))?;
+			ledger::record(&path, entry.clone(), replace).map_err(|error| (2, error))?;
+			Ok((
+				0,
+				json!({"schema_version": 1, "ledger": shown, "entry": entry}),
+			))
+		}
+		_ => Err((2, LEDGER_USAGE.to_string())),
 	}
 }
 
@@ -214,13 +372,17 @@ fn help_json() -> Value {
 		"commands": [
 			RUN_USAGE,
 			COMPARE_USAGE,
+			LEDGER_USAGE,
 			"lab-agent"
 		],
+		"ledger": "an append-only JSON Lines file outside the build tree; a baseline is recorded under a name and resolved by it",
 		"execution": "real isolated fixture Git repositories and a fresh polecat subprocess per trial",
 		"artifacts": "output-dir/run.json plus per-trial patch and bounded logs",
-		"verified": "initial acceptance fails, agent exits successfully and completes, independent final acceptance passes, changed files are in scope, and patch evidence is complete",
+		"verified": "initial acceptance fails on the shown and the held-out test, agent exits successfully and completes, both acceptances pass afterwards, changed files are in scope, and patch evidence is complete",
 		"safety": "no host dispatch or landing; bounded fixture copies; provider cost caps; process-group timeout; host status diff",
-		"comparison": "requires identical suite, fixture, executor, and candidate coverage; intentional build identity changes are reported",
+		"comparison": "requires identical suite, fixture, executor, and candidate coverage, and two different candidate configurations",
+		"attribution": "fails closed when the two runs were built differently, unless --allow-unattributable is given",
+		"significance": "exact McNemar test over matched case/repetition pairs; only a significant fall fails, and an inconclusive delta is never reported as an improvement",
 		"cost_gate": "fails closed when a cost limit is requested but provider-reported cost is unavailable"
 	})
 }
