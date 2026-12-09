@@ -231,6 +231,25 @@ ends, the card is the report's path, `audits/<date>-<hostname>.md`, and its firs
 [docs/HOST_AUDIT.md](HOST_AUDIT.md) is the page for what the audit reads and what it can never
 show.
 
+## The chain analysts
+
+`/kill-chain [<question>|off]` and `/build-chain [<question>|off]` put a tab in session with one
+analyst: the `kill_chain` specialist, which reads the sensor-to-effector loop as public doctrine
+describes it, or the `build_chain` specialist, which reads the industrial loop that fields a
+weapon. A bare command enters the session and commits a card — what the analyst reads, that its
+answers stay in this tab's chat, that a question costs at most $1.50 and thirty turns, and that
+`off` leaves it. A question asks at once.
+
+From then on every plain line typed in that tab is the analyst's next question: the tab's own
+model is not asked, and the answer lands in the same chat as the question. Each question is a
+fresh run on the specialist's own tool pack, so it writes no file, and each carries the session's
+last six exchanges, so a follow-up is asked in the light of what came before. A second question
+asked while the first is still running is refused with a line saying so, and `/tasks` cancels a
+run that will not end. `off` leaves the session, and the tab answers with its own model again.
+
+`refinery kill-chain [question]` and `refinery build-chain [question]` open the UI with a tab of
+the analyst's own already in session; [docs/CLI.md](CLI.md) has the flags.
+
 ## Modal Keybindings
 
 | Mode / Key | Action |
@@ -285,6 +304,8 @@ show.
 | `/redteam <file \| text>` | — | A red team of a file of the workspace or of the text as given: four stances argue in the background, the report lands as a card with its path and its five highest-ranked claims ([docs/ANALYSIS.md](ANALYSIS.md)) |
 | `/decide <question>` | — | A decision run in the background: a draft leaf, then a challenge and a score, the totals shown and `decisions/<slug>.md` written ([docs/ANALYSIS.md](ANALYSIS.md)) |
 | `/audit [layer…] [question]` | — | The host audit, as a background job on the `blue_team` specialist; the report lands in `audits/<date>-<hostname>.md` ([docs/HOST_AUDIT.md](HOST_AUDIT.md)) |
+| `/kill-chain [<question>\|off]` (`/killchain`) | — | This tab talks to the `kill_chain` analyst: every line typed here is its next question, and its answers stay in this chat; `off` leaves the session |
+| `/build-chain [<question>\|off]` (`/buildchain`) | — | The same for the `build_chain` analyst, which reads the industrial loop that fields a weapon from the public record |
 | `/wargame <scenario> [--turns <n>]` | — | Start a game in this tab, and you rule it; `<scenario>` is a stem under `wargames/` or a scenario file's path, and `--turns <n>` plays n turns instead of the scenario's own ([docs/WARGAMES.md](WARGAMES.md)) |
 | `/game auto` · `/game end` · `/game log` · `/game export <file>` | — | Hand the tables to a white-cell leaf, end the game where it stands, show the moves so far, write the ended log to a workspace path ([docs/WARGAMES.md](WARGAMES.md)) |
 | `/budget` (`/b`, `/limits`) | — | What this session may spend: the turn and session caps, and the spend against them |

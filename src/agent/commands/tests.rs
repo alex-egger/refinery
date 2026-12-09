@@ -364,6 +364,30 @@ mod parsing_tests {
 			ParsedCommand::Audit("listeners persistence")
 		);
 		assert_eq!(
+			parse_slash_command("/kill-chain"),
+			ParsedCommand::KillChain("")
+		);
+		assert_eq!(
+			parse_slash_command("/kill-chain how long does find take?"),
+			ParsedCommand::KillChain("how long does find take?")
+		);
+		assert_eq!(
+			parse_slash_command("/killchain off"),
+			ParsedCommand::KillChain("off")
+		);
+		assert_eq!(
+			parse_slash_command("/build-chain"),
+			ParsedCommand::BuildChain("")
+		);
+		assert_eq!(
+			parse_slash_command("/buildchain where did the line freeze?"),
+			ParsedCommand::BuildChain("where did the line freeze?")
+		);
+		assert_eq!(
+			parse_slash_command("/build-chain off"),
+			ParsedCommand::BuildChain("off")
+		);
+		assert_eq!(
 			parse_slash_command("/wargame strait"),
 			ParsedCommand::Wargame("strait")
 		);

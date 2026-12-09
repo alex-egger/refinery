@@ -194,6 +194,27 @@ async fn submit_input<'a>(
 		}
 		return Ok(false);
 	}
+	if let Some(analyst) = crate::agent::commands::chain::session_chain(active_id) {
+		// This tab is in an analyst's session: the line is its next question, and the answer
+		// lands here. The tab's own model is not asked.
+		let Some(index) = active_session_index(tui, sessions) else {
+			return Ok(false);
+		};
+		let scope = sessions[index].scope.clone();
+		tui.set_output_session(active_id);
+		crate::session::with_session_scope(
+			scope,
+			crate::agent::commands::chain::ask(
+				tui,
+				analyst,
+				active_id,
+				&input,
+				&agent.active_model,
+			),
+		)
+		.await?;
+		return Ok(false);
+	}
 	recall_for_first_prompt(&input, tui, sessions).await?;
 	submit_prompt(
 		input,

@@ -2,8 +2,9 @@
 //!
 //! With no command, `refinery` opens the terminal UI. `refinery <state>` opens it in a state:
 //! a state is a short list of slash commands the session pre-runs once the UI is up, which is
-//! what `/swarm`, `/wargame`, `/build` and `/design` do when they are typed. Every state takes
-//! the same two utilities — `--model <id>` switches the session's model as it opens, and
+//! what `/swarm`, `/wargame`, `/build` and `/design` do when they are typed. The two chain
+//! states — `refinery kill-chain` and `refinery build-chain` — open a tab of the analyst's own
+//! and put it in session there. Every state takes the same two utilities — `--model <id>` switches the session's model as it opens, and
 //! `--dry-run` prints what would be pre-run and exits — and the flags of its own.
 //!
 //! The two commands that used to sit where the states now are keep their work under flags:
@@ -24,7 +25,7 @@ use crate::{AgentLoop, wargame::scenario::MAX_TURNS};
 	version,
 	propagate_version = true,
 	about = "A coding-agent harness: a terminal UI over a streaming agent, with swarms, wargames and a memory file",
-	long_about = "A coding-agent harness: a terminal UI over a streaming agent, with swarms, wargames and a memory file.\n\nWith no command the terminal UI opens. `refinery <state>` opens it in a state — swarm, wargame, build or design — which pre-runs that state's slash commands once the UI is up. Every command takes `--help`, and `refinery help <command>` prints the same page."
+	long_about = "A coding-agent harness: a terminal UI over a streaming agent, with swarms, wargames and a memory file.\n\nWith no command the terminal UI opens. `refinery <state>` opens it in a state — swarm, wargame, build, design, kill-chain or build-chain — which pre-runs that state's slash commands once the UI is up. Every command takes `--help`, and `refinery help <command>` prints the same page."
 )]
 pub struct Cli {
 	#[command(subcommand)]
@@ -58,6 +59,18 @@ pub enum Command {
 	/// mode, which asks for the steps, the files, the risks and the checks, and for nothing to
 	/// be changed. With a question the first turn starts as the UI opens.
 	Design(DesignArgs),
+	/// Open the terminal UI in the kill-chain state: a tab that talks to the kill-chain analyst.
+	///
+	/// Pre-runs `/tabnew kill chain` and then `/kill-chain [question]`, so the analyst has a
+	/// session of its own: every line typed there is its next question, and its answers stay in
+	/// that tab's chat. With a question the first run starts as the UI opens.
+	KillChain(KillChainArgs),
+	/// Open the terminal UI in the build-chain state: a tab that talks to the build-chain analyst.
+	///
+	/// Pre-runs `/tabnew build chain` and then `/build-chain [question]`, so the analyst has a
+	/// session of its own: every line typed there is its next question, and its answers stay in
+	/// that tab's chat. With a question the first run starts as the UI opens.
+	BuildChain(BuildChainArgs),
 	/// The headless JSON control facade for swarms, as `refinery swarm --headless`.
 	///
 	/// Takes one JSON object, or `-` to read one from stdin, and prints one JSON value.
@@ -192,6 +205,67 @@ pub struct DesignArgs {
 	/// Weigh the question in the background as well, as `/decide <question>` does.
 	#[arg(long, requires = "question")]
 	pub decide: bool,
+}
+
+/// `refinery kill-chain`: the kill-chain analyst's own session.
+#[derive(Debug, Args)]
+pub struct KillChainArgs {
+	#[command(flatten)]
+	pub common: Common,
+	/// The first question to ask. Without it the tab enters the analyst's session and waits.
+	#[arg(value_name = "QUESTION")]
+	pub question: Option<String>,
+}
+
+impl KillChainArgs {
+	/// The slash commands this state pre-runs, in order.
+	pub fn pre_run(&self) -> Vec<String> {
+		chain_pre_run(
+			&self.common,
+			"kill chain",
+			"/kill-chain",
+			self.question.as_deref(),
+		)
+	}
+}
+
+/// `refinery build-chain`: the build-chain analyst's own session.
+#[derive(Debug, Args)]
+pub struct BuildChainArgs {
+	#[command(flatten)]
+	pub common: Common,
+	/// The first question to ask. Without it the tab enters the analyst's session and waits.
+	#[arg(value_name = "QUESTION")]
+	pub question: Option<String>,
+}
+
+impl BuildChainArgs {
+	/// The slash commands this state pre-runs, in order.
+	pub fn pre_run(&self) -> Vec<String> {
+		chain_pre_run(
+			&self.common,
+			"build chain",
+			"/build-chain",
+			self.question.as_deref(),
+		)
+	}
+}
+
+/// What a chain state pre-runs: a tab of the analyst's own, then the session in it. The tab is
+/// named for the analyst, so the question and the answer sit together in one chat.
+fn chain_pre_run(
+	common: &Common,
+	title: &str,
+	slash: &str,
+	question: Option<&str>,
+) -> Vec<String> {
+	let mut commands = common.head();
+	commands.push(format!("/tabnew {title}"));
+	commands.push(match question {
+		Some(question) => format!("{slash} {question}"),
+		None => slash.to_string(),
+	});
+	commands
 }
 
 /// Everything after a command that keeps the parser it had, passed on unchanged.
@@ -376,6 +450,8 @@ impl Command {
 			},
 			Self::Build(args) => open_or_print(args.common.dry_run, args.pre_run()),
 			Self::Design(args) => open_or_print(args.common.dry_run, args.pre_run()),
+			Self::KillChain(args) => open_or_print(args.common.dry_run, args.pre_run()),
+			Self::BuildChain(args) => open_or_print(args.common.dry_run, args.pre_run()),
 			Self::Headless(args) => crate::headless::run_swarm_cli(&args.args),
 			Self::Memory(args) => crate::run_memory_cli(&args.args),
 			Self::Proofpatch(args) => crate::proofpatch::run_proofpatch_cli(&args.args),
@@ -472,6 +548,20 @@ mod tests {
 			}
 		}
 
+		fn as_kill_chain(&self) -> &KillChainArgs {
+			match self {
+				Self::KillChain(args) => args,
+				other => panic!("not the kill-chain state: {other:?}"),
+			}
+		}
+
+		fn as_build_chain(&self) -> &BuildChainArgs {
+			match self {
+				Self::BuildChain(args) => args,
+				other => panic!("not the build-chain state: {other:?}"),
+			}
+		}
+
 		fn as_pass_through(&self) -> &PassThrough {
 			match self {
 				Self::Headless(args)
@@ -506,6 +596,40 @@ mod tests {
 		assert_eq!(
 			parse(&["refinery", "design"]).as_design().pre_run(),
 			["/design"]
+		);
+	}
+
+	#[test]
+	fn each_chain_state_opens_a_tab_of_its_own_and_puts_the_analyst_in_it() {
+		assert_eq!(
+			parse(&["refinery", "kill-chain"]).as_kill_chain().pre_run(),
+			["/tabnew kill chain", "/kill-chain"]
+		);
+		assert_eq!(
+			parse(&["refinery", "build-chain", "where did the line freeze?"])
+				.as_build_chain()
+				.pre_run(),
+			[
+				"/tabnew build chain",
+				"/build-chain where did the line freeze?"
+			]
+		);
+		// The model is switched before the analyst's tab is opened, so the run answers on it.
+		assert_eq!(
+			parse(&[
+				"refinery",
+				"kill-chain",
+				"--model",
+				"kimi",
+				"how long does find take?"
+			])
+			.as_kill_chain()
+			.pre_run(),
+			[
+				"/model kimi",
+				"/tabnew kill chain",
+				"/kill-chain how long does find take?"
+			]
 		);
 	}
 
@@ -765,7 +889,14 @@ mod tests {
 		let script = String::from_utf8(completion_script(clap_complete::Shell::Bash))
 			.expect("a script of text");
 		assert!(script.contains("refinery"));
-		for state in ["swarm", "wargame", "build", "design"] {
+		for state in [
+			"swarm",
+			"wargame",
+			"build",
+			"design",
+			"kill-chain",
+			"build-chain",
+		] {
 			assert!(script.contains(state), "{state} is not completed");
 		}
 	}
@@ -788,6 +919,8 @@ mod tests {
 			"wargame",
 			"build",
 			"design",
+			"kill-chain",
+			"build-chain",
 			"headless",
 			"memory",
 			"proofpatch",
@@ -814,9 +947,16 @@ mod tests {
 				sub.get_name()
 			);
 		}
-		// The four states are named on the front page.
+		// Every state is named on the front page.
 		let front = command.render_long_help().to_string();
-		for state in ["swarm", "wargame", "build", "design"] {
+		for state in [
+			"swarm",
+			"wargame",
+			"build",
+			"design",
+			"kill-chain",
+			"build-chain",
+		] {
 			assert!(front.contains(state), "{state} is not on the front page");
 		}
 	}

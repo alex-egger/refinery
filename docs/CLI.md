@@ -3,9 +3,10 @@
 `refinery` with no command opens the terminal UI. Everything else on the command line is one of
 three things:
 
-- **a state** — `refinery swarm`, `refinery wargame`, `refinery build` and `refinery design` open
-  the UI in that state. A state is a short list of slash commands the session pre-runs once the
-  UI is up, which is what `/swarm`, `/wargame`, `/build` and `/design` do when they are typed.
+- **a state** — `refinery swarm`, `refinery wargame`, `refinery build`, `refinery design`,
+  `refinery kill-chain` and `refinery build-chain` open the UI in that state. A state is a short
+  list of slash commands the session pre-runs once the UI is up, which is what `/swarm`,
+  `/wargame`, `/build`, `/design`, `/kill-chain` and `/build-chain` do when they are typed.
 - **a command that never opens the UI** — the headless JSON facade for swarms, the games a run
   kept, the memory file, ProofPatch, the benchmarks, Loop Lab, and shell completions.
 - **help** — `--help` on anything, `refinery help <command>` for the same page, `--version`.
@@ -21,6 +22,9 @@ there. It pre-runs its slash commands in the main tab as the UI comes up, in ord
 they start — a turn, a game, a scheduler — is polled like anything else the session does. A
 command that asks for a model or an MCP change stops the list there: the change is applied first,
 and the commands after it run under the new model.
+
+A chain state is the one that opens a tab: it pre-runs `/tabnew`, so the analyst's session is a tab
+of its own, and the commands after it run there.
 
 Two utilities are on every state:
 
@@ -106,6 +110,43 @@ edit handed to a subagent.
 | :--- | :--- |
 | `[QUESTION]` | What to design. With it the first turn starts as the UI opens, under the mode. |
 | `--decide` | Weighs the question in the background as well, as `/decide <question>` does. |
+
+### `refinery kill-chain` and `refinery build-chain`
+
+Each opens the UI with a tab of the analyst's own and puts that tab in the analyst's session:
+`/tabnew kill chain` then `/kill-chain [question]`, or `/tabnew build chain` then
+`/build-chain [question]`. From then on every line typed in that tab is the analyst's next
+question, and its answer lands in the same tab's chat. No report is written to a file.
+
+| Argument | What it does |
+| :--- | :--- |
+| `[QUESTION]` | The first question to ask. With it the first run starts as the UI opens; without it the tab enters the session and waits. |
+
+`--model` switches the model the analyst answers on, before its tab is opened: a run uses the
+tab's model, not the swarm's lead model.
+
+```bash
+refinery kill-chain --model kimi 'how long does a find-fix-track loop take?'
+refinery build-chain --dry-run
+```
+
+The kill-chain analyst reads the sensor-to-effector loop as public doctrine describes it, and the
+build-chain analyst the industrial loop that fields a weapon. Both are the `kill_chain` and
+`build_chain` specialists from the one specialist list, each on its own tool pack, and both are
+read-only: they write no file and plan no real operation.
+
+### The chain analysts in the UI
+
+`/kill-chain [<question>|off]` and `/build-chain [<question>|off]` enter and leave the same
+sessions by hand, in the tab that asks. A bare command enters the session and commits a card that
+says what the analyst reads, what a question costs and how to leave; a question asks at once;
+`off` leaves it, and the tab answers with its own model again. A session belongs to its tab, and
+one tab talks to one analyst.
+
+Each question is a fresh run that carries the session's last six exchanges, so a follow-up is
+asked in the light of what came before. A question costs at most $1.50 and thirty turns; a second
+question asked while the first is still running is refused with a line saying so, and `/tasks`
+cancels a run that will not end.
 
 ### Modes in the UI
 
