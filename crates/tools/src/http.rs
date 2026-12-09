@@ -369,6 +369,7 @@ pub mod standin {
 	impl Route {
 		/// The same route, answering with one header more, as a source that says what is left of
 		/// an allowance does.
+		#[cfg(test)]
 		pub(crate) fn with_header(mut self, name: &'static str, value: &'static str) -> Self {
 			self.headers.push((name, value));
 			self
