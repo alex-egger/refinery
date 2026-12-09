@@ -141,7 +141,7 @@ impl InlineTui {
 
 			// Every row below is placed relative to `area.y`: the viewport starts wherever the
 			// cursor was, which is usually near the bottom of the terminal, not at row 0.
-			// 1. Header: the refinery on a rule at the top-left of the window, the rule on to the edge,
+			// 1. Header: the factory on a rule at the top-left of the window, the rule on to the edge,
 			// and the tabs standing on it, the active one on a lit piece of the rule.
 			let tab_line = (geo.header_h > 0)
 				.then(|| {

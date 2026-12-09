@@ -10,7 +10,7 @@ use ratatui::{
 use crate::tui::cards::{body, dim, muted};
 use crate::tui::{
 	state::format_duration,
-	theme::{ACCENT_WARN, BORDER_DIM, BRAND_CYAN, TEXT_BRIGHT},
+	theme::{ACCENT_WARN, BORDER_DIM, FLAME, TEXT_BRIGHT},
 };
 
 use super::VERSION;
@@ -47,7 +47,7 @@ pub(crate) fn build_welcome_banner_lines(
 	let box_w = (width as usize).clamp(40, 86);
 	let inner_w = box_w.saturating_sub(4);
 	let mcp_tool_count = total_tool_count.saturating_sub(native_tool_count);
-	let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
+	let accent = Style::default().fg(FLAME).add_modifier(Modifier::BOLD);
 
 	let mut lines = vec![
 		build_top_border(box_w, BORDER_DIM),

@@ -13,10 +13,10 @@ use ratatui::{
 use super::streaming_json_preview;
 use super::{compact_json_summary, first_line, markdown_to_owned_lines, sanitize_text};
 use crate::tui::{
-	cards::gold,
+	cards::tool,
 	state::{LivePart, TurnUiState, format_duration},
 	theme::{
-		ACCENT_WARN, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, THINK_VIOLET,
+		ACCENT_WARN, FLAME, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, THINK_VIOLET,
 		format_tokens, smooth_progress_bar,
 	},
 };
@@ -36,7 +36,7 @@ struct Styles {
 impl Styles {
 	fn new() -> Self {
 		Self {
-			accent: Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
+			accent: Style::default().fg(FLAME).add_modifier(Modifier::BOLD),
 			dim: Style::default().fg(TEXT_DIM),
 			muted: Style::default().fg(TEXT_MUTED),
 			body: Style::default().fg(TEXT_BODY),
@@ -94,7 +94,7 @@ fn subagent_lines(width: u16, styles: &Styles) -> Option<LiveLines> {
 	let running = live.iter().filter(|r| r.status == "running").count();
 	let queued = live.len() - running;
 	let head = Line::from(vec![
-		gold("● "),
+		tool("● "),
 		Span::styled(
 			match (running, queued) {
 				(0, 1) => "1 subagent queued".to_string(),
@@ -172,7 +172,7 @@ fn tool_args_lines(name: &str, json: &str, styles: &Styles) -> LiveLines {
 		Err(_) => streaming_json_preview(json, 220),
 	};
 	let mut head = vec![
-		gold("● "),
+		tool("● "),
 		Span::styled(
 			label.to_string(),
 			Style::default()

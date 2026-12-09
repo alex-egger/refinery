@@ -14,7 +14,7 @@ use super::{
 	composer::Composer,
 	state::{LivePart, StatusSnapshot, TurnUiState, format_duration},
 	theme::{
-		ACCENT_ERR, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, TEXT_DIM, TEXT_MUTED, TOOL_GOLD,
+		ACCENT_ERR, ACCENT_WARN, BORDER_DIM, FLAME, TEXT_DIM, TEXT_MUTED, TOOL_STEEL,
 		format_tokens, smooth_progress_bar_tinted,
 	},
 };
@@ -177,7 +177,7 @@ pub(crate) fn build_deck_lines(
 		} else if ratio >= 0.7 {
 			ACCENT_WARN
 		} else {
-			BRAND_CYAN
+			FLAME
 		};
 		let mut line = vec![mark(BORDER_DIM)];
 		line.extend(smooth_progress_bar_tinted(
@@ -211,11 +211,11 @@ fn mark(color: Color) -> Span<'static> {
 /// The deck's line for a model being fetched: what is coming down, and how far it has got, in
 /// the colours the deck uses for work.
 fn fetching_line(progress: &models::Progress) -> Line<'static> {
-	let gold = Style::default().fg(TOOL_GOLD);
+	let tool = Style::default().fg(TOOL_STEEL);
 	let pct = progress.done.saturating_mul(100) / progress.total.max(1);
 	Line::from(vec![
-		mark(TOOL_GOLD),
-		Span::styled(format!("fetching {}", progress.model.id), gold),
+		mark(TOOL_STEEL),
+		Span::styled(format!("fetching {}", progress.model.id), tool),
 		muted(format!(" · {}", progress.file.at)),
 		muted(format!(
 			" · {} of {}",
@@ -252,7 +252,7 @@ fn activity(turn: &TurnUiState) -> (String, Color) {
 				"{running} subagent{} out",
 				if running == 1 { "" } else { "s" }
 			),
-			TOOL_GOLD,
+			TOOL_STEEL,
 		);
 	}
 	if let Some(tool) = turn.active_tools.last() {
@@ -270,13 +270,13 @@ fn activity(turn: &TurnUiState) -> (String, Color) {
 					format_duration(tool.started_at.elapsed())
 				),
 			},
-			TOOL_GOLD,
+			TOOL_STEEL,
 		);
 	}
 	let idx = (turn.started_at.elapsed().as_secs_f64() / VERB_EVERY.as_secs_f64()) as usize;
 	(
 		REFINERY_VERBS[idx % REFINERY_VERBS.len()].to_string(),
-		BRAND_CYAN,
+		FLAME,
 	)
 }
 

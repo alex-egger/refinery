@@ -22,7 +22,7 @@ use ratatui::{
 use super::{
 	scrollback::{RULE, RULE_COLS},
 	state::{LivePart, TurnUiState},
-	theme::{BORDER_DIM, BRAND_CYAN, MarkdownStyles, THINK_VIOLET, TOOL_GOLD},
+	theme::{BORDER_DIM, FLAME, MarkdownStyles, THINK_VIOLET, TOOL_STEEL},
 };
 use crate::tui::cards::dim_italic;
 
@@ -87,9 +87,9 @@ pub(crate) fn build_live_preview_rows(
 
 	// A caret at the end of arriving text. It blinks, so a pause in the stream still reads as live.
 	let caret = match &turn.live {
-		LivePart::Text { .. } => Some(BRAND_CYAN),
+		LivePart::Text { .. } => Some(FLAME),
 		LivePart::Reasoning { .. } => Some(THINK_VIOLET),
-		LivePart::ToolArgs { .. } => Some(TOOL_GOLD),
+		LivePart::ToolArgs { .. } => Some(TOOL_STEEL),
 		_ => None,
 	};
 	if let Some(color) = caret

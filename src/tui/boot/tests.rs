@@ -9,7 +9,7 @@ const SAMPLE_SPECS: &[McpServerSpec] = &[
 fn wordmark_cells_go_from_static_through_the_accent_to_bright() {
 	let fg = |t: f32, col: usize| splash_cell('█', 0, col, t, None, 3).1.fg;
 	assert_eq!(fg(0.1, 60), Some(TEXT_DIM));
-	assert_eq!(fg(0.1, 2), Some(BRAND_CYAN));
+	assert_eq!(fg(0.1, 2), Some(FLAME));
 	assert_eq!(fg(0.1, 0), Some(TEXT_BRIGHT));
 	assert_eq!(fg(1.6, 60), Some(TEXT_BRIGHT));
 	assert_eq!(splash_cell(' ', 0, 60, 1.6, None, 3).1.fg, None);
@@ -35,7 +35,11 @@ fn splash_shows_the_wordmark_and_holds_until_the_minimum_is_up() {
 		.filter(|l| l.width() > 0)
 		.map(Line::to_string)
 		.collect();
-	assert!(drawn[0].contains("██████╗  ███████╗ ███████╗ ██╗ ███╗   ██╗"));
+	assert!(
+		drawn
+			.iter()
+			.any(|l| l.contains("██████╗  ███████╗ ███████╗ ██╗ ███╗   ██╗"))
+	);
 	assert!(drawn.iter().any(|l| l.contains("5 tools registered")));
 	assert!(
 		drawn

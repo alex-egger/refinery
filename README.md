@@ -47,8 +47,8 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 ## The terminal
 
 - **A TUI that stays out of the way.** A plain scrolling transcript, one accent colour, and a live
-  table while subagents run. A small refinery stands on the rule at the top of the window: still
-  while idle, puffing smoke and turning out drums while the agent works.
+  table while subagents run. A small factory stands on the rule at the top of the window: still
+  while idle, puffing smoke and turning out crates while the agent works.
 - **Tabs, by vim's names.** Sessions sit side by side, each named after the first prompt typed into
   it: `:tabnew`, `gt`, `gT`, `2gt`. The tab line says what is happening in the ones you are not
   looking at: `▶` while a turn runs or a call waits there for you, `+3` once three turns have finished

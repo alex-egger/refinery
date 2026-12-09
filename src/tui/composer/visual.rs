@@ -7,7 +7,7 @@ use ratatui::{
 
 use super::{Composer, VimMode};
 use crate::tui::cards::{border, bright, dim, muted};
-use crate::tui::theme::{ACCENT_WARN, BORDER_DIM, BRAND_CYAN, BRAND_VIOLET};
+use crate::tui::theme::{ACCENT_WARN, BORDER_DIM, BRAND_VIOLET, FLAME};
 
 impl Composer {
 	pub(crate) fn visual_lines(
@@ -21,7 +21,7 @@ impl Composer {
 		let prompt_color = match self.mode {
 			VimMode::Normal => ACCENT_WARN,
 			VimMode::Command => BRAND_VIOLET,
-			VimMode::Insert => BRAND_CYAN,
+			VimMode::Insert => FLAME,
 		};
 		let lead_style = Style::default()
 			.fg(prompt_color)

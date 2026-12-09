@@ -7,7 +7,7 @@ use crate::tui::{
 	SWEEP_CELLS,
 	chrome::{build_composer_bottom_border, build_composer_top_border, frame_composer_line},
 	layout::WorkbenchGeometry,
-	theme::BRAND_CYAN,
+	theme::FLAME,
 };
 
 /// What the input box shows this frame: the composer's lines as it laid them out, where its
@@ -44,7 +44,7 @@ pub(super) fn render_composer_box(
 			let travel = area.width.saturating_sub(2 + SWEEP_CELLS);
 			let start = 1 + (progress * f32::from(travel)) as u16;
 			for i in 0..SWEEP_CELLS {
-				frame.buffer_mut()[(area.x + start + i, y)].set_fg(BRAND_CYAN);
+				frame.buffer_mut()[(area.x + start + i, y)].set_fg(FLAME);
 			}
 		}
 		y += 1;

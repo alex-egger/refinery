@@ -17,7 +17,7 @@ pub(super) struct WorkbenchGeometry {
 	pub(super) comp_scroll_y: u16,
 	pub(super) live_h: u16,
 	pub(super) tail_h: u16,
-	/// Rows at the top of the window for the refinery and its rule; zero on a terminal too small.
+	/// Rows at the top of the window for the factory and its rule; zero on a terminal too small.
 	pub(super) header_h: u16,
 	/// Rows under the live region for the deck, as many as it has lines; zero without room.
 	pub(super) perch_h: u16,
@@ -38,7 +38,7 @@ pub(super) fn workbench_geometry(
 	let borders = if framed { 2u16 } else { 0 };
 
 	// The header needs its rows, the input box, a status line, and a few transcript rows under it.
-	let header_h = if area.height >= 10 && area.width >= mascot::COLS + 24 {
+	let header_h = if area.height >= 14 && area.width >= mascot::COLS + 24 {
 		mascot::ROWS
 	} else {
 		0

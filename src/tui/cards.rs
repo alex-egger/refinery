@@ -19,8 +19,8 @@ use ratatui::{
 };
 
 use super::theme::{
-	ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, BRAND_VIOLET, DRAWER_BORDER,
-	TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, TOOL_GOLD,
+	ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BORDER_DIM, BRAND_VIOLET, DRAWER_BORDER, FLAME,
+	TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, TOOL_STEEL,
 };
 
 /// Generate the vocabulary from one table, and with it the test that pins it to the palette.
@@ -97,7 +97,7 @@ vocabulary! {
 	/// Quieter than body: a caption, the state of something.
 	muted / muted_bold / muted_italic => TEXT_MUTED,
 	/// The accent: what is live, selected, or named as the subject.
-	accent / accent_bold / accent_italic => BRAND_CYAN,
+	accent / accent_bold / accent_italic => FLAME,
 	/// Success.
 	ok / ok_bold / ok_italic => ACCENT_OK,
 	/// Caution.
@@ -107,7 +107,7 @@ vocabulary! {
 	/// The brightest neutral: the one thing on the card that matters most.
 	bright / bright_bold / bright_italic => TEXT_BRIGHT,
 	/// The agent's actions: the tool calls it makes.
-	gold / gold_bold / gold_italic => TOOL_GOLD,
+	tool / tool_bold / tool_italic => TOOL_STEEL,
 	/// `:command` mode, and nothing else.
 	violet / violet_bold / violet_italic => BRAND_VIOLET,
 	/// A rule or a frame.
