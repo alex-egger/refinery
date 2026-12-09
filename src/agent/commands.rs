@@ -138,12 +138,8 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Checkpoint(arg) => checkpoint::handle_checkpoint_command(ctx, arg),
 		ParsedCommand::Diff(arg) => workspace::handle_diff_command(ctx, arg).await,
 		ParsedCommand::Verify(arg) => workspace::handle_verify_command(ctx, arg).await,
-		ParsedCommand::Build(arg) => {
-			return mode::handle_mode_command(ctx.tui, Mode::Build, arg);
-		}
-		ParsedCommand::Design(arg) => {
-			return mode::handle_mode_command(ctx.tui, Mode::Design, arg);
-		}
+		ParsedCommand::Build(arg) => mode::handle_mode_command(ctx.tui, Mode::Build, arg),
+		ParsedCommand::Design(arg) => mode::handle_mode_command(ctx.tui, Mode::Design, arg),
 		ParsedCommand::Steer(arg) => steer::handle_steer_command(ctx, arg),
 		ParsedCommand::Tasks(arg) => tasks::handle_tasks_command(arg, ctx.tui),
 		ParsedCommand::Queue(arg) => {
