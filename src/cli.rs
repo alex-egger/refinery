@@ -40,7 +40,7 @@ pub enum Command {
 	/// Pre-runs `/swarm`, which shows the swarm configuration. `--start`, `--pause` and
 	/// `--resume` act on one convoy's scheduler as the UI opens, and `--headless` runs the
 	/// JSON control facade instead of opening the UI at all.
-	Swarm(SwarmArgs),
+	Swarm(Box<SwarmArgs>),
 	/// Open the terminal UI in the wargame state: a game you referee.
 	///
 	/// Pre-runs `/wargame <scenario>`, which checks that every model calls the harness's tool
@@ -141,6 +141,20 @@ pub struct SwarmArgs {
 	/// Offer the local model the swarm orchestration tools.
 	#[arg(long, value_name = "ON|OFF", value_parser = ["on", "off"], group = "swarm-action")]
 	pub local_orchestration: Option<String>,
+	/// Run one convoy to completion without opening the UI, and print one JSON report.
+	#[arg(
+		long,
+		value_name = "CONVOY_ID",
+		conflicts_with = "dry_run",
+		group = "swarm-action"
+	)]
+	pub run: Option<String>,
+	/// How long `--run` waits for its convoy to go quiet, in seconds.
+	#[arg(long, value_name = "SECONDS", value_parser = parse_timeout, requires = "run")]
+	pub timeout: Option<u64>,
+	/// Let `--run` execute one more shell command pattern, for every role. Repeatable.
+	#[arg(long, value_name = "PATTERN", requires = "run")]
+	pub allow_shell: Vec<String>,
 	/// Run the headless JSON control facade instead of opening the UI: a JSON object, `-` for
 	/// stdin, or `--help` for its own page.
 	#[arg(
@@ -304,6 +318,21 @@ fn parse_turns(raw: &str) -> Result<u32, String> {
 	Ok(turns)
 }
 
+/// The longest a `--run` may be asked to wait: a day.
+const MAX_RUN_TIMEOUT_SECS: u64 = 86_400;
+
+/// `--timeout`: a whole number of seconds, within what a run may be asked to wait.
+fn parse_timeout(raw: &str) -> Result<u64, String> {
+	let secs: u64 = raw
+		.trim()
+		.parse()
+		.map_err(|_| format!("`{raw}` is not a whole number of seconds"))?;
+	if !(1..=MAX_RUN_TIMEOUT_SECS).contains(&secs) {
+		return Err(format!("a run waits 1 to {MAX_RUN_TIMEOUT_SECS} seconds"));
+	}
+	Ok(secs)
+}
+
 /// `--depth`: how deep a swarm may delegate, the range `/swarm depth` takes.
 fn parse_depth(raw: &str) -> Result<u8, String> {
 	let depth: u8 = raw
@@ -442,13 +471,27 @@ pub fn run() -> ExitCode {
 impl Command {
 	fn run(self) -> ExitCode {
 		match self {
-			Self::Swarm(args) => match &args.headless {
-				// An empty payload is handed over as no argument at all, so the facade says what
-				// it wants in its own words.
-				Some(payload) if payload.is_empty() => crate::headless::run_swarm_cli(&[]),
-				Some(payload) => crate::headless::run_swarm_cli(std::slice::from_ref(payload)),
-				None => open_or_print(args.common.dry_run, args.pre_run()),
-			},
+			Self::Swarm(args) => {
+				// A run never opens the UI, so it is answered before the state's own commands.
+				if let Some(convoy_id) = &args.run {
+					return crate::swarm_run::run_swarm_run_cli(
+						crate::swarm_run::SwarmRunArgs {
+							convoy_id: convoy_id.clone(),
+							timeout_secs: args.timeout,
+							allow_shell: args.allow_shell.clone(),
+						},
+					);
+				}
+				match &args.headless {
+					// An empty payload is handed over as no argument at all, so the facade says what
+					// it wants in its own words.
+					Some(payload) if payload.is_empty() => crate::headless::run_swarm_cli(&[]),
+					Some(payload) => {
+						crate::headless::run_swarm_cli(std::slice::from_ref(payload))
+					}
+					None => open_or_print(args.common.dry_run, args.pre_run()),
+				}
+			}
 			Self::Wargame(args) => match args.listing() {
 				Some(listing) => crate::run_wargame_cli(&listing),
 				None => open_or_print(args.common.dry_run, args.pre_run()),
@@ -964,5 +1007,59 @@ mod tests {
 		] {
 			assert!(front.contains(state), "{state} is not on the front page");
 		}
+	}
+
+	#[test]
+	fn a_run_takes_its_convoy_its_timeout_and_its_grants() {
+		let command = parse(&[
+			"refinery",
+			"swarm",
+			"--run",
+			"convoy-1",
+			"--timeout",
+			"600",
+			"--allow-shell",
+			"cargo test*",
+			"--allow-shell",
+			"git status",
+		]);
+		let swarm = command.as_swarm();
+		assert_eq!(swarm.run.as_deref(), Some("convoy-1"));
+		assert_eq!(swarm.timeout, Some(600));
+		assert_eq!(swarm.allow_shell, ["cargo test*", "git status"]);
+	}
+
+	#[test]
+	fn a_run_is_one_action_and_its_own_flags_need_it() {
+		// A run and another swarm action are two different things to do.
+		assert!(
+			Cli::try_parse_from(["refinery", "swarm", "--run", "a", "--start", "b"]).is_err()
+		);
+		assert!(
+			Cli::try_parse_from(["refinery", "swarm", "--run", "a", "--headless", "{}"])
+				.is_err()
+		);
+		// A run never opens the UI, so it is never also a dry run.
+		assert!(
+			Cli::try_parse_from(["refinery", "swarm", "--run", "a", "--dry-run"]).is_err()
+		);
+		// Its flags mean nothing without a convoy to run.
+		assert!(Cli::try_parse_from(["refinery", "swarm", "--timeout", "600"]).is_err());
+		assert!(
+			Cli::try_parse_from(["refinery", "swarm", "--allow-shell", "cargo test"]).is_err()
+		);
+		// And the wait is a whole number of seconds a run may actually be given.
+		assert!(
+			Cli::try_parse_from(["refinery", "swarm", "--run", "a", "--timeout", "0"])
+				.is_err()
+		);
+		assert!(
+			Cli::try_parse_from(["refinery", "swarm", "--run", "a", "--timeout", "86401"])
+				.is_err()
+		);
+		assert!(
+			Cli::try_parse_from(["refinery", "swarm", "--run", "a", "--timeout", "soon"])
+				.is_err()
+		);
 	}
 }

@@ -4,11 +4,28 @@ use crate::{
 		ApprovalEvent, pending_approvals, resolve_approval, set_approval_listener,
 		subscribe_approvals,
 	},
-	workspace::with_optional_interactive_session,
+	unattended::{
+		ShellGrant, UnattendedPolicy, clear_unattended_policy, install_unattended_policy,
+	},
+	workspace::{SwarmTaskContext, with_optional_interactive_session, with_task_workspace},
 };
+
+/// The approval broker and the unattended policy are both process-wide, so every test here runs
+/// one at a time: a policy one test installed must not answer for another test's command.
+static SHELL_TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Takes the installed policy away again, even when the test that installed it panics.
+struct PolicyGuard;
+
+impl Drop for PolicyGuard {
+	fn drop(&mut self) {
+		clear_unattended_policy();
+	}
+}
 
 #[tokio::test]
 async fn headless_shell_fails_before_spawning() {
+	let _serial = SHELL_TESTS.lock().await;
 	let error = shell_exec(ShellArgs {
 		command: "printf never".into(),
 		cwd: None,
@@ -21,6 +38,7 @@ async fn headless_shell_fails_before_spawning() {
 
 #[tokio::test]
 async fn approved_command_executes_once() {
+	let _serial = SHELL_TESTS.lock().await;
 	let session_id = 48_101;
 	let mut events = subscribe_approvals();
 	set_approval_listener(true);
@@ -48,6 +66,7 @@ async fn approved_command_executes_once() {
 
 #[tokio::test]
 async fn a_pending_approval_is_listed_and_a_dropped_turn_refuses_it_by_itself() {
+	let _serial = SHELL_TESTS.lock().await;
 	let session_id = 48_102;
 	let mut events = subscribe_approvals();
 	set_approval_listener(true);
@@ -81,6 +100,84 @@ async fn a_pending_approval_is_listed_and_a_dropped_turn_refuses_it_by_itself() 
 			.iter()
 			.all(|request| request.id != request_id)
 	);
+}
+
+#[tokio::test]
+async fn an_unattended_grant_runs_a_command_nobody_was_asked_about() {
+	let _serial = SHELL_TESTS.lock().await;
+	install_unattended_policy(UnattendedPolicy::new(vec![ShellGrant {
+		role: None,
+		commands: vec!["printf unattended-ok".to_string()],
+	}]));
+	let _policy = PolicyGuard;
+	let output = shell_exec(ShellArgs {
+		command: "printf unattended-ok".into(),
+		cwd: None,
+		timeout_secs: Some(5),
+	})
+	.await
+	.unwrap();
+	assert!(output.contains("unattended-ok"), "{output}");
+	assert!(output.contains("exit status: 0"), "{output}");
+	// Nobody was asked, so nothing is left waiting for an answer.
+	assert!(pending_approvals().is_empty());
+}
+
+#[tokio::test]
+async fn an_unattended_command_no_grant_names_is_refused_without_asking_anyone() {
+	let _serial = SHELL_TESTS.lock().await;
+	install_unattended_policy(UnattendedPolicy::new(vec![ShellGrant {
+		role: None,
+		commands: vec!["printf allowed".to_string()],
+	}]));
+	let _policy = PolicyGuard;
+	let error = shell_exec(ShellArgs {
+		command: "printf never".into(),
+		cwd: None,
+		timeout_secs: Some(5),
+	})
+	.await
+	.unwrap_err();
+	assert!(
+		error.to_string().contains("no unattended shell grant"),
+		"{error}"
+	);
+	assert!(pending_approvals().is_empty());
+}
+
+#[tokio::test]
+async fn a_grant_named_for_a_role_reaches_only_that_role() {
+	let _serial = SHELL_TESTS.lock().await;
+	install_unattended_policy(UnattendedPolicy::new(vec![ShellGrant {
+		role: Some("polecat".to_string()),
+		commands: vec!["printf role-ok".to_string()],
+	}]));
+	let _policy = PolicyGuard;
+	let granted = SwarmTaskContext::new_root(1, 4).with_role("polecat");
+	let output = with_task_workspace(
+		granted,
+		shell_exec(ShellArgs {
+			command: "printf role-ok".into(),
+			cwd: None,
+			timeout_secs: Some(5),
+		}),
+	)
+	.await
+	.unwrap();
+	assert!(output.contains("role-ok"), "{output}");
+
+	let other = SwarmTaskContext::new_root(1, 4).with_role("research");
+	let error = with_task_workspace(
+		other,
+		shell_exec(ShellArgs {
+			command: "printf role-ok".into(),
+			cwd: None,
+			timeout_secs: Some(5),
+		}),
+	)
+	.await
+	.unwrap_err();
+	assert!(error.to_string().contains("research"), "{error}");
 }
 
 #[test]

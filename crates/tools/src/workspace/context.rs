@@ -31,6 +31,8 @@ pub struct SwarmTaskContext {
 	pub convoy_task_id: Option<String>,
 	pub branch: Option<String>,
 	pub tool_policy: Option<super::policy::TaskToolPolicy>,
+	/// The role this task was launched as, for a policy that grants commands by role.
+	pub role: Option<String>,
 }
 
 impl SwarmTaskContext {
@@ -47,6 +49,7 @@ impl SwarmTaskContext {
 			convoy_task_id: None,
 			branch: None,
 			tool_policy: None,
+			role: None,
 		}
 	}
 
@@ -66,6 +69,12 @@ impl SwarmTaskContext {
 
 	pub fn with_scope(mut self, scope: TaskScope) -> Self {
 		self.scope = scope;
+		self
+	}
+
+	/// Name the role this task runs as, so a policy can grant it commands by role.
+	pub fn with_role(mut self, role: &str) -> Self {
+		self.role = Some(role.to_string());
 		self
 	}
 

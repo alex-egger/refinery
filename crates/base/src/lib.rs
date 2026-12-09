@@ -42,8 +42,8 @@ pub use mcp::spec;
 pub mod paths;
 mod roles;
 pub use roles::{
-	MAX_SWARM_DEPTH_CEILING, OrchestratorMode, SwarmConfig, SwarmRole, role_launch,
-	specialists,
+	MAX_SWARM_DEPTH_CEILING, OrchestratorMode, ShellGrant, SwarmConfig, SwarmRole,
+	SwarmRunConfig, role_launch, specialists,
 };
 pub mod session;
 mod tool_class;

@@ -11,9 +11,10 @@ use tokio::{io::AsyncReadExt, process::Command};
 use super::process_tree::{ProcessTree, isolate};
 use super::{
 	approval::{ApprovalDecision, request_shell_approval},
+	unattended::ShellDecision,
 	workspace::{
-		active_verify_tracker, current_interactive_session, display_relative,
-		resolve_workspace_path, workspace_root,
+		active_verify_tracker, current_interactive_session, current_task_context,
+		display_relative, resolve_workspace_path, workspace_root,
 	},
 };
 
@@ -128,11 +129,29 @@ pub async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionError> {
 			"`command` must not contain NUL bytes",
 		));
 	}
-	let session_id = current_interactive_session().ok_or_else(|| {
-		ToolExecutionError::permission_denied(
-			"shell requires interactive HITL approval; headless/delegated commands are refused",
-		)
-	})?;
+	// A person answers where there is a session to ask. Where there is none, an unattended run
+	// may have said in advance what this role may run; with no policy, the command is refused.
+	let session_id = match current_interactive_session() {
+		Some(session_id) => Some(session_id),
+		None => match crate::unattended::unattended_policy() {
+			Some(policy) => {
+				let role = current_task_context().and_then(|context| context.role);
+				if let ShellDecision::Denied(reason) =
+					policy.decide(role.as_deref(), &args.command)
+				{
+					return Err(ToolExecutionError::permission_denied(format!(
+						"shell did not run: {reason}"
+					)));
+				}
+				None
+			}
+			None => {
+				return Err(ToolExecutionError::permission_denied(
+					"shell requires interactive HITL approval; headless/delegated commands are refused",
+				));
+			}
+		},
+	};
 	let raw_cwd = args.cwd.as_deref().unwrap_or(".");
 	if Path::new(raw_cwd).is_absolute() {
 		return Err(ToolExecutionError::permission_denied(
@@ -151,31 +170,33 @@ pub async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionError> {
 		.unwrap_or(DEFAULT_TIMEOUT_SECS)
 		.clamp(1, MAX_TIMEOUT_SECS);
 	let timeout = Duration::from_secs(timeout_secs);
-	let wait = request_shell_approval(
-		session_id,
-		args.command.clone(),
-		display_relative(&cwd),
-		timeout_secs,
-	)
-	.map_err(ToolExecutionError::permission_denied)?;
-	let approval_wait = timeout.max(APPROVAL_WAIT);
-	let resolution = match tokio::time::timeout(approval_wait, wait.wait()).await {
-		Ok(Ok(resolution)) => resolution,
-		Ok(Err(error)) => return Err(ToolExecutionError::other(error)),
-		Err(_) => {
-			return Err(ToolExecutionError::other(format!(
-				"shell approval timed out after {timeout_secs}s; command was not executed"
+	if let Some(session_id) = session_id {
+		let wait = request_shell_approval(
+			session_id,
+			args.command.clone(),
+			display_relative(&cwd),
+			timeout_secs,
+		)
+		.map_err(ToolExecutionError::permission_denied)?;
+		let approval_wait = timeout.max(APPROVAL_WAIT);
+		let resolution = match tokio::time::timeout(approval_wait, wait.wait()).await {
+			Ok(Ok(resolution)) => resolution,
+			Ok(Err(error)) => return Err(ToolExecutionError::other(error)),
+			Err(_) => {
+				return Err(ToolExecutionError::other(format!(
+					"shell approval timed out after {timeout_secs}s; command was not executed"
+				)));
+			}
+		};
+		if resolution.decision == ApprovalDecision::Denied {
+			return Err(ToolExecutionError::permission_denied(format!(
+				"shell command denied{}",
+				resolution
+					.reason
+					.map(|reason| format!(": {reason}"))
+					.unwrap_or_default()
 			)));
 		}
-	};
-	if resolution.decision == ApprovalDecision::Denied {
-		return Err(ToolExecutionError::permission_denied(format!(
-			"shell command denied{}",
-			resolution
-				.reason
-				.map(|reason| format!(": {reason}"))
-				.unwrap_or_default()
-		)));
 	}
 	note_recent_command(&args.command);
 
