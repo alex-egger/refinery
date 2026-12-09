@@ -12,14 +12,16 @@ use banner::{label, status_item_spans};
 use std::time::{Duration, Instant};
 
 use ratatui::{
-	style::{Modifier, Style},
+	buffer::Cell,
+	style::{Color, Modifier, Style},
 	text::{Line, Span},
 };
 
 use super::{
+	mascot::{COLS, Mascot, Mood},
 	state::{SPINNER_FRAMES, format_duration},
 	theme::{
-		ACCENT_OK, ACCENT_WARN, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
+		ACCENT_OK, ACCENT_WARN, FLAME, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
 		smooth_progress_bar,
 	},
 };
@@ -43,6 +45,9 @@ const WORDMARK_WIDTH: u16 = 69;
 
 /// The splash stays up at least this long, however quick the boot is.
 const MIN_SPLASH: Duration = Duration::from_millis(2200);
+
+/// Rows the splash needs before the factory stands over the wordmark.
+const PLANT_MIN_HEIGHT: u16 = 21;
 
 /// How long the band takes to cross the wordmark.
 const SWEEP: f32 = 1.2;
@@ -98,6 +103,8 @@ pub(crate) struct BootState {
 	started: Instant,
 	/// When the agent became ready; the "ready" band starts from here.
 	ready_after: Option<Instant>,
+	/// The factory over the wordmark: it works while the agent loads and ships when it is ready.
+	mascot: Mascot,
 }
 
 impl BootState {
@@ -126,6 +133,7 @@ impl BootState {
 			ready_hold_ticks: 0,
 			started: Instant::now(),
 			ready_after: None,
+			mascot: Mascot::new(),
 		}
 	}
 
@@ -233,7 +241,7 @@ impl BootState {
 		let lines = if area_height < 12 || area_width < WORDMARK_WIDTH + 4 {
 			self.render_compact_lines(area_width, tick, elapsed, finished)
 		} else {
-			self.render_splash_lines(area_width, tick, elapsed, finished)
+			self.render_splash_lines(area_width, area_height, tick, elapsed, finished)
 		};
 
 		let pad = (usize::from(area_height).saturating_sub(lines.len())) / 2;
@@ -246,6 +254,7 @@ impl BootState {
 	fn render_splash_lines(
 		&self,
 		area_width: u16,
+		area_height: u16,
 		tick: usize,
 		elapsed: Duration,
 		finished: bool,
@@ -258,11 +267,16 @@ impl BootState {
 		// The whole block is centred on the wordmark.
 		let margin = " ".repeat(usize::from(area_width.saturating_sub(WORDMARK_WIDTH)) / 2);
 
-		let mut lines: Vec<Line<'static>> = WORDMARK
-			.iter()
-			.enumerate()
-			.map(|(row, glyphs)| wordmark_line(row, glyphs, t, ready_at, tick))
-			.collect();
+		let mut lines: Vec<Line<'static>> = Vec::new();
+		if area_height >= PLANT_MIN_HEIGHT {
+			lines.extend(self.plant_lines(usize::from(WORDMARK_WIDTH), tick));
+		}
+		lines.extend(
+			WORDMARK
+				.iter()
+				.enumerate()
+				.map(|(row, glyphs)| wordmark_line(row, glyphs, t, ready_at, tick)),
+		);
 
 		lines.push(Line::default());
 
@@ -292,7 +306,7 @@ impl BootState {
 				let (icon, color, detail, timing) = match &slot.state {
 					McpSlotState::Connecting => (
 						spinner,
-						BRAND_CYAN,
+						FLAME,
 						"spawning stdio server & discovering tools…".to_string(),
 						Some(format_duration(elapsed)),
 					),
@@ -326,7 +340,7 @@ impl BootState {
 					format!("{} of {}", human_size(slot.done), human_size(slot.total));
 				let percent = Some(format!("{}%", fetch_percent(slot.done, slot.total)));
 				let spans = clipped_to_width(
-					status_item_spans(spinner, BRAND_CYAN, &name, &detail, percent),
+					status_item_spans(spinner, FLAME, &name, &detail, percent),
 					max_w,
 				);
 				lines.push(Line::from(spans));
@@ -364,7 +378,7 @@ impl BootState {
 				.fg(if state_label == "ready" {
 					ACCENT_OK
 				} else {
-					BRAND_CYAN
+					FLAME
 				})
 				.add_modifier(Modifier::BOLD),
 		));
@@ -375,6 +389,29 @@ impl BootState {
 			line.spans.insert(0, Span::raw(margin.clone()));
 		}
 		lines
+	}
+
+	/// The factory over the wordmark: the works on a rule as wide as the wordmark, working while
+	/// the agent loads and shipping what it made once the agent is ready.
+	fn plant_lines(&self, width: usize, tick: usize) -> Vec<Line<'static>> {
+		let mood = if self.agent_ready {
+			Mood::Pleased
+		} else {
+			Mood::Working
+		};
+		let sprite = self.mascot.frame(mood, tick);
+		let rule = Mascot::rule(width.saturating_sub(usize::from(COLS)));
+		sprite
+			.iter()
+			.enumerate()
+			.map(|(row, cells)| {
+				let mut spans = line_of_cells(cells).spans;
+				if row + 1 == sprite.len() {
+					spans.extend(line_of_cells(&rule).spans);
+				}
+				Line::from(spans)
+			})
+			.collect()
 	}
 
 	/// A few plain rows for a viewport too small to hold the wordmark.
@@ -397,7 +434,7 @@ impl BootState {
 			Span::styled(
 				format!("{icon} "),
 				Style::default()
-					.fg(if finished { ACCENT_OK } else { BRAND_CYAN })
+					.fg(if finished { ACCENT_OK } else { FLAME })
 					.add_modifier(Modifier::BOLD),
 			),
 			Span::styled(
@@ -437,6 +474,22 @@ impl BootState {
 	}
 }
 
+/// One row of cells as a line, so a sprite can stand in a block of text.
+fn line_of_cells(cells: &[Cell]) -> Line<'static> {
+	Line::from(
+		cells
+			.iter()
+			.map(|cell| {
+				let mut style = Style::default().fg(cell.fg);
+				if cell.bg != Color::Reset {
+					style = style.bg(cell.bg);
+				}
+				Span::styled(cell.symbol().to_string(), style)
+			})
+			.collect::<Vec<_>>(),
+	)
+}
+
 /// One row of the wordmark at time `t`, as runs of equally styled glyphs.
 fn wordmark_line(
 	row: usize,
@@ -473,7 +526,7 @@ fn splash_cell(
 	tick: usize,
 ) -> (String, Style) {
 	let bright = Style::default().fg(TEXT_BRIGHT);
-	let accent = Style::default().fg(BRAND_CYAN);
+	let accent = Style::default().fg(FLAME);
 	let x = col as f32;
 	let cols = WORDMARK_WIDTH as f32;
 	if glyph == ' ' && t >= SWEEP {

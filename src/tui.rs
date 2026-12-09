@@ -3,7 +3,7 @@
 //! The screen is a scrolling transcript with the input box pinned under it:
 //!
 //! ```text
-//! ┌ header (the refinery on a rule at the top-left of the window)
+//! ┌ header (the factory on a rule at the top-left of the window)
 //! │ transcript tail (the newest buffered rows; older rows live in the terminal's scrollback)
 //! │ live region (streaming text, tool activity, palette — only while something is happening)
 //! │ deck (what the agent is doing; as many rows as it has lines)
@@ -21,7 +21,7 @@
 //! - [`first_run`]: The screen that asks what to fetch when there is no model on this machine yet.
 //! - [`game`]: What a wargame draws: the moves table, the ruling ask, and a game's open and close.
 //! - [`layout`]: Pure geometry for one frame: the row budgets and bottom-anchored layout.
-//! - [`mascot`]: The refinery on the top rule, which reacts to the agent.
+//! - [`mascot`]: The factory on the top rule, which reacts to the agent.
 //! - [`render`]: Live region previews, Markdown conversion, and JSON/tool syntax highlighting.
 //! - [`scrollback`]: Transcript formatters (`commit_*`).
 //! - [`state`]: Shared UI snapshots, verbosity modes, and spinner/duration helpers.
@@ -75,12 +75,12 @@ use tokio::sync::mpsc;
 
 use crate::Result;
 
-const DEFAULT_VIEWPORT_HEIGHT: u16 = 23;
+const DEFAULT_VIEWPORT_HEIGHT: u16 = 27;
 const INSERT_CHUNK_MAX_ROWS: u16 = 8;
 
-/// Rows the window always gives up when idle: the header's three, the deck's two, two borders,
+/// Rows the window always gives up when idle: the header's seven, the deck's two, two borders,
 /// one text row, and one status row.
-const CHROME_ROWS: u16 = 9;
+const CHROME_ROWS: u16 = 13;
 /// How long the accent takes to cross the input box border once a turn lands.
 const SWEEP: Duration = Duration::from_millis(450);
 const SWEEP_CELLS: u16 = 6;
@@ -191,7 +191,7 @@ impl InlineTui {
 		self.tick = self.tick.wrapping_add(1);
 	}
 
-	/// Whether an idle frame is due. The refinery moves slowly, so one frame in three is enough; a
+	/// Whether an idle frame is due. The factory moves slowly, so one frame in three is enough; a
 	/// border sweep is faster and takes them all.
 	pub fn idle_frame_due(&mut self) -> bool {
 		self.idle_ticks = self.idle_ticks.wrapping_add(1);

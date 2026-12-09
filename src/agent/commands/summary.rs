@@ -14,7 +14,7 @@ use crate::{
 	Result,
 	tui::{
 		InlineTui,
-		theme::{ACCENT_OK, BRAND_CYAN, BRAND_VIOLET, TEXT_BRIGHT},
+		theme::{ACCENT_OK, BRAND_VIOLET, FLAME, TEXT_BRIGHT},
 	},
 };
 
@@ -99,7 +99,7 @@ fn summarize_messages(messages: &[Message]) -> Vec<Line<'static>> {
 						)
 					} else {
 						let text = summarize_user_content(content);
-						("user", BRAND_CYAN, preview_single_line(&text, 80))
+						("user", FLAME, preview_single_line(&text, 80))
 					}
 				}
 				Message::Assistant(asst) => {

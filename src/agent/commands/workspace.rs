@@ -9,7 +9,7 @@ use super::{CommandCtx, SlashOutcome};
 use crate::tui::cards::{body, dim};
 use crate::{
 	Result,
-	tui::theme::{ACCENT_OK, ACCENT_WARN, BRAND_CYAN, TEXT_MUTED},
+	tui::theme::{ACCENT_OK, ACCENT_WARN, FLAME, TEXT_MUTED},
 };
 
 /// `/clear`: drop the conversation, leaving the workspace as it is.
@@ -50,7 +50,7 @@ pub(super) async fn handle_diff_command(
 					} else if l.starts_with('-') && !l.starts_with("---") {
 						Style::default().fg(ACCENT_WARN)
 					} else if l.starts_with("@@") {
-						Style::default().fg(BRAND_CYAN)
+						Style::default().fg(FLAME)
 					} else {
 						Style::default().fg(TEXT_MUTED)
 					};

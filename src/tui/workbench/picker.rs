@@ -6,7 +6,7 @@ use ratatui::{
 	text::{Line, Span},
 };
 
-use crate::tui::theme::{ACCENT_WARN, BRAND_CYAN, TEXT_DIM, TEXT_MUTED, format_tokens};
+use crate::tui::theme::{ACCENT_WARN, FLAME, TEXT_DIM, TEXT_MUTED, format_tokens};
 
 use super::lines::{exact_width, truncate};
 use super::{TITLE_MAX_CHARS, Workbench};
@@ -55,7 +55,7 @@ pub fn build_picker_lines(wb: &Workbench, width: u16) -> Vec<Line<'static>> {
 	}
 	let dim = Style::default().fg(TEXT_DIM);
 	let muted = Style::default().fg(TEXT_MUTED);
-	let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
+	let accent = Style::default().fg(FLAME).add_modifier(Modifier::BOLD);
 	let waiting_style = Style::default()
 		.fg(ACCENT_WARN)
 		.add_modifier(Modifier::BOLD);

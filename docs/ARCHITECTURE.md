@@ -95,12 +95,12 @@ src/                            # the application (`refinery`): the agent, the t
 │   ├── chrome.rs + chrome/     # Input box borders, queued-prompt rows, the one status line, the tab rule
 │   ├── composer.rs + composer/  # Modal Vim (`Insert`/`Normal`/`Command`) + Readline multiline editor
 │   ├── deck.rs                 # The status deck over the input box: what the agent is doing, how far a download has got, and the context gauge
-│   ├── mascot.rs               # The refinery on the window's top rule: a half-block sprite, its firebox the status light
+│   ├── mascot.rs               # The factory on the window's top rule: a half-block sprite of the works, its door the status light
 │   ├── render.rs + render/     # Live region rows, Markdown, JSON/`LINE#HASH` formatters, & cell row wrapping
 │   ├── scrollback.rs           # Transcript blocks (`commit_*`): prompt, tool call, result, note, footer
 │   ├── game.rs                 # A wargame in the transcript: the turn's table, the ask for a ruling, the lines that open and close a game
 │   ├── state.rs                # `Verbosity`, `TurnUiState`, and `StatusSnapshot` models
-│   ├── theme.rs                # One-accent slate palette, 1/8th-block bars, & the Markdown style sheet
+│   ├── theme.rs                # One-accent palette, the factory's own colours, 1/8th-block bars, & the Markdown style sheet
 │   ├── layout.rs               # Pure geometry for one frame of the inline viewport
 │   └── workbench/ + workbench.rs  # Tabs, command palette, ops drawer & per-tab transcript buffers
 └── wargame.rs + wargame/       # The matrix game: `scenario.rs`, `briefing.rs`, `engine/` (the state machine, the ruling parser, a side's run, the white cell, the after-action leaf), `tabs.rs`, `tools.rs`, `log.rs`, `cli.rs`

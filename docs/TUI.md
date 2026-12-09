@@ -4,7 +4,7 @@ The inline viewport is a **scrolling transcript** with no frame around it: tool 
 
 ![A turn in progress: tool calls with their results, Markdown as it streams, and the deck](../assets/turn.png)
 
-The only chrome is a rounded **input box**, one **status line** beneath it, and, on a rule at the top-left of the window, a small **refinery**: a column with a firebox, a stack, a tank and a yard. The deck over the box says what is going on: a refinery verb while the model thinks (`distilling · 2.2s · step 2/300`), the running tool and how long it has taken (`grep · 1.1s`), how many subagents are out, the countdown when a rate limit backs off, the keys that apply when idle, and a gauge of how full the context is. It is drawn in the TUI's own slate, and its firebox is the status light: dark when idle, breathing cyan while the agent thinks, quick while it works. While it works the stack puffs smoke and the yard turns out drums, faster while subagents are out; a finished turn ships green ones, and an error lights the flare on the stack. On a terminal too small for the deck, the same lines move into the status line.
+The only chrome is a rounded **input box**, one **status line** beneath it, and, on a rule at the top-left of the window, the **factory**: a brick works under a sawtooth roof, a tall stack beside it and a yard in front, drawn in flat 8-bit blocks. The deck over the box says what is going on: a refinery verb while the model thinks (`distilling · 2.2s · step 2/300`), the running tool and how long it has taken (`grep · 1.1s`), how many subagents are out, the countdown when a rate limit backs off, the keys that apply when idle, and a gauge of how full the context is. Its two windows are its eyes and its door is its mouth, and the door is the status light: dark when idle, breathing flame while the agent thinks, quick while it works. While it works the stack puffs smoke and the yard turns out crates, faster while subagents are out; a finished turn ships green ones, and an error lights the flare on the stack. On a terminal too small for the deck, the same lines move into the status line.
 
 While a turn runs, a live region grows above the input box: streaming text, tool activity, and a per-subagent table during a fan-out. The status line carries the session facts on the right: verbosity, the model, tokens, and spend.
 
@@ -112,11 +112,11 @@ the scope of the tab that started it, even when other tabs have turns running. A
 finishes leaves a line named by its role, `subagent #7 (cyber) done in 12.3s`, with a check
 mark and the summary beside it.
 
-With more than one tab open, the tabs stand on the refinery's rule at the top of the window, each
+With more than one tab open, the tabs stand on the rule at the top of the window, each
 with its number and name: `▶` while a turn runs, a prompt is queued or a call waits in it for
 your answer, `+3` once three turns have finished there since you looked, and `•` for an unsent
 draft. The active tab is the bright one, on a piece of the
-rule that is cyan. On a terminal too small for the rule, the status line counts the tabs
+rule that is lit in the accent. On a terminal too small for the rule, the status line counts the tabs
 instead (`2/3 tabs ▶`). When they do not all fit, the ones farthest from the active tab are
 left out and an ellipsis stands for them.
 

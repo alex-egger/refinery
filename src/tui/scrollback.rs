@@ -15,7 +15,7 @@ use ratatui::{
 use serde_json::Value;
 
 use crate::Result;
-use crate::tui::cards::{accent_bold, body, dim, gold, muted, muted_bold, warn};
+use crate::tui::cards::{accent_bold, body, dim, muted, muted_bold, tool, warn};
 
 use super::{
 	InlineTui, Verbosity,
@@ -26,7 +26,7 @@ use super::{
 	},
 	state::{COMPACT_TOOL_MAX_LINES, VERBOSE_TOOL_MAX_LINES, format_duration},
 	theme::{
-		ACCENT_ERR, BORDER_DIM, BRAND_CYAN, TEXT_BRIGHT, TEXT_DIM, THINK_VIOLET, format_tokens,
+		ACCENT_ERR, BORDER_DIM, FLAME, TEXT_BRIGHT, TEXT_DIM, THINK_VIOLET, format_tokens,
 	},
 };
 
@@ -134,7 +134,7 @@ impl InlineTui {
 			let (gutter, style) = if idx == 0 {
 				(
 					"❯ ",
-					Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
+					Style::default().fg(FLAME).add_modifier(Modifier::BOLD),
 				)
 			} else {
 				("  ", Style::default())
@@ -175,7 +175,7 @@ impl InlineTui {
 	) -> Result<()> {
 		let width = self.term_width();
 		let mut header = vec![
-			gold("● "),
+			tool("● "),
 			Span::styled(
 				name.to_string(),
 				Style::default()

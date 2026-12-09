@@ -10,7 +10,7 @@ use ratatui::{
 use crate::tui::cards::{accent, body, body_bold, muted, warn};
 use crate::{
 	memory::{RulingWord, StoredMove},
-	tui::theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BRAND_CYAN, TEXT_MUTED},
+	tui::theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN, FLAME, TEXT_MUTED},
 	wargame::engine::Spend,
 };
 
@@ -195,7 +195,7 @@ pub(crate) fn ruling_taken_line(
 		reason
 	};
 	Line::from(vec![
-		Span::styled(format!("#{move_id} "), Style::default().fg(BRAND_CYAN)),
+		Span::styled(format!("#{move_id} "), Style::default().fg(FLAME)),
 		Span::styled(format!("{label} "), style),
 		Span::styled(
 			format!("— {said} · {tail}"),

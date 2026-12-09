@@ -8,13 +8,13 @@ use ratatui::{
 
 use crate::tui::cards::{accent, dim};
 use crate::tui::{
-	theme::{BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_MUTED},
+	theme::{FLAME, TEXT_BODY, TEXT_BRIGHT, TEXT_MUTED},
 	workbench::Tab,
 };
 
 use super::status::clip_spans_to_width;
 
-/// The tabs on the refinery's rule: one row of labels, each a tab's number and name and what is going on
+/// The tabs on the header's rule: one row of labels, each a tab's number and name and what is going on
 /// in it, and the piece of the rule under the active one, lit.
 pub(crate) struct TabLine {
 	/// The labels, one row, no wider than the room there is for them.
@@ -128,7 +128,7 @@ fn tab_window(widths: &[usize], active: usize, width: usize) -> (usize, usize) {
 /// A piece of the rule under the active tab, lit.
 fn lit_rule_cell() -> Cell {
 	let mut cell = Cell::new("─");
-	cell.set_fg(BRAND_CYAN);
+	cell.set_fg(FLAME);
 	cell
 }
 

@@ -1,4 +1,4 @@
-//! The top of the window: the refinery's mascot at the left, its rule running to the edge,
+//! The top of the window: the factory at the left, its rule running to the edge,
 //! and the tabs standing on that rule with the active one lit.
 
 use ratatui::{buffer::Cell, layout::Rect};

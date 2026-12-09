@@ -25,7 +25,7 @@ fn tab_line_shows_every_tab_and_lights_the_active_one() {
 	);
 	assert_eq!((line.lit_at, line.lit.len()), (0, "1 main".len()));
 	assert_eq!(line.lit[0].symbol(), "─");
-	assert_eq!(line.lit[0].fg, BRAND_CYAN);
+	assert_eq!(line.lit[0].fg, FLAME);
 
 	// Arriving on a tab reads it, and the draft there is the one being typed.
 	wb.select(third);

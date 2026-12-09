@@ -5,7 +5,7 @@ use ratatui::{
 	text::{Line, Span},
 };
 
-use crate::tui::theme::{BRAND_CYAN, TEXT_DIM, TEXT_MUTED};
+use crate::tui::theme::{FLAME, TEXT_DIM, TEXT_MUTED};
 
 use super::command::{PaletteCommand, palette_command};
 use super::lines::{exact_width, truncate};
@@ -76,7 +76,7 @@ pub fn build_palette_lines(palette: &PaletteState, width: u16) -> Vec<Line<'stat
 	}
 	let dim = Style::default().fg(TEXT_DIM);
 	let muted = Style::default().fg(TEXT_MUTED);
-	let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
+	let accent = Style::default().fg(FLAME).add_modifier(Modifier::BOLD);
 	let matches = palette.matches();
 	let mut lines = Vec::with_capacity(matches.len().min(8) + 2);
 	lines.push(exact_width(

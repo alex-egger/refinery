@@ -50,8 +50,8 @@ fn aloft(mood: Mood, been: f32) -> Vec<(usize, usize)> {
 		.collect()
 }
 
-/// How many moments show a drum of a colour in the yard, after `been` seconds in a mood.
-fn drums_in_the_yard(mascot: &Mascot, mood: Mood, colour: Color, been: f32) -> bool {
+/// How many moments show a crate of a colour in the yard, after `been` seconds in a mood.
+fn crates_in_the_yard(mascot: &Mascot, mood: Mood, colour: Color, been: f32) -> bool {
 	let (plant, feet) = mascot.pixels(mood, 0, been);
 	(YARD..usize::from(COLS))
 		.any(|x| pixel(&plant, x, PLANT.len() - 1) == Some(colour) && feet[x] == Some(colour))
@@ -102,7 +102,7 @@ fn the_plant_stands_in_the_rule_and_it_shows_between_its_bases() {
 fn the_plant_is_still_and_dark_while_idle() {
 	let mascot = Mascot::new();
 	// Nothing in the accent, and nothing that moves: every idle frame is the first one.
-	assert_eq!(lit(&mascot, Mood::Idle, 0, BRAND_CYAN), 0);
+	assert_eq!(lit(&mascot, Mood::Idle, 0, FLAME), 0);
 	let first = mascot.frame_at(Mood::Idle, 0, 0.0);
 	for index in 0..MOMENTS {
 		for tick in [0, 1, 5] {
@@ -119,7 +119,7 @@ fn the_plant_is_still_and_dark_while_idle() {
 		let (plant, _) = mascot.pixels(mood, 0, 4.2);
 		for (y, row) in PLANT.iter().enumerate() {
 			for (x, key) in row.chars().enumerate() {
-				if key == 'F' {
+				if key == 'D' {
 					assert_eq!(pixel(&plant, x, y), Some(BORDER_DIM), "{mood:?}");
 				}
 			}
@@ -160,12 +160,22 @@ fn the_stack_smokes_while_the_agent_is_busy_and_not_otherwise() {
 
 #[test]
 fn a_puff_rises_and_drifts_with_the_wind() {
+	let (mouth_x, mouth_y) = STACK_MOUTH;
 	// The moment the agent starts to work, a puff sits on the mouth of the stack, with one
 	// above it.
-	assert_eq!(aloft(Mood::Working, 0.0), [(5, 1), (6, 0)]);
+	assert_eq!(
+		aloft(Mood::Working, 0.0),
+		[(mouth_x, mouth_y - 1), (mouth_x + 1, mouth_y - 2)]
+	);
 	// Then: one at the mouth's row, one above it and a column on.
-	assert_eq!(aloft(Mood::Working, 0.05), [(5, 1), (6, 0)]);
-	assert_eq!(aloft(Mood::Working, 0.05 + 0.42 / 2.0), [(6, 1), (7, 0)]);
+	assert_eq!(
+		aloft(Mood::Working, 0.05),
+		[(mouth_x, mouth_y - 1), (mouth_x + 1, mouth_y - 2)]
+	);
+	assert_eq!(
+		aloft(Mood::Working, 0.05 + 0.42 / 2.0),
+		[(mouth_x + 1, mouth_y - 1), (mouth_x + 2, mouth_y - 2)]
+	);
 }
 
 #[test]
@@ -191,17 +201,22 @@ fn every_animation_starts_when_the_plant_enters_its_mood() {
 #[test]
 fn a_full_puff_is_two_pixels_wide_and_a_wisp_is_one() {
 	let mascot = Mascot::new();
-	// While the agent works, each puff has a dimmer pixel downwind of it.
+	let (mouth_x, mouth_y) = STACK_MOUTH;
+	// While the agent works, each puff is two pixels of one colour with a dimmer one downwind.
 	let (plant, _) = mascot.pixels(Mood::Working, 0, 0.05);
-	for (x, y) in [(5, 1), (6, 0)] {
+	for (x, y) in [(mouth_x, mouth_y - 1), (mouth_x + 1, mouth_y - 2)] {
 		let head = pixel(&plant, x, y).expect("the puff");
-		let beside = pixel(&plant, x + 1, y).expect("the puff leans with the wind");
+		assert_eq!(pixel(&plant, x + 1, y), Some(head), "the puff is two wide");
+		let beside = pixel(&plant, x + 2, y).expect("the puff leans with the wind");
 		assert_ne!(head, beside);
 	}
 	// While it thinks, a wisp is a single pixel.
 	let (plant, _) = mascot.pixels(Mood::Thinking, 0, 0.0);
-	assert_eq!(pixel(&plant, 5, 1), Some(mix(TEXT_BODY, BORDER_DIM, 0.45)));
-	assert_eq!(pixel(&plant, 6, 1), None);
+	assert_eq!(
+		pixel(&plant, mouth_x, mouth_y - 1),
+		Some(mix(TEXT_BRIGHT, BORDER_DIM, 0.45))
+	);
+	assert_eq!(pixel(&plant, mouth_x + 1, mouth_y - 1), None);
 }
 
 #[test]
@@ -211,42 +226,37 @@ fn product_leaves_the_yard_only_while_the_agent_works() {
 		assert!(
 			!(0..MOMENTS).any(|index| {
 				let been = moment(index);
-				drums_in_the_yard(&mascot, mood, BRAND_CYAN, been)
-					|| drums_in_the_yard(&mascot, mood, ACCENT_OK, been)
+				crates_in_the_yard(&mascot, mood, FLAME, been)
+					|| crates_in_the_yard(&mascot, mood, ACCENT_OK, been)
 			}),
 			"{mood:?}"
 		);
 	}
 	for mood in [Mood::Working, Mood::Watching] {
 		assert!(
-			(0..MOMENTS).any(|index| drums_in_the_yard(
-				&mascot,
-				mood,
-				BRAND_CYAN,
-				moment(index)
-			)),
+			(0..MOMENTS).any(|index| crates_in_the_yard(&mascot, mood, FLAME, moment(index))),
 			"{mood:?}"
 		);
 	}
 	// A finished turn ships what the yard holds in the colour of a thing done, and the yard
 	// is empty again by the time the reaction ends.
-	assert!(drums_in_the_yard(&mascot, Mood::Pleased, ACCENT_OK, 0.25));
-	assert!(!drums_in_the_yard(&mascot, Mood::Pleased, ACCENT_OK, 0.9));
+	assert!(crates_in_the_yard(&mascot, Mood::Pleased, ACCENT_OK, 0.25));
+	assert!(!crates_in_the_yard(&mascot, Mood::Pleased, ACCENT_OK, 0.9));
 }
 
 #[test]
-fn a_drum_rolls_to_the_edge_and_is_gone() {
-	let drums_at = |been: f32| {
-		drums(Mood::Working, been)
+fn a_crate_rolls_to_the_edge_and_is_gone() {
+	let crates_at = |been: f32| {
+		crates(Mood::Working, been)
 			.iter()
 			.map(|(x, _)| *x)
 			.collect::<Vec<_>>()
 	};
-	// The moment the agent starts to work, a drum stands at the mouth of the yard.
-	assert_eq!(drums_at(0.0), [YARD]);
-	assert_eq!(drums_at(0.01 + 0.14 * 3.0), [YARD + 3]);
+	// The moment the agent starts to work, a crate stands at the mouth of the yard.
+	assert_eq!(crates_at(0.0), [YARD]);
+	assert_eq!(crates_at(0.01 + 0.13 * 3.0), [YARD + 3]);
 	// Off the edge, and before the next one has left.
-	assert!(drums_at(0.01 + 0.14 * 6.0).is_empty());
+	assert!(crates_at(0.01 + 0.13 * 6.0).is_empty());
 }
 
 #[test]

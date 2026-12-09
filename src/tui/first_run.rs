@@ -12,7 +12,7 @@ use ratatui::{
 
 use super::{
 	boot::{clipped_to_width, human_size},
-	theme::{ACCENT_OK, BRAND_CYAN, TEXT_BODY, TEXT_DIM},
+	theme::{ACCENT_OK, FLAME, TEXT_BODY, TEXT_DIM},
 };
 use crate::tui::cards::{bright, dim, muted};
 
@@ -197,7 +197,7 @@ impl FirstRun {
 			("○", TEXT_DIM)
 		};
 		let title_color = if index == self.cursor {
-			BRAND_CYAN
+			FLAME
 		} else {
 			TEXT_BODY
 		};
@@ -230,7 +230,7 @@ impl FirstRun {
 				("○", TEXT_DIM)
 			};
 			let title_color = if index == self.cursor {
-				BRAND_CYAN
+				FLAME
 			} else {
 				TEXT_BODY
 			};

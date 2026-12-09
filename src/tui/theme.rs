@@ -1,15 +1,16 @@
 //! Palette and typography for the terminal UI.
 //!
-//! A handful of hues, each with one job, over a slate neutral scale:
+//! A handful of hues, each with one job, over a steel neutral scale:
 //!
-//! - [`BRAND_CYAN`] is the accent: the prompt marker, live activity, selection.
-//! - [`TOOL_GOLD`] marks the agent's actions, the tool calls it makes.
+//! - [`FLAME`] is the accent: the prompt marker, live activity, selection, inline code.
+//! - [`TOOL_STEEL`] marks the agent's actions, the tool calls it makes.
 //! - [`THINK_VIOLET`] is reasoning.
 //! - [`ACCENT_OK`] is success, [`ACCENT_WARN`] is caution (and vim Normal mode), and
 //!   [`ACCENT_ERR`] is failure.
 //! - [`BRAND_VIOLET`] marks `:command` mode and nothing else.
 //!
-//! Nothing here sets a background, so the user's terminal theme shows through.
+//! Nothing here sets a background, so the user's terminal theme shows through. Every colour is
+//! tuned for a dark terminal: the brightest neutrals would vanish on a light one.
 
 use ratatui::{
 	style::{Color, Modifier, Style},
@@ -22,30 +23,52 @@ use crate::tui::cards::border;
 
 // ── Accent and semantic colours ──────────────────────────────────────────────
 
-pub(crate) const BRAND_CYAN: Color = Color::Rgb(56, 189, 248); // #38bdf8
-pub(crate) const ACCENT_OK: Color = Color::Rgb(52, 211, 153); // #34d399
-pub(crate) const TOOL_GOLD: Color = Color::Rgb(251, 191, 36); // #fbbf24
-pub(crate) const ACCENT_WARN: Color = Color::Rgb(251, 146, 60); // #fb923c
-pub(crate) const ACCENT_ERR: Color = Color::Rgb(248, 113, 113); // #f87171
-pub(crate) const BRAND_VIOLET: Color = Color::Rgb(192, 132, 252); // #c084fc
-pub(crate) const THINK_VIOLET: Color = Color::Rgb(167, 139, 250); // #a78bfa
+/// The accent: a refinery flame. Warm, so it stands apart from the steel it sits on.
+pub(crate) const FLAME: Color = Color::Rgb(255, 158, 66); // #ff9e42
+pub(crate) const ACCENT_OK: Color = Color::Rgb(74, 222, 128); // #4ade80
+/// The agent's actions: the cool counterweight to the accent, so a tool call never reads as
+/// live activity.
+pub(crate) const TOOL_STEEL: Color = Color::Rgb(114, 198, 234); // #72c6ea
+/// Caution. A lemon yellow, kept clear of the accent's orange.
+pub(crate) const ACCENT_WARN: Color = Color::Rgb(247, 220, 104); // #f7dc68
+pub(crate) const ACCENT_ERR: Color = Color::Rgb(255, 107, 107); // #ff6b6b
+pub(crate) const BRAND_VIOLET: Color = Color::Rgb(196, 141, 255); // #c48dff
+pub(crate) const THINK_VIOLET: Color = Color::Rgb(168, 150, 244); // #a896f4
 
 // ── Neutral hierarchy ────────────────────────────────────────────────────────
 
-pub(crate) const TEXT_BRIGHT: Color = Color::Rgb(248, 250, 252); // #f8fafc
-pub(crate) const TEXT_BODY: Color = Color::Rgb(226, 232, 240); // #e2e8f0
-pub(crate) const TEXT_MUTED: Color = Color::Rgb(165, 180, 200); // #a5b4c8
-pub(crate) const TEXT_DIM: Color = Color::Rgb(122, 140, 162); // #7a8ca2
-pub(crate) const BORDER_DIM: Color = Color::Rgb(58, 74, 98); // #3a4a62
-pub(crate) const DRAWER_BORDER: Color = Color::Rgb(84, 100, 122); // #54647a
+pub(crate) const TEXT_BRIGHT: Color = Color::Rgb(244, 246, 249); // #f4f6f9
+pub(crate) const TEXT_BODY: Color = Color::Rgb(217, 223, 231); // #d9dfe7
+pub(crate) const TEXT_MUTED: Color = Color::Rgb(160, 174, 192); // #a0aec0
+pub(crate) const TEXT_DIM: Color = Color::Rgb(124, 139, 158); // #7c8b9e
+pub(crate) const BORDER_DIM: Color = Color::Rgb(62, 76, 94); // #3e4c5e
+pub(crate) const DRAWER_BORDER: Color = Color::Rgb(92, 108, 129); // #5c6c81
+
+// ── The factory's own colours ────────────────────────────────────────────────
+
+/// Brick the light catches: the left edge of the works.
+pub(crate) const BRICK_EDGE: Color = Color::Rgb(238, 142, 100); // #ee8e64
+/// Brick.
+pub(crate) const BRICK: Color = Color::Rgb(208, 100, 68); // #d06444
+/// Brick in shade: the right edge, and the course the works stand on.
+pub(crate) const BRICK_SHADE: Color = Color::Rgb(148, 64, 46); // #94402e
+/// The sawtooth roof, and the rim of the stack.
+pub(crate) const ROOF: Color = Color::Rgb(138, 156, 182); // #8a9cb6
+pub(crate) const ROOF_SHADE: Color = Color::Rgb(93, 110, 135); // #5d6e87
+/// The stack: pale, with a red band.
+pub(crate) const STACK: Color = Color::Rgb(208, 216, 226); // #d0d8e2
+pub(crate) const STACK_SHADE: Color = Color::Rgb(144, 156, 172); // #909cac
+pub(crate) const STACK_BAND: Color = Color::Rgb(214, 74, 60); // #d64a3c
+/// A lit window.
+pub(crate) const WINDOW: Color = Color::Rgb(255, 214, 102); // #ffd666
 
 const EIGHTH_BLOCKS: [char; 8] = [' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉'];
 
-/// The hue a class of tool asks in: the accent for reading, caution for changing files, failure
-/// for anything that runs, and plain bright text for reaching the network.
+/// The hue a class of tool asks in: the agent's own hue for reading, caution for changing files,
+/// failure for anything that runs, and plain bright text for reaching the network.
 pub(crate) fn class_color(class: PermissionClass) -> Color {
 	match class {
-		PermissionClass::Read => BRAND_CYAN,
+		PermissionClass::Read => TOOL_STEEL,
 		PermissionClass::Write => ACCENT_WARN,
 		PermissionClass::Run => ACCENT_ERR,
 		PermissionClass::Network => TEXT_BRIGHT,
@@ -67,13 +90,11 @@ impl StyleSheet for MarkdownStyles {
 	}
 
 	fn code(&self) -> Style {
-		Style::new().fg(BRAND_CYAN)
+		Style::new().fg(FLAME)
 	}
 
 	fn link(&self) -> Style {
-		Style::new()
-			.fg(BRAND_CYAN)
-			.add_modifier(Modifier::UNDERLINED)
+		Style::new().fg(FLAME).add_modifier(Modifier::UNDERLINED)
 	}
 
 	fn blockquote(&self) -> Style {
@@ -125,7 +146,7 @@ impl StyleSheet for MarkdownStyles {
 
 /// Render a solid 1/8th-cell progress bar of exact terminal column `width`.
 pub(crate) fn smooth_progress_bar(width: usize, progress: f32) -> Vec<Span<'static>> {
-	smooth_progress_bar_tinted(width, progress, BRAND_CYAN)
+	smooth_progress_bar_tinted(width, progress, FLAME)
 }
 
 /// [`smooth_progress_bar`] with the fill in `color`.
