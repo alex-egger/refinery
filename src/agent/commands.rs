@@ -15,6 +15,7 @@ use crate::agent::mode::Mode;
 mod ach;
 mod audit;
 mod budget;
+pub(crate) mod chain;
 mod checkpoint;
 mod compaction;
 mod decide;
@@ -97,6 +98,14 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Redteam(arg) => done(redteam::handle_redteam_command(ctx.tui, arg)),
 		ParsedCommand::Decide(arg) => done(decide::handle_decide_command(ctx.tui, arg).await),
 		ParsedCommand::Audit(arg) => done(audit::handle_audit_command(ctx.tui, arg).await),
+		ParsedCommand::KillChain(arg) => done(
+			chain::handle_chain_command(ctx.tui, chain::Chain::Kill, arg, ctx.current_model)
+				.await,
+		),
+		ParsedCommand::BuildChain(arg) => done(
+			chain::handle_chain_command(ctx.tui, chain::Chain::Build, arg, ctx.current_model)
+				.await,
+		),
 		ParsedCommand::Wargame(arg) => {
 			done(wargame::handle_wargame_command(ctx.tui, arg).await)
 		}

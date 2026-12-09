@@ -88,6 +88,9 @@ fn try_handle_workbench_command(
 			sessions.remove(index);
 		}
 		tui.remove_output_session(target);
+		// A closed tab's analyst session goes with it, so a tab that later takes the id is not
+		// born talking to an analyst.
+		super::commands::chain::leave(target);
 	}
 
 	sync_workbench_sessions(tui, sessions, inherited_verbosity);
