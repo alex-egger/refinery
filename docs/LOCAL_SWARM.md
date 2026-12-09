@@ -25,24 +25,25 @@ Two things matter more than the model's size:
   notes, then writes a move. A 3–8B instruct model at Q4 is the sane band.
 
 The models on this machine, in `/home/seneca/python-app/models/`, and what the gate says of each,
-over three runs on the Vulkan build of llama.cpp through the router:
+over four runs on the Vulkan build of llama.cpp through the router:
 
 | Model | Size | Turn 1 | Long table |
 |---|---|---|---|
-| `Qwen2.5-7B-Instruct-Q4_K_M.gguf` | 4.7 GB | 9 of 9 | 9 of 9 |
-| `Llama-3.1-8B-Instruct-Q4_K_M.gguf` | 4.9 GB | 9 of 9 | 7 of 7 |
-| `qwen2.5-3b-instruct-q4_k_m.gguf` | 2.0 GB | 9 of 9 | 8 of 9 — one long sample answered in prose |
-| `qwen2.5-1.5b-instruct-q4_k_m.gguf` | 1.1 GB | 6 of 6 | 1 of 4 — prose once the table is long; the one it filed was a call it wrote as text |
-| `LFM2.5-8B-A1B-Q4_K_M.gguf` | 4.9 GB | 4 of 6 | 0 of 4 — opens a call it never closes (`make_move {`) |
-| `Mistral-7B-Instruct-v0.3-Q4_K_M.gguf` | 4.4 GB | 0 of 6 | 0 of 4 — writes `make_move(...)` as text |
+| `Qwen2.5-7B-Instruct-Q4_K_M.gguf` | 4.7 GB | 12 of 12 | 15 of 15 — one filed from a call it wrote as text |
+| `Llama-3.1-8B-Instruct-Q4_K_M.gguf` | 4.9 GB | 12 of 12 | 13 of 13 |
+| `qwen2.5-3b-instruct-q4_k_m.gguf` | 2.0 GB | 12 of 12 | 13 of 15 — answers in prose on the odd long table |
+| `qwen2.5-1.5b-instruct-q4_k_m.gguf` | 1.1 GB | 7 of 9 | 1 of 7 — prose once the table is long |
+| `LFM2.5-8B-A1B-Q4_K_M.gguf` | 4.9 GB | 5 of 9 | 0 of 7 — opens a call it never closes (`make_move {`) |
+| `Mistral-7B-Instruct-v0.3-Q4_K_M.gguf` | 4.4 GB | 0 of 9 | 0 of 7 — writes `make_move(...)` as text |
 
-Play on the 7B or the 8B: they filed a move in every sample at both lengths, and every one of them
-by calling the tool. The 3b is close — every turn-1 sample, and one long sample in nine answered in
-prose — so a long game on it will lose the odd turn; give it more long samples
-(`REFINERY_LOCAL_SMOKE_LONG_SAMPLES=6`) before trusting it at length. The rest are kept only as
-evidence: each looks like a tool-calling model and is not one, and a game on them runs with empty
-turns. A small model that passes once can fail the next time — the 1.5b and LFM both have — so run
-the gate again whenever the server build or the template changes.
+Play on the 7B or the 8B: they filed a move in every sample of every run, at both lengths — the 8B
+by calling the tool every time, the 7B with one of its fifteen long-table calls written as text and
+filed all the same. The 3b is out of the play set: it passes turn 1 every time and misses the odd
+long table, and one missed sample fails a gate run, so a long game on it loses turns. The rest are
+kept only as evidence: each looks like a tool-calling model and is not one, and a game on them runs
+with empty turns. A model that passes once can fail the next time — the 1.5b and LFM both have —
+so run the gate again whenever the server build or the template changes, and before a game uses a
+model the gate has not seen.
 
 ## Start a server
 
@@ -50,7 +51,7 @@ the gate again whenever the server build or the template changes.
 
 ```bash
 llama-server \
-  -m /home/seneca/python-app/models/qwen2.5-3b-instruct-q4_k_m.gguf \
+  -m /home/seneca/python-app/models/Qwen2.5-7B-Instruct-Q4_K_M.gguf \
   --host 127.0.0.1 --port 8080 \
   -c 32768 --kv-unified-per-slot 8192 \
   -np 4 -cb \
@@ -153,7 +154,7 @@ personal = "local"                     # a key is required in the file; a bare s
 provider = "compatible"
 or_url = "http://127.0.0.1:8080/v1"    # the server's /v1
 route = "chat"                         # the default for an address on this machine; named anyway
-model = "/home/seneca/python-app/models/qwen2.5-3b-instruct-q4_k_m.gguf"   # an id as GET /v1/models lists it; mistral.rs takes "default"
+model = "/home/seneca/python-app/models/Qwen2.5-7B-Instruct-Q4_K_M.gguf"   # an id as GET /v1/models lists it; mistral.rs takes "default"
 
 [wargame]
 max_tokens = 250000                    # a local server prices nothing, so tokens are the cap
@@ -198,6 +199,13 @@ leaves the long table out. Run it for every new model, and for a model already o
 the server build or the template changes: this is the check that keeps a side from silently never
 moving.
 
+A game asks the same question at its own start. Before the first turn it runs one side's leaf on
+every model the game will use — each side's own, and the environment's for the white cell and the
+after-action — and refuses to start on one that files no move. The gate is still what you run on
+a model before you use it, and at length; the probe is what keeps a game off a model nobody
+gated. Against a server, `cargo test a_game_on_a_server_of_your_own_probes_its_models --
+--ignored --nocapture` runs the probe alone.
+
 ## The smoke test
 
 `cargo test` never runs this one: it needs a server, so it is ignored.
@@ -205,7 +213,7 @@ moving.
 ```bash
 # The model id is what `curl .../v1/models` prints; this build names a model by its path.
 REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
-REFINERY_LOCAL_SMOKE_MODEL=/home/seneca/python-app/models/qwen2.5-3b-instruct-q4_k_m.gguf \
+REFINERY_LOCAL_SMOKE_MODEL=/home/seneca/python-app/models/Qwen2.5-7B-Instruct-Q4_K_M.gguf \
   cargo test a_game_on_a_server_of_your_own_plays_out -- --ignored --nocapture
 ```
 
@@ -251,6 +259,7 @@ on another's database. The file is removed when the game closes.
 
 | What you see | What it is |
 |---|---|
+| The game will not start: `` `x` filed no move `` | The start probe found a model that does not call the harness's tool. Run the gate on it; a model the gate fails is not for games. |
 | Every side "did not move this turn" | Tool calling is off (`--jinja` on llama.cpp, a tool-capable template on mistral.rs), or the model is too small to call a tool. Run the gate. |
 | A side's note reads `make_move(` or opens a JSON block it never closes | The model is writing its move as text instead of calling the tool, and not as a whole `{"name": "make_move", "arguments": {…}}` call — that one is filed as the move. It is not a tool-calling model for this schema, whatever its template says. Run the gate. |
 | A 500 with `Unexpected empty grammar stack` | llama.cpp's tool grammar throws when a model starts writing a tool call as text. Same cause, and the same cure. |

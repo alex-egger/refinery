@@ -63,6 +63,14 @@ the turn's moves are in, then the next turn or `AfterAction`, then `Done`. Each 
 sides in parallel, each as a briefed run of its own: an agent built from the side's
 instructions, its scenario's method, its private brief and the turn's state.
 
+A game checks its models before its first turn. One side's leaf is run on every model the game
+will use — each side's own, and the environment's for the white cell and the after-action — and
+the game does not start unless each of them files a move. The probes are real runs, so what
+they spend is the game's own and counts against its caps. It is the question the gate asks of a
+model before it is used at all ([docs/LOCAL_SWARM.md](LOCAL_SWARM.md)), asked at the moment a
+game starts: a model that was never gated, or that has stopped calling tools since, cannot take
+a game down with it.
+
 A side has one way to end its turn: the typed tool `make_move(intent, argument, action,
 private_note?)`. Prose without a move is not a turn — the side's instructions say so — and if a
 run ends anyway with nothing filed, the turn's table says which side did not move and why. A run
