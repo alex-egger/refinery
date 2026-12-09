@@ -152,14 +152,15 @@ Automatic wave dispatch and Refinery progression are event-driven—triggered by
   - New automatic claims (`dispatch_ready_wave_automatic`) and new automatic Refinery starts (`begin_automatic_refinery`) are immediately blocked for that Convoy.
   - **Manual Refinery remains available:** operators may always invoke `/refinery <id>` (or `action: "refinery"`) directly even when a Convoy is paused.
 - **Resume behavior:**
-  - Resuming a Convoy sets its supervisor state to `running`, acquires the per-Convoy advancement lock, checks for pending Refinery candidates (when `auto_refinery` is enabled), and dispatches ready waves.
-  - Manual dispatch (`/convoy dispatch <id>` or `action: "dispatch"`) also acts as an explicit advancement/resume operation.
-- **Process-local state:**
-  - Supervisor state (`running` vs `paused`) and advancement locks are strictly **process-local in memory**.
-  - State is **not** written to `<git-common-dir>/loop/convoys.json`. There is no durable pause state, no SQL database, and no standalone daemon.
+  - Resuming a Convoy clears its durable pause flag, acquires the per-Convoy advancement lock, checks for pending Refinery candidates (when `auto_refinery` is enabled), and dispatches ready waves.
+  - Manual dispatch (`/convoy dispatch <id>` or `action: "dispatch"`) does **not** resume a paused Convoy. Pause is durable, so an operator who paused has to resume explicitly or the next dispatch silently undoes the pause.
+- **Durable pause state:**
+  - Whether a Convoy is paused is written to `<git-common-dir>/loop/convoys.json` as `paused_convoys`, so a pause survives a restart. The advancement locks stay process-local and in memory; only the pause flag is durable.
+  - The list holds at most 512 ids, the oldest dropped first. A Convoy absent from it is running.
 - **Restart recovery:**
   - On harness restart, any tasks left in `running` state are requeued to `pending` with incremented `attempt` counters, history entries, and cleared worker pointers.
-  - All Convoys start with fresh default (`running`) supervisor state in memory.
+  - A Convoy that was paused is still paused after a restart, and stays paused until `/swarm resume <id>`.
+  - A restart does **not** refund `refinery_retries`. A task that had spent its budget has still spent it, so a crash is not a free retry.
   - There is **no automatic startup scan**, no daemon, and no automatic wave dispatch or Refinery run on startup.
   - Operators must review state with `/convoy show <id>` and explicitly dispatch or resume ready work via `/convoy dispatch <id>` or `/swarm resume <id>`.
 ### Headless JSON Control Facade (`refinery swarm --headless`)
@@ -224,6 +225,13 @@ cat request.json | refinery swarm --headless -
 simultaneously running mutating tasks (exact match or directory-prefix overlap blocks the
 second task until the first leaves `running`/`ready_for_refinery`). `dispatch` defaults to
 `true`, so set it to `false` to review the DAG first.
+
+A role that can write the workspace must name non-empty `touch_paths`; a Convoy that omits
+them is rejected before it is written, so a worker cannot be handed an unbounded patch. A
+`touch_paths` entry that names a protected path is rejected the same way, and a worker inside
+a task workspace is refused a write to one. Protected paths are the harness's own guards — the
+system prompts, the refinery merge path, the workspace path policy — and a worker that edited
+them could disable the checks that bound it.
 `tasks[].role` is optional and strictly parsed at `create`: omitted/blank → `polecat`. The
 `swarm_orchestrate` schema advertises the canonical names (`research`, `polecat`, `convoy_lead`,
 `rig_lead`, and the forty specialists, `analyst` through `blue_team`) and every
@@ -257,9 +265,10 @@ until you run `/refinery <id>`.
 /refinery convoy-1 --no-prune # keep worktrees for inspection
 ```
 
-`dispatch` claims only `pending` tasks whose dependencies are `completed`/`ready_for_refinery`.
-`ready_for_refinery` counts as success for dependency gating, so a dependent can be claimed before
-its parent lands; the awaiting task continues to reserve its `touch_paths` until landing.
+`dispatch` claims only `pending` tasks whose dependencies are `completed`. A dependency that is
+merely `ready_for_refinery` does not count: its branch has not been merged, so it is not on the
+base the dependent would build from, and claiming the dependent early silently drops the
+upstream work. The awaiting task continues to reserve its `touch_paths` until landing.
 A Convoy with no claimable wave is a no-op ("No dependency-ready tasks ..."), not a retry of
 running work.
 
@@ -345,9 +354,11 @@ attempt regardless of the budget. The counter increments on rejection and bounds
 re-dispatches after a rejection**, not the initial attempt: with the default `2` a task can be
 verified up to three times (initial + two fix-up dispatches) before escalation. With
 `max_refinery_retries = 0` the single normal Refinery attempt still runs; if it is rejected, the
-task escalates with zero automatic re-dispatches. A requeue appends the rejection diagnostics to the
-task prompt, bumps `attempt`, clears stale branch/worktree/commit pointers and archives the old
-pointers in `Convoy.history`. When the budget is exhausted (including `0`) the task becomes
+task escalates with zero automatic re-dispatches. A requeue records the rejection diagnostics as structured feedback on the task, bumps `attempt`, clears stale branch/worktree/commit pointers and archives the old
+pointers in `Convoy.history`. The feedback is rendered in its own section of the worker's packet
+rather than appended to the prompt: a packet clips its instructions to 512 characters keeping the
+first 511, so an appended note was always truncated away before the worker could read it. When the
+budget is exhausted (including `0`) the task becomes
 `escalated` and an escalation is recorded with the preserved branch; automatic retries never recurse
 back into the Refinery.
 
