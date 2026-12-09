@@ -289,9 +289,9 @@ async fn a_game_that_stops_at_its_token_cap_runs_no_after_action(pool: SqlitePoo
 /// REFINERY_LOCAL_SMOKE_MODEL_BLUE, _RED and _GREEN put a side on a model of its own; naming a
 /// green one adds a third side. REFINERY_LOCAL_SMOKE_MAX_TOKENS bounds the game and
 /// REFINERY_LOCAL_SMOKE_SLUG names the log it writes.
-#[sqlx::test(migrations = "crates/memory/migrations")]
+#[tokio::test]
 #[ignore = "needs a model server on this machine: set REFINERY_LOCAL_SMOKE to its /v1 address"]
-async fn a_long_game_on_a_server_of_your_own_plays_out(pool: SqlitePool) {
+async fn a_long_game_on_a_server_of_your_own_plays_out() {
 	let Ok(base_url) = std::env::var("REFINERY_LOCAL_SMOKE") else {
 		eprintln!(
 			"skipped: set REFINERY_LOCAL_SMOKE to the server's /v1 address to play this"
@@ -340,7 +340,14 @@ async fn a_long_game_on_a_server_of_your_own_plays_out(pool: SqlitePool) {
 	}
 	let scenario = crate::wargame::scenario::parse(&text).expect("a scenario");
 
-	let store = store_on(pool);
+	// The store is this game's own: a file named for the game and for this process, so two soak
+	// games can run side by side without one treading on the other's database.
+	let file = std::env::temp_dir().join(format!("refinery-{slug}-{}.db", std::process::id()));
+	let store = Arc::new(
+		Store::open(&file, "/work")
+			.await
+			.expect("a store of this game's own"),
+	);
 	let seed = GameSeed {
 		scenario: scenario.clone(),
 		slug: slug.clone(),
@@ -463,4 +470,9 @@ async fn a_long_game_on_a_server_of_your_own_plays_out(pool: SqlitePool) {
 		"the game came back with an error: {}",
 		played.unwrap_err()
 	);
+	// The store was this game's own, so it leaves nothing behind.
+	drop(store);
+	for suffix in ["", "-wal", "-shm"] {
+		let _ = std::fs::remove_file(format!("{}{suffix}", file.display()));
+	}
 }

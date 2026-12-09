@@ -80,7 +80,7 @@ impl SideRunner for Ruling {
 				cost_usd: 0.01,
 				..side::Spend::default()
 			},
-			note: String::new(),
+			..side::SideOutcome::default()
 		}
 	}
 }

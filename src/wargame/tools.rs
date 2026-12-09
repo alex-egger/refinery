@@ -13,6 +13,7 @@ use serde_json::json;
 use crate::memory::{Analysis, BrokenAssumption, Indicator, RulingWord};
 use crate::swarm::FINAL_MARKER;
 use crate::wargame::engine::ruling::ParsedRuling;
+use crate::wargame::text::json_objects;
 
 /// One side's move, as the tool took it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +117,33 @@ pub(crate) fn make_move_in(
 	Ok(format!(
 		"{FINAL_MARKER} move filed and handed to the referee"
 	))
+}
+
+/// The `arguments` of the first whole `make_move` call written in `text`, as the tool takes
+/// them.
+///
+/// A model that cannot call a tool sometimes writes the call out instead, whole, and means the
+/// move. Only a whole call counts: an object naming `make_move` with its `arguments` beside it,
+/// in the tool's own shape. Prose, a bare move with no tool named, a call for another tool, a
+/// call cut off mid-way and a call missing one of the move's parts are not a call, and give
+/// nothing back. What the arguments say — a part with nothing in it, a second move — is still
+/// the tool's to rule on.
+pub(crate) fn move_call_in_text(text: &str) -> Option<String> {
+	for object in json_objects(text) {
+		let Ok(Value::Object(call)) = serde_json::from_str::<Value>(object) else {
+			continue;
+		};
+		if call.get("name").and_then(Value::as_str) != Some(MakeMove::NAME) {
+			continue;
+		}
+		let Some(arguments) = call.get("arguments") else {
+			continue;
+		};
+		if serde_json::from_value::<MakeMoveArgs>(arguments.clone()).is_ok() {
+			return Some(arguments.to_string());
+		}
+	}
+	None
 }
 
 /// Where the after-action leaf's analysis lands, owned by the caller that runs it.

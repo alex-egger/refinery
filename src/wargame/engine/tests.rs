@@ -13,11 +13,14 @@ use tokio::sync::mpsc;
 use super::after_action::run_after_action;
 use super::machine::{GameEvent, GameSeed, play};
 use super::ruling::{ParsedRuling, parse_rulings};
-use super::side::{EndTool, SideOutcome, SideRun, SideRunner, Spend, leaf_model};
+use super::side::{
+	EndTool, SideOutcome, SideRun, SideRunner, Spend, file_text_move, leaf_model,
+};
 use super::*;
 use crate::dotenv::Env;
 use crate::memory::{NewGame, NewMove, NewSide, RulingWord, Store, StoredMove};
 use crate::model::ModelSpec;
+use crate::wargame::briefing::{SidePrompt, moves_table, side_instructions, side_prompt};
 use crate::wargame::scenario::Scenario;
 use crate::wargame::tools::{AnalysisSlot, MakeMove, MoveSlot, WriteAnalysisArgs};
 
@@ -119,12 +122,13 @@ impl SideRunner for Fake {
 						return SideOutcome {
 							spend: self.spend(),
 							note: "the move was refused".into(),
+							wrote_move_as_text: false,
 						};
 					}
 				}
 				SideOutcome {
 					spend: self.spend(),
-					note: String::new(),
+					..SideOutcome::default()
 				}
 			}
 			EndTool::Analysis { tool } => {

@@ -14,27 +14,35 @@ twice as fast here ([A GPU build](#a-gpu-build)).
 
 Two things matter more than the model's size:
 
-- **The model must call tools, every time.** A side ends its turn by calling `make_move`; a model
+- **The model must file a move, every time.** A side ends its turn by calling `make_move`; a model
   that answers in prose instead leaves "did not move this turn" on the table, and the game plays on
-  without it. A chat template that *carries* tools is not enough — what matters is whether the
-  model calls the harness's own tool, with the harness's own schema — so prove a model before a
-  game uses it: [the gate](#the-gate-a-model-must-call-tools).
+  without it. A whole call written as text (`{"name": "make_move", "arguments": {…}}`) is filed
+  as the move it is; prose, a bare move and a call cut off mid-way are not. A chat template that
+  *carries* tools is not enough — what matters is whether the model calls the harness's own tool,
+  with the harness's own schema — so prove a model before a game uses it:
+  [the gate](#the-gate-a-model-must-file-a-move).
 - **A turn is minutes, not seconds.** A side reads its instructions, the table so far and its own
   notes, then writes a move. A 3–8B instruct model at Q4 is the sane band.
 
-The models on this machine, in `/home/seneca/python-app/models/`, and what the gate says of each:
+The models on this machine, in `/home/seneca/python-app/models/`, and what the gate says of each,
+over three runs on the Vulkan build of llama.cpp through the router:
 
-| Model | Size | Calls `make_move` |
-|---|---|---|
-| `qwen2.5-3b-instruct-q4_k_m.gguf` | 2.0 GB | 3 of 3 |
-| `Qwen2.5-7B-Instruct-Q4_K_M.gguf` | 4.7 GB | 3 of 3 |
-| `Llama-3.1-8B-Instruct-Q4_K_M.gguf` | 4.9 GB | 3 of 3 |
-| `qwen2.5-1.5b-instruct-q4_k_m.gguf` | 1.1 GB | 0 of 3 — answers in prose |
-| `LFM2.5-8B-A1B-Q4_K_M.gguf` | 4.9 GB | 0 of 3 — reasons, then writes the move as text |
-| `Mistral-7B-Instruct-v0.3-Q4_K_M.gguf` | 4.4 GB | 0 of 3 — writes `make_move(...)` as text |
+| Model | Size | Turn 1 | Long table |
+|---|---|---|---|
+| `Qwen2.5-7B-Instruct-Q4_K_M.gguf` | 4.7 GB | 9 of 9 | 9 of 9 |
+| `Llama-3.1-8B-Instruct-Q4_K_M.gguf` | 4.9 GB | 9 of 9 | 7 of 7 |
+| `qwen2.5-3b-instruct-q4_k_m.gguf` | 2.0 GB | 9 of 9 | 8 of 9 — one long sample answered in prose |
+| `qwen2.5-1.5b-instruct-q4_k_m.gguf` | 1.1 GB | 6 of 6 | 1 of 4 — prose once the table is long; the one it filed was a call it wrote as text |
+| `LFM2.5-8B-A1B-Q4_K_M.gguf` | 4.9 GB | 4 of 6 | 0 of 4 — opens a call it never closes (`make_move {`) |
+| `Mistral-7B-Instruct-v0.3-Q4_K_M.gguf` | 4.4 GB | 0 of 6 | 0 of 4 — writes `make_move(...)` as text |
 
-Play on the first three. The rest are kept only as evidence: each one looks like a tool-calling
-model and is not one, and a game on them runs with empty turns.
+Play on the 7B or the 8B: they filed a move in every sample at both lengths, and every one of them
+by calling the tool. The 3b is close — every turn-1 sample, and one long sample in nine answered in
+prose — so a long game on it will lose the odd turn; give it more long samples
+(`REFINERY_LOCAL_SMOKE_LONG_SAMPLES=6`) before trusting it at length. The rest are kept only as
+evidence: each looks like a tool-calling model and is not one, and a game on them runs with empty
+turns. A small model that passes once can fail the next time — the 1.5b and LFM both have — so run
+the gate again whenever the server build or the template changes.
 
 ## Start a server
 
@@ -164,12 +172,17 @@ the game closes with says why it stopped, the dollars (none, on a server that pr
 tokens its runs read and wrote, and how many of those the server's cache served. The log is
 `wargames/<slug>-<date>-<id>.md` in the workspace.
 
-## The gate: a model must call tools
+## The gate: a model must file a move
 
-Every model passes this before a game uses it. It runs a side's real leaf — the real instructions,
-the real tool set, the real `make_move` schema — and fails unless every sample files a move, so a
-model that calls tools only now and then is refused. Like the smoke test it needs a server, so it
-is ignored by default:
+Every model passes this before a game uses it. It runs a side's real leaf — the real tool set, the
+real `make_move` schema — and fails unless every sample files a move, so a model that files one
+only now and then is refused. It asks twice over: on turn 1, with a one-line brief, and against a
+long table — the same leaf under a side's real instructions, handed the prompt of turn 21 of a
+thirty-turn game with sixty ruled moves behind it — because misses begin once the table in front
+of a side is long, and turn 1 does not show that. A move filed from a call the model wrote as
+text counts, and the count says how many came that way, so a model that never calls the tool is
+not passed off as one that does. Like the smoke test it needs a server, so it is ignored by
+default:
 
 ```bash
 REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
@@ -177,10 +190,13 @@ REFINERY_LOCAL_SMOKE_MODEL=<an id /v1/models lists> \
   cargo test a_model_on_a_server_of_your_own_calls_the_move_tool -- --ignored --nocapture
 ```
 
-It prints `3 of 3 runs called make_move` and passes, or the prose the model wrote instead and
-fails. `REFINERY_LOCAL_SMOKE_SAMPLES` says how many samples to run, three by default. Run it for
-every new model, and for a model already on the box whenever the server build or the template
-changes: this is the check that keeps a side from silently never moving.
+It prints `3 of 3 runs on turn 1 (0 written as text), and 1 of 1 on a long table (0 written as
+text), filed a move` and passes, or the prose the model wrote instead and fails.
+`REFINERY_LOCAL_SMOKE_SAMPLES` says how many samples to run on turn 1, three by default, and
+`REFINERY_LOCAL_SMOKE_LONG_SAMPLES` how many to run against the long table, one by default; zero
+leaves the long table out. Run it for every new model, and for a model already on the box whenever
+the server build or the template changes: this is the check that keeps a side from silently never
+moving.
 
 ## The smoke test
 
@@ -210,6 +226,10 @@ REFINERY_LOCAL_SMOKE_TURNS=30 \
   cargo test a_long_game_on_a_server_of_your_own_plays_out -- --ignored --nocapture
 ```
 
+Each long game opens a store of its own — a file under the system temp directory named for
+`REFINERY_LOCAL_SMOKE_SLUG` and the process — so several can run side by side without one treading
+on another's database. The file is removed when the game closes.
+
 ## Batching, prefix caching and the KV cache
 
 - **Batching.** A turn sends one request per side at once, and each run holds a permit from the
@@ -232,7 +252,7 @@ REFINERY_LOCAL_SMOKE_TURNS=30 \
 | What you see | What it is |
 |---|---|
 | Every side "did not move this turn" | Tool calling is off (`--jinja` on llama.cpp, a tool-capable template on mistral.rs), or the model is too small to call a tool. Run the gate. |
-| A side's note reads `make_move(` or opens a JSON block | The model is writing its move as text instead of calling the tool: it is not a tool-calling model for this schema, whatever its template says. Run the gate. |
+| A side's note reads `make_move(` or opens a JSON block it never closes | The model is writing its move as text instead of calling the tool, and not as a whole `{"name": "make_move", "arguments": {…}}` call — that one is filed as the move. It is not a tool-calling model for this schema, whatever its template says. Run the gate. |
 | A 500 with `Unexpected empty grammar stack` | llama.cpp's tool grammar throws when a model starts writing a tool call as text. Same cause, and the same cure. |
 | A 404 on `/v1/responses` | The route: set `route = "chat"`. |
 | A 400 about the model | `model` must be an id `GET /v1/models` lists; mistral.rs takes `default`. |

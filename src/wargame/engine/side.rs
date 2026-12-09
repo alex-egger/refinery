@@ -7,14 +7,14 @@
 
 use std::borrow::Cow;
 
-use rig::tool::RegisteredTool;
+use rig::tool::{RegisteredTool, ToolContext};
 
 use crate::{
 	budget::SubagentRunLimits,
 	dotenv::Env,
 	model::ModelSpec,
 	swarm::delegate::{Brief, run_briefed},
-	wargame::{briefing::SIDE_TOOLS, text::first_line_cut},
+	wargame::{briefing::SIDE_TOOLS, text::first_line_cut, tools::move_call_in_text},
 };
 
 /// What one run of a game spent. The dollars are what a priced provider reported; the tokens
@@ -28,11 +28,18 @@ pub(crate) struct Spend {
 }
 
 /// What a run hands the machine when it comes back. The move itself travels by its slot; this
-/// carries what the run spent, and what ended it when no move was filed.
+/// carries what the run spent, what ended it when no move was filed, and whether a move it did
+/// file came from a call the run wrote as text rather than from the tool.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SideOutcome {
 	pub(crate) spend: Spend,
 	pub(crate) note: String,
+	/// True when [`file_text_move`] filed the move: the model wrote the whole call instead of
+	/// calling the tool. The machine plays the move either way; the gate reads this to say what
+	/// a model does, so a model that never calls a tool is not passed off as one that does.
+	/// Nothing in a game reads it, so it is allowed to stand unread outside the tests.
+	#[cfg_attr(not(test), allow(dead_code))]
+	pub(crate) wrote_move_as_text: bool,
 }
 
 /// How a run ends itself: the typed tool the model calls. The caller holds its own clone of the
@@ -133,6 +140,21 @@ pub(crate) fn leaf_model(named: Option<ModelSpec>, env: &Env) -> Option<ModelSpe
 	named.or_else(|| Some(env.model.clone()))
 }
 
+/// File the move a run wrote as text instead of calling the tool, and say whether one was
+/// filed.
+///
+/// A model that answers with the whole `make_move` call in prose meant the move, and a turn lost
+/// to that is not a turn the side chose to sit out. Only a whole call counts; the tool itself
+/// rules on the arguments and refuses a second move, so a run that already filed is left as it
+/// is. The other leaves' tools are not read this way: only a side's move is one call a turn.
+pub(crate) async fn file_text_move(tool: &RegisteredTool, text: &str) -> bool {
+	let Some(arguments) = move_call_in_text(text) else {
+		return false;
+	};
+	let mut ctx = ToolContext::default();
+	!tool.execute(arguments, &mut ctx).await.is_error()
+}
+
 /// The runner a real game runs on: each side is a briefed run under the caller's session scope.
 pub(crate) struct RealRunner {
 	pub(crate) env: Env,
@@ -140,6 +162,9 @@ pub(crate) struct RealRunner {
 
 impl SideRunner for RealRunner {
 	async fn run_side(&self, run: SideRun) -> SideOutcome {
+		// The ending tool is kept beside the run, so a call the model wrote as text can still be
+		// filed through the tool the run was given.
+		let end_tool = run.end_tool.clone();
 		let brief = Brief {
 			label: run.label,
 			instructions: run.instructions,
@@ -159,6 +184,11 @@ impl SideRunner for RealRunner {
 			Some(_) => String::new(),
 			None => first_line_cut(&report.output, NOTE_MAX),
 		};
+		// A side's turn ends in the move, and one the model wrote out whole is the call it meant.
+		let mut wrote_move_as_text = false;
+		if let EndTool::Move { tool } = &end_tool {
+			wrote_move_as_text = file_text_move(tool, &report.output).await;
+		}
 		SideOutcome {
 			spend: Spend {
 				cost_usd: report.cost_usd,
@@ -166,6 +196,7 @@ impl SideRunner for RealRunner {
 				cached_tokens: report.cached_tokens,
 			},
 			note,
+			wrote_move_as_text,
 		}
 	}
 }

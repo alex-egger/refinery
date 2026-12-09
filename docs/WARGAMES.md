@@ -65,10 +65,15 @@ instructions, its scenario's method, its private brief and the turn's state.
 
 A side has one way to end its turn: the typed tool `make_move(intent, argument, action,
 private_note?)`. Prose without a move is not a turn — the side's instructions say so — and if a
-run ends anyway with nothing filed, the turn's table says which side did not move and why. One
-move a turn: the slot for the side and turn takes one, and a second call is refused. The four
-parts are the matrix game's move as its method argues it: what the move is for, why it stands,
-what a film of the next hour would show, and the private note the side holds for itself.
+run ends anyway with nothing filed, the turn's table says which side did not move and why. A run
+that wrote the whole call as text instead of calling the tool — `{"name": "make_move",
+"arguments": {…}}` — has its move filed all the same, through the tool: a model that cannot call
+a tool can still mean its move, and a turn lost to that is not a turn the side sat out. Only a
+whole call counts, so prose, a bare move with no tool named, a call for another tool and a call
+cut off mid-way are still not a turn. One move a turn: the slot for the side and turn takes one,
+and a second call is refused. The four parts are the matrix game's move as its method argues it:
+what the move is for, why it stands, what a film of the next hour would show, and the private
+note the side holds for itself.
 
 Besides `make_move`, a side may read: `source_search`, `source_open`, `library_search`,
 `web_search` and `web_fetch`. A side fetches and searches without asking, as any subagent does;
