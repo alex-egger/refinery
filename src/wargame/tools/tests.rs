@@ -164,3 +164,26 @@ fn a_ruling_without_a_word_or_a_reason_is_refused() {
 		"{reasonless}"
 	);
 }
+
+#[test]
+fn a_whole_move_call_written_as_text_is_read_as_the_tool_takes_it() {
+	let text = "Here is my move:\n```json\n{\"name\": \"make_move\", \"arguments\": {\"intent\": \"Hold the hill\", \"argument\": \"The givens give two companies.\", \"action\": \"They advance at dawn.\", \"private_note\": \"the relief is late\"}}\n```\n";
+	let arguments = move_call_in_text(text).expect("a whole call");
+	let args: MakeMoveArgs = serde_json::from_str(&arguments).expect("the tool's own shape");
+	assert_eq!(args.intent, "Hold the hill");
+	assert_eq!(args.private_note.as_deref(), Some("the relief is late"));
+}
+
+#[test]
+fn prose_a_bare_move_another_tool_and_a_call_cut_short_are_not_a_call() {
+	for text in [
+		"I will hold the hill, because the givens give me two companies.",
+		"{\"intent\": \"Hold the hill\", \"argument\": \"a\", \"action\": \"b\"}",
+		"{\"name\": \"rule\", \"arguments\": {\"move\": 1, \"outcome\": \"ok\", \"reason\": \"x\"}}",
+		"{\"name\": \"make_move\", \"arguments\": \"not an object\"}",
+		"{\"name\": \"make_move\", \"arguments\": {\"intent\": \"only an intent\"}}",
+		"{\"name\": \"make_move\", \"arguments\": {\"intent\": \"To reinforce",
+	] {
+		assert!(move_call_in_text(text).is_none(), "not a call: {text}");
+	}
+}

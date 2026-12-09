@@ -331,7 +331,7 @@ async fn a_turn_shares_what_the_cap_has_left_between_its_sides() {
 					cost_usd: 0.1,
 					..Spend::default()
 				},
-				note: String::new(),
+				..SideOutcome::default()
 			}
 		}
 	}
@@ -422,7 +422,7 @@ async fn a_turn_shares_what_the_token_cap_has_left_between_its_sides() {
 					tokens: 1_000,
 					..Spend::default()
 				},
-				note: String::new(),
+				..SideOutcome::default()
 			}
 		}
 	}
@@ -575,18 +575,24 @@ fn a_leaf_that_names_no_model_runs_on_the_model_the_environment_names() {
 	assert_eq!(leaf_model(Some(ModelSpec::Glm), &env), Some(ModelSpec::Glm));
 }
 
-/// A model on a server of your own must call a tool before a game plays on it. A side ends its
+/// A model on a server of your own must file a move before a game plays on it. A side ends its
 /// turn by calling `make_move`; a model that answers in prose instead leaves "did not move this
-/// turn" on the table, and the game plays on without it. This is the gate every model passes
-/// before a game uses it, and it runs a side's real leaf — the real tool schema, the real
-/// instructions, the real tool set — so a model that only calls a simpler tool does not pass:
+/// turn" on the table, and the game plays on without it. A model that writes the whole call out
+/// as text has its move filed all the same, and the gate says how many came that way, so a model
+/// that never calls a tool is not passed off as one that does. This is the gate every model
+/// passes before a game uses it, and it runs a side's real leaf — the real tool set, the real
+/// `make_move` schema — so a model that only calls a simpler tool does not pass. The turn-1
+/// samples hand it a one-line brief; the long sample hands it a side's real instructions:
 ///
 ///     REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
 ///     REFINERY_LOCAL_SMOKE_MODEL=<an id /v1/models lists> \
 ///       cargo test a_model_on_a_server_of_your_own_calls_the_move_tool -- --ignored --nocapture
 ///
 /// Every sample must file a move: a model that calls the tool only some of the time leaves turns
-/// empty. `REFINERY_LOCAL_SMOKE_SAMPLES` says how many samples to run, three by default.
+/// empty. `REFINERY_LOCAL_SMOKE_SAMPLES` says how many samples to run, three by default, and
+/// `REFINERY_LOCAL_SMOKE_LONG_SAMPLES` how many to run against a long table, one by default;
+/// zero leaves the long table out. Misses begin once the table in front of a side is long, so a
+/// model that passes on turn 1 alone has not been shown to play a long game.
 #[tokio::test]
 #[ignore = "needs a model server on this machine: set REFINERY_LOCAL_SMOKE to its /v1 address"]
 async fn a_model_on_a_server_of_your_own_calls_the_move_tool() {
@@ -610,6 +616,8 @@ async fn a_model_on_a_server_of_your_own_calls_the_move_tool() {
 	.expect("a configuration for the server");
 	let runner = RealRunner { env };
 	let mut filed = 0usize;
+	// How many of those moves came from a call the model wrote as text rather than from the tool.
+	let mut as_text = 0usize;
 	let mut notes: Vec<String> = Vec::new();
 	for _ in 0..samples {
 		let slot = MoveSlot::new();
@@ -625,13 +633,119 @@ async fn a_model_on_a_server_of_your_own_calls_the_move_tool() {
 		let outcome = runner.run_side(run).await;
 		if slot.take().is_some() {
 			filed += 1;
+			as_text += usize::from(outcome.wrote_move_as_text);
 		} else {
 			notes.push(outcome.note);
 		}
 	}
-	eprintln!("{model}: {filed} of {samples} runs called make_move");
+	// The gate asks at length as well. A model that calls the tool on turn 1 can stop calling it
+	// once the table in front of it is long, and a long game hands a side every earlier move and
+	// ruling; so this sample is a side's real leaf, handed the prompt of turn 21 of a thirty-turn
+	// game with sixty ruled moves behind it.
+	let long_samples: usize = std::env::var("REFINERY_LOCAL_SMOKE_LONG_SAMPLES")
+		.ok()
+		.and_then(|value| value.parse().ok())
+		.unwrap_or(1)
+		.clamp(0, 10);
+	let scenario = long_scenario();
+	let side = &scenario.sides[0];
+	let history = a_long_table(LONG_TABLE_TURNS);
+	let prompt = side_prompt(&SidePrompt {
+		scenario: &scenario,
+		side,
+		turn: LONG_TABLE_TURNS + 1,
+		history: &history,
+		own_notes: "turn 1: the relief crew is short.\nturn 2: the strait narrows at the sound.",
+	});
+	eprintln!(
+		"the long table: {} moves, {} characters in the prompt",
+		LONG_TABLE_TURNS * 3,
+		prompt.chars().count()
+	);
+	let mut long_filed = 0usize;
+	let mut long_as_text = 0usize;
+	for _ in 0..long_samples {
+		let slot = MoveSlot::new();
+		let tool = RegisteredTool::from_tool(MakeMove { slot: slot.clone() });
+		let run = SideRun::leaf(
+			Cow::Borrowed("probe"),
+			side_instructions(&scenario, side, None),
+			prompt.clone(),
+			EndTool::Move { tool },
+		)
+		.with_model(Some(ModelSpec::Custom(model.clone())));
+		let outcome = runner.run_side(run).await;
+		if slot.take().is_some() {
+			long_filed += 1;
+			long_as_text += usize::from(outcome.wrote_move_as_text);
+		} else {
+			notes.push(outcome.note);
+		}
+	}
+	eprintln!(
+		"{model}: {filed} of {samples} runs on turn 1 ({as_text} written as text), and \
+		 {long_filed} of {long_samples} on a long table ({long_as_text} written as text), \
+		 filed a move"
+	);
 	assert_eq!(
 		filed, samples,
-		"a model that does not call the tool every time cannot play a game: {notes:?}"
+		"a model that does not file a move every time cannot play a game: {notes:?}"
 	);
+	assert_eq!(
+		long_filed, long_samples,
+		"a model that stops filing a move once the table is long cannot play a long game: \
+		 {notes:?}"
+	);
+}
+
+/// A side that writes its whole `make_move` call as text has filed a move: the turn is not lost
+/// to a model that could not call the tool. Prose, a bare move with no tool named, a call for
+/// another tool and a call cut off mid-way are not a move, and a second call is refused as it is
+/// when the model calls the tool twice.
+#[tokio::test]
+async fn a_whole_move_call_written_as_text_files_the_move() {
+	let slot = MoveSlot::new();
+	let tool = RegisteredTool::from_tool(MakeMove { slot: slot.clone() });
+	let call = json!({
+		"name": "make_move",
+		"arguments": {
+			"intent": "Hold the flight over the convoy.",
+			"argument": "The givens give four hours of station time.",
+			"action": "The flight launches at first light.",
+			"private_note": "the relief crew is short",
+		}
+	})
+	.to_string();
+	let written = format!("Here is my move for this turn:\n```json\n{call}\n```\n");
+	assert!(
+		file_text_move(&tool, &written).await,
+		"a whole call written in prose is filed"
+	);
+	// One move a turn, as when the tool is called twice, and the slot still holds the first.
+	assert!(
+		!file_text_move(&tool, &written).await,
+		"a second move is refused"
+	);
+	let filed = slot.take().expect("the move");
+	assert_eq!(filed.intent, "Hold the flight over the convoy.");
+	assert_eq!(
+		filed.argument,
+		"The givens give four hours of station time."
+	);
+	assert_eq!(filed.private_note, "the relief crew is short");
+
+	let slot = MoveSlot::new();
+	let tool = RegisteredTool::from_tool(MakeMove { slot: slot.clone() });
+	let not_moves = vec![
+		"I will hold the flight over the convoy, because the givens give four hours."
+			.to_string(),
+		json!({"intent": "a", "argument": "b", "action": "c"}).to_string(),
+		json!({"name": "rule", "arguments": {"move": 1, "outcome": "ok", "reason": "x"}})
+			.to_string(),
+		"{\"name\": \"make_move\", \"arguments\": {\"intent\": \"To reinforce".to_string(),
+	];
+	for text in &not_moves {
+		assert!(!file_text_move(&tool, text).await, "not a move: {text}");
+	}
+	assert!(slot.take().is_none(), "nothing was filed");
 }
