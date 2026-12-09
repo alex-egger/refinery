@@ -12,7 +12,7 @@ use crate::{
 	agent::{session, swarm_commands},
 	swarm::delegate::{SubagentNotification, subscribe_subagent_events},
 	tools::approval::{ApprovalEvent, set_approval_listener, subscribe_approvals},
-	tui::InlineTui,
+	tui::{FRAME, InlineTui},
 	wargame::tabs::{TabNotice, subscribe as subscribe_game_notices},
 };
 
@@ -71,7 +71,7 @@ pub(super) fn build(
 	set_approval_listener(true);
 	let state = LoopState::new(tool_names);
 
-	let mut frame_timer = time::interval(Duration::from_millis(33));
+	let mut frame_timer = time::interval(FRAME);
 	frame_timer.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
 	let subagent_events = subscribe_subagent_events();
 

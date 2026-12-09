@@ -81,6 +81,10 @@ const INSERT_CHUNK_MAX_ROWS: u16 = 8;
 /// Rows the window always gives up when idle: the header's seven, the deck's two, two borders,
 /// one text row, and one status row.
 const CHROME_ROWS: u16 = 13;
+/// One frame of the animation clock: sixty a second. Everything that moves counts frames
+/// rather than seconds, so a rate written in frames keeps its speed only while the frame timer
+/// is set to this.
+pub(crate) const FRAME: Duration = Duration::from_nanos(16_666_667);
 /// How long the accent takes to cross the input box border once a turn lands.
 const SWEEP: Duration = Duration::from_millis(450);
 const SWEEP_CELLS: u16 = 6;
@@ -191,12 +195,12 @@ impl InlineTui {
 		self.tick = self.tick.wrapping_add(1);
 	}
 
-	/// Whether an idle frame is due. The factory moves slowly, so one frame in three is enough; a
+	/// Whether an idle frame is due. The factory moves slowly, so one frame in six is enough; a
 	/// border sweep is faster and takes them all.
 	pub fn idle_frame_due(&mut self) -> bool {
 		self.idle_ticks = self.idle_ticks.wrapping_add(1);
 		self.sweep_at.is_some_and(|at| at.elapsed() < SWEEP)
-			|| self.idle_ticks.is_multiple_of(3)
+			|| self.idle_ticks.is_multiple_of(6)
 	}
 
 	/// Context size for the deck. The estimate walks the whole history, so it runs only when

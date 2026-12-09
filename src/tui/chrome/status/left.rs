@@ -10,7 +10,7 @@ use ratatui::{
 use crate::tui::{
 	cards::{accent_bold, body},
 	composer::Composer,
-	state::{SPINNER_FRAMES, StatusSnapshot, TurnUiState, format_duration},
+	state::{StatusSnapshot, TurnUiState, format_duration, spinner_at},
 	theme::{ACCENT_WARN, TEXT_DIM, TEXT_MUTED},
 };
 
@@ -33,7 +33,7 @@ pub(super) fn activity_and_hints(
 	let mut groups: Vec<HintGroup> = Vec::new();
 	match status.turn {
 		Some(turn) if hints => {
-			let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
+			let spinner = spinner_at(tick);
 			left.push(accent_bold(spinner));
 			left.push(Span::raw(" "));
 			left.push(body(turn_activity(turn, status)));

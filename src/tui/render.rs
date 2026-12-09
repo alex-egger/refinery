@@ -106,10 +106,10 @@ pub(crate) fn build_live_preview_rows(
 		.collect()
 }
 
-/// How many frames a caret's blink lasts, and how many of them it is lit. At one frame per 33 ms
-/// that is a blink a little faster than half a second.
-const CARET_PERIOD: usize = 15;
-const CARET_ON: usize = 9;
+/// How many frames a caret's blink lasts, and how many of them it is lit. At sixty frames a
+/// second that is a blink a little faster than half a second.
+const CARET_PERIOD: usize = 30;
+const CARET_ON: usize = 18;
 
 /// Arguments that are still arriving, shown roughly as they will read once parsed.
 fn streaming_json_preview(json: &str, max_chars: usize) -> String {

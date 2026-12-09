@@ -19,7 +19,7 @@ use ratatui::{
 
 use super::{
 	mascot::{COLS, Mascot, Mood},
-	state::{SPINNER_FRAMES, format_duration},
+	state::{format_duration, spinner_at},
 	theme::{
 		ACCENT_OK, ACCENT_WARN, FLAME, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
 		smooth_progress_bar,
@@ -195,7 +195,7 @@ impl BootState {
 		self.ready_after.map(|at| at.duration_since(self.started))
 	}
 
-	/// Advance smooth progress interpolation by one animation tick (~33ms).
+	/// Advance smooth progress interpolation by one frame of the animation clock.
 	pub fn step(&mut self) {
 		let target = if self.agent_ready {
 			1.0
@@ -210,8 +210,12 @@ impl BootState {
 			0.28 + 0.64 * (resolved as f32 / self.mcp_slots.len() as f32)
 		};
 
-		let speed = if self.agent_ready { 0.34 } else { 0.18 };
-		self.display_progress += (target - self.display_progress) * speed;
+		// The share of the gap one frame closes. The bar was tuned at thirty frames a second, and
+		// two frames at sixty make one of those, so a frame closes the square root of what one
+		// did then and the bar moves at the speed it was drawn at.
+		let speed: f32 = if self.agent_ready { 0.34 } else { 0.18 };
+		self.display_progress +=
+			(target - self.display_progress) * (1.0 - (1.0 - speed).sqrt());
 		if (target - self.display_progress).abs() < 0.008 {
 			self.display_progress = target;
 		}
@@ -225,7 +229,7 @@ impl BootState {
 	/// Returns `true` once the agent is initialized, the completion sweep has landed, and the
 	/// splash has had [`MIN_SPLASH`] on screen.
 	pub fn is_complete(&self) -> bool {
-		self.agent_ready && self.ready_hold_ticks >= 4 && self.started.elapsed() >= MIN_SPLASH
+		self.agent_ready && self.ready_hold_ticks >= 8 && self.started.elapsed() >= MIN_SPLASH
 	}
 
 	/// Lines for the splash at this `tick`, centred vertically in a viewport `area_height` rows tall.
@@ -300,7 +304,7 @@ impl BootState {
 				Span::styled(self.workspace.clone(), body),
 			]));
 
-			let spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.len()];
+			let spinner = spinner_at(tick);
 			for slot in &self.mcp_slots {
 				let name = format!("mcp :: {}", slot.name);
 				let (icon, color, detail, timing) = match &slot.state {
@@ -422,11 +426,7 @@ impl BootState {
 		elapsed: Duration,
 		finished: bool,
 	) -> Vec<Line<'static>> {
-		let icon = if finished {
-			"✓"
-		} else {
-			SPINNER_FRAMES[tick % SPINNER_FRAMES.len()]
-		};
+		let icon = if finished { "✓" } else { spinner_at(tick) };
 		let pct = (self.display_progress * 100.0).round() as u8;
 
 		let mut lines = vec![Line::from(vec![
@@ -626,10 +626,10 @@ pub(super) fn clipped_to_width(spans: Vec<Span<'static>>, max_w: usize) -> Vec<S
 	out
 }
 
-/// Flickering static, re-rolled every other frame. One cell in five stays blank so it breathes.
+/// Flickering static, re-rolled every fourth frame. One cell in five stays blank so it breathes.
 fn static_at(row: usize, col: usize, tick: usize) -> &'static str {
 	let seed = ((row * 131 + col) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-		^ ((tick / 2) as u64).wrapping_mul(0xD1B5_4A32_D192_ED03);
+		^ ((tick / 4) as u64).wrapping_mul(0xD1B5_4A32_D192_ED03);
 	let mut z = seed ^ (seed >> 30);
 	z = z.wrapping_mul(0xBF58_476D_1CE4_E5B9);
 	z ^= z >> 27;

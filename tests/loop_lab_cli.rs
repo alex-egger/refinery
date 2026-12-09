@@ -34,7 +34,15 @@ fn lab_help_is_available_without_credentials() {
 	assert!(front.contains("lab"), "{front}");
 	let lab_page = run(&["help", "lab"]);
 	assert!(lab_page.status.success());
-	assert!(String::from_utf8_lossy(&lab_page.stdout).contains("refinery lab"));
+	// Clap names the command in the usage line with the binary as it was invoked, and on
+	// Windows that is `refinery.exe`, so the page is held to the name the binary really has.
+	let bin = Path::new(env!("CARGO_BIN_EXE_refinery"))
+		.file_name()
+		.expect("the binary has a file name")
+		.to_string_lossy()
+		.into_owned();
+	let page = String::from_utf8_lossy(&lab_page.stdout);
+	assert!(page.contains(&format!("{bin} lab")), "{page}");
 	assert!(output.stdout.starts_with(b"{"));
 }
 #[test]

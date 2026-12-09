@@ -23,7 +23,7 @@ use crate::{
 	dotenv::{Env, Provider},
 	mcp::McpBootEvent,
 	models::{self, Kind, Model},
-	tui::{BootState, FirstRun, FirstRunAnswer, InlineTui, Offer},
+	tui::{BootState, FRAME, FirstRun, FirstRunAnswer, InlineTui, Offer},
 };
 
 use super::{
@@ -168,7 +168,7 @@ impl AgentLoop {
 			let (model_tx, mut model_rx) = mpsc::unbounded_channel();
 
 			let boot_start = std::time::Instant::now();
-			let mut boot_tick = time::interval(Duration::from_millis(33));
+			let mut boot_tick = time::interval(FRAME);
 			boot_tick.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
 
 			let init_fut = Self::fetching_then_built(env, wanted, model_tx, mcp_tx);
