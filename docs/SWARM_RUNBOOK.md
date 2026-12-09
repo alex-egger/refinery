@@ -153,7 +153,7 @@ Automatic wave dispatch and Refinery progression are event-driven—triggered by
   - **Manual Refinery remains available:** operators may always invoke `/refinery <id>` (or `action: "refinery"`) directly even when a Convoy is paused.
 - **Resume behavior:**
   - Resuming a Convoy clears its durable pause flag, acquires the per-Convoy advancement lock, checks for pending Refinery candidates (when `auto_refinery` is enabled), and dispatches ready waves.
-  - Manual dispatch (`/convoy dispatch <id>` or `action: "dispatch"`) does **not** resume a paused Convoy. Pause is durable, so an operator who paused has to resume explicitly or the next dispatch silently undoes the pause.
+  - Manual dispatch (`/convoy dispatch <id>` or `action: "dispatch"`) is ungated: it claims one ready wave even while the Convoy is paused. It deliberately does **not** clear the durable pause flag, so a one-off manual wave cannot silently restart the automatic loop — an operator who paused still has to `/swarm resume <id>` explicitly.
 - **Durable pause state:**
   - Whether a Convoy is paused is written to `<git-common-dir>/loop/convoys.json` as `paused_convoys`, so a pause survives a restart. The advancement locks stay process-local and in memory; only the pause flag is durable.
   - The list holds at most 512 ids, the oldest dropped first. A Convoy absent from it is running.
@@ -187,6 +187,18 @@ cat request.json | refinery swarm --headless -
 - **Offline visibility:** Headless configuration is process-local to that invocation, and scheduler status cannot observe a live TUI session's pause state. Normal repository/store initialization still precedes status.
 - **Durability:** Read-only text status may use the memory-only store; scheduler controls and JSON output require durable persistence.
 - **Output:** Exactly one machine-readable JSON value on stdout; diagnostics routed to stderr.
+
+**The unattended run (`refinery swarm --run <id>`)** is the one command that drives a Convoy
+without the UI. It resumes the Convoy, clearing the durable pause flag, waits for quiescence,
+prints one JSON report and exits `0` only on `status: "completed"`. `--timeout <SECONDS>`
+(1 to 86400, default 3600, over `[swarm.run] timeout_secs`) and repeatable
+`--allow-shell <PATTERN>` both require `--run`. A run answers nobody: it cannot resolve an
+escalation or approve a `manual_landing` branch, and under the default `[mcp] lazy = true` it
+starts no MCP server, so its workers reach native tools only. A shell command is refused before
+the approval broker unless a `[[swarm.run.shell]]`
+grant or an `--allow-shell` pattern names the whole command, and any command carrying a shell
+control operator is refused whatever the grants say. [docs/CLI.md](CLI.md) has every report
+field and status.
 
 
 ### Create a Convoy (with or without immediate dispatch)
@@ -365,8 +377,9 @@ back into the Refinery.
 **Structured blocked results.** A Convoy worker that ends with `status: "blocked"` in its `[[WORKER_RESULT]]` section is escalated at the current attempt fence. It does not commit remaining worktree edits, advance dependencies, enter the Refinery, or dispatch a next wave; its branch/worktree are preserved for diagnosis. `worker_report` evidence records a committed worker result, while `landed` evidence is recorded only for an actual host fast-forward. See [ONE_SWARM_FOUNDATION.md](ONE_SWARM_FOUNDATION.md).
 
 **Restart recovery.** On startup, tasks still `running` are requeued to `pending` with a bumped
-attempt, history entry and cleared worker pointers. Supervisor state resets to default (`running`);
-there is no automatic startup scan, durable pause state, SQL database, or background daemon. Nothing
+attempt, history entry and cleared worker pointers. The advancement locks are process-local and
+reset, but the pause flag is durable: a Convoy that was paused is still paused after a restart
+(section 2). There is no automatic startup scan, no SQL database and no background daemon. Nothing
 is auto-dispatched or auto-refined after a restart — review with `/convoy show <id>` and dispatch
 or resume explicitly via `/convoy dispatch <id>` or `/swarm resume <id>`.
 **Cancellation.** Signals are idempotent:

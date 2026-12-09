@@ -58,7 +58,8 @@ fn parse_headless_scheduler_action(payload: &Value) -> Result<String, SwarmContr
 	}
 }
 
-/// A short-lived process can read durable tasks, but it cannot observe another process's supervisor.
+/// A short-lived process reads durable tasks and the durable pause flag, but it is not
+/// attached to another process's supervisor and cannot advance one.
 fn offline_scheduler_status(mut value: Value) -> Value {
 	if !value.is_object() {
 		return value;
@@ -66,15 +67,8 @@ fn offline_scheduler_status(mut value: Value) -> Value {
 	value["scope"] = json!("offline-durable");
 	value["process_local_state_observed"] = json!(false);
 	value["note"] = json!(
-		"Headless status reads durable Convoy/task state only. Live process-local supervisor pause state is not observed; use the interactive runtime for pause/resume/start."
+		"Headless status reads durable Convoy/task state, including the durable pause flag. It does not observe another process's in-flight supervisor; use the interactive runtime or `refinery swarm --run` to advance a Convoy."
 	);
-	if let Some(convoys) = value["convoys"].as_array_mut() {
-		for convoy in convoys {
-			if convoy.is_object() {
-				convoy["state"] = json!("unknown");
-			}
-		}
-	}
 	value
 }
 

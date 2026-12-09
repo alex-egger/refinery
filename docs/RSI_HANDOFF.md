@@ -247,11 +247,19 @@ source of truth for CI.
 - The harness includes a thin, short-lived headless CLI facade (`refinery swarm --headless '<json>'` /
   `refinery swarm --headless -`) for offline-safe inspection (`list`, `show`, `health`, `escalations`,
   `worktrees`, `config`/`scheduler` status, `formulas`, `create`/`formula` with `dispatch: false`).
-  Live execution (`dispatch`, `refinery`, supervisor `pause`/`resume`) requires the interactive TUI
-  or a long-lived harness host; there is no background daemon or HTTP remote control plane yet.
-- Supervisor state (`running` vs `paused`) is process-local in memory per Convoy. There is no durable
-  pause state in `convoys.json`, no automatic startup scan, and no daemon; after a restart, tasks are
-  requeued to `pending` and must be explicitly dispatched or resumed.
+  Live execution through the facade (`dispatch`, `refinery`, supervisor `pause`/`resume`) still
+  requires the interactive TUI — the next bullet is the one scripted exception — and there is no
+  background daemon or HTTP remote control plane yet.
+- `refinery swarm --run <CONVOY_ID>` is the scripted path to live execution: one process that starts
+  the scheduler, waits until the Convoy can no longer move, and prints one JSON report. It needs an
+  unattended shell policy (`[swarm.run.shell]` or `--allow-shell`); with none, a worker's `shell` call
+  is refused. Under the default `[mcp] lazy = true` it boots no MCP server, so its workers reach
+  native tools only; `lazy = false` connects the configured servers at boot. It cannot answer an
+  escalation or approve a `manual_landing` branch — those still need the UI.
+- Supervisor pause state is durable: the flag lives in `convoys.json`, so a paused Convoy is still
+  paused after a restart, and a restart does not refund `refinery_retries`. There is still no
+  automatic startup scan and no daemon; after a restart, `running` tasks are requeued to `pending`
+  and must be explicitly dispatched or resumed.
 - Convoy state is a single per-repo JSON snapshot guarded by a process lock. There is no
   distributed/database-backed scheduler, cross-repo orchestration or CRDT-style merging.
 - Crash recovery covers Convoy snapshots, `running` tasks and the Refinery journal. In-flight
@@ -270,7 +278,7 @@ source of truth for CI.
   unmerged guards; escalate and inspect instead.
 - Tool allowlists for Mayor/lead roles are code-defined (with `mayor_mcp_allowlist`
   configurable and intersected with `root_mcp_exposure`); root MCP schemas can be narrowed
-  via `root_mcp_exposure` (default empty = expose all); MCP child process startup is eager by default and deferred by `[mcp] lazy = true`.
+  via `root_mcp_exposure` (default empty = expose all); MCP child process startup and schema discovery are deferred by default (`[mcp] lazy = true`) and eager under `lazy = false`.
 - Concurrent interactive tabs are implemented in the Workbench (`/tab new`, `/tab switch <id>`,
   `/tabnext`/`/tabprev`, `/tabclose`, `/tabs`), with per-tab history, turns, drafts and budgets;
   `/context` (`/tokens`) provides honest fast local token estimation across assembled system prompt,

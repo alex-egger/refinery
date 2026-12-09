@@ -169,6 +169,8 @@ pub struct SwarmConfig {
 		alias = "mcp_allowlist"
 	)]
 	pub root_mcp_exposure: Vec<String>,
+	/// What an unattended run may do with nobody to ask (`[swarm.run]` in a config file).
+	pub run: SwarmRunConfig,
 }
 
 impl Default for SwarmConfig {
@@ -186,6 +188,7 @@ impl Default for SwarmConfig {
 			mayor_mcp_allowlist: vec!["sequential_thinking".to_string()],
 			worker_mcp_ceiling: Vec::new(),
 			root_mcp_exposure: Vec::new(),
+			run: SwarmRunConfig::default(),
 		}
 	}
 }
@@ -196,6 +199,28 @@ impl SwarmConfig {
 		self.max_refinery_retries = self.max_refinery_retries.min(5);
 		self
 	}
+}
+
+/// What an unattended run (`refinery swarm --run`) may do with nobody to ask.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SwarmRunConfig {
+	/// How long a run waits for its Convoy to go quiet, in seconds. `None` takes the default.
+	pub timeout_secs: Option<u64>,
+	/// The shell commands an unattended run may execute, by role. Empty means none may.
+	pub shell: Vec<ShellGrant>,
+}
+
+/// One role's permission to run shell commands in an unattended run.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShellGrant {
+	/// The role the grant is for. Omitted grants every role.
+	pub role: Option<String>,
+	/// Command patterns, each matched against the whole command: `*` stands for any run of
+	/// characters and `?` for exactly one. A command carrying `;`, `&`, `|`, a backtick, `$(`,
+	/// a redirection or a newline is refused whatever a pattern says.
+	pub commands: Vec<String>,
 }
 
 #[cfg(test)]

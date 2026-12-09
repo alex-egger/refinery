@@ -87,7 +87,8 @@ pub(super) async fn drive_subagent_execution(
 		.map(|wt| wt.worktree_crate_root.clone());
 	let mut context = SwarmTaskContext::new_root(prepared.depth, prepared.max_depth)
 		.with_scope(scope.clone())
-		.with_autonomy(autonomy);
+		.with_autonomy(autonomy)
+		.with_role(prepared.role);
 	context.tool_policy = prepared.effective_policy.clone();
 	context.task_id = Some(task_id);
 	if let Some(assignment) = &assignment {

@@ -21,7 +21,7 @@ callbacks are rejected by `(attempt, subagent_id)` fences, and cancelled/failed 
 **One Swarm foundation:** optional task contracts and autonomy envelopes persist in v1-compatible Convoy snapshots. Launch-time inheritance caps depth, turns, delegation, and write scope; deterministic tool packs remove orchestration tools when forbidden. Bounded task packets carry contract/dependency context, while structured worker results keep raw prose out of downstream prompts. Blocked workers escalate without advancing the DAG, and deduplicated `worker_report`/`landed` receipts distinguish worker commits from verified host fast-forwards. See [docs/ONE_SWARM_FOUNDATION.md](ONE_SWARM_FOUNDATION.md) for the JSON contract, exact semantics, and remaining roadmap boundaries.
 
 
-**Supervised autonomous operation:** Automatic wave advancement and Refinery progression are event-driven and serialized per Convoy under an in-memory advancement lock (`src/swarm/runtime/scheduler.rs`). Operators and orchestrators govern execution via `/swarm scheduler [ID]`, `/swarm pause ID`, and `/swarm resume ID` (alias `/swarm start ID`) or `action: "scheduler"` (`scheduler_action: "status" | "pause" | "resume" | "start"`). Pausing halts new automatic claims and automatic Refinery starts for that Convoy while allowing in-flight Polecat workers to finish; manual Refinery (`/refinery ID` or `action: "refinery"`) remains available. Resuming or manually dispatching (`/convoy dispatch ID`) drives ready work. Supervisor state is strictly process-local in memory per Convoy—there is no durable pause state, no SQL database, and no standalone daemon. On harness restart, tasks left running are requeued to pending and must be explicitly dispatched or resumed; there is no automatic startup scan.
+**Supervised autonomous operation:** Automatic wave advancement and Refinery progression are event-driven and serialized per Convoy under an in-memory advancement lock (`src/swarm/runtime/scheduler.rs`). Operators and orchestrators govern execution via `/swarm scheduler [ID]`, `/swarm pause ID`, and `/swarm resume ID` (alias `/swarm start ID`) or `action: "scheduler"` (`scheduler_action: "status" | "pause" | "resume" | "start"`). Pausing halts new automatic claims and automatic Refinery starts for that Convoy while allowing in-flight Polecat workers to finish; manual Refinery (`/refinery ID` or `action: "refinery"`) remains available. Resuming or manually dispatching (`/convoy dispatch ID`) drives ready work. Supervisor pause state is durable: the flag is written to the Convoy snapshot, so a paused Convoy is still paused after a restart, and a restart does not refund `refinery_retries`. There is no SQL database and no standalone daemon. On harness restart, tasks left running are requeued to pending and must be explicitly dispatched or resumed; there is no automatic startup scan.
 
 See [docs/SWARM_RUNBOOK.md](SWARM_RUNBOOK.md) for roles, retry fencing, supervisor controls, recovery commands, and safety rules.
 
@@ -88,7 +88,8 @@ The headless CLI permits operations that are meaningful in a short-lived process
 - `config`: Inspect an offline, process-local configuration snapshot. Headless updates
   affect only that invocation and cannot inspect or modify a live TUI session.
 - `scheduler`: Inspect offline Convoy task status after normal repository/store
-  initialization. This cannot observe a live TUI session's process-local pause state.
+  initialization. This reads the durable pause flag; it does not observe another process's
+  in-flight supervisor.
 - `formulas`: Enumerate built-in workflow templates.
 - `create` (`dispatch: false`): Create a Convoy DAG offline in the persistent store.
 - `formula` (`dispatch: false`): Expand a formula into a Convoy offline without launching workers.
@@ -100,4 +101,51 @@ A short-lived process cannot sustain background workers. Actions requiring a liv
 - `resolve` / `resolve_escalation`: Requires the live host to resume and dispatch tasks.
 - Live supervisor controls (`pause` / `resume` / `start`): Require a live runtime to steer active background execution loops.
 - `create` / `formula` without `dispatch: false`: Defaults to immediate dispatch, which requires a live runtime. Pass `"dispatch": false` for offline Convoy staging.
+
+## Unattended runs: `refinery swarm --run <CONVOY_ID>`
+
+The facade above answers a question about durable state and exits, so it cannot drive a Convoy:
+the workers it would start do not survive the process. `refinery swarm --run <CONVOY_ID>` is the
+other half. It keeps a process alive for as long as the Convoy can still move, on a
+multi-threaded runtime with threads to spare for the cargo a Refinery batch runs, and prints one
+JSON report saying how the run ended.
+
+```bash
+refinery swarm --run convoy-1 --timeout 900 --allow-shell 'cargo test*'
+```
+
+A run **resumes** the Convoy, clearing the durable pause flag: an operator who paused asked the
+loop to stop, and `--run` is an explicit request to start it again. It then waits for quiescence
+— no task `running`, no active or queued subagent, and no candidate the automatic Refinery will
+take when `auto_refinery` is on (with it off such a candidate is not work in flight, because
+nothing will take it) — and makes one more `dispatch_ready_wave_automatic` attempt before
+declaring the run over, so work that became ready without a completion event to drive it is not
+left behind.
+
+The report is one JSON object on stdout: `convoy_id`, `status`, one entry per task (`id`, `role`,
+`status`, and `branch`/`commit_sha`/`artifact_summary` where the task has them),
+`unresolved_escalations`, `start_report`, `elapsed_secs` and `timeout_secs`. `status` is
+`completed` only when every task completed; otherwise it is `failed`, `escalated`,
+`awaiting_landing_approval`, `awaiting_refinery`, `blocked` or `timeout`, ranked in that order of
+concern and independent of the order the tasks happen to be listed in. Only `completed` exits
+`0`; every other ending prints the same report and exits non-zero.
+
+**What a run cannot do.** It answers nobody: it opens no terminal and installs no approval
+listener. A task that escalates ends the run as `escalated`, and a task whose contract sets
+`manual_landing` ends it as `awaiting_landing_approval`; both are resolved from the UI with
+`/escalations resolve` and `/refinery <id>`. `[mcp] lazy` defaults to `true`, so under the default
+configuration a run starts no MCP server and a worker reaches native tools only: nothing is
+spawned at launch and a run has no `/mcp on`. With `lazy = false` it connects the configured
+servers at boot, exactly as the UI does.
+
+**Unattended shell.** Nobody can approve a shell command in a run, so one is refused before the
+approval broker is reached unless a grant names it. Grants come from `[[swarm.run.shell]]` in the
+configuration, each naming a role or none for every role, and from each repeatable
+`--allow-shell` flag. A pattern matches the whole command — `*` for any run of characters, `?`
+for exactly one — and a command carrying `;`, `&`, `|`, a backtick, `$(`, `>`, `<` or a newline
+is refused whatever the grants say, because the tool runs it through `/bin/sh -c` and a grant
+names one command. The policy is consulted only where there is no interactive session to ask,
+so it never widens what a worker driven from the UI may do, and with no policy installed that
+path refuses exactly as it did before. [docs/CLI.md](CLI.md) has the flags and every report
+field.
 

@@ -50,6 +50,7 @@
 //!   [`refinery_memory`].
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
+//! - [`unattended`]: what an unattended run may execute through `shell` with nobody to ask.
 
 pub mod ach;
 pub mod advisory;
@@ -94,6 +95,7 @@ pub mod shell;
 pub mod spc;
 #[cfg(test)]
 mod tests_workflow;
+pub mod unattended;
 pub mod watch;
 pub mod wayback;
 pub mod web;

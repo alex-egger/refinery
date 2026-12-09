@@ -45,8 +45,9 @@ $ refinery build --clippy --model kimi 'add clap to the CLI' --dry-run
 ### `refinery swarm`
 
 Opens the UI in the swarm state. With no flag it pre-runs `/swarm`, which shows the swarm
-configuration. Each flag pre-runs the `/swarm` command that does the same thing; only one may be
-given.
+configuration. Each flag pre-runs the `/swarm` command that does the same thing; only one action
+may be given. `--run` and `--headless` pre-run nothing — they never open the UI, and each has
+its own section below.
 
 | Flag | Pre-runs |
 | :--- | :--- |
@@ -59,6 +60,10 @@ given.
 | `--witness <on\|off>` | `/swarm witness <on\|off>` |
 | `--auto-worktree <on\|off>` | `/swarm auto-worktree <on\|off>` |
 | `--auto-refinery <on\|off>` | `/swarm auto-refinery <on\|off>` |
+| `--local-orchestration <on\|off>` | `/swarm local-orchestration <on\|off>` |
+| `--run <CONVOY_ID>` | Nothing: one unattended run to completion, then a JSON report (below) |
+| `--timeout <SECONDS>` | Nothing: how long `--run` waits, over what the configuration says |
+| `--allow-shell <PATTERN>` | Nothing: one more shell command pattern `--run` may execute, for every role. Repeatable |
 | `--headless [<PAYLOAD>]` | Nothing: the headless JSON facade runs instead of the UI (below) |
 
 Outside a git repository the swarm commands say so and the tools behind them are not offered.
@@ -171,6 +176,71 @@ cat request.json | refinery swarm --headless -
 Everything after `--headless` is the payload, so `refinery swarm --headless --help` prints the
 facade's own page. [SWARM.md](SWARM.md) has the actions it allows and the ones it refuses, and
 the output contract.
+
+### An unattended run: `refinery swarm --run <CONVOY_ID>`
+
+The facade above answers a question about durable state and exits, so it cannot drive a Convoy:
+the workers it would start do not survive the process. This is the other half. It keeps the
+process alive for as long as the Convoy can still move and prints one JSON report saying how the
+run ended. The Convoy engine advances itself — a worker that finishes drives the next wave and
+the Refinery from inside its own task — so a run only starts the scheduler, waits, and reports.
+
+```bash
+refinery swarm --run convoy-1
+refinery swarm --run convoy-1 --timeout 900
+refinery swarm --run convoy-1 --allow-shell 'cargo test*' --allow-shell 'git status'
+```
+
+Starting a run **resumes** the Convoy: an operator who paused it asked the loop to stop, and
+`--run` is an explicit request to start it again. It clears the durable pause flag exactly as
+`/swarm resume <id>` does.
+
+| Flag | What it does |
+| :--- | :--- |
+| `--run <CONVOY_ID>` | The Convoy to run. A Convoy that does not exist is an error. |
+| `--timeout <SECONDS>` | How long to wait before reporting `timeout`, from 1 to 86400. Overrides `[swarm.run] timeout_secs`; without either it is 3600. |
+| `--allow-shell <PATTERN>` | One more shell command pattern this run may execute, for every role. Repeatable, and added to the configuration's grants. |
+
+Both `--timeout` and `--allow-shell` require `--run`, and `--run` cannot be combined with
+`--dry-run` or any other action.
+
+The report is one JSON object on stdout:
+
+| Field | What it holds |
+| :--- | :--- |
+| `convoy_id` | The Convoy that was run. |
+| `status` | How it ended — the table below. |
+| `tasks` | One object per task: `id`, `role`, `status`, and `branch`, `commit_sha` and `artifact_summary` where the task has them. |
+| `unresolved_escalations` | How many escalations are still unresolved, across every Convoy. |
+| `start_report` | What starting the scheduler said: the Refinery batch it ran and the wave it dispatched. |
+| `elapsed_secs`, `timeout_secs` | How long the run waited, and how long it was allowed to. |
+
+`status` is `completed` and nothing else means every task landed:
+
+| Status | What it means |
+| :--- | :--- |
+| `completed` | Every task completed. Exit code `0`. |
+| `failed` | A task failed. |
+| `escalated` | A task escalated and waits for an operator. |
+| `awaiting_landing_approval` | A branch is ready and its contract asks a person to approve landing. |
+| `awaiting_refinery` | A branch is ready and the automatic Refinery will not take it. |
+| `blocked` | A task never ran, because its dependencies did not complete. |
+| `timeout` | Time ran out while something could still move. |
+
+Every other status exits `1`, and the report is printed either way.
+
+A run answers nobody, so three limits are worth knowing before it is used:
+
+- **No escalation can be resolved.** A task that escalates ends the run as `escalated`; resolve it with `/escalations resolve` and run again.
+- **No landing can be approved.** A task whose contract sets `manual_landing` ends the run as `awaiting_landing_approval`; `/refinery <id>` lands it.
+- **No MCP server is started under the default configuration.** `[mcp] lazy` defaults to `true`, so nothing is spawned at launch, and a run has no `/mcp on` to spawn it: a worker reaches native tools only. Set `[mcp] lazy = false` and the run connects the configured servers at boot, exactly as the UI does.
+
+Nobody can approve a shell command in a run, so one is refused before the approval broker is
+reached unless a grant names it. Grants come from `[[swarm.run.shell]]` in the configuration and
+from every `--allow-shell`; a grant may name one role or every role. A pattern matches the whole
+command, with `*` for any run of characters and `?` for exactly one. A command carrying `;`, `&`,
+`|`, a backtick, `$(`, `>`, `<` or a newline is refused whatever the grants say, because the tool
+runs it through `/bin/sh -c` and a grant names one command.
 
 ### The games a run kept: `refinery wargame --list|--show|--export`
 

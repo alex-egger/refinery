@@ -382,7 +382,7 @@ async fn headless_rejects_invalid_scheduler_actions_before_dispatch() {
 }
 
 #[test]
-fn offline_scheduler_status_never_claims_live_pause_state() {
+fn offline_scheduler_status_reports_the_durable_pause_flag() {
 	let native = json!({
 		"action": "scheduler",
 		"scheduler_action": "status",
@@ -396,7 +396,14 @@ fn offline_scheduler_status_never_claims_live_pause_state() {
 	let offline = offline_scheduler_status(native);
 	assert_eq!(offline["scope"], "offline-durable");
 	assert_eq!(offline["process_local_state_observed"], false);
-	assert_eq!(offline["convoys"][0]["state"], "unknown");
+	// The pause flag is durable, so a short-lived process reads the real state rather than
+	// refusing to claim one it can see.
+	assert_eq!(offline["convoys"][0]["state"], "paused");
 	assert_eq!(offline["convoys"][0]["task_counts"]["total"], 2);
-	assert!(offline["note"].as_str().unwrap().contains("not observed"));
+	assert!(
+		offline["note"]
+			.as_str()
+			.unwrap()
+			.contains("durable pause flag")
+	);
 }

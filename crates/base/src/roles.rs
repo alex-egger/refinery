@@ -4,4 +4,7 @@
 pub mod role_launch;
 pub mod specialists;
 mod types;
-pub use types::{MAX_SWARM_DEPTH_CEILING, OrchestratorMode, SwarmConfig, SwarmRole};
+pub use types::{
+	MAX_SWARM_DEPTH_CEILING, OrchestratorMode, ShellGrant, SwarmConfig, SwarmRole,
+	SwarmRunConfig,
+};
