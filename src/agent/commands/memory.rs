@@ -2,19 +2,14 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
+use crate::tui::cards::{accent, body, dim, err, muted};
 use crate::{
 	Result,
 	memory::{Note, Opened, Store, counted, date_of, open, preamble, take_notice, times},
 	tools::workspace::current_interactive_session,
-	tui::{
-		InlineTui,
-		theme::{ACCENT_ERR, BRAND_CYAN, TEXT_BODY, TEXT_DIM, TEXT_MUTED, format_tokens},
-	},
+	tui::{InlineTui, theme::format_tokens},
 };
 
 /// The most notes `/memory` lists.
@@ -51,15 +46,12 @@ pub(in crate::agent) async fn first_prompt_notes(
 	};
 	let mut lines: Vec<Line> = Vec::new();
 	if !WHERE_SAID.swap(true, Ordering::Relaxed) {
-		lines.push(Line::from(Span::styled(
-			format!(
-				"{} · {} for this workspace and everywhere · /memory lists them, /usage \
+		lines.push(Line::from(muted(format!(
+			"{} · {} for this workspace and everywhere · /memory lists them, /usage \
 				 shows what this run has spent",
-				store.path(),
-				counted(notes_count(store.as_ref()).await, "note")
-			),
-			Style::default().fg(TEXT_MUTED),
-		)));
+			store.path(),
+			counted(notes_count(store.as_ref()).await, "note")
+		))));
 	}
 	if notes.is_empty() {
 		if !lines.is_empty() {
@@ -67,9 +59,8 @@ pub(in crate::agent) async fn first_prompt_notes(
 		}
 		return Ok(String::new());
 	}
-	lines.push(Line::from(Span::styled(
+	lines.push(Line::from(dim(
 		"notes from earlier sessions go with this prompt; they may be stale",
-		Style::default().fg(TEXT_DIM),
 	)));
 	for note in &notes {
 		lines.push(note_line(note));
@@ -105,13 +96,8 @@ pub(super) async fn handle_memory_command(tui: &mut InlineTui, arg: &str) -> Res
 			);
 		};
 		return match store.forget(id).await {
-			Ok(true) => tui.commit_system_note(
-				"memory",
-				vec![Line::from(Span::styled(
-					format!("forgot #{id}"),
-					Style::default().fg(TEXT_BODY),
-				))],
-			),
+			Ok(true) => tui
+				.commit_system_note("memory", vec![Line::from(body(format!("forgot #{id}")))]),
 			Ok(false) => tui.commit_error(&format!("there is no note #{id} here")),
 			Err(error) => tui.commit_error(&format!("the note could not be removed: {error}")),
 		};
@@ -122,29 +108,22 @@ pub(super) async fn handle_memory_command(tui: &mut InlineTui, arg: &str) -> Res
 	let notes = store.recent(LISTED).await.map_err(|error| {
 		crate::AnyError::from(format!("the notes could not be listed: {error}"))
 	})?;
-	let mut lines = vec![Line::from(Span::styled(
-		format!(
-			"{} · {} for this workspace and everywhere, {} shown",
-			store.path(),
-			counted(notes_count(store.as_ref()).await, "note"),
-			notes.len()
-		),
-		Style::default().fg(TEXT_MUTED),
-	))];
+	let mut lines = vec![Line::from(muted(format!(
+		"{} · {} for this workspace and everywhere, {} shown",
+		store.path(),
+		counted(notes_count(store.as_ref()).await, "note"),
+		notes.len()
+	)))];
 	for note in &notes {
 		lines.push(note_line(note));
 	}
 	if notes.is_empty() {
-		lines.push(Line::from(Span::styled(
+		lines.push(Line::from(dim(
 			"none yet; the model saves one with `remember` when it is asked, or when a decision \
 				 is worth keeping",
-			Style::default().fg(TEXT_DIM),
 		)));
 	}
-	lines.push(Line::from(Span::styled(
-		"remove one with /memory forget <id>",
-		Style::default().fg(TEXT_DIM),
-	)));
+	lines.push(Line::from(dim("remove one with /memory forget <id>")));
 	tui.commit_system_note("memory", lines)
 }
 
@@ -168,10 +147,7 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 	})?;
 	let mut lines: Vec<Line> = Vec::new();
 	if usage.spent.is_empty() && usage.ran.is_empty() {
-		lines.push(Line::from(Span::styled(
-			"nothing recorded for this tab yet",
-			Style::default().fg(TEXT_MUTED),
-		)));
+		lines.push(Line::from(muted("nothing recorded for this tab yet")));
 	}
 	for spent in &usage.spent {
 		let mut text = format!(
@@ -190,19 +166,10 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 			));
 		}
 		lines.push(Line::from(vec![
-			Span::styled(
-				format!("{:<14} ", spent.agent),
-				Style::default().fg(BRAND_CYAN),
-			),
-			Span::styled(
-				format!("{:<24} ", spent.model),
-				Style::default().fg(TEXT_DIM),
-			),
-			Span::styled(text, Style::default().fg(TEXT_BODY)),
-			Span::styled(
-				format!("   ${:.4}", spent.cost),
-				Style::default().fg(TEXT_BODY),
-			),
+			accent(format!("{:<14} ", spent.agent)),
+			dim(format!("{:<24} ", spent.model)),
+			body(text),
+			body(format!("   ${:.4}", spent.cost)),
 		]));
 	}
 	for ran in &usage.ran {
@@ -216,11 +183,8 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 			text.push_str(&format!(" · the user was asked {}", times(ran.asked)));
 		}
 		lines.push(Line::from(vec![
-			Span::styled(
-				format!("{:<14} ", ran.agent),
-				Style::default().fg(BRAND_CYAN),
-			),
-			Span::styled(text, Style::default().fg(TEXT_BODY)),
+			accent(format!("{:<14} ", ran.agent)),
+			body(text),
 		]));
 	}
 	if !usage.refused.is_empty() {
@@ -229,55 +193,34 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 			.iter()
 			.map(|refused| format!("{} ×{}", refused.tool, refused.count))
 			.collect();
-		lines.push(Line::from(Span::styled(
-			format!("refused: {}", refused.join(" · ")),
-			Style::default().fg(TEXT_DIM),
-		)));
+		lines.push(Line::from(dim(format!("refused: {}", refused.join(" · ")))));
 	}
 	if let Ok(all) = store.lifetime().await {
-		lines.push(Line::from(Span::styled(
-			format!(
-				"every run in this file: {} with model calls · {} · ${:.4} · {}, {} refused",
-				counted(all.sessions, "session"),
-				counted(all.calls, "call"),
-				all.cost,
-				counted(all.tools.max(0), "tool call"),
-				all.denied
-			),
-			Style::default().fg(TEXT_MUTED),
-		)));
+		lines.push(Line::from(muted(format!(
+			"every run in this file: {} with model calls · {} · ${:.4} · {}, {} refused",
+			counted(all.sessions, "session"),
+			counted(all.calls, "call"),
+			all.cost,
+			counted(all.tools.max(0), "tool call"),
+			all.denied
+		))));
 	}
 	tui.commit_system_note("usage", lines)
 }
 
 /// Memory is off for this run, and this is why.
 fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
-	tui.commit_system_note(
-		"memory",
-		vec![Line::from(Span::styled(
-			reason.to_string(),
-			Style::default().fg(ACCENT_ERR),
-		))],
-	)
+	tui.commit_system_note("memory", vec![Line::from(err(reason.to_string()))])
 }
 
 /// One note as the lists show it: its number, what it holds, its first words, where it came from.
 fn note_line(note: &Note) -> Line<'static> {
 	let saved = date_of(&note.updated_at).map_or_else(String::new, |date| format!(", {date}"));
 	Line::from(vec![
-		Span::styled(format!("#{} ", note.id), Style::default().fg(TEXT_DIM)),
-		Span::styled(
-			format!("[{} · {}] ", note.kind.name(), note.scope.name()),
-			Style::default().fg(BRAND_CYAN),
-		),
-		Span::styled(
-			first_line(&note.text, SHOWN),
-			Style::default().fg(TEXT_BODY),
-		),
-		Span::styled(
-			format!(" ({}{saved})", note.origin),
-			Style::default().fg(TEXT_MUTED),
-		),
+		dim(format!("#{} ", note.id)),
+		accent(format!("[{} · {}] ", note.kind.name(), note.scope.name())),
+		body(first_line(&note.text, SHOWN)),
+		muted(format!(" ({}{saved})", note.origin)),
 	])
 }
 
@@ -304,41 +247,4 @@ fn first_line(text: &str, max: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use crate::memory::{Kind, Scope};
-
-	fn note(text: &str) -> Note {
-		Note {
-			id: 12,
-			scope: Scope::Workspace,
-			kind: Kind::Decision,
-			text: text.to_string(),
-			origin: "the user said".to_string(),
-			updated_at: "2026-12-04T18:03:11Z".to_string(),
-			recalled: 3,
-		}
-	}
-
-	#[test]
-	fn a_note_is_shown_by_its_first_line_cut_short() {
-		assert_eq!(
-			first_line("  the ledger   lives\nin one file  ", 40),
-			"the ledger lives"
-		);
-		assert_eq!(first_line("   ", 10), "");
-		let long = "x".repeat(SHOWN + 20);
-		let cut = first_line(&long, SHOWN);
-		assert_eq!(cut.chars().count(), SHOWN);
-		assert!(cut.ends_with('…'));
-	}
-
-	#[test]
-	fn a_note_line_names_its_number_kind_words_and_origin() {
-		let line = note_line(&note("deploys go out on Tuesdays")).to_string();
-		assert_eq!(
-			line,
-			"#12 [decision · workspace] deploys go out on Tuesdays (the user said, 2026-12-04)"
-		);
-	}
-}
+mod tests;

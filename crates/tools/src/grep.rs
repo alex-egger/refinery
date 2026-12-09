@@ -37,6 +37,9 @@ const MAX_GREP_LINE_CHARS: usize = 200;
 		compact = "Emit only 'path:LINE#HASH' anchors with no snippet or context, ideal for read_file/patch_lines follow-up (default: false)"
 	)
 )]
+// Each parameter here is one field of the tool's JSON schema, named individually by the
+// tool(params(...)) attribute above. A context struct would collapse that schema into a
+// single object and change the wire contract, so the width is the schema.
 #[allow(clippy::too_many_arguments, reason = "rig tool schema parameters")]
 pub fn grep_compact(
 	pattern: String,
@@ -48,7 +51,7 @@ pub fn grep_compact(
 	max_matches: Option<usize>,
 	compact: Option<bool>,
 ) -> Result<String, ToolExecutionError> {
-	grep_with_options(
+	grep_with_options(GrepOptions {
 		pattern,
 		path,
 		glob,
@@ -56,8 +59,8 @@ pub fn grep_compact(
 		case_insensitive,
 		files_only,
 		max_matches,
-		compact.unwrap_or(false),
-	)
+		compact: compact.unwrap_or(false),
+	})
 }
 
 /// The entry point without the compact mode, for the workflow tests.
@@ -71,7 +74,7 @@ pub fn grep(
 	files_only: Option<bool>,
 	max_matches: Option<usize>,
 ) -> Result<String, ToolExecutionError> {
-	grep_with_options(
+	grep_with_options(GrepOptions {
 		pattern,
 		path,
 		glob,
@@ -79,18 +82,15 @@ pub fn grep(
 		case_insensitive,
 		files_only,
 		max_matches,
-		false,
-	)
+		compact: false,
+	})
 }
 
 /// Alias keeping the generated `Grep` tool name stable for tool registration.
 pub use self::GrepCompact as Grep;
 
-#[allow(
-	clippy::too_many_arguments,
-	reason = "internal grep helper accepting all tool options"
-)]
-fn grep_with_options(
+/// Every option a grep run takes, as the tool schema offers them.
+struct GrepOptions {
 	pattern: String,
 	path: Option<String>,
 	glob: Option<String>,
@@ -99,7 +99,19 @@ fn grep_with_options(
 	files_only: Option<bool>,
 	max_matches: Option<usize>,
 	compact: bool,
-) -> Result<String, ToolExecutionError> {
+}
+
+fn grep_with_options(options: GrepOptions) -> Result<String, ToolExecutionError> {
+	let GrepOptions {
+		pattern,
+		path,
+		glob,
+		context,
+		case_insensitive,
+		files_only,
+		max_matches,
+		compact,
+	} = options;
 	if pattern.is_empty() {
 		return Err(ToolExecutionError::other("`pattern` must not be empty"));
 	}

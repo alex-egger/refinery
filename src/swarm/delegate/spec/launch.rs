@@ -1,7 +1,14 @@
 //! The launch: the two `Prepared…` types, the launch policy, `prepare_subagent_launch`, and the
 //! test probes that count launches.
+//!
+//! Submodules:
+//! - [`skills`]: the installed skills a launch asks for, and the tools each one names.
+//! - [`exposure`]: the narrowed tool policy and the compiled exposure plan.
+//! - [`workspace`]: scope, worker reservation, and the Git state captured at launch.
+//! - [`registry`]: the registry record, control channels, and the queued event.
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
+#[cfg(test)]
 use std::sync::atomic::Ordering;
 
 use rig::tool::ToolExecutionError;
@@ -16,21 +23,21 @@ use crate::{
 		contract::{AutonomyEnvelope, resolve_child_envelope},
 		convoy::ConvoyAssignment,
 		swarm_config_snapshot,
-		worktree::{TaskScope, TaskWorktree, head_commit_sha, resolve_repo_layout},
+		worktree::{TaskScope, TaskWorktree},
 	},
 	tools::workspace::{
 		SwarmTaskContext, WORKSPACE_ROOT, current_interactive_session, current_task_context,
 	},
 };
 
-use super::super::control::{SUBAGENT_HANDLES, SubagentControlHandle};
-use super::super::state::{
-	NEXT_TASK_ID, QUEUED_SUBAGENTS, SUBAGENT_EVENT_TX, SubagentNotification, SubagentRecord,
-	register_subagent_record,
-};
 use super::SubagentSpec;
-use super::checks::{resolve_subagent_model, resolve_subagent_usage_limits};
-use super::reservation::{WorkerReservationGuard, acquire_worker_reservation};
+use super::checks::resolve_subagent_usage_limits;
+use super::reservation::WorkerReservationGuard;
+
+mod exposure;
+mod registry;
+mod skills;
+mod workspace;
 
 pub(crate) struct PreparedSubagent {
 	pub(crate) task_id: usize,
@@ -235,34 +242,11 @@ pub(crate) fn prepare_subagent_launch(
 			"subagent prompt must not be empty",
 		));
 	}
-
 	let (role, swarm_role) = crate::swarm::role_launch::parse(spec.role.as_deref())
 		.map_err(ToolExecutionError::other)?;
 
 	// Skills are checked here, before a worker ID, a worktree or a lease is taken.
-	let installed = crate::skills::discover(&crate::tools::workspace::workspace_root());
-	let mut skills: Vec<String> = Vec::new();
-	// What each method tells its reader to call, so the pack can be checked against it below.
-	let mut skill_tools: Vec<(String, std::collections::BTreeSet<&'static str>)> = Vec::new();
-	for name in spec
-		.skills
-		.iter()
-		.map(|name| name.trim())
-		.filter(|name| !name.is_empty())
-	{
-		if skills.iter().any(|known| known == name) {
-			continue;
-		}
-		let skill = crate::skills::find(&installed.skills, name).ok_or_else(|| {
-			ToolExecutionError::other(crate::skills::unknown_skill(name, &installed))
-		})?;
-		let named = skill
-			.body()
-			.map(|body| crate::skills::native_tools_named(&body))
-			.unwrap_or_default();
-		skills.push(name.to_string());
-		skill_tools.push((name.to_string(), named));
-	}
+	let skills = skills::resolve(&spec)?;
 
 	let swarm_cfg = swarm_config_snapshot();
 	let parent_ctx = current_task_context();
@@ -280,197 +264,67 @@ pub(crate) fn prepare_subagent_launch(
 		parent_ctx.as_ref(),
 		swarm_cfg.max_depth,
 	)?;
-	let max_turns = policy.max_turns;
-	let max_depth = policy.max_depth;
-	let depth = policy.depth;
-	if depth > max_depth {
+	if policy.depth > policy.max_depth {
 		return Err(ToolExecutionError::other(format!(
-			"maximum swarm depth {max_depth} reached; finish this task or escalate instead of delegating"
+			"maximum swarm depth {} reached; finish this task or escalate instead of delegating",
+			policy.max_depth
 		)));
 	}
-	let parent_policy = parent_ctx.as_ref().and_then(|c| c.tool_policy.as_ref());
-	let effective_policy = crate::swarm::types::tool_exposure::narrow_child_policy(
-		parent_policy,
-		spec.tool_policy.clone(),
-	);
-	let requests_mcp = effective_policy
-		.as_ref()
-		.and_then(|policy| policy.mcp_tools.as_ref())
-		.is_some_and(|selectors| {
-			selectors.iter().any(|selector| {
-				!selector.trim().is_empty() && !selector.eq_ignore_ascii_case("none")
-			})
-		});
-	let model_spec = resolve_subagent_model(spec.model.as_deref(), swarm_role, &swarm_cfg)
-		.map_err(ToolExecutionError::other)?;
-	let exposure_plan = crate::swarm::types::tool_exposure::compile_exposure_plan_for_model(
+	let exposure = exposure::resolve(
+		&spec,
 		role,
-		depth,
-		max_depth,
-		policy.autonomy.may_delegate,
-		effective_policy.as_ref(),
-		&swarm_cfg.worker_mcp_ceiling,
-		&model_spec,
-	);
-	if requests_mcp && exposure_plan.mcp_tools.is_empty() {
-		return Err(ToolExecutionError::other(
-			"requested MCP tools are undiscovered or outside the configured worker ceiling; run /mcp discover [server|*] and check swarm.worker_mcp_ceiling",
-		));
-	}
+		swarm_role,
+		&policy,
+		parent_ctx.as_ref(),
+		&swarm_cfg,
+	)?;
+	skills::check_named_tools(&skills, role, &exposure.available)?;
 
-	let model_spec = resolve_subagent_model(spec.model.as_deref(), swarm_role, &swarm_cfg)
-		.map_err(ToolExecutionError::other)?;
-	let mut available_tools = std::collections::BTreeSet::new();
-	available_tools.extend(exposure_plan.native_tools.iter().cloned());
-	available_tools.extend(exposure_plan.active_tools());
-	let missing_tools = spec
-		.required_tools
-		.iter()
-		.filter(|name| !available_tools.contains(name.as_str()))
-		.cloned()
-		.collect::<Vec<_>>();
-	if !missing_tools.is_empty() {
-		return Err(ToolExecutionError::other(format!(
-			"required tools are not exposed after role/model/MCP narrowing: {}",
-			missing_tools.join(", ")
-		)));
-	}
-	// A method may only go to a role that is given what it names: a pack without `csv_profile`
-	// cannot run a method built on profiling a table, and the worker would be told to call a tool
-	// that answers "withheld by the active role/model tool policy".
-	for (name, named) in &skill_tools {
-		let missing: Vec<&str> = named
-			.iter()
-			.copied()
-			.filter(|tool| !available_tools.contains(*tool))
-			.collect();
-		if !missing.is_empty() {
-			let owner = crate::swarm::specialist_role_for_skill(name)
-				.map(|owner| format!(" Its method belongs to the `{owner}` role."))
-				.unwrap_or_default();
-			return Err(ToolExecutionError::other(format!(
-				"skill `{name}` names tools the `{role}` role is not given: {}.{owner}",
-				missing.join(", ")
-			)));
-		}
-	}
 	let limits = resolve_subagent_usage_limits(
-		max_turns,
+		policy.max_turns,
 		spec.max_tokens,
 		spec.max_cost_usd,
 		swarm_role,
 		&active_budget().snapshot(),
 	);
 
-	let scope = resolve_effective_scope(&spec, swarm_role, parent_ctx.as_ref())?;
-	let uses_worktree = use_auto_worktree(swarm_role, spec.worktree, swarm_cfg.auto_worktree);
-
-	let task_id = NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed);
-	let reservation = acquire_worker_reservation(
-		&WORKSPACE_ROOT,
-		task_id,
+	let placement =
+		workspace::reserve(&spec, role, swarm_role, parent_ctx.as_ref(), &swarm_cfg)?;
+	let queued = registry::announce(registry::Registration {
+		task_id: placement.task_id,
 		role,
-		swarm_role,
-		&scope,
-		uses_worktree,
-	)?;
-
-	let task_worktree = if uses_worktree {
-		Some(
-			crate::swarm::worktree::create_task_worktree(
-				&WORKSPACE_ROOT,
-				&task_id.to_string(),
-			)
-			.map_err(ToolExecutionError::other)?,
-		)
-	} else {
-		None
-	};
-
-	let base_revision = match &task_worktree {
-		Some(wt) => Some(wt.base_commit.clone()),
-		None => resolve_repo_layout(&WORKSPACE_ROOT)
-			.and_then(|layout| head_commit_sha(&layout.git_root))
-			.ok(),
-	};
-
-	QUEUED_SUBAGENTS.fetch_add(1, Ordering::SeqCst);
-
-	register_subagent_record(SubagentRecord {
-		id: task_id,
-		role: role.to_string(),
-		model: model_spec.to_string(),
-		prompt: prompt.clone(),
-		status: "queued".to_string(),
+		model: &exposure.model_spec,
+		prompt: &prompt,
 		background,
 		interactive_session,
-
-		elapsed_ms: 0,
-		turns_used: 0,
-		max_turns,
-		tokens_used: 0,
-		prompt_tokens: None,
-		completion_tokens: None,
-		cached_tokens: 0,
-		cost_usd: 0.0,
-		cost_reported: false,
-		retries: 0,
-		budget_exhausted: None,
-		result: None,
-		structured: None,
-		error: None,
-		steering_notes: Vec::new(),
-		owns: scope.owns.clone(),
-		reads: scope.reads.clone(),
-		branch: task_worktree.as_ref().map(|wt| wt.branch.clone()),
-		worktree: task_worktree
-			.as_ref()
-			.map(|wt| wt.worktree_crate_root.display().to_string()),
-		base_revision: base_revision.clone(),
-		head_revision: None,
-		changed_files: Vec::new(),
-		off_scope_files: Vec::new(),
-		diff_stat: None,
-		verification: Default::default(),
-		landed_revision: None,
-		required_tools: spec.required_tools.clone(),
+		max_turns: policy.max_turns,
+		scope: &placement.scope,
+		task_worktree: placement.task_worktree.as_ref(),
+		base_revision: placement.base_revision.as_deref(),
+		required_tools: &spec.required_tools,
 	});
 
-	let (cancel_tx, cancel_rx) = watch::channel(false);
-	let (steer_tx, steer_rx) = mpsc::unbounded_channel();
-	if let Ok(mut handles) = SUBAGENT_HANDLES.write() {
-		handles.push((
-			task_id,
-			SubagentControlHandle {
-				cancel_tx,
-				steer_tx,
-			},
-		));
-	}
-
-	let _ = SUBAGENT_EVENT_TX.send(SubagentNotification::Queued { id: task_id });
-
 	Ok(PreparedSubagent {
-		task_id,
+		task_id: placement.task_id,
 		role,
 		swarm_role,
-		model_spec,
+		model_spec: exposure.model_spec,
 		prompt,
-		skills,
+		skills: skills.names,
 		limits,
 		background,
-		cancel_rx,
-		steer_rx,
-		scope,
-		base_revision,
-		task_worktree,
-		reservation: Some(reservation),
+		cancel_rx: queued.cancel_rx,
+		steer_rx: queued.steer_rx,
+		scope: placement.scope,
+		base_revision: placement.base_revision,
+		task_worktree: placement.task_worktree,
+		reservation: Some(placement.reservation),
 		convoy_assignment: spec.convoy_assignment,
-		depth,
-		max_depth,
+		depth: policy.depth,
+		max_depth: policy.max_depth,
 		autonomy: policy.autonomy,
 		session_scope,
-		effective_policy,
-		exposure_plan,
+		effective_policy: exposure.effective_policy,
+		exposure_plan: exposure.plan,
 	})
 }

@@ -48,19 +48,19 @@ pub(super) fn submit_prompt<'a>(
 			return Ok(());
 		};
 		with_session_scope_sync(state.scope.clone(), || {
-			session::enqueue_or_start(
-				input,
+			session::enqueue_or_start(session::PromptStart {
+				prompt: input,
 				agent,
-				tui,
-				&state.messages,
-				state.verbosity,
-				&mut state.shell_notes,
-				&mut state.composer,
-				&mut active_turn,
-				&mut state.queued_prompts,
-				&mut state.memory_preamble,
-				false,
-			)
+				tui: &mut *tui,
+				messages: &state.messages,
+				verbosity: state.verbosity,
+				shell_notes: &mut state.shell_notes,
+				composer: &mut state.composer,
+				active_turn: &mut active_turn,
+				queued_prompts: &mut state.queued_prompts,
+				memory: &mut state.memory_preamble,
+				front: false,
+			})
 		})
 	} else {
 		Ok(())

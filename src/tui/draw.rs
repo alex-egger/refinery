@@ -1,5 +1,10 @@
 //! The frame itself: header rule and tabs, transcript tail, live region, deck, input box
 //! with its border sweep, and the status line, laid out by [`super::layout`].
+//!
+//! Submodules:
+//! - [`header`]: the mascot, its rule, and the tabs standing on it.
+//! - [`live_rows`]: the rows between the transcript and the input box, and which of them win.
+//! - [`composer_box`]: the input box, its border sweep, and the cursor inside it.
 
 use std::{io, time::Duration};
 
@@ -13,21 +18,24 @@ use ratatui::{
 
 use crate::Result;
 
-use super::chrome::{
-	build_approval_lines, build_composer_bottom_border, build_composer_top_border,
-	build_queued_prompt_lines, build_status_line, build_tab_line, composer_border_color,
-	frame_composer_line,
-};
+use super::chrome::{build_status_line, build_tab_line, composer_border_color};
 use super::{
-	BootState, FirstRun, InlineTui, SWEEP, SWEEP_CELLS, Workbench,
+	BootState, FirstRun, InlineTui, SWEEP, Workbench,
 	composer::{Composer, VimMode},
 	deck::build_deck_lines,
 	layout::workbench_geometry,
 	mascot,
-	render::{build_live_preview_rows, render_plain_lines_to_rows},
+	render::render_plain_lines_to_rows,
 	state::StatusSnapshot,
-	theme::BRAND_CYAN,
 };
+
+mod composer_box;
+mod header;
+mod live_rows;
+
+use composer_box::{ComposerBox, render_composer_box};
+use header::render_header;
+use live_rows::collect_live_rows;
 
 fn render_cell_rows(frame: &mut ratatui::Frame, area: Rect, rows: &[Vec<Cell>]) -> u16 {
 	let mut rendered = 0u16;
@@ -114,58 +122,7 @@ impl InlineTui {
 			};
 			let (raw_comp_lines, cur_x, cur_y) = composer.visual_lines(comp_inner_w, busy);
 
-			// Rows between the transcript and the input box: overlays first, then the live turn
-			// and any queued prompts. Only the latest of these fit once the frame is laid out.
-			let mut live_rows: Vec<Vec<Cell>> = Vec::new();
-			if workbench.palette().open {
-				live_rows.extend(render_plain_lines_to_rows(
-					&workbench.palette_lines(area.width),
-					area.width,
-				));
-			}
-			if workbench.picker().open {
-				live_rows.extend(render_plain_lines_to_rows(
-					&workbench.picker_lines(area.width),
-					area.width,
-				));
-			}
-			if workbench.ops_open() {
-				live_rows.extend(render_plain_lines_to_rows(
-					&workbench.ops_lines(status, area.width),
-					area.width,
-				));
-			}
-			// A call waiting for the user stands in for the live region: it is what the turn is
-			// doing.
-			if live_rows.is_empty()
-				&& let Some(request) = workbench.active_approval()
-			{
-				live_rows.extend(render_plain_lines_to_rows(
-					&build_approval_lines(request, area.width),
-					area.width,
-				));
-			}
-			if live_rows.is_empty() {
-				if let Some(turn) = status.turn {
-					live_rows.extend(build_live_preview_rows(
-						turn,
-						area.width,
-						usize::from(area.height),
-						tick,
-					));
-				}
-				if !status.queued_items.is_empty() {
-					live_rows.extend(render_plain_lines_to_rows(
-						&build_queued_prompt_lines(status.queued_items, area.width),
-						area.width,
-					));
-				}
-			}
-			// The list `@` or `$ ` opens sits right over the input box, under whatever else is
-			// going on, so it is the last thing left out when the room runs short.
-			if let Some(list) = composer.completion_lines(area.width) {
-				live_rows.extend(render_plain_lines_to_rows(&list, area.width));
-			}
+			let live_rows = collect_live_rows(workbench, composer, status, area, tick);
 
 			let deck_lines = build_deck_lines(
 				composer,
@@ -192,47 +149,7 @@ impl InlineTui {
 					build_tab_line(workbench.tabs(), workbench.active_index(), room)
 				})
 				.flatten();
-			if geo.header_h > 0 {
-				render_cell_rows(
-					frame,
-					Rect::new(area.x, area.y, mascot::COLS, mascot::ROWS),
-					&sprite,
-				);
-				let rule = mascot::Mascot::rule(usize::from(area.width - mascot::COLS));
-				render_cell_rows(
-					frame,
-					Rect::new(
-						area.x + mascot::COLS,
-						area.y + mascot::ROWS - 1,
-						area.width - mascot::COLS,
-						1,
-					),
-					&[rule],
-				);
-				if let Some(tabs) = &tab_line {
-					let (x, w) = (area.x + mascot::COLS + 1, area.width - mascot::COLS - 1);
-					let labels =
-						render_plain_lines_to_rows(std::slice::from_ref(&tabs.labels), w)
-							.into_iter()
-							.next()
-							.unwrap_or_default();
-					render_cell_rows(
-						frame,
-						Rect::new(x, area.y + mascot::ROWS - 2, w, 1),
-						&[labels],
-					);
-					render_cell_rows(
-						frame,
-						Rect::new(
-							x + u16::try_from(tabs.lit_at).unwrap_or(u16::MAX),
-							area.y + mascot::ROWS - 1,
-							u16::try_from(tabs.lit.len()).unwrap_or(u16::MAX),
-							1,
-						),
-						std::slice::from_ref(&tabs.lit),
-					);
-				}
-			}
+			render_header(frame, area, geo.header_h, &sprite, tab_line.as_ref());
 
 			// 2. Transcript tail, bottom-aligned so its last row touches the live region.
 			let top = area.y + geo.header_h;
@@ -267,51 +184,20 @@ impl InlineTui {
 				);
 			}
 
-			// 5. Input box. A turn that just landed sweeps across its top border.
-			let b_col = composer_border_color(mode);
-			if geo.framed {
-				let top = build_composer_top_border(area.width, b_col);
-				frame.render_widget(Paragraph::new(top), Rect::new(area.x, y, area.width, 1));
-				if let Some(progress) = sweep {
-					let travel = area.width.saturating_sub(2 + SWEEP_CELLS);
-					let start = 1 + (progress * f32::from(travel)) as u16;
-					for i in 0..SWEEP_CELLS {
-						frame.buffer_mut()[(area.x + start + i, y)].set_fg(BRAND_CYAN);
-					}
-				}
-				y += 1;
-			}
-			let comp_rect = Rect::new(area.x, y, area.width, geo.comp_h);
-			let display_lines: Vec<Line<'static>> = raw_comp_lines
-				.into_iter()
-				.map(|line| {
-					if geo.framed {
-						frame_composer_line(line.spans, area.width, b_col)
-					} else {
-						line
-					}
-				})
-				.collect();
-			frame.render_widget(
-				Paragraph::new(display_lines).scroll((geo.comp_scroll_y, 0)),
-				comp_rect,
+			// 5. Input box, with the sweep a just-landed turn leaves across its top border.
+			render_composer_box(
+				frame,
+				area,
+				y,
+				&geo,
+				ComposerBox {
+					lines: raw_comp_lines,
+					cursor_x: cur_x,
+					cursor_y: cur_y,
+					border: composer_border_color(mode),
+					sweep,
+				},
 			);
-			let visible_cur_y = cur_y.saturating_sub(geo.comp_scroll_y);
-			if visible_cur_y < comp_rect.height {
-				let x_offset = if geo.framed { cur_x + 2 } else { cur_x };
-				frame.set_cursor_position((
-					(comp_rect.x + x_offset).min(comp_rect.right().saturating_sub(1)),
-					comp_rect.y + visible_cur_y,
-				));
-			}
-			y += geo.comp_h;
-			if geo.framed {
-				let bottom = build_composer_bottom_border(area.width, b_col);
-				frame.render_widget(
-					Paragraph::new(bottom),
-					Rect::new(area.x, y, area.width, 1),
-				);
-			}
 
 			// 6. Status line, always the last row. It carries the key hints only when the terminal
 			// is too small for the deck, and counts the tabs only when there is no rule to stand

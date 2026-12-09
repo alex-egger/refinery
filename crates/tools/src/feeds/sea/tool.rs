@@ -1,8 +1,9 @@
 //! The `ship_track` tool: what was asked of it, which feed answers, and the answer assembled.
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use refinery_base::tool_impl;
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::super::{DAY, Endpoints, unix_now};
 use super::digitraffic::{digitraffic_area, digitraffic_one, digitraffic_track};
@@ -37,34 +38,20 @@ pub struct ShipTrackArgs {
 
 pub struct ShipTrack;
 
-impl Tool for ShipTrack {
-	const NAME: &'static str = "ship_track";
-	type Error = ToolExecutionError;
-	type Args = ShipTrackArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Vessels in a box, one by its MMSI, or one vessel's track, as public AIS receivers reported them: position, speed, course, navigational status, when it was heard, and the feed's attribution. Open Waters answers by default and Digitraffic for the Baltic. What receivers heard, which is not a complete picture."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","properties":{
-			"bbox":{"type":"string","description":"A box as minLat,minLon,maxLat,maxLon, at most 100 square degrees"},
-			"mmsi":{"type":"string","description":"A vessel's MMSI, nine digits"},
-			"max_age":{"type":"string","description":"How old a position may be, as 30m, 6h or 7d, or all; each feed's own rule when omitted"},
-			"track":{"type":"boolean","description":"With an mmsi: its track over the span instead of its last position"},
-			"span":{"type":"string","description":"With track: how far back, as 6h or 3d; a day when omitted"},
-			"backend":{"type":"string","description":"openwaters, the default, or digitraffic for the Baltic"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		ship_track_in(&args, &Endpoints::live(), unix_now()).await
+tool_impl! {
+	ShipTrack {
+		name: "ship_track",
+		args: ShipTrackArgs,
+		description: "Vessels in a box, one by its MMSI, or one vessel's track, as public AIS receivers reported them: position, speed, course, navigational status, when it was heard, and the feed's attribution. Open Waters answers by default and Digitraffic for the Baltic. What receivers heard, which is not a complete picture.",
+		parameters: json!({"type":"object","properties":{
+					"bbox":{"type":"string","description":"A box as minLat,minLon,maxLat,maxLon, at most 100 square degrees"},
+					"mmsi":{"type":"string","description":"A vessel's MMSI, nine digits"},
+					"max_age":{"type":"string","description":"How old a position may be, as 30m, 6h or 7d, or all; each feed's own rule when omitted"},
+					"track":{"type":"boolean","description":"With an mmsi: its track over the span instead of its last position"},
+					"span":{"type":"string","description":"With track: how far back, as 6h or 3d; a day when omitted"},
+					"backend":{"type":"string","description":"openwaters, the default, or digitraffic for the Baltic"}
+				}}),
+		call: args => ship_track_in(&args, &Endpoints::live(), unix_now()).await,
 	}
 }
 

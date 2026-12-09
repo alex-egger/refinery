@@ -1,10 +1,10 @@
 //! The skill tool the model calls: list, load, and read.
 
-use std::path::{Path, PathBuf};
-
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use refinery_base::tool_impl;
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
+use std::path::{Path, PathBuf};
 
 use super::discovery::{discover_in, find, unknown_skill};
 use super::loaded::{loaded_names, mark_loaded};
@@ -28,39 +28,27 @@ pub struct SkillArgs {
 
 pub struct SkillTool;
 
-impl Tool for SkillTool {
-	const NAME: &'static str = "skill";
-	type Error = ToolExecutionError;
-	type Args = SkillArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Skills on this machine: methods for kinds of work. `list` names them, `load` puts one into your instructions, `read` opens a file beside it."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","properties":{
-			"action":{"type":"string","enum":["list","load","read"],"description":"Default list"},
-			"name":{"type":"string","description":"Skill name, for load and read"},
-			"path":{"type":"string","description":"File inside the skill's folder, for read"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		// The budget hook records what the last completion turn was allowed to call; before the
-		// first turn there is nothing to check a method against.
-		let exposed = crate::budget::active_budget().effective_active_tools();
-		exec_in(
-			args,
-			&crate::tools::workspace::workspace_root(),
-			crate::dotenv::user_config_dir().map(|dir| dir.join("skills")),
-			exposed.as_deref(),
-		)
+tool_impl! {
+	SkillTool {
+		name: "skill",
+		args: SkillArgs,
+		description: "Skills on this machine: methods for kinds of work. `list` names them, `load` puts one into your instructions, `read` opens a file beside it.",
+		parameters: json!({"type":"object","properties":{
+					"action":{"type":"string","enum":["list","load","read"],"description":"Default list"},
+					"name":{"type":"string","description":"Skill name, for load and read"},
+					"path":{"type":"string","description":"File inside the skill's folder, for read"}
+				}}),
+		call: args => {
+			// The budget hook records what the last completion turn was allowed to call; before the
+					// first turn there is nothing to check a method against.
+					let exposed = crate::budget::active_budget().effective_active_tools();
+					exec_in(
+						args,
+						&crate::tools::workspace::workspace_root(),
+						crate::dotenv::user_config_dir().map(|dir| dir.join("skills")),
+						exposed.as_deref(),
+					)
+		},
 	}
 }
 

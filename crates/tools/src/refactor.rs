@@ -3,6 +3,11 @@
 //! Replaces occurrences across workspace files atomically, defaulting to word-boundary
 //! matching and Rust `code_only` lexical filtering (skipping `//` comments, `/* ... */`
 //! block comments, and string/raw-string/char literals), with optional inline `cargo check`.
+//!
+//! Submodules:
+//! - [`options`]: the arguments, checked and defaulted.
+//! - [`scope`]: which roots to search, and the files under them.
+//! - [`plan`]: what each file would become, and writing it out.
 
 use core::result::Result;
 use refinery_base::paths::CanonicalizeExt;
@@ -20,12 +25,14 @@ use super::{
 	cargo::{run_fmt_internal, run_inline_check},
 	outline::{find_ident_offsets, is_ident_byte, rust_code_byte_ranges},
 	workspace::{
-		GlobMatcher, IGNORED_DIRS, MAX_TOOL_FILE_BYTES, active_task_scope,
-		active_verify_tracker, atomic_write_file, display_relative,
-		ensure_workspace_read_allowed, ensure_workspace_write_allowed, has_nul_byte,
-		is_secret_path, read_bounded_bytes, resolve_workspace_path, workspace_root,
+		GlobMatcher, IGNORED_DIRS, display_relative, ensure_workspace_write_allowed,
+		is_secret_path, workspace_root,
 	},
 };
+
+mod options;
+mod plan;
+mod scope;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct RefactorRenameArgs {
@@ -112,143 +119,11 @@ impl rig::tool::Tool for RefactorRename {
 pub(super) async fn refactor_rename_exec(
 	args: RefactorRenameArgs,
 ) -> Result<String, ToolExecutionError> {
-	if args.find.is_empty() {
-		return Err(ToolExecutionError::other("`find` must not be empty"));
-	}
-	if args.find == args.replace {
-		return Err(ToolExecutionError::other(
-			"`find` and `replace` are identical (no-op)",
-		));
-	}
+	let opts = options::read(&args)?;
+	let (search_roots, display_scope_root) = scope::resolve(args.path.as_deref())?;
+	let files = scope::collect(&search_roots, opts.glob.as_ref(), args.path.is_some())?;
 
-	let verify_check = match args.verify.as_deref().map(str::trim) {
-		None | Some("" | "none") => false,
-		Some("check") => true,
-		Some(other) => {
-			return Err(ToolExecutionError::other(format!(
-				"invalid `verify` mode '{other}' (expected 'none' or 'check')"
-			)));
-		}
-	};
-
-	let glob_matcher = match args
-		.glob
-		.as_deref()
-		.map(str::trim)
-		.filter(|s| !s.is_empty())
-	{
-		Some(g) => Some(GlobMatcher::new(g)?),
-		None => None,
-	};
-
-	let f_bytes = args.find.as_bytes();
-	let default_wb = is_ident_byte(f_bytes[0]) && is_ident_byte(f_bytes[f_bytes.len() - 1]);
-	let use_word_boundary = args.word_boundary.unwrap_or(default_wb);
-	let use_code_only = args.code_only.unwrap_or(true);
-	let dry_run = args.dry_run.unwrap_or(false);
-
-	let mut search_roots = Vec::new();
-	let display_scope_root: PathBuf;
-	if let Some(explicit_path) = args.path.as_deref() {
-		let root = resolve_workspace_path(explicit_path)?;
-		if let Some(scope) = active_task_scope() {
-			let rel_root = display_relative(&root).replace('\\', "/");
-			if !scope.overlaps_write_rel(&rel_root) {
-				ensure_workspace_write_allowed(&root)?;
-			}
-		}
-		display_scope_root = root.clone();
-		search_roots.push(root);
-	} else if let Some(scope) = active_task_scope()
-		&& !scope.allows_read_rel(".")
-		&& scope.has_explicit_owns()
-	{
-		let ws_root = workspace_root();
-		display_scope_root = ws_root.clone();
-		for owned in &scope.owns {
-			let candidate = if owned == "." {
-				ws_root.clone()
-			} else {
-				ws_root.join(owned)
-			};
-			if candidate.exists() {
-				search_roots.push(candidate);
-			}
-		}
-	} else {
-		let root = resolve_workspace_path(".")?;
-		display_scope_root = root.clone();
-		search_roots.push(root);
-	}
-
-	let mut files = Vec::new();
-	let mut visited = HashSet::new();
-	for root in &search_roots {
-		if root.is_file() {
-			if !files.contains(root) {
-				files.push(root.clone());
-			}
-		} else if root.is_dir() {
-			if let Ok(canon) = root.canonicalize_plain()
-				&& !visited.insert(canon)
-			{
-				continue;
-			}
-			walk_workspace_files(root, glob_matcher.as_ref(), &mut visited, &mut files)?;
-		} else if args.path.is_some() {
-			return Err(ToolExecutionError::other(format!(
-				"'{}' does not exist",
-				display_relative(root)
-			)));
-		}
-	}
-
-	struct PendingRewrite {
-		abs_path: PathBuf,
-		rel_path: String,
-		new_content: String,
-		count: usize,
-	}
-
-	let mut rewrites: Vec<PendingRewrite> = Vec::new();
-	let mut total_occurrences = 0usize;
-
-	for path in files {
-		if is_secret_path(&path) || ensure_workspace_read_allowed(&path).is_err() {
-			continue;
-		}
-		let Ok(bytes) = read_bounded_bytes(&path, MAX_TOOL_FILE_BYTES) else {
-			continue;
-		};
-		if has_nul_byte(&bytes) {
-			continue;
-		}
-		let Ok(raw) = String::from_utf8(bytes) else {
-			continue;
-		};
-		if !raw.contains(&args.find) {
-			continue;
-		}
-
-		let is_rs = path.extension().and_then(|s| s.to_str()) == Some("rs");
-		let (updated, count) = replace_in_source(
-			&raw,
-			&args.find,
-			&args.replace,
-			use_word_boundary,
-			use_code_only && is_rs,
-		);
-		if count > 0 {
-			total_occurrences += count;
-			rewrites.push(PendingRewrite {
-				rel_path: display_relative(&path),
-				abs_path: path,
-				new_content: updated,
-				count,
-			});
-		}
-	}
-
+	let rewrites = plan::rewrites(&files, &args, &opts);
 	if rewrites.is_empty() {
 		return Ok(format!(
 			"refactor_rename: 0 matches for '{}' in {}",
@@ -256,43 +131,19 @@ pub(super) async fn refactor_rename_exec(
 			display_relative(&display_scope_root)
 		));
 	}
-
+	// A dry run still refuses a scope it may not write to, so the preview matches what a real
+	// run would do.
 	for rw in &rewrites {
 		ensure_workspace_write_allowed(&rw.abs_path)?;
 	}
 
-	let summary_lines: Vec<String> = rewrites
-		.iter()
-		.map(|r| format!("  {} ({}x)", r.rel_path, r.count))
-		.collect();
-
-	if dry_run {
-		return Ok(format!(
-			"[dry_run] would rename '{}' -> '{}' ({total_occurrences} occurrences across {} file(s)):\n{}",
-			args.find,
-			args.replace,
-			rewrites.len(),
-			summary_lines.join("\n")
-		));
+	let mut out = plan::headline(&args, &rewrites);
+	if opts.dry_run {
+		return Ok(format!("[dry_run] would {out}"));
 	}
 
-	let mut latest_hint = None;
-	for rw in &rewrites {
-		atomic_write_file(&rw.abs_path, rw.new_content.as_bytes())?;
-		if let Some(hint) = active_verify_tracker().record_mutation(&rw.rel_path) {
-			latest_hint = Some(hint);
-		}
-	}
-
-	let mut out = format!(
-		"renamed '{}' -> '{}' ({total_occurrences} occurrences across {} file(s)):\n{}",
-		args.find,
-		args.replace,
-		rewrites.len(),
-		summary_lines.join("\n")
-	);
-
-	if verify_check {
+	let latest_hint = plan::write_all(&rewrites)?;
+	if opts.verify_check {
 		if let Some(fmt_err) = run_fmt_internal().await? {
 			out.push_str(&format!("\ncargo fmt: failed\n{fmt_err}"));
 		} else {
@@ -420,26 +271,4 @@ pub(super) fn replace_in_source(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn replaces_rust_identifiers_without_touching_comments_strings_or_subwords() {
-		let src = "\
-// old_name in comment
-pub fn old_name(old_name_extra: &str) -> &'static str {
-	let msg = \"old_name inside string\";
-	let _ = old_name_extra;
-	\"ok\"
-}
-fn caller() { old_name(\"x\"); }
-";
-		let (updated, count) = replace_in_source(src, "old_name", "new_name", true, true);
-		assert_eq!(count, 2);
-		assert!(updated.contains("// old_name in comment"));
-		assert!(updated.contains("\"old_name inside string\""));
-		assert!(updated.contains("old_name_extra: &str"));
-		assert!(updated.contains("pub fn new_name("));
-		assert!(updated.contains("fn caller() { new_name(\"x\"); }"));
-	}
-}
+mod tests;

@@ -27,6 +27,7 @@ use rig::{
 use serde_json::json;
 use tokio::time::{self, Sleep};
 
+use crate::tui::cards::{body, dim, warn_bold};
 use crate::{
 	Result,
 	clipboard::ClipboardImage,
@@ -37,8 +38,8 @@ use crate::{
 	mentions::{expand, split_own_shell},
 	tools::shell::{self, OwnCommandOutput},
 	tui::{
-		ActiveTool, InlineTui, LivePart, TurnUiState, Verbosity, format_tool_result_lines,
-		theme::{ACCENT_WARN, TEXT_BODY, TEXT_DIM},
+		ActiveTool, InlineTui, LivePart, TurnFooter, TurnUiState, Verbosity,
+		format_tool_result_lines, theme::ACCENT_WARN,
 	},
 };
 
@@ -143,13 +144,7 @@ impl<'a> ActiveTurn<'a> {
 			} else {
 				"images attached"
 			};
-			tui.commit_note_line(
-				name,
-				vec![Span::styled(
-					describe(&images),
-					Style::default().fg(TEXT_DIM),
-				)],
-			)?;
+			tui.commit_note_line(name, vec![dim(describe(&images))])?;
 		}
 		let _ = crate::tools::checkpoint::CHECKPOINT_MGR.save(
 			Some("auto:last-turn"),
@@ -359,12 +354,9 @@ impl<'a> ActiveTurn<'a> {
 
 			tui.commit_system_note(
 				"context-overflow recovery",
-				vec![Line::from(Span::styled(
-					format!(
+				vec![Line::from(warn_bold(format!(
 						"provider context window exceeded — compacted history ({before_base} -> {after_base} msgs) and retrying automatically"
-					),
-					Style::default().fg(ACCENT_WARN).add_modifier(Modifier::BOLD),
-				))],
+					)))],
 			)?;
 
 			let delay = Duration::from_millis(250);
@@ -405,18 +397,12 @@ impl<'a> ActiveTurn<'a> {
 								.fg(ACCENT_WARN)
 								.add_modifier(Modifier::BOLD),
 						),
-						Span::styled(
-							format!(
-								" — sleeping {:.1}s before retry {attempt}/{max_attempts} (Alt+R to retry now)",
-								delay.as_secs_f64()
-							),
-							Style::default().fg(TEXT_BODY),
-						),
+						body(format!(
+							" — sleeping {:.1}s before retry {attempt}/{max_attempts} (Alt+R to retry now)",
+							delay.as_secs_f64()
+						)),
 					]),
-					Line::from(Span::styled(
-						info.clean_message.clone(),
-						Style::default().fg(TEXT_DIM),
-					)),
+					Line::from(dim(info.clean_message.clone())),
 				],
 			)?;
 
@@ -461,16 +447,11 @@ impl<'a> ActiveTurn<'a> {
 				)));
 			}
 		} else {
-			tui.commit_turn_footer(
-				self.ui.started_at.elapsed(),
-				None,
-				None,
-				None,
-				None,
-				None,
-				None,
-				Some("stream ended without usage metadata"),
-			)?;
+			tui.commit_turn_footer(TurnFooter {
+				elapsed: self.ui.started_at.elapsed(),
+				note: Some("stream ended without usage metadata"),
+				..Default::default()
+			})?;
 			messages.push(user_msg);
 			messages.append(&mut self.completed_step_messages);
 			if !self.accumulated_text.is_empty() {
@@ -507,10 +488,10 @@ impl<'a> ActiveTurn<'a> {
 			Ok(output) => {
 				format_tool_result_lines(&[ToolResultContent::text(output.shown.clone())])
 			}
-			Err(error) => vec![Line::from(Span::styled(
-				format!("$ {} did not run: {error}", run.command),
-				Style::default().fg(TEXT_DIM),
-			))],
+			Err(error) => vec![Line::from(dim(format!(
+				"$ {} did not run: {error}",
+				run.command
+			)))],
 		};
 		tui.commit_tool_result(
 			"shell",
@@ -550,16 +531,11 @@ impl<'a> ActiveTurn<'a> {
 		self.retry_sleep = None;
 		self.stream = None;
 		let _ = self.flush_live_to_scrollback(tui, verbosity);
-		tui.commit_turn_footer(
-			self.ui.started_at.elapsed(),
-			None,
-			None,
-			None,
-			None,
-			None,
-			None,
-			Some("cancelled"),
-		)?;
+		tui.commit_turn_footer(TurnFooter {
+			elapsed: self.ui.started_at.elapsed(),
+			note: Some("cancelled"),
+			..Default::default()
+		})?;
 		self.flush_completed_tool_batch();
 		record_interrupted_history(
 			messages,
@@ -690,19 +666,4 @@ fn record_interrupted_history(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn interrupted_history_preserves_completed_tool_steps() {
-		let mut history = Vec::new();
-		let step = vec![Message::assistant("intermediate step")];
-		record_interrupted_history(
-			&mut history,
-			Message::user("refactor foo"),
-			step,
-			"partial reply".to_string(),
-		);
-		assert_eq!(history.len(), 3);
-	}
-}
+mod tests;

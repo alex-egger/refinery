@@ -5,18 +5,16 @@ use std::{
 	sync::Arc,
 };
 
-use ratatui::{
-	style::{Modifier, Style},
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 use rig::{Agent, message::Message};
 
+use crate::tui::cards::{accent, body, ok_bold};
 use crate::{
 	Result,
 	agent::{
 		commands::{
-			ParsedCommand, SlashOutcome, handle_paste_command, handle_slash_command,
-			parse_slash_command,
+			CommandCtx, ParsedCommand, SlashOutcome, handle_paste_command,
+			handle_slash_command, parse_slash_command,
 		},
 		turn::ActiveTurn,
 	},
@@ -26,10 +24,7 @@ use crate::{
 	model::ModelSpec,
 	session::SessionScope,
 	swarm::delegate,
-	tui::{
-		Composer, InlineTui, SessionId, Verbosity,
-		theme::{ACCENT_OK, BRAND_CYAN, TEXT_BODY, format_tokens},
-	},
+	tui::{Composer, InlineTui, SessionId, Verbosity, theme::format_tokens},
 };
 
 pub(super) const MAIN_SESSION_ID: SessionId = 1;
@@ -235,33 +230,34 @@ pub(super) enum McpToggle {
 	Off(String),
 }
 
+/// One raw slash command, every session surface it may edit, and the agent facts the command
+/// handlers read. The agent and the turns borrowing it outlive the borrows taken here.
+pub(super) struct CommandInput<'a, 'b> {
+	pub raw: &'b str,
+	pub agent: &'a Agent,
+	pub tui: &'b mut InlineTui,
+	pub messages: &'b mut Vec<Message>,
+	pub verbosity: &'b mut Verbosity,
+	pub current_model: &'b ModelSpec,
+	pub provider: Provider,
+	pub tool_names: &'b [String],
+	pub mcp_connected: &'b [(String, usize)],
+	pub mcp_stopped: &'b [String],
+	pub composer: &'b mut Composer,
+	pub queued_prompts: &'b mut VecDeque<String>,
+	pub pending_model_switch: &'b mut Option<ModelSpec>,
+	pub other_turns_active: bool,
+	pub active_turn: &'b mut Option<ActiveTurn<'a>>,
+}
+
 /// Dispatch a slash command and apply its session-level effect (quit, deferred model
 /// switch, steering, or queue edit) exactly once for both slash input paths.
-#[allow(clippy::too_many_arguments)]
-pub(super) async fn handle_command_input<'a>(
-	raw: &str,
-	agent: &'a Agent,
-	tui: &mut InlineTui,
-	messages: &mut Vec<Message>,
-	verbosity: &mut Verbosity,
-	current_model: &ModelSpec,
-	provider: Provider,
-	tool_names: &[String],
-	mcp_connected: &[(String, usize)],
-	mcp_stopped: &[String],
-	composer: &mut Composer,
-	queued_prompts: &mut VecDeque<String>,
-	pending_model_switch: &mut Option<ModelSpec>,
-	other_turns_active: bool,
-	active_turn: &mut Option<ActiveTurn<'a>>,
+pub(super) async fn handle_command_input<'a, 'b>(
+	input: CommandInput<'a, 'b>,
 ) -> Result<SessionAction> {
-	// `/paste` reads an image for the draft, which only this caller has in reach.
-	if let ParsedCommand::Paste(arg) = parse_slash_command(raw) {
-		handle_paste_command(arg, tui, composer, provider).await?;
-		return Ok(SessionAction::Continue);
-	}
-	match handle_slash_command(
+	let CommandInput {
 		raw,
+		agent,
 		tui,
 		messages,
 		verbosity,
@@ -270,20 +266,42 @@ pub(super) async fn handle_command_input<'a>(
 		tool_names,
 		mcp_connected,
 		mcp_stopped,
+		composer,
 		queued_prompts,
-	)
-	.await?
-	{
+		pending_model_switch,
+		other_turns_active,
+		active_turn,
+	} = input;
+	// `/paste` reads an image for the draft, which only this caller has in reach.
+	if let ParsedCommand::Paste(arg) = parse_slash_command(raw) {
+		handle_paste_command(arg, tui, composer, provider).await?;
+		return Ok(SessionAction::Continue);
+	}
+	// Scoped so the borrows inside `ctx` end before the arms below touch `tui` again.
+	let outcome = {
+		let mut ctx = CommandCtx {
+			tui: &mut *tui,
+			messages: &mut *messages,
+			verbosity: &mut *verbosity,
+			current_model,
+			provider,
+			tool_names,
+			mcp_connected,
+			mcp_stopped,
+			queued_prompts: &mut *queued_prompts,
+		};
+		handle_slash_command(raw, &mut ctx).await?
+	};
+	match outcome {
 		SlashOutcome::Continue => {}
 		SlashOutcome::Quit => return Ok(SessionAction::Quit),
 		SlashOutcome::SwitchModel(m) => {
 			if active_turn.is_some() || other_turns_active {
 				tui.commit_system_note(
 					"model switch queued",
-					vec![Line::from(Span::styled(
-						format!("will switch to '{m}' as soon as all active turns finish"),
-						Style::default().fg(TEXT_BODY),
-					))],
+					vec![Line::from(body(format!(
+						"will switch to '{m}' as soon as all active turns finish"
+					)))],
 				)?;
 			}
 			*pending_model_switch = Some(m);
@@ -315,20 +333,20 @@ pub(super) async fn handle_command_input<'a>(
 			if pending_model_switch.is_some() && active_turn.is_none() {
 				queued_prompts.push_front(prompt);
 			} else {
-				enqueue_or_start(
+				enqueue_or_start(PromptStart {
 					prompt,
 					agent,
-					tui,
-					messages,
-					*verbosity,
-					&mut Vec::new(),
+					tui: &mut *tui,
+					messages: &messages[..],
+					verbosity: *verbosity,
+					shell_notes: &mut Vec::new(),
 					// A steering directive is sent as it is: no image goes with it.
-					&mut Composer::default(),
-					active_turn,
-					queued_prompts,
-					&mut String::new(),
-					true,
-				)?;
+					composer: &mut Composer::default(),
+					active_turn: &mut *active_turn,
+					queued_prompts: &mut *queued_prompts,
+					memory: &mut String::new(),
+					front: true,
+				})?;
 			}
 		}
 		SlashOutcome::QueueEdit => {
@@ -336,9 +354,8 @@ pub(super) async fn handle_command_input<'a>(
 				composer.insert_paste(&p);
 				tui.commit_system_note(
 					"queue edit",
-					vec![Line::from(Span::styled(
+					vec![Line::from(accent(
 						"popped queued prompt back into composer",
-						Style::default().fg(BRAND_CYAN),
 					))],
 				)?;
 			} else {
@@ -350,23 +367,39 @@ pub(super) async fn handle_command_input<'a>(
 	Ok(SessionAction::Continue)
 }
 
+/// The prompt to send and the surfaces it takes from: everything a turn needs to start now, or
+/// to wait in the queue behind the one already running.
+pub(super) struct PromptStart<'a, 'b> {
+	pub prompt: String,
+	pub agent: &'a Agent,
+	pub tui: &'b mut InlineTui,
+	pub messages: &'b [Message],
+	pub verbosity: Verbosity,
+	pub shell_notes: &'b mut Vec<String>,
+	pub composer: &'b mut Composer,
+	pub active_turn: &'b mut Option<ActiveTurn<'a>>,
+	pub queued_prompts: &'b mut VecDeque<String>,
+	pub memory: &'b mut String,
+	pub front: bool,
+}
+
 /// Queue a prompt for the next turn, or start it now when no turn is active.
 /// Start a turn for `prompt`, or queue it behind the one running. When it starts at once it
 /// takes what goes with it from `composer`: the images read from the clipboard.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn enqueue_or_start<'a>(
-	prompt: String,
-	agent: &'a Agent,
-	tui: &mut InlineTui,
-	messages: &[Message],
-	verbosity: Verbosity,
-	shell_notes: &mut Vec<String>,
-	composer: &mut Composer,
-	active_turn: &mut Option<ActiveTurn<'a>>,
-	queued_prompts: &mut VecDeque<String>,
-	memory: &mut String,
-	front: bool,
-) -> Result<()> {
+pub(super) fn enqueue_or_start<'a, 'b>(start: PromptStart<'a, 'b>) -> Result<()> {
+	let PromptStart {
+		prompt,
+		agent,
+		tui,
+		messages,
+		verbosity,
+		shell_notes,
+		composer,
+		active_turn,
+		queued_prompts,
+		memory,
+		front,
+	} = start;
 	if active_turn.is_some() {
 		if front {
 			queued_prompts.push_front(prompt);
@@ -403,18 +436,12 @@ pub(super) fn commit_session_summary(
 	tui.commit_system_note(
 		"session summary",
 		vec![Line::from(vec![
-			Span::styled(
-				format!(
-					"messages: {} · total tokens: {} · total spend: ",
-					message_count,
-					format_tokens(session_tokens)
-				),
-				Style::default().fg(TEXT_BODY),
-			),
-			Span::styled(
-				format!("${session_cost:.5}"),
-				Style::default().fg(ACCENT_OK).add_modifier(Modifier::BOLD),
-			),
+			body(format!(
+				"messages: {} · total tokens: {} · total spend: ",
+				message_count,
+				format_tokens(session_tokens)
+			)),
+			ok_bold(format!("${session_cost:.5}")),
 		])],
 	)?;
 
@@ -422,104 +449,4 @@ pub(super) fn commit_session_summary(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn persistent_sessions_keep_independent_history_queues_and_drafts() {
-		let mut main = SessionState::new(MAIN_SESSION_ID, "main", Verbosity::Compact);
-		let mut other = SessionState::new(2, "research", main.verbosity);
-		main.messages.push(Message::user("main history"));
-		main.queued_prompts.push_back("main queued".to_string());
-		other.composer.insert_paste("other draft");
-
-		assert_eq!(other.verbosity, Verbosity::Compact);
-		assert!(other.messages.is_empty());
-		assert!(other.queued_prompts.is_empty());
-		assert!(main.composer.is_empty());
-		assert_eq!(other.title, "research");
-		assert!(!Arc::ptr_eq(&main.scope.budget, &other.scope.budget));
-		assert!(!Arc::ptr_eq(
-			&main.scope.workspace.as_ref().unwrap().verify,
-			&other.scope.workspace.as_ref().unwrap().verify
-		));
-	}
-
-	#[test]
-	fn usage_and_model_switch_queues_remain_session_local() {
-		let mut main = SessionState::new(MAIN_SESSION_ID, "main", Verbosity::Compact);
-		let mut other = SessionState::new(2, "research", Verbosity::Compact);
-		main.record_usage(100, 0.25);
-		other.record_usage(40, 0.10);
-		assert_eq!(main.session_tokens, 100);
-		assert_eq!(other.session_tokens, 40);
-		assert_eq!(main.session_cost, 0.25);
-		assert_eq!(other.session_cost, 0.10);
-
-		assert!(
-			main.prompt_or_queue_for_model_switch("after switch".to_string(), true)
-				.is_none()
-		);
-		assert_eq!(
-			main.queued_prompts.back().map(String::as_str),
-			Some("after switch")
-		);
-		assert_eq!(
-			other
-				.prompt_or_queue_for_model_switch("start now".to_string(), false)
-				.as_deref(),
-			Some("start now")
-		);
-		assert!(other.queued_prompts.is_empty());
-	}
-
-	#[test]
-	fn close_parsing_never_turns_an_invalid_id_into_close_active() {
-		assert_eq!(tab_close_target("/tabclose", 7), Some(Ok(7)));
-		assert_eq!(tab_close_target("/tab close 3", 7), Some(Ok(3)));
-		assert!(tab_close_target("/tabclose nope", 7).unwrap().is_err());
-		assert!(tab_close_target("/tab close nope", 7).unwrap().is_err());
-		assert_eq!(tab_close_target("/tabnext", 7), None);
-		assert!(is_tab_list_command("/tabs"));
-		assert!(is_tab_list_command("/tab list"));
-		assert!(is_tab_new_command("/tab new research"));
-		assert!(is_tab_jump_command("/tabjump"));
-		assert!(is_tab_jump_command("/tab wait"));
-		assert!(!is_tab_jump_command("/tabnext"));
-	}
-
-	#[test]
-	fn close_guard_reports_work_that_would_be_lost() {
-		let mut state = SessionState::new(2, "research", Verbosity::Verbose);
-		state.queued_prompts.push_back("queued".to_string());
-		state.composer.insert_paste("draft");
-		state.pending_bg_wakeups.push(9);
-		let reason = state.close_block_reason(false, true, 2, 1, true).unwrap();
-		for expected in [
-			"turn is still running",
-			"1 prompt(s) are queued",
-			"non-empty draft",
-			"2 active and 1 queued",
-			"waiting to be synthesized",
-			"swarm job is still running",
-		] {
-			assert!(
-				reason.contains(expected),
-				"missing {expected:?} in {reason:?}"
-			);
-		}
-		assert!(
-			SessionState::new(1, "main", Verbosity::Verbose)
-				.close_block_reason(true, false, 0, 0, false)
-				.unwrap()
-				.contains("last tab")
-		);
-	}
-
-	#[test]
-	fn legacy_background_origin_is_main_without_rewriting_explicit_origins() {
-		assert_eq!(origin_session_id(None), MAIN_SESSION_ID);
-		assert_eq!(origin_session_id(Some(1)), MAIN_SESSION_ID);
-		assert_eq!(origin_session_id(Some(42)), 42);
-	}
-}
+mod tests;

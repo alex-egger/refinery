@@ -2,21 +2,16 @@
 //! tool, then `show`, and the report written to `decisions/<slug>.md`. The job's result is
 //! delivered through the sink the TUI's loop owns, exactly as a swarm job's is.
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
 use super::super::swarm_jobs::{job_sink, swarm_job_future, track_job_handle};
+use crate::tui::cards::{body, dim, err};
 use crate::{
 	Result,
 	decide::{RealLeaves, run_job, slug},
 	memory::{Opened, open, take_notice},
 	session::{SessionScope, spawn_with_session_scope},
-	tui::{
-		InlineTui,
-		theme::{ACCENT_ERR, TEXT_BODY, TEXT_DIM},
-	},
+	tui::InlineTui,
 };
 
 /// `/decide <question>` commits one line and starts the run: three leaves in the background,
@@ -61,13 +56,10 @@ pub(super) async fn handle_decide_command(tui: &mut InlineTui, arg: &str) -> Res
 
 /// The one line the command commits when a run starts.
 fn started_lines(question: &str) -> Vec<Line<'static>> {
-	vec![Line::from(Span::styled(
-		format!(
-			"\"{question}\" is running — decide-draft, decide-challenge and decide-score in the \
+	vec![Line::from(body(format!(
+		"\"{question}\" is running — decide-draft, decide-challenge and decide-score in the \
 			 background; the report lands in decisions/ and the ranking will appear here"
-		),
-		Style::default().fg(TEXT_BODY),
-	))]
+	)))]
 }
 
 /// What a bare `/decide` says.
@@ -75,20 +67,15 @@ fn usage(tui: &mut InlineTui) -> Result<()> {
 	tui.commit_system_note(
 		"decide",
 		vec![
-			Line::from(Span::styled(
-				"usage: /decide <question>",
-				Style::default().fg(TEXT_BODY),
-			)),
-			Line::from(Span::styled(
+			Line::from(body("usage: /decide <question>")),
+			Line::from(dim(
 				"opens a decision and runs three leaves on it: decide-draft names the options \
 				 and the criteria, decide-challenge files the risks and the decision points, \
 				 decide-score scores every pair with its reason",
-				Style::default().fg(TEXT_DIM),
 			)),
-			Line::from(Span::styled(
+			Line::from(dim(
 				"then the totals are shown and decisions/<slug>.md is written, one report a \
 				 decision",
-				Style::default().fg(TEXT_DIM),
 			)),
 		],
 	)
@@ -96,37 +83,8 @@ fn usage(tui: &mut InlineTui) -> Result<()> {
 
 /// The card a run without a memory file gets: the file is off for this run, and this is why.
 fn off_lines(reason: &str) -> Vec<Line<'static>> {
-	vec![Line::from(Span::styled(
-		reason.to_string(),
-		Style::default().fg(ACCENT_ERR),
-	))]
+	vec![Line::from(err(reason.to_string()))]
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn a_started_run_says_its_leaves_and_where_the_report_lands() {
-		let lines = started_lines("build or buy?");
-		assert_eq!(lines.len(), 1);
-		let said = lines[0].to_string();
-		assert!(
-			said.contains("decide-draft, decide-challenge and decide-score"),
-			"{said}"
-		);
-		assert!(said.contains("decisions/"), "{said}");
-		assert!(said.contains("\"build or buy?\" is running"), "{said}");
-	}
-
-	#[test]
-	fn a_run_without_the_memory_file_says_why_instead_of_failing_later() {
-		let lines = off_lines(
-			"`[memory] enabled = false` in the configuration: no note is \
-		 saved, and this run is not recorded",
-		);
-		assert_eq!(lines.len(), 1);
-		let said = lines[0].to_string();
-		assert!(said.contains("[memory] enabled = false"), "{said}");
-	}
-}
+mod tests;

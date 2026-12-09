@@ -6,6 +6,7 @@ use ratatui::{
 };
 use rig::message::Message;
 
+use crate::tui::cards::{accent, body, dim, muted, ok};
 use crate::{
 	Result,
 	agent::prune::{
@@ -14,7 +15,7 @@ use crate::{
 	},
 	tui::{
 		InlineTui,
-		theme::{ACCENT_OK, ACCENT_WARN, BRAND_CYAN, TEXT_BODY, TEXT_DIM, TEXT_MUTED},
+		theme::{ACCENT_OK, ACCENT_WARN},
 	},
 };
 
@@ -59,61 +60,49 @@ pub(super) fn compaction_profile_lines(
 ) -> Vec<Line<'static>> {
 	vec![
 		Line::from(vec![
-			Span::styled("profile:     ", Style::default().fg(TEXT_DIM)),
-			Span::styled(
-				format!(
-					"{} (auto: {})",
-					cfg.mode,
-					if cfg.auto_enabled { "on" } else { "off" }
-				),
-				Style::default().fg(BRAND_CYAN),
-			),
+			dim("profile:     "),
+			accent(format!(
+				"{} (auto: {})",
+				cfg.mode,
+				if cfg.auto_enabled { "on" } else { "off" }
+			)),
 		]),
 		Line::from(vec![
-			Span::styled("watermarks:  ", Style::default().fg(TEXT_DIM)),
-			Span::styled(
-				format!(
-					"prune@{} · compact@{} · {} messages · intra@{}",
-					cfg.auto_prune_tokens,
-					cfg.auto_compact_tokens,
-					cfg.auto_compact_messages,
-					cfg.intra_turn_prune_tokens
-				),
-				Style::default().fg(TEXT_BODY),
-			),
+			dim("watermarks:  "),
+			body(format!(
+				"prune@{} · compact@{} · {} messages · intra@{}",
+				cfg.auto_prune_tokens,
+				cfg.auto_compact_tokens,
+				cfg.auto_compact_messages,
+				cfg.intra_turn_prune_tokens
+			)),
 		]),
 		Line::from(vec![
-			Span::styled("retention:   ", Style::default().fg(TEXT_DIM)),
-			Span::styled(
-				format!(
-					"keep {} msgs · {} tool turns · {} chars · prose: {} · rollup: {}",
-					cfg.keep_messages,
-					cfg.keep_tool_turns,
-					cfg.prune_char_threshold,
-					if cfg.compress_assistant_prose {
-						"compact"
-					} else {
-						"full"
-					},
-					if cfg.compact_rollup {
-						"compact"
-					} else {
-						"full"
-					}
-				),
-				Style::default().fg(TEXT_BODY),
-			),
+			dim("retention:   "),
+			body(format!(
+				"keep {} msgs · {} tool turns · {} chars · prose: {} · rollup: {}",
+				cfg.keep_messages,
+				cfg.keep_tool_turns,
+				cfg.prune_char_threshold,
+				if cfg.compress_assistant_prose {
+					"compact"
+				} else {
+					"full"
+				},
+				if cfg.compact_rollup {
+					"compact"
+				} else {
+					"full"
+				}
+			)),
 		]),
 		Line::from(vec![
-			Span::styled("history:     ", Style::default().fg(TEXT_DIM)),
-			Span::styled(
-				format!(
-					"~{} tokens across {} message(s)",
-					estimate_messages_tokens(messages),
-					messages.len()
-				),
-				Style::default().fg(TEXT_MUTED),
-			),
+			dim("history:     "),
+			muted(format!(
+				"~{} tokens across {} message(s)",
+				estimate_messages_tokens(messages),
+				messages.len()
+			)),
 		]),
 	]
 }
@@ -147,17 +136,11 @@ pub(super) fn compaction_result_lines(
 		format!("~{} -> ~{} tokens, {token_suffix}", before_tok, after_tok)
 	};
 	let mut lines = vec![
-		Line::from(Span::styled(
-			format!("kept {after} of {before} messages"),
-			Style::default().fg(TEXT_BODY),
-		)),
-		Line::from(Span::styled(delta, Style::default().fg(TEXT_DIM))),
+		Line::from(body(format!("kept {after} of {before} messages"))),
+		Line::from(dim(delta)),
 	];
 	if !stats.is_empty() {
-		lines.push(Line::from(Span::styled(
-			stats.summary(),
-			Style::default().fg(ACCENT_OK),
-		)));
+		lines.push(Line::from(ok(stats.summary())));
 	}
 	lines
 }
@@ -173,23 +156,17 @@ pub(super) fn commit_prune_result(
 ) -> Result<()> {
 	let mut lines = Vec::new();
 	if let Some(detail) = detail {
-		lines.push(Line::from(Span::styled(
-			detail,
-			Style::default().fg(TEXT_DIM),
-		)));
+		lines.push(Line::from(dim(detail)));
 	}
-	lines.push(Line::from(Span::styled(
-		format!(
-			"{}, {} message(s) in history",
-			stats.summary(),
-			message_count
-		),
-		Style::default().fg(TEXT_BODY),
-	)));
-	lines.push(Line::from(Span::styled(
-		format!("~{} -> ~{} tokens", before_tok, after_tok),
-		Style::default().fg(TEXT_DIM),
-	)));
+	lines.push(Line::from(body(format!(
+		"{}, {} message(s) in history",
+		stats.summary(),
+		message_count
+	))));
+	lines.push(Line::from(dim(format!(
+		"~{} -> ~{} tokens",
+		before_tok, after_tok
+	))));
 	tui.commit_system_note(title, lines)
 }
 
@@ -205,10 +182,7 @@ pub(super) fn compact_to_target_and_report(
 	let after = messages.len();
 	let after_tok = estimate_messages_tokens(messages);
 	let mut lines = vec![
-		Line::from(Span::styled(
-			format!("kept {after} of {before} messages"),
-			Style::default().fg(TEXT_BODY),
-		)),
+		Line::from(body(format!("kept {after} of {before} messages"))),
 		Line::from(Span::styled(
 			format!(
 				"~{} -> ~{} tokens (target: <= {target})",
@@ -222,10 +196,7 @@ pub(super) fn compact_to_target_and_report(
 		)),
 	];
 	if !stats.is_empty() {
-		lines.push(Line::from(Span::styled(
-			stats.summary(),
-			Style::default().fg(ACCENT_OK),
-		)));
+		lines.push(Line::from(ok(stats.summary())));
 	}
 	tui.commit_system_note("history compacted to token target", lines)
 }

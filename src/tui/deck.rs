@@ -7,14 +7,15 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::tui::cards::{body, dim, muted};
 use crate::{models, tools::approval::ApprovalRequest};
 
 use super::{
 	composer::Composer,
 	state::{LivePart, StatusSnapshot, TurnUiState, format_duration},
 	theme::{
-		ACCENT_ERR, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, TEXT_BODY, TEXT_DIM, TEXT_MUTED,
-		TOOL_GOLD, format_tokens, smooth_progress_bar_tinted,
+		ACCENT_ERR, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, TEXT_DIM, TEXT_MUTED, TOOL_GOLD,
+		format_tokens, smooth_progress_bar_tinted,
 	},
 };
 
@@ -184,13 +185,10 @@ pub(crate) fn build_deck_lines(
 			ratio.clamp(0.0, 1.0),
 			color,
 		));
-		line.push(Span::styled(
-			format!(
-				" {} context",
-				format_tokens(u64::try_from(context_tokens).unwrap_or(u64::MAX))
-			),
-			Style::default().fg(TEXT_BODY),
-		));
+		line.push(body(format!(
+			" {} context",
+			format_tokens(u64::try_from(context_tokens).unwrap_or(u64::MAX))
+		)));
 		if let Some(limit) = context_limit.filter(|limit| *limit > 0) {
 			line.push(Span::styled(
 				format!(
@@ -218,19 +216,13 @@ fn fetching_line(progress: &models::Progress) -> Line<'static> {
 	Line::from(vec![
 		mark(TOOL_GOLD),
 		Span::styled(format!("fetching {}", progress.model.id), gold),
-		Span::styled(
-			format!(" · {}", progress.file.at),
-			Style::default().fg(TEXT_MUTED),
-		),
-		Span::styled(
-			format!(
-				" · {} of {}",
-				models::size(progress.done),
-				models::size(progress.total)
-			),
-			Style::default().fg(TEXT_MUTED),
-		),
-		Span::styled(format!(" · {pct}%"), Style::default().fg(TEXT_DIM)),
+		muted(format!(" · {}", progress.file.at)),
+		muted(format!(
+			" · {} of {}",
+			models::size(progress.done),
+			models::size(progress.total)
+		)),
+		dim(format!(" · {pct}%")),
 	])
 }
 
@@ -289,21 +281,4 @@ fn activity(turn: &TurnUiState) -> (String, Color) {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn the_fetch_line_says_what_is_coming_down_and_how_far() {
-		let model = models::find("lfm2.5-vl-450m").expect("the vision model");
-		let progress = models::Progress {
-			model,
-			file: &model.files[6],
-			done: 412_000_000,
-			total: model.files[6].bytes,
-		};
-		assert_eq!(
-			fetching_line(&progress).to_string(),
-			"▍ fetching lfm2.5-vl-450m · model.safetensors · 412 MB of 897 MB · 45%"
-		);
-	}
-}
+mod tests;

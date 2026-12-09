@@ -1,0 +1,55 @@
+//! The turn's final response: what it cost, what the budget says about it, and the footer.
+
+use rig::run::PromptResponse;
+
+use crate::{
+	Result,
+	agent::turn::ActiveTurn,
+	budget::active_budget,
+	llm_retry::GLOBAL_RATE_PACER,
+	model::TurnUsageSummary,
+	tui::{InlineTui, TurnFooter, Verbosity},
+};
+
+impl<'a> ActiveTurn<'a> {
+	/// The model finished the turn: charge the session, close the footer, and keep the response.
+	pub(super) fn on_final_response(
+		&mut self,
+		response: PromptResponse,
+		tui: &mut InlineTui,
+		verbosity: Verbosity,
+		session_cost: &mut f64,
+		session_tokens: &mut u64,
+		session_cached_tokens: &mut u64,
+	) -> Result<bool> {
+		self.flush_live_to_scrollback(tui, verbosity)?;
+		self.retry_attempt = 0;
+
+		let summary = TurnUsageSummary::from_usage(&response.usage);
+		let prev_tokens = *session_tokens;
+		let prev_cost = *session_cost;
+		summary.accumulate_full(session_cost, session_tokens, session_cached_tokens);
+		let budget = active_budget();
+		budget.record_spend(
+			(*session_cost - prev_cost).max(0.0),
+			session_tokens.saturating_sub(prev_tokens),
+		);
+		let budget_note = budget
+			.take_last_exhausted_note()
+			.map(|n| format!("budget synthesis: {n}"));
+
+		tui.commit_turn_footer(TurnFooter {
+			elapsed: self.ui.started_at.elapsed(),
+			input_tokens: summary.input_tokens,
+			output_tokens: summary.output_tokens,
+			reasoning_tokens: summary.reasoning_tokens,
+			total_tokens: summary.total_tokens,
+			cached_tokens: summary.cached_tokens,
+			turn_cost: summary.turn_cost,
+			note: budget_note.as_deref(),
+		})?;
+		GLOBAL_RATE_PACER.note_success();
+		self.finished_response = Some(response);
+		Ok(true)
+	}
+}

@@ -7,11 +7,12 @@
 //! One concern a file, under this one: `names`, how a name is folded and compared, and `lists`,
 //! the two lists as they are read, with the tool and the day's copies here.
 
+use refinery_base::tool_impl;
 use std::{path::Path, time::Duration};
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::kept::{Kept, Spec, cache_dir};
 use refinery_memory::now;
@@ -64,29 +65,15 @@ pub struct SanctionsCheckArgs {
 
 pub struct SanctionsCheck;
 
-impl Tool for SanctionsCheck {
-	const NAME: &'static str = "sanctions_check";
-	type Error = ToolExecutionError;
-	type Args = SanctionsCheckArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Whether a name is on the OFAC SDN list or the UN Security Council's consolidated list, alternate names included. It answers match, possible match or no match, and never that a name is cleared: it says which lists it read, as of which day, and that no other list was checked."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["name"],"properties":{
-			"name":{"type":"string","description":"A person's or an organization's name, in 2..200 characters"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		sanctions_check_in(&args, &Endpoints::live(), None).await
+tool_impl! {
+	SanctionsCheck {
+		name: "sanctions_check",
+		args: SanctionsCheckArgs,
+		description: "Whether a name is on the OFAC SDN list or the UN Security Council's consolidated list, alternate names included. It answers match, possible match or no match, and never that a name is cleared: it says which lists it read, as of which day, and that no other list was checked.",
+		parameters: json!({"type":"object","required":["name"],"properties":{
+					"name":{"type":"string","description":"A person's or an organization's name, in 2..200 characters"}
+				}}),
+		call: args => sanctions_check_in(&args, &Endpoints::live(), None).await,
 	}
 }
 

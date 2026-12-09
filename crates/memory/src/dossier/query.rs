@@ -1,11 +1,12 @@
 //! `dossier_query`: walk the neighbourhood of an entity, newest first, and the store
 //! methods that walk it and name the sources a neighbourhood cites.
 
+use refinery_base::tool_impl;
 use std::{collections::BTreeMap, sync::Arc};
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{DEPTH_MAX, DossierRelation, Neighbour, Neighbourhood, other, resolve_entity};
 
@@ -22,33 +23,19 @@ pub struct DossierQueryArgs {
 
 pub struct DossierQuery;
 
-impl Tool for DossierQuery {
-	const NAME: &'static str = "dossier_query";
-	type Error = ToolExecutionError;
-	type Args = DossierQueryArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"The neighbourhood of an entity of the dossier, by name or alias: the entities within \
-		 depth links of it, and the relations among them, each with its citation and its date, \
-		 newest first. The answer is what the kept sources say: a missing link means none was \
-		 kept, and the dossier names no suspect."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["name","depth"],"properties":{
-			"name":{"type":"string","description":"An entity of the dossier, by name or alias"},
-			"depth":{"type":"integer","description":"How many links to walk, 1 to 4"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		dossier_query_in(&args, open_store(), &now()).await
+tool_impl! {
+	DossierQuery {
+		name: "dossier_query",
+		args: DossierQueryArgs,
+		description: "The neighbourhood of an entity of the dossier, by name or alias: the entities within \
+				 depth links of it, and the relations among them, each with its citation and its date, \
+				 newest first. The answer is what the kept sources say: a missing link means none was \
+				 kept, and the dossier names no suspect.",
+		parameters: json!({"type":"object","required":["name","depth"],"properties":{
+					"name":{"type":"string","description":"An entity of the dossier, by name or alias"},
+					"depth":{"type":"integer","description":"How many links to walk, 1 to 4"}
+				}}),
+		call: args => dossier_query_in(&args, open_store(), &now()).await,
 	}
 }
 

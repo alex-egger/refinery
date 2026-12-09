@@ -3,11 +3,12 @@
 //! under [`FINAL_MARKER`] once its work is whole, so the budget hook stops the run at the tool
 //! and no turn is spent on prose.
 
+use refinery_base::tool_impl;
 use std::sync::{Arc, Mutex};
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::memory::{Analysis, BrokenAssumption, Indicator, RulingWord};
 use crate::swarm::FINAL_MARKER;
@@ -62,34 +63,20 @@ pub(crate) struct MakeMove {
 	pub(crate) slot: MoveSlot,
 }
 
-impl Tool for MakeMove {
-	const NAME: &'static str = "make_move";
-	type Error = ToolExecutionError;
-	type Args = MakeMoveArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"End your turn by filing your move: the intent, the argument that makes it stand (each \
-		 claim naming the scenario given it leans on), the action it becomes, and a private note \
-		 for yourself if you hold one. One move a turn; the referee rules it ok, part or fail."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["intent","argument","action"],"properties":{
-			"intent":{"type":"string","description":"What this move is to change, one sentence"},
-			"argument":{"type":"string","description":"Why it stands, from the scenario's own givens, with any assumption named"},
-			"action":{"type":"string","description":"What a film of the next hour would show"},
-			"private_note":{"type":"string","description":"A note to yourself alone: what you hold that the table must not see, and what would prove it wrong"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		make_move_in(&self.slot, &args)
+tool_impl! {
+	MakeMove {
+		name: "make_move",
+		args: MakeMoveArgs,
+		description: "End your turn by filing your move: the intent, the argument that makes it stand (each \
+				 claim naming the scenario given it leans on), the action it becomes, and a private note \
+				 for yourself if you hold one. One move a turn; the referee rules it ok, part or fail.",
+		parameters: json!({"type":"object","required":["intent","argument","action"],"properties":{
+					"intent":{"type":"string","description":"What this move is to change, one sentence"},
+					"argument":{"type":"string","description":"Why it stands, from the scenario's own givens, with any assumption named"},
+					"action":{"type":"string","description":"What a film of the next hour would show"},
+					"private_note":{"type":"string","description":"A note to yourself alone: what you hold that the table must not see, and what would prove it wrong"}
+				}}),
+		call: (self, args) => make_move_in(&self.slot, &args),
 	}
 }
 
@@ -151,33 +138,19 @@ pub(crate) struct WriteAnalysis {
 	pub(crate) slot: AnalysisSlot,
 }
 
-impl Tool for WriteAnalysis {
-	const NAME: &'static str = "write_analysis";
-	type Error = ToolExecutionError;
-	type Args = WriteAnalysisArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Write the game's after-action analysis and end your run: the decision points the game \
-		 turned on, the assumptions each side held that broke, and the indicators to watch next \
-		 time, each with a query when one can be run."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["decision_points","broken_assumptions","indicators"],"properties":{
-			"decision_points":{"type":"array","items":{"type":"string"},"description":"The decision points the game turned on, in order"},
-			"broken_assumptions":{"type":"array","items":{"type":"string"},"description":"Each assumption a side held that broke, as `side: assumption`"},
-			"indicators":{"type":"array","items":{"type":"string"},"description":"What to watch next time, one a line, as `side: observation (query)`"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		write_analysis_in(&self.slot, &args)
+tool_impl! {
+	WriteAnalysis {
+		name: "write_analysis",
+		args: WriteAnalysisArgs,
+		description: "Write the game's after-action analysis and end your run: the decision points the game \
+				 turned on, the assumptions each side held that broke, and the indicators to watch next \
+				 time, each with a query when one can be run.",
+		parameters: json!({"type":"object","required":["decision_points","broken_assumptions","indicators"],"properties":{
+					"decision_points":{"type":"array","items":{"type":"string"},"description":"The decision points the game turned on, in order"},
+					"broken_assumptions":{"type":"array","items":{"type":"string"},"description":"Each assumption a side held that broke, as `side: assumption`"},
+					"indicators":{"type":"array","items":{"type":"string"},"description":"What to watch next time, one a line, as `side: observation (query)`"}
+				}}),
+		call: (self, args) => write_analysis_in(&self.slot, &args),
 	}
 }
 
@@ -230,33 +203,19 @@ pub(crate) struct Rule {
 	pub(crate) slot: RulingSlot,
 }
 
-impl Tool for Rule {
-	const NAME: &'static str = "rule";
-	type Error = ToolExecutionError;
-	type Args = RuleArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"File your ruling on one move: its number from the table, the word (`ok`, `part` or \
-		 `fail`), and one reason a reader can check against the table. Call it once a move; when \
-		 every move that wants a ruling has one, your run ends."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["move","outcome","reason"],"properties":{
-			"move":{"type":"integer","description":"The number of the move you are ruling, as the table names it"},
-			"outcome":{"type":"string","enum":["ok","part","fail"],"description":"The word for the move as argued: ok, part or fail"},
-			"reason":{"type":"string","description":"One sentence: the rule the move turns on and the fact it turns on"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		rule_in(&self.slot, &args)
+tool_impl! {
+	Rule {
+		name: "rule",
+		args: RuleArgs,
+		description: "File your ruling on one move: its number from the table, the word (`ok`, `part` or \
+				 `fail`), and one reason a reader can check against the table. Call it once a move; when \
+				 every move that wants a ruling has one, your run ends.",
+		parameters: json!({"type":"object","required":["move","outcome","reason"],"properties":{
+					"move":{"type":"integer","description":"The number of the move you are ruling, as the table names it"},
+					"outcome":{"type":"string","enum":["ok","part","fail"],"description":"The word for the move as argued: ok, part or fail"},
+					"reason":{"type":"string","description":"One sentence: the rule the move turns on and the fact it turns on"}
+				}}),
+		call: (self, args) => rule_in(&self.slot, &args),
 	}
 }
 
@@ -396,171 +355,4 @@ pub(crate) fn write_analysis_in(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn a_move_files_once_and_refuses_a_second() {
-		let slot = MoveSlot::new();
-		let args = MakeMoveArgs {
-			intent: "Take the hill".into(),
-			argument: "The givens give me two companies.".into(),
-			action: "The companies advance at dawn.".into(),
-			private_note: Some("I assume the hill is unheld.".into()),
-		};
-		let answer = make_move_in(&slot, &args).expect("filed");
-		assert!(answer.starts_with(FINAL_MARKER), "{answer}");
-		// A second call finds the slot full, before anything reads it.
-		let again = make_move_in(&slot, &args).expect_err("a second move is refused");
-		assert!(again.to_string().contains("already filed"), "{again}");
-		let filed = slot.take().expect("a move");
-		assert_eq!(filed.intent, "Take the hill");
-		assert_eq!(filed.private_note, "I assume the hill is unheld.");
-		assert!(slot.take().is_none(), "the slot empties when read");
-	}
-
-	#[test]
-	fn a_move_with_an_empty_part_is_refused() {
-		let slot = MoveSlot::new();
-		let args = MakeMoveArgs {
-			intent: "  ".into(),
-			argument: "argued".into(),
-			action: "shown".into(),
-			private_note: None,
-		};
-		let error = make_move_in(&slot, &args).expect_err("refused");
-		assert!(error.to_string().contains("all three"), "{error}");
-	}
-
-	#[test]
-	fn the_analysis_takes_decision_points_assumptions_and_indicators() {
-		let slot = AnalysisSlot::default();
-		let args = WriteAnalysisArgs {
-			decision_points: vec!["Whether the aircraft covered the convoy at all.".into()],
-			broken_assumptions: vec![
-				"nordmark: the approval authority stays at the district.".into(),
-				"  ".into(),
-			],
-			indicators: vec![
-				"nordmark: the relay hut stands (relay hut status)".into(),
-				"suthland: the flight's station time (patrol aircraft hours)".into(),
-				"red: an observation without a query".into(),
-			],
-		};
-		let answer = write_analysis_in(&slot, &args).expect("written");
-		assert!(answer.starts_with(FINAL_MARKER), "{answer}");
-		let written = slot.0.lock().unwrap().take().expect("an analysis");
-		assert_eq!(written.decision_points.len(), 1);
-		assert_eq!(written.broken_assumptions.len(), 1);
-		assert_eq!(written.broken_assumptions[0].side_id, "nordmark");
-		assert_eq!(written.indicators.len(), 3);
-		assert_eq!(written.indicators[0].query, "relay hut status");
-		assert_eq!(written.indicators[2].query, "");
-		assert_eq!(written.indicators[2].side_id, "red");
-	}
-
-	#[test]
-	fn an_analysis_without_decision_points_is_refused() {
-		let slot = AnalysisSlot::default();
-		let args = WriteAnalysisArgs {
-			decision_points: vec![],
-			broken_assumptions: vec![],
-			indicators: vec![],
-		};
-		let error = write_analysis_in(&slot, &args).expect_err("refused");
-		assert!(error.to_string().contains("decision point"), "{error}");
-		let args_bad = WriteAnalysisArgs {
-			decision_points: vec!["a point".into()],
-			broken_assumptions: vec!["no colon here".into()],
-			indicators: vec![],
-		};
-		let error = write_analysis_in(&slot, &args_bad).expect_err("refused");
-		assert!(error.to_string().contains("`side: assumption`"), "{error}");
-	}
-
-	#[test]
-	fn a_ruling_files_once_and_ends_the_run_when_the_table_is_whole() {
-		let slot = RulingSlot::new(vec![3, 4]);
-		let answer = rule_in(
-			&slot,
-			&RuleArgs {
-				r#move: 3,
-				outcome: "part".into(),
-				reason: "the argument overreaches: the givens hold no second flight".into(),
-			},
-		)
-		.expect("filed");
-		assert!(
-			answer.contains("1 of 2 still want one"),
-			"one move is left: {answer}"
-		);
-		// A second ruling on the same move is refused, and so is one for a move the table
-		// does not ask about.
-		let again = rule_in(
-			&slot,
-			&RuleArgs {
-				r#move: 3,
-				outcome: "ok".into(),
-				reason: "a second word".into(),
-			},
-		)
-		.expect_err("a move takes one ruling");
-		assert!(again.to_string().contains("has its ruling"), "{again}");
-		let other = rule_in(
-			&slot,
-			&RuleArgs {
-				r#move: 9,
-				outcome: "ok".into(),
-				reason: "not on the table".into(),
-			},
-		)
-		.expect_err("a move off the table");
-		assert!(other.to_string().contains("#3, #4"), "{other}");
-		let last = rule_in(
-			&slot,
-			&RuleArgs {
-				r#move: 4,
-				outcome: "fail".into(),
-				reason: "the move breaks a cannot: no strikes ashore".into(),
-			},
-		)
-		.expect("filed");
-		assert!(last.starts_with(FINAL_MARKER), "{last}");
-		let rulings = slot.take();
-		assert_eq!(rulings.len(), 2);
-		assert_eq!(rulings[0].word, RulingWord::Part);
-		assert_eq!(rulings[1].word, RulingWord::Fail);
-		assert!(slot.take().is_empty(), "the slot empties when read");
-	}
-
-	#[test]
-	fn a_ruling_without_a_word_or_a_reason_is_refused() {
-		let slot = RulingSlot::new(vec![1]);
-		let wordless = rule_in(
-			&slot,
-			&RuleArgs {
-				r#move: 1,
-				outcome: "mostly".into(),
-				reason: "a reason".into(),
-			},
-		)
-		.expect_err("the word is one of three");
-		assert!(
-			wordless.to_string().contains("`ok`, `part` or `fail`"),
-			"{wordless}"
-		);
-		let reasonless = rule_in(
-			&slot,
-			&RuleArgs {
-				r#move: 1,
-				outcome: "ok".into(),
-				reason: "   ".into(),
-			},
-		)
-		.expect_err("a ruling says why");
-		assert!(
-			reasonless.to_string().contains("names its reason"),
-			"{reasonless}"
-		);
-	}
-}
+mod tests;

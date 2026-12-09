@@ -12,7 +12,7 @@ use crate::swarm::worker_result::StructuredWorkerResult;
 use crate::tools::workspace::{WorkerVerificationEvidence, WorkerVerificationState};
 
 /// Live record of a delegated child subagent task.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SubagentRecord {
 	pub id: usize,
 	pub role: String,

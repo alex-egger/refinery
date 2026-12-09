@@ -11,15 +11,13 @@ mod remove;
 #[cfg(test)]
 mod tests;
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
+use crate::tui::cards::muted;
 use crate::{
 	Result,
 	memory::{Opened, open, take_notice},
-	tui::{InlineTui, theme::TEXT_MUTED},
+	tui::InlineTui,
 };
 
 use draw::draw;
@@ -60,19 +58,10 @@ pub(super) async fn handle_dossier_command(tui: &mut InlineTui, arg: &str) -> Re
 
 /// One command word as the usage note shows it.
 fn help(text: &str) -> Line<'static> {
-	Line::from(Span::styled(
-		text.to_string(),
-		Style::default().fg(TEXT_MUTED),
-	))
+	Line::from(muted(text.to_string()))
 }
 
 /// The file is off for this run, and this is why.
 fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
-	tui.commit_system_note(
-		"dossier",
-		vec![Line::from(Span::styled(
-			reason.to_string(),
-			Style::default().fg(TEXT_MUTED),
-		))],
-	)
+	tui.commit_system_note("dossier", vec![Line::from(muted(reason.to_string()))])
 }

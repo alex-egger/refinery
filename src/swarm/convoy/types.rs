@@ -52,7 +52,7 @@ pub struct ConvoyAssignment {
 }
 
 /// Input specification for a single task when creating a [`Convoy`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ConvoyTaskSpec {
 	pub id: String,
 	pub title: String,

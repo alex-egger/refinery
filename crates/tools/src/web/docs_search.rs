@@ -1,12 +1,13 @@
 //! `docs_search`: technical documentation found through DuckDuckGo's HTML, with an optional
 //! site filter and bounded results.
 
+use refinery_base::tool_impl;
 use std::sync::LazyLock;
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use scraper::{Html, Selector};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use url::Url;
 
 use super::{collapse, fetch, validate_http_url};
@@ -22,31 +23,17 @@ pub struct DocsSearchArgs {
 
 pub struct DocsSearch;
 
-impl Tool for DocsSearch {
-	const NAME: &'static str = "docs_search";
-	type Error = ToolExecutionError;
-	type Args = DocsSearchArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Search technical docs via DuckDuckGo HTML; optional site filter; bounded results."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["query"],"properties":{
-			"query":{"type":"string","description":"Documentation search query"},
-			"max_results":{"type":"integer","description":"Results 1..10 (default 5)"},
-			"site":{"type":"string","description":"Optional domain such as docs.rs"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		docs_search_exec(args).await
+tool_impl! {
+	DocsSearch {
+		name: "docs_search",
+		args: DocsSearchArgs,
+		description: "Search technical docs via DuckDuckGo HTML; optional site filter; bounded results.",
+		parameters: json!({"type":"object","required":["query"],"properties":{
+					"query":{"type":"string","description":"Documentation search query"},
+					"max_results":{"type":"integer","description":"Results 1..10 (default 5)"},
+					"site":{"type":"string","description":"Optional domain such as docs.rs"}
+				}}),
+		call: args => docs_search_exec(args).await,
 	}
 }
 
@@ -153,16 +140,4 @@ fn resolve_result_url(href: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn parses_duckduckgo_results_and_unwraps_redirects() {
-		let html = r#"<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.rs%2Fwreq">wreq docs</a><div class="result__snippet">HTTP client</div></div><div class="result"><a class="result__a" href="javascript:alert(1)">bad</a></div>"#;
-		let results = parse_search_results(html, 5);
-		assert_eq!(results.len(), 1);
-		assert_eq!(results[0].title, "wreq docs");
-		assert_eq!(results[0].url, "https://docs.rs/wreq");
-		assert_eq!(results[0].snippet, "HTTP client");
-	}
-}
+mod tests;

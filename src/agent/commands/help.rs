@@ -9,20 +9,21 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::tui::cards::{accent, body, muted};
 use crate::{
 	Result,
 	command_table::COMMANDS,
 	tui::{
 		InlineTui,
-		theme::{ACCENT_WARN, BRAND_CYAN, BRAND_VIOLET, TEXT_BODY, TEXT_MUTED},
+		theme::{ACCENT_WARN, BRAND_VIOLET},
 	},
 };
 
 /// One row: what to type in the accent, what it does in the body colour.
 fn row(head: &str, tail: &str) -> Line<'static> {
 	Line::from(vec![
-		Span::styled(format!("{head:<26}"), Style::default().fg(BRAND_CYAN)),
-		Span::styled(format!(" — {tail}"), Style::default().fg(TEXT_BODY)),
+		accent(format!("{head:<26}")),
+		body(format!(" — {tail}")),
 	])
 }
 
@@ -30,7 +31,7 @@ fn row(head: &str, tail: &str) -> Line<'static> {
 fn key_row(head: &str, tail: &str, colour: ratatui::style::Color) -> Line<'static> {
 	Line::from(vec![
 		Span::styled(format!("{head:<26}"), Style::default().fg(colour)),
-		Span::styled(tail.to_string(), Style::default().fg(TEXT_MUTED)),
+		muted(tail.to_string()),
 	])
 }
 

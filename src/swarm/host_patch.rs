@@ -6,14 +6,14 @@
 //! [`crate::swarm::worktree`].
 
 use crate::build_info::{compare_source_revisions, source_revision_at};
+use refinery_base::tool_impl;
 use std::{
 	path::Path,
 	sync::atomic::{AtomicUsize, Ordering},
 };
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::Value;
 
 use crate::{
 	swarm::worktree::{
@@ -39,44 +39,30 @@ pub(crate) struct CommitHostPatchArgs {
 
 pub(crate) struct CommitHostPatch;
 
-impl Tool for CommitHostPatch {
-	const NAME: &'static str = "commit_host_patch";
-	type Error = ToolExecutionError;
-	type Args = CommitHostPatchArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Land the CURRENT primary host workspace's changes as ONE user-requested commit. Root-only: \
-		 refused in isolated worktrees, delegated/scoped workers, and Mayor turns. Runs mandatory \
-		 full cargo_verify, saves a full checkpoint, then commits only this workspace's dirty paths; \
-		 unrelated staged sibling changes are preserved or refused."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		serde_json::json!({
-			"type": "object",
-			"required": ["message"],
-			"additionalProperties": false,
-			"properties": {
-				"message": {
-					"type": "string",
-					"description": "Bounded single-line commit message."
-				},
-				"note": {
-					"type": "string",
-					"description": "Optional note on the pre-commit checkpoint."
-				}
-			}
-		})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<Self::Output, Self::Error> {
-		commit_host_patch_exec(args).await
+tool_impl! {
+	CommitHostPatch {
+		name: "commit_host_patch",
+		args: CommitHostPatchArgs,
+		description: "Land the CURRENT primary host workspace's changes as ONE user-requested commit. Root-only: \
+				 refused in isolated worktrees, delegated/scoped workers, and Mayor turns. Runs mandatory \
+				 full cargo_verify, saves a full checkpoint, then commits only this workspace's dirty paths; \
+				 unrelated staged sibling changes are preserved or refused.",
+		parameters: serde_json::json!({
+					"type": "object",
+					"required": ["message"],
+					"additionalProperties": false,
+					"properties": {
+						"message": {
+							"type": "string",
+							"description": "Bounded single-line commit message."
+						},
+						"note": {
+							"type": "string",
+							"description": "Optional note on the pre-commit checkpoint."
+						}
+					}
+				}),
+		call: args => commit_host_patch_exec(args).await,
 	}
 }
 
@@ -254,58 +240,4 @@ async fn commit_host_patch_exec(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use std::{fs, path::PathBuf, process::Command, sync::atomic::AtomicUsize};
-
-	static TEST_REPO_SEQ: AtomicUsize = AtomicUsize::new(1);
-
-	fn temp_repo() -> PathBuf {
-		let seq = TEST_REPO_SEQ.fetch_add(1, Ordering::Relaxed);
-		let dir = std::env::temp_dir()
-			.join(format!("loop_host_patch_test_{}_{seq}", std::process::id()));
-		let _ = fs::remove_dir_all(&dir);
-		fs::create_dir_all(&dir).unwrap();
-		let status = Command::new("git")
-			.args(["init", "-b", "main"])
-			.current_dir(&dir)
-			.status()
-			.unwrap();
-		assert!(status.success());
-		dir
-	}
-
-	#[test]
-	fn host_patch_schema_is_constrained_to_message_and_optional_note() {
-		let definition = rig::tool::tool_definition(&CommitHostPatch).parameters;
-		let Value::Object(root) = definition else {
-			panic!("tool definition must be a JSON object");
-		};
-		let Value::Array(required) = root.get("required").expect("required list") else {
-			panic!("required must be a list");
-		};
-		assert_eq!(required, &vec![Value::String("message".to_string())]);
-		let Value::Object(properties) = root.get("properties").expect("properties") else {
-			panic!("properties must be an object");
-		};
-		let mut names: Vec<&String> = properties.keys().collect();
-		names.sort();
-		assert_eq!(names, vec!["message", "note"]);
-		assert_eq!(root.get("additionalProperties"), Some(&Value::Bool(false)));
-	}
-
-	#[test]
-	fn host_patch_lease_refuses_concurrent_host_writers() {
-		let dir = temp_repo();
-		let first = acquire_landing_lease(&dir).expect("first lease");
-		let conflict = acquire_landing_lease(&dir).expect_err("second writer must be refused");
-		assert!(
-			conflict.to_string().contains("host write lease conflict"),
-			"{conflict}"
-		);
-		drop(first);
-		let third = acquire_landing_lease(&dir).expect("lease available after release");
-		drop(third);
-		let _ = fs::remove_dir_all(&dir);
-	}
-}
+mod tests;

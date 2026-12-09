@@ -1,0 +1,292 @@
+use super::*;
+
+#[tokio::test]
+async fn a_whole_game_walks_every_transition_in_order() {
+	let (events, seen) = mpsc::unbounded_channel::<GameEvent>();
+	let seed = seed(scenario());
+	play(
+		seed,
+		None,
+		Fake::game(script_two_turns()),
+		rulings_all(&[1, 2, 101, 102]),
+		events,
+	)
+	.await
+	.expect("played");
+	let walked = seen_events(seen);
+	assert!(
+		matches!(
+			&walked[..],
+			[
+				GameEvent::Started { .. },
+				GameEvent::MovesTable { .. },
+				GameEvent::AwaitingRuling { .. },
+				GameEvent::Ruled { .. },
+				GameEvent::MovesTable { .. },
+				GameEvent::AwaitingRuling { .. },
+				GameEvent::Ruled { .. },
+				GameEvent::Finished { .. },
+			]
+		),
+		"{walked:?}"
+	);
+	// The tables the game waited on were turn 1's and turn 2's, in that order.
+	let tables: Vec<usize> = walked
+		.iter()
+		.filter_map(|event| match event {
+			GameEvent::AwaitingRuling { turn, .. } => Some(*turn),
+			_ => None,
+		})
+		.collect();
+	assert_eq!(tables, vec![1, 2]);
+	// The close says the game played out at two turns and what its runs spent.
+	let GameEvent::Finished {
+		reason,
+		turns_played,
+		cost_usd,
+		..
+	} = walked.last().expect("the close")
+	else {
+		panic!("the last event is the close: {:?}", walked.last());
+	};
+	assert_eq!(reason, "played out");
+	assert_eq!(*turns_played, 2);
+	assert!((*cost_usd - 0.4).abs() < 1e-9, "{cost_usd}");
+	// Every move was ruled: the tables the Ruled events carried.
+	let ruled: Vec<&StoredMove> = walked
+		.iter()
+		.flat_map(|event| match event {
+			GameEvent::Ruled { moves, .. } => moves.iter().collect(),
+			_ => Vec::new(),
+		})
+		.collect();
+	assert_eq!(ruled.len(), 4);
+	assert!(
+		ruled.iter().all(|play| !play.outcome.is_empty()),
+		"every move was ruled"
+	);
+}
+
+#[tokio::test]
+async fn a_side_that_does_not_move_is_said_so_and_the_game_goes_on() {
+	let (events, seen) = mpsc::unbounded_channel::<GameEvent>();
+	let mut script = script_two_turns();
+	*script.get_mut("red").unwrap().get_mut(0).unwrap() = None;
+	play(
+		seed(scenario()),
+		None,
+		Fake::game(script),
+		rulings_all(&[1, 2, 101, 102]),
+		events,
+	)
+	.await
+	.expect("played");
+	let walked = seen_events(seen);
+	// Turn 1 has one move from blue and a stated non-move from red; turn 2 has both.
+	let tables: Vec<(String, Vec<String>)> = walked
+		.iter()
+		.filter_map(|event| match event {
+			GameEvent::MovesTable { moves, notes, .. } => Some((
+				moves
+					.first()
+					.map(|play| play.side_id.clone())
+					.unwrap_or_default(),
+				notes.clone(),
+			)),
+			_ => None,
+		})
+		.collect();
+	assert_eq!(tables.len(), 2, "{walked:?}");
+	assert_eq!(tables[0].0, "blue");
+	assert_eq!(
+		tables[0].1,
+		vec!["`red` did not move this turn: the run ended without a move"],
+		"{walked:?}"
+	);
+	assert_eq!(tables[1].0, "blue");
+	assert!(tables[1].1.is_empty());
+	// The game went on to its close.
+	let GameEvent::Finished { turns_played, .. } = walked.last().expect("the close") else {
+		panic!("the last event is the close: {:?}", walked.last());
+	};
+	assert_eq!(*turns_played, 2);
+}
+
+#[tokio::test]
+async fn the_cost_cap_stops_the_game_and_says_so() {
+	let (events, seen) = mpsc::unbounded_channel::<GameEvent>();
+	let mut capped = seed(scenario());
+	capped.max_cost_usd = 0.2;
+	play(
+		capped,
+		None,
+		Fake::game(script_two_turns()),
+		rulings_all(&[1, 2, 101, 102]),
+		events,
+	)
+	.await
+	.expect("played");
+	let walked = seen_events(seen);
+	// Four runs at $0.10 each: the cap is reached inside the first turn's rulings, and no
+	// second table is announced.
+	assert!(
+		matches!(
+			&walked[..],
+			[
+				GameEvent::Started { .. },
+				GameEvent::MovesTable { .. },
+				GameEvent::AwaitingRuling { .. },
+				GameEvent::Ruled { .. },
+				GameEvent::Finished { .. },
+			]
+		),
+		"{walked:?}"
+	);
+	let GameEvent::Finished {
+		reason,
+		turns_played,
+		..
+	} = walked.last().expect("the close")
+	else {
+		panic!("the last event is the close: {:?}", walked.last());
+	};
+	assert!(reason.starts_with("cost cap:"), "{reason}");
+	assert_eq!(*turns_played, 1, "{walked:?}");
+}
+
+#[tokio::test]
+async fn the_seam_plays_a_whole_game_through_the_handle() {
+	let seed = seed(scenario());
+	let (handle, join) = spawn_game_with(seed, None, Fake::game(script_two_turns()), None);
+	let mut events = handle.subscribe().expect("the events are taken once");
+	// The first table: two moves, numbered without a store as 1 and 2. Rulings may arrive
+	// before the table does; the game takes them when it gets there.
+	assert!(
+		handle
+			.submit_rulings("1 ok - stands\n2 ok - stands")
+			.is_ok()
+	);
+	// A line that is not a ruling is refused with the line named, before it goes anywhere.
+	assert!(handle.submit_rulings("3 whatever - no").is_err());
+	let mut awaiting = 0;
+	let mut ruled: Vec<StoredMove> = Vec::new();
+	let mut finished = None;
+	while let Some(event) = events.recv().await {
+		match event {
+			GameEvent::AwaitingRuling { turn, unruled, .. } => {
+				awaiting += 1;
+				let lines = unruled
+					.iter()
+					.map(|id| format!("{id} ok - stands"))
+					.collect::<Vec<_>>()
+					.join("\n");
+				assert_eq!(unruled.len(), 2, "turn {turn} table");
+				assert!(handle.submit_rulings(&lines).is_ok());
+			}
+			GameEvent::Ruled { moves, .. } => ruled.extend(moves),
+			GameEvent::Finished { reason, .. } => {
+				finished = Some(reason);
+				break;
+			}
+			_ => {}
+		}
+	}
+	join.await.expect("the game task").expect("played");
+	assert!(awaiting >= 1, "the tables were announced: {awaiting}");
+	assert_eq!(finished, Some("played out".to_string()));
+	assert_eq!(ruled.len(), 4);
+	assert!(
+		ruled.iter().all(|play| !play.outcome.is_empty()),
+		"every move was ruled through the handle"
+	);
+}
+
+/// A two-turn game played through the handle, rendered as the user reads it: the same drawing
+/// functions the loop's game arm calls, over the events the machine emits. The lines the report
+/// quotes are asserted here.
+#[tokio::test]
+async fn a_two_turn_game_reads_as_the_lines_the_user_sees() {
+	let (handle, join) =
+		spawn_game_with(seed(scenario()), None, Fake::game(script_two_turns()), None);
+	let mut events = handle.subscribe().expect("the events are taken once");
+	let mut said: Vec<String> = Vec::new();
+	let mut stopped = None;
+	while let Some(event) = events.recv().await {
+		match event {
+			GameEvent::Started {
+				title,
+				sides,
+				turns,
+				..
+			} => said.extend(
+				crate::tui::game::started_lines(&title, &sides, turns)
+					.iter()
+					.map(|line| line.to_string()),
+			),
+			GameEvent::MovesTable { .. } => {}
+			GameEvent::AwaitingRuling {
+				turn,
+				moves,
+				unruled,
+			} => {
+				let mut lines = crate::tui::game::moves_lines(turn, &moves, &[]);
+				lines.push(crate::tui::game::ruling_ask(&unruled));
+				said.extend(lines.iter().map(|line| line.to_string()));
+				// The user's next line is a ruling, not a prompt: one a move, as the ask said.
+				let reply = unruled
+					.iter()
+					.map(|id| format!("{id} ok - the argument stands on the givens"))
+					.collect::<Vec<_>>()
+					.join("\n");
+				handle.submit_rulings(&reply).expect("the line is a ruling");
+			}
+			GameEvent::Ruled { turn, moves } => said.extend(
+				crate::tui::game::moves_lines(turn, &moves, &[])
+					.iter()
+					.map(|line| line.to_string()),
+			),
+			GameEvent::Finished {
+				reason,
+				note,
+				turns_played,
+				cost_usd,
+				written_to,
+				watches,
+			} => {
+				said.extend(
+					crate::tui::game::finished_lines(
+						&reason,
+						&note,
+						turns_played,
+						cost_usd,
+						written_to.as_deref(),
+						watches,
+					)
+					.iter()
+					.map(|line| line.to_string()),
+				);
+				stopped = Some(reason);
+				break;
+			}
+		}
+	}
+	join.await.expect("the game task").expect("played");
+	assert_eq!(stopped, Some("played out".to_string()));
+	let said = said.join("\n");
+	for line in [
+		"the game is on: \"The Test Strait\" — Bluefleet vs Redmar · 2 turns",
+		"turn 1 · 2 moves · ruled by you",
+		"you are the referee: rule #1 and #2 — `<n> ok|part|fail - reason`, one a line",
+		"turn 1 · 2 moves · ruled by you",
+		"ok",
+		"the game is over: played out · 2 turns played · $0.4000 spent",
+		"no log was written: the memory file did not keep this game",
+		"no indicator of this game became a watch",
+	] {
+		assert!(said.contains(line), "missing `{line}` in:\n{said}");
+	}
+	assert!(
+		!said.contains("Yours alone") && !said.contains("Red's own"),
+		"no private brief reaches the user's lines:\n{said}"
+	);
+}

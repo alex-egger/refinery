@@ -9,11 +9,12 @@
 //! One concern a file: the tool and its actions here, the runs under run, the tests
 //! beside them under `tests`.
 
+use refinery_base::tool_impl;
 use std::sync::Arc;
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{dates, search, web};
 use refinery_base::dotenv::Keys;
@@ -67,47 +68,33 @@ pub struct WatchArgs {
 
 pub struct WatchTool;
 
-impl Tool for WatchTool {
-	const NAME: &'static str = "watch";
-	type Error = ToolExecutionError;
-	type Args = WatchArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Watch a source, not a person: a feed, a page, or a search or gdelt query, read again \
-		 every so often, with what is new since the last run kept and returned. The gdelt kind \
-		 also keeps a volume line, how many articles matched, by day. Surveillance here means \
-		 watching what a source publishes; a watch stores what a source published and says \
-		 nothing about who read it. Every run says which source answered and when, and a feed is \
-		 what receivers heard."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["action"],"properties":{
-			"action":{"type":"string","description":"add, list, run or remove"},
-			"name":{"type":"string","description":"The watch's name, for add, run and remove"},
-			"kind":{"type":"string","enum":["feed","page","search","gdelt"],"description":"feed: an RSS or Atom feed; page: a page compared with its last copy; search: the web searched; gdelt: the news GDELT sees (add)"},
-			"target":{"type":"string","description":"A feed's or a page's address, or the words a search asks (add)"},
-			"site":{"type":"string","description":"Only this domain, such as example.com, for a search or a gdelt watch (add)"},
-			"ask":{"type":"boolean","description":"Hand the new items to a collector leaf to filter (not built in this step)"},
-			"interval_minutes":{"type":"integer","description":"Minutes between runs; 15 unless asked, 1440 at most (add)"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		watch_in(
-			&args,
-			&search::Endpoints::live(),
-			&refinery_base::keys::keys(),
-			open_store(),
-			unix_now(),
-		)
-		.await
+tool_impl! {
+	WatchTool {
+		name: "watch",
+		args: WatchArgs,
+		description: "Watch a source, not a person: a feed, a page, or a search or gdelt query, read again \
+				 every so often, with what is new since the last run kept and returned. The gdelt kind \
+				 also keeps a volume line, how many articles matched, by day. Surveillance here means \
+				 watching what a source publishes; a watch stores what a source published and says \
+				 nothing about who read it. Every run says which source answered and when, and a feed is \
+				 what receivers heard.",
+		parameters: json!({"type":"object","required":["action"],"properties":{
+					"action":{"type":"string","description":"add, list, run or remove"},
+					"name":{"type":"string","description":"The watch's name, for add, run and remove"},
+					"kind":{"type":"string","enum":["feed","page","search","gdelt"],"description":"feed: an RSS or Atom feed; page: a page compared with its last copy; search: the web searched; gdelt: the news GDELT sees (add)"},
+					"target":{"type":"string","description":"A feed's or a page's address, or the words a search asks (add)"},
+					"site":{"type":"string","description":"Only this domain, such as example.com, for a search or a gdelt watch (add)"},
+					"ask":{"type":"boolean","description":"Hand the new items to a collector leaf to filter (not built in this step)"},
+					"interval_minutes":{"type":"integer","description":"Minutes between runs; 15 unless asked, 1440 at most (add)"}
+				}}),
+		call: args => watch_in(
+					&args,
+					&search::Endpoints::live(),
+					&refinery_base::keys::keys(),
+					open_store(),
+					unix_now(),
+				)
+				.await,
 	}
 }
 

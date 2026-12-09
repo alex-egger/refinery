@@ -6,9 +6,10 @@
 //! One source a file, under this one: `duckduckgo`, `wikipedia`, `arxiv`, `gdelt`, `brave` and
 //! `tavily`, with the shared `Backend`, `Endpoints` and `Hit` here.
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use refinery_base::tool_impl;
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use refinery_base::dotenv::Keys;
 use refinery_base::keys::keys;
@@ -63,33 +64,19 @@ pub struct WebSearchArgs {
 
 pub struct WebSearch;
 
-impl Tool for WebSearch {
-	const NAME: &'static str = "web_search";
-	type Error = ToolExecutionError;
-	type Args = WebSearchArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Search the web. Backends: auto (Brave or Tavily when a key is set in [keys], else DuckDuckGo), duckduckgo, wikipedia, arxiv, gdelt, brave, tavily. A hit is not a source: fetch it with web_fetch to cite it."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["query"],"properties":{
-			"query":{"type":"string","description":"What to search for, in 1..500 characters"},
-			"backend":{"type":"string","enum":["auto","duckduckgo","wikipedia","arxiv","gdelt","brave","tavily"],"description":"Which source to ask (default auto)"},
-			"site":{"type":"string","description":"Only this domain, such as example.com"},
-			"days":{"type":"integer","description":"Only results from the last N days, where the source can tell"},
-			"limit":{"type":"integer","description":"The most results to return (default 8, max 25)"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		search_in(&args, &Endpoints::live(), &keys()).await
+tool_impl! {
+	WebSearch {
+		name: "web_search",
+		args: WebSearchArgs,
+		description: "Search the web. Backends: auto (Brave or Tavily when a key is set in [keys], else DuckDuckGo), duckduckgo, wikipedia, arxiv, gdelt, brave, tavily. A hit is not a source: fetch it with web_fetch to cite it.",
+		parameters: json!({"type":"object","required":["query"],"properties":{
+					"query":{"type":"string","description":"What to search for, in 1..500 characters"},
+					"backend":{"type":"string","enum":["auto","duckduckgo","wikipedia","arxiv","gdelt","brave","tavily"],"description":"Which source to ask (default auto)"},
+					"site":{"type":"string","description":"Only this domain, such as example.com"},
+					"days":{"type":"integer","description":"Only results from the last N days, where the source can tell"},
+					"limit":{"type":"integer","description":"The most results to return (default 8, max 25)"}
+				}}),
+		call: args => search_in(&args, &Endpoints::live(), &keys()).await,
 	}
 }
 

@@ -7,28 +7,43 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::tui::cards::{body, dim, muted};
 use crate::tui::{
 	state::format_duration,
-	theme::{
-		ACCENT_WARN, BORDER_DIM, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
-	},
+	theme::{ACCENT_WARN, BORDER_DIM, BRAND_CYAN, TEXT_BRIGHT},
 };
 
 use super::VERSION;
 
+/// What the welcome card says about the session that just booted.
+#[derive(Clone, Copy)]
+pub struct BannerFacts<'a> {
+	pub workspace: &'a str,
+	pub model: &'a str,
+	pub provider: &'a str,
+	pub native_tool_count: usize,
+	pub total_tool_count: usize,
+	/// Each connected MCP server and how many tools it contributes.
+	pub mcp_connected: &'a [(String, usize)],
+	pub warnings: &'a [String],
+	pub boot_elapsed: Duration,
+}
+
 /// Build the welcome card committed into the transcript once boot completes.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_welcome_banner_lines(
 	width: u16,
-	workspace: &str,
-	model: &str,
-	provider: &str,
-	native_tool_count: usize,
-	total_tool_count: usize,
-	mcp_connected: &[(String, usize)],
-	warnings: &[String],
-	boot_elapsed: Duration,
+	facts: &BannerFacts<'_>,
 ) -> Vec<Line<'static>> {
+	let BannerFacts {
+		workspace,
+		model,
+		provider,
+		native_tool_count,
+		total_tool_count,
+		mcp_connected,
+		warnings,
+		boot_elapsed,
+	} = *facts;
 	let box_w = (width as usize).clamp(40, 86);
 	let inner_w = box_w.saturating_sub(4);
 	let mcp_tool_count = total_tool_count.saturating_sub(native_tool_count);
@@ -45,51 +60,33 @@ pub(crate) fn build_welcome_banner_lines(
 						.fg(TEXT_BRIGHT)
 						.add_modifier(Modifier::BOLD),
 				),
-				Span::styled(format!(" v{VERSION}"), Style::default().fg(TEXT_MUTED)),
-				Span::styled(
-					format!(" · ready in {}", format_duration(boot_elapsed)),
-					Style::default().fg(TEXT_DIM),
-				),
+				muted(format!(" v{VERSION}")),
+				dim(format!(" · ready in {}", format_duration(boot_elapsed))),
 			],
 			inner_w,
 			BORDER_DIM,
 		),
 		frame_row(vec![Span::raw(" ")], inner_w, BORDER_DIM),
 		frame_row(
-			vec![
-				label("model"),
-				Span::styled(model.to_string(), Style::default().fg(TEXT_BODY)),
-			],
+			vec![label("model"), body(model.to_string())],
 			inner_w,
 			BORDER_DIM,
 		),
 		frame_row(
-			vec![
-				label("provider"),
-				Span::styled(provider.to_string(), Style::default().fg(TEXT_MUTED)),
-			],
+			vec![label("provider"), muted(provider.to_string())],
 			inner_w,
 			BORDER_DIM,
 		),
 		frame_row(
-			vec![
-				label("workspace"),
-				Span::styled(workspace.to_string(), Style::default().fg(TEXT_BODY)),
-			],
+			vec![label("workspace"), body(workspace.to_string())],
 			inner_w,
 			BORDER_DIM,
 		),
 		frame_row(
 			vec![
 				label("tools"),
-				Span::styled(
-					format!("{native_tool_count} native"),
-					Style::default().fg(TEXT_BODY),
-				),
-				Span::styled(
-					format!(" · {mcp_tool_count} mcp"),
-					Style::default().fg(TEXT_MUTED),
-				),
+				body(format!("{native_tool_count} native")),
+				muted(format!(" · {mcp_tool_count} mcp")),
 			],
 			inner_w,
 			BORDER_DIM,
@@ -100,13 +97,10 @@ pub(crate) fn build_welcome_banner_lines(
 		let mut servers = vec![label("servers")];
 		for (idx, (name, count)) in mcp_connected.iter().enumerate() {
 			if idx > 0 {
-				servers.push(Span::styled(" · ", Style::default().fg(TEXT_DIM)));
+				servers.push(dim(" · "));
 			}
-			servers.push(Span::styled(name.clone(), Style::default().fg(TEXT_BODY)));
-			servers.push(Span::styled(
-				format!(" ({count})"),
-				Style::default().fg(TEXT_MUTED),
-			));
+			servers.push(body(name.clone()));
+			servers.push(muted(format!(" ({count})")));
 		}
 		lines.push(frame_row(servers, inner_w, BORDER_DIM));
 	}
@@ -116,7 +110,7 @@ pub(crate) fn build_welcome_banner_lines(
 		frame_row(
 			vec![
 				Span::styled("   /help", accent),
-				Span::styled("  lists the commands", Style::default().fg(TEXT_DIM)),
+				dim("  lists the commands"),
 			],
 			inner_w,
 			BORDER_DIM,
@@ -132,7 +126,7 @@ pub(crate) fn build_welcome_banner_lines(
 					.fg(ACCENT_WARN)
 					.add_modifier(Modifier::BOLD),
 			),
-			Span::styled(warn.clone(), Style::default().fg(TEXT_DIM)),
+			dim(warn.clone()),
 		]));
 	}
 
@@ -142,7 +136,7 @@ pub(crate) fn build_welcome_banner_lines(
 
 /// Dim, fixed-width label for a `key  value` row of a card.
 pub(super) fn label(name: &str) -> Span<'static> {
-	Span::styled(format!("   {name:<10} "), Style::default().fg(TEXT_DIM))
+	dim(format!("   {name:<10} "))
 }
 
 pub(super) fn status_item_spans(
@@ -158,14 +152,11 @@ pub(super) fn status_item_spans(
 			format!("{icon} "),
 			Style::default().fg(icon_color).add_modifier(Modifier::BOLD),
 		),
-		Span::styled(format!("{label:<14} "), Style::default().fg(TEXT_MUTED)),
-		Span::styled(detail.to_string(), Style::default().fg(TEXT_MUTED)),
+		muted(format!("{label:<14} ")),
+		muted(detail.to_string()),
 	];
 	if let Some(t) = timing {
-		spans.push(Span::styled(
-			format!(" · {t}"),
-			Style::default().fg(TEXT_DIM),
-		));
+		spans.push(dim(format!(" · {t}")));
 	}
 	spans
 }

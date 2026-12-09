@@ -15,11 +15,12 @@ mod registrations;
 
 use exclusions::exclusions;
 use opportunities::{opportunities, opportunity};
+use refinery_base::tool_impl;
 use registrations::{entities, named};
 
 use std::{sync::Arc, time::Duration};
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -72,43 +73,29 @@ pub struct SamLookupArgs {
 
 pub struct SamLookup;
 
-impl Tool for SamLookup {
-	const NAME: &'static str = "sam_lookup";
-	type Error = ToolExecutionError;
-	type Args = SamLookupArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"SAM.gov's public record: federal opportunities posted in a window, by words of the title, a NAICS code, a product or service code, a state and a kind of notice; who is registered, by UEI or by name; and who is excluded from federal work. It needs the `sam_gov` key, whose personal allowance is about ten calls a day, so each answer is kept for a day and served again without a call. No exclusion found is not a clearance."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["action"],"properties":{
-			"action":{"type":"string","description":"opportunity, entity or exclusion"},
-			"query":{"type":"string","description":"For an opportunity: words of its title. For an entity or an exclusion: a name or a twelve-character UEI"},
-			"naics":{"type":"string","description":"A NAICS code of two to six digits (opportunities)"},
-			"psc":{"type":"string","description":"A product or service code, as J015 (opportunities)"},
-			"state":{"type":"string","description":"A state's two letters, as the place of performance (opportunities)"},
-			"notice_type":{"type":"string","description":"Kinds of notice as k,o: k combined synopsis and solicitation, o solicitation, p presolicitation, s special notice, r sources sought, a award notice (opportunities)"},
-			"days":{"type":"integer","description":"Posted in the last N days, 1 to 366; 30 when omitted (opportunities)"},
-			"limit":{"type":"integer","description":"How many records to show, 1 to 50; 10 when omitted"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		sam_lookup_in(
-			&args,
-			&Endpoints::live(),
-			&refinery_base::keys::keys(),
-			refinery_memory::open_store(),
-			unix_now(),
-		)
-		.await
+tool_impl! {
+	SamLookup {
+		name: "sam_lookup",
+		args: SamLookupArgs,
+		description: "SAM.gov's public record: federal opportunities posted in a window, by words of the title, a NAICS code, a product or service code, a state and a kind of notice; who is registered, by UEI or by name; and who is excluded from federal work. It needs the `sam_gov` key, whose personal allowance is about ten calls a day, so each answer is kept for a day and served again without a call. No exclusion found is not a clearance.",
+		parameters: json!({"type":"object","required":["action"],"properties":{
+					"action":{"type":"string","description":"opportunity, entity or exclusion"},
+					"query":{"type":"string","description":"For an opportunity: words of its title. For an entity or an exclusion: a name or a twelve-character UEI"},
+					"naics":{"type":"string","description":"A NAICS code of two to six digits (opportunities)"},
+					"psc":{"type":"string","description":"A product or service code, as J015 (opportunities)"},
+					"state":{"type":"string","description":"A state's two letters, as the place of performance (opportunities)"},
+					"notice_type":{"type":"string","description":"Kinds of notice as k,o: k combined synopsis and solicitation, o solicitation, p presolicitation, s special notice, r sources sought, a award notice (opportunities)"},
+					"days":{"type":"integer","description":"Posted in the last N days, 1 to 366; 30 when omitted (opportunities)"},
+					"limit":{"type":"integer","description":"How many records to show, 1 to 50; 10 when omitted"}
+				}}),
+		call: args => sam_lookup_in(
+					&args,
+					&Endpoints::live(),
+					&refinery_base::keys::keys(),
+					refinery_memory::open_store(),
+					unix_now(),
+				)
+				.await,
 	}
 }
 

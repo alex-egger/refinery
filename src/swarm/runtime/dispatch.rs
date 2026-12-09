@@ -8,7 +8,7 @@ use crate::{
 	swarm::{
 		SwarmConfig,
 		convoy::{
-			Convoy, ConvoyAssignment, ConvoyTask, claim_ready_wave,
+			Convoy, ConvoyAssignment, ConvoyTask, EscalationInput, claim_ready_wave,
 			compose_convoy_task_prompt, get_convoy, record_escalation_checked,
 			update_current_convoy_task,
 		},
@@ -17,35 +17,7 @@ use crate::{
 };
 
 #[cfg(test)]
-mod probe {
-	use std::sync::{
-		Barrier, LazyLock,
-		atomic::{AtomicBool, AtomicUsize, Ordering},
-	};
-
-	/// Simulate a concurrent requeue between worker preparation and ID binding.
-	pub(super) static STALE_AFTER_PREPARE: AtomicBool = AtomicBool::new(false);
-	/// Simulate another worker binding itself after preparation but before this launch's bind.
-	pub(super) static BOUND_AFTER_PREPARE: AtomicBool = AtomicBool::new(false);
-	/// Pause an automatic dispatch immediately before its atomic running-check/claim section.
-	pub(super) static PARK_BEFORE_AUTOMATIC_CLAIM: AtomicBool = AtomicBool::new(false);
-	pub(super) static AUTOMATIC_CLAIM_PARKED: LazyLock<Barrier> =
-		LazyLock::new(|| Barrier::new(2));
-	pub(super) static AUTOMATIC_CLAIM_RELEASE: LazyLock<Barrier> =
-		LazyLock::new(|| Barrier::new(2));
-	pub(super) static PREPARED_ID: AtomicUsize = AtomicUsize::new(0);
-	pub(super) static SPAWN_CALLS_AT_BIND: AtomicUsize = AtomicUsize::new(0);
-	pub(super) static DRIVE_STARTS_AT_BIND: AtomicUsize = AtomicUsize::new(0);
-
-	pub(super) fn reset() {
-		BOUND_AFTER_PREPARE.store(false, Ordering::SeqCst);
-		PARK_BEFORE_AUTOMATIC_CLAIM.store(false, Ordering::SeqCst);
-		STALE_AFTER_PREPARE.store(false, Ordering::SeqCst);
-		PREPARED_ID.store(0, Ordering::SeqCst);
-		SPAWN_CALLS_AT_BIND.store(0, Ordering::SeqCst);
-		DRIVE_STARTS_AT_BIND.store(0, Ordering::SeqCst);
-	}
-}
+mod probe;
 
 /// Outcome of the generation-fenced worker-ID binding step.
 enum BindOutcome {
@@ -162,14 +134,18 @@ fn dispatch_claimed_wave(
 			Err(error) => {
 				let message = error.to_string();
 				let _ = record_escalation_checked(
-					None,
-					Some(convoy_id.to_string()),
-					Some(task.id.clone()),
+					EscalationInput {
+						subagent_id: None,
+						convoy_id: Some(convoy_id.to_string()),
+						convoy_task_id: Some(task.id.clone()),
+						branch: None,
+						summary: format!("Failed to launch `{}`", task.id),
+						details: message.clone(),
+						options: vec![
+							"Fix the launch error and dispatch the Convoy again.".to_string(),
+						],
+					},
 					task.attempt,
-					None,
-					format!("Failed to launch `{}`", task.id),
-					message.clone(),
-					vec!["Fix the launch error and dispatch the Convoy again.".to_string()],
 				);
 				failures.push(format!("{}: {message}", task.id));
 				continue;
@@ -240,17 +216,19 @@ fn dispatch_claimed_wave(
 				// Stale/missing bindings remain a checked, published failure.
 				let note = discard_unspawned_subagent(launch, &error);
 				let _ = record_escalation_checked(
-					None,
-					Some(convoy_id.to_string()),
-					Some(task.id.clone()),
-					task.attempt,
-					None,
-					format!("Failed to bind subagent for `{}`", task.id),
-					note.clone(),
-					vec![
+					EscalationInput {
+						subagent_id: None,
+						convoy_id: Some(convoy_id.to_string()),
+						convoy_task_id: Some(task.id.clone()),
+						branch: None,
+						summary: format!("Failed to bind subagent for `{}`", task.id),
+						details: note.clone(),
+						options: vec![
 						"Inspect the preserved worker branch/worktree, then re-dispatch the Convoy."
 							.to_string(),
 					],
+					},
+					task.attempt,
 				);
 				failures.push(format!("{}: {note}", task.id));
 			}

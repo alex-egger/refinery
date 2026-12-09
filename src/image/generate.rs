@@ -1,11 +1,12 @@
 //! `image_gen`: an image drawn into the workspace, on this machine or on the provider's image
 //! model.
 
+use refinery_base::tool_impl;
 use std::path::{Path, PathBuf};
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::{
 	image::{self, Drawing, Engine, Plan},
@@ -33,36 +34,22 @@ pub(crate) struct ImageGenArgs {
 
 pub(crate) struct ImageGen;
 
-impl Tool for ImageGen {
-	const NAME: &'static str = "image_gen";
-	type Error = ToolExecutionError;
-	type Args = ImageGenArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Draw an image into the workspace as a PNG and give its path. You do not see the result, \
-		 so say what you asked for, not what it shows. `engine` \"local\" is SD-Turbo on this \
-		 machine: free, private, 512 px, about fifteen seconds. \"cloud\" is the provider's image \
-		 model: sharper, about one US cent. Default: cloud where the provider has one, else \
-		 local."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["prompt"],"properties":{
-			"prompt":{"type":"string","description":"What to draw, as a short caption"},
-			"path":{"type":"string","description":"PNG path under the workspace. Default images/<prompt>.png"},
-			"engine":{"type":"string","enum":["local","cloud"],"description":"local: SD-Turbo on this machine. cloud: the provider's image model"},
-			"aspect":{"type":"string","enum":["square","landscape","portrait"],"description":"Default square"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		draw(args).await
+tool_impl! {
+	ImageGen {
+		name: "image_gen",
+		args: ImageGenArgs,
+		description: "Draw an image into the workspace as a PNG and give its path. You do not see the result, \
+				 so say what you asked for, not what it shows. `engine` \"local\" is SD-Turbo on this \
+				 machine: free, private, 512 px, about fifteen seconds. \"cloud\" is the provider's image \
+				 model: sharper, about one US cent. Default: cloud where the provider has one, else \
+				 local.",
+		parameters: json!({"type":"object","required":["prompt"],"properties":{
+					"prompt":{"type":"string","description":"What to draw, as a short caption"},
+					"path":{"type":"string","description":"PNG path under the workspace. Default images/<prompt>.png"},
+					"engine":{"type":"string","enum":["local","cloud"],"description":"local: SD-Turbo on this machine. cloud: the provider's image model"},
+					"aspect":{"type":"string","enum":["square","landscape","portrait"],"description":"Default square"}
+				}}),
+		call: args => draw(args).await,
 	}
 }
 
@@ -191,135 +178,4 @@ fn report(path: &str, plan: &Plan, drawn: &Drawing) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn a_prompt_becomes_a_file_name() {
-		assert_eq!(
-			default_path("a red fox in the snow"),
-			"images/a-red-fox-in-the-snow.png"
-		);
-		assert_eq!(
-			default_path("  A Teapot, enamel!  "),
-			"images/a-teapot-enamel.png"
-		);
-		assert_eq!(
-			default_path("one two three four five six seven eight"),
-			"images/one-two-three-four-five-six.png",
-			"six words at most"
-		);
-		// Forty letters at most, cut at the end of a word.
-		assert_eq!(
-			default_path("abcdefghi jklmnopqr stuvwxyz1 abcdefghi jklmnopqr"),
-			"images/abcdefghi-jklmnopqr-stuvwxyz1-abcdefghi.png"
-		);
-		assert_eq!(
-			default_path("supercalifragilisticexpialidocious and then some more words"),
-			"images/supercalifragilisticexpialidocious-and.png"
-		);
-		assert_eq!(default_path("!!! ???"), "images/image.png");
-		assert_eq!(
-			default_path("teapot — enamel, 2 of 5!"),
-			"images/teapot-enamel-2-of-5.png"
-		);
-	}
-
-	#[test]
-	fn a_file_already_there_is_left_alone() {
-		let dir = std::env::temp_dir().join(format!(
-			"refinery-image-gen-{}-{}",
-			std::process::id(),
-			std::time::SystemTime::now()
-				.duration_since(std::time::UNIX_EPOCH)
-				.map(|since| since.as_nanos())
-				.unwrap_or_default()
-		));
-		let _ = std::fs::remove_dir_all(&dir);
-		std::fs::create_dir_all(dir.join("images")).unwrap();
-		let fox = dir.join("images").join("fox.png");
-		assert_eq!(free_name(fox.clone()).unwrap(), fox);
-		std::fs::write(&fox, b"an earlier fox").unwrap();
-		let second = free_name(fox.clone()).unwrap();
-		assert_eq!(second, dir.join("images").join("fox-2.png"));
-		std::fs::write(&second, b"a second fox").unwrap();
-		assert_eq!(
-			free_name(fox.clone()).unwrap(),
-			dir.join("images").join("fox-3.png")
-		);
-		assert_eq!(std::fs::read(&fox).unwrap(), b"an earlier fox");
-
-		write(&second, b"the new one").unwrap();
-		assert_eq!(
-			std::fs::read(&second).unwrap(),
-			b"the new one",
-			"over the file it chose"
-		);
-		// A directory that is not there yet is made.
-		let nested = dir.join("docs").join("ideas").join("teapot.png");
-		write(&nested, b"png").unwrap();
-		assert_eq!(std::fs::read(&nested).unwrap(), b"png");
-		assert!(!nested.with_extension("png.part-123").exists());
-		let _ = std::fs::remove_dir_all(&dir);
-	}
-
-	#[test]
-	fn the_report_is_a_record_of_the_file_the_shape_and_the_price() {
-		let local = image::planned(None, true, 0, "local", "").unwrap();
-		let drawn = Drawing {
-			png: Vec::new(),
-			width: 512,
-			height: 512,
-			cost_usd: None,
-			square: false,
-			seconds: 9.57,
-		};
-		let record: serde_json::Value =
-			serde_json::from_str(&report("images/fox.png", &local, &drawn)).unwrap();
-		assert_eq!(
-			record,
-			json!({
-				"engine": "local sd-turbo",
-				"note": "you have not seen the image: do not say what it shows",
-				"path": "images/fox.png",
-				"price": "nothing to pay",
-				"size": "512×512",
-				"took": "9.6s",
-			})
-		);
-		// A cloud image is priced by what it used, and a square asked for by default says why.
-		let gpt = image::cloud::Cloud {
-			base_url: "https://api.openai.com/v1".to_string(),
-			api_key: "sk-not-a-key".to_string(),
-			model: "gpt-image-1".to_string(),
-		};
-		let cloud = image::planned(Some(&gpt), true, 0, "cloud", "landscape").unwrap();
-		let drawn = Drawing {
-			png: Vec::new(),
-			width: 1024,
-			height: 1024,
-			cost_usd: Some(0.01088),
-			square: true,
-			seconds: 21.4,
-		};
-		let record: serde_json::Value =
-			serde_json::from_str(&report("images/teapot.png", &cloud, &drawn)).unwrap();
-		assert_eq!(record["price"], "about $0.011");
-		assert_eq!(record["size"], "1024×1024");
-		assert_eq!(record["engine"], "cloud gpt-image-1");
-		assert!(
-			record["note"]
-				.as_str()
-				.unwrap()
-				.starts_with("the service takes only a square")
-		);
-		// No price this can vouch for: the service's.
-		let unpriced = Drawing {
-			cost_usd: None,
-			..drawn
-		};
-		let record: serde_json::Value =
-			serde_json::from_str(&report("images/teapot.png", &cloud, &unpriced)).unwrap();
-		assert_eq!(record["price"], "at the service's price");
-	}
-}
+mod tests;

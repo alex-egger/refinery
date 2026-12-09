@@ -15,46 +15,47 @@ use ratatui::{
 use serde_json::Value;
 
 use crate::Result;
+use crate::tui::cards::{accent_bold, body, dim, gold, muted, muted_bold, warn};
 
 use super::{
 	InlineTui, Verbosity,
-	boot::build_welcome_banner_lines,
+	boot::{BannerFacts, build_welcome_banner_lines},
 	render::{
 		compact_json_summary, format_json_value, markdown_to_owned_lines, prepend_gutter,
 		render_plain_lines_to_rows, sanitize_text, truncate_styled_lines, wrap_lines_to_rows,
 	},
 	state::{COMPACT_TOOL_MAX_LINES, VERBOSE_TOOL_MAX_LINES, format_duration},
 	theme::{
-		ACCENT_ERR, ACCENT_WARN, BORDER_DIM, BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM,
-		TEXT_MUTED, THINK_VIOLET, TOOL_GOLD, format_tokens,
+		ACCENT_ERR, BORDER_DIM, BRAND_CYAN, TEXT_BRIGHT, TEXT_DIM, THINK_VIOLET, format_tokens,
 	},
 };
 
+/// What closes a turn's transcript: how long it took, what it cost, and — when it did not
+/// land on its own terms — why. Everything but `elapsed` and `note` is absent when the turn
+/// reported no usage.
+#[derive(Default)]
+pub struct TurnFooter<'a> {
+	pub elapsed: Duration,
+	pub input_tokens: Option<u64>,
+	pub output_tokens: Option<u64>,
+	pub reasoning_tokens: Option<u64>,
+	pub total_tokens: Option<u64>,
+	pub cached_tokens: Option<u64>,
+	pub turn_cost: Option<f64>,
+	pub note: Option<&'a str>,
+}
+
 impl InlineTui {
-	#[allow(clippy::too_many_arguments)]
-	pub fn commit_banner(
-		&mut self,
-		workspace: &str,
-		model: &str,
-		provider: &str,
-		native_tool_count: usize,
-		total_tool_count: usize,
-		mcp_connected: &[(String, usize)],
-		warnings: &[String],
-		boot_elapsed: Duration,
-	) -> Result<()> {
+	pub fn commit_banner(&mut self, facts: &BannerFacts<'_>) -> Result<()> {
 		let width = self.term_width();
-		let clean_warnings: Vec<String> = warnings.iter().map(|w| sanitize_text(w)).collect();
+		let clean_warnings: Vec<String> =
+			facts.warnings.iter().map(|w| sanitize_text(w)).collect();
 		let lines = build_welcome_banner_lines(
 			width,
-			workspace,
-			model,
-			provider,
-			native_tool_count,
-			total_tool_count,
-			mcp_connected,
-			&clean_warnings,
-			boot_elapsed,
+			&BannerFacts {
+				warnings: &clean_warnings,
+				..*facts
+			},
 		);
 		let rows = render_plain_lines_to_rows(&lines, width);
 		self.commit_rows(&rows)
@@ -100,15 +101,9 @@ impl InlineTui {
 		let body: Vec<Line<'static>> = raw
 			.map(|l| {
 				if let Some(tip_body) = l.trim_start().strip_prefix("tip:") {
-					Line::from(vec![
-						Span::styled(
-							"tip ",
-							Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD),
-						),
-						Span::styled(tip_body.to_string(), Style::default().fg(TEXT_BODY)),
-					])
+					Line::from(vec![accent_bold("tip "), body(tip_body.to_string())])
 				} else {
-					Line::from(Span::styled(l, Style::default().fg(TEXT_MUTED)))
+					Line::from(muted(l))
 				}
 			})
 			.collect();
@@ -180,7 +175,7 @@ impl InlineTui {
 	) -> Result<()> {
 		let width = self.term_width();
 		let mut header = vec![
-			Span::styled("● ", Style::default().fg(TOOL_GOLD)),
+			gold("● "),
 			Span::styled(
 				name.to_string(),
 				Style::default()
@@ -198,7 +193,7 @@ impl InlineTui {
 			);
 			if !summary.is_empty() {
 				header.push(Span::raw("  "));
-				header.push(Span::styled(summary, Style::default().fg(TEXT_MUTED)));
+				header.push(muted(summary));
 			}
 		}
 
@@ -235,10 +230,7 @@ impl InlineTui {
 			Style::default().fg(if is_error { ACCENT_ERR } else { TEXT_DIM }),
 		)];
 		if self.last_tool_name.as_deref() != Some(name) {
-			head.push(Span::styled(
-				format!("{name} "),
-				Style::default().fg(TEXT_MUTED),
-			));
+			head.push(muted(format!("{name} ")));
 		}
 		head.push(Span::styled(
 			match (elapsed.map(format_duration), total_lines) {
@@ -282,18 +274,17 @@ impl InlineTui {
 	}
 
 	/// One dim line closing a turn. The session total lives on the status line.
-	#[allow(clippy::too_many_arguments)]
-	pub fn commit_turn_footer(
-		&mut self,
-		elapsed: Duration,
-		input_tokens: Option<u64>,
-		output_tokens: Option<u64>,
-		reasoning_tokens: Option<u64>,
-		total_tokens: Option<u64>,
-		cached_tokens: Option<u64>,
-		turn_cost: Option<f64>,
-		note: Option<&str>,
-	) -> Result<()> {
+	pub fn commit_turn_footer(&mut self, footer: TurnFooter<'_>) -> Result<()> {
+		let TurnFooter {
+			elapsed,
+			input_tokens,
+			output_tokens,
+			reasoning_tokens,
+			total_tokens,
+			cached_tokens,
+			turn_cost,
+			note,
+		} = footer;
 		let width = self.term_width();
 		// A turn that landed on its own terms gets a nod and a border sweep; a warning
 		// (cancelled, no usage metadata) only closes the line.
@@ -302,10 +293,7 @@ impl InlineTui {
 			self.sweep_at = Some(Instant::now());
 		}
 		let dim = Style::default().fg(TEXT_DIM);
-		let mut spans = vec![
-			Span::raw("  "),
-			Span::styled(format_duration(elapsed), Style::default().fg(TEXT_MUTED)),
-		];
+		let mut spans = vec![Span::raw("  "), muted(format_duration(elapsed))];
 
 		if let Some(inp) = input_tokens {
 			spans.push(Span::styled(format!(" · in {}", format_tokens(inp)), dim));
@@ -335,16 +323,10 @@ impl InlineTui {
 			spans.push(Span::styled(format!(" · {tot} tok"), dim));
 		}
 		if let Some(cost) = turn_cost {
-			spans.push(Span::styled(
-				format!(" · ${cost:.4}"),
-				Style::default().fg(TEXT_MUTED),
-			));
+			spans.push(muted(format!(" · ${cost:.4}")));
 		}
 		if let Some(extra) = note {
-			spans.push(Span::styled(
-				format!(" · {extra}"),
-				Style::default().fg(ACCENT_WARN),
-			));
+			spans.push(warn(format!(" · {extra}")));
 		}
 
 		let mut rows = self.separator();
@@ -365,13 +347,7 @@ impl InlineTui {
 
 /// The `· title` that opens a note.
 fn note_title(title: &str) -> Line<'static> {
-	Line::from(vec![
-		Span::styled("· ", Style::default().fg(TEXT_DIM)),
-		Span::styled(
-			sanitize_text(title),
-			Style::default().fg(TEXT_MUTED).add_modifier(Modifier::BOLD),
-		),
-	])
+	Line::from(vec![dim("· "), muted_bold(sanitize_text(title))])
 }
 
 /// The gutter rule the agent's rows stand behind, and how many columns it takes.

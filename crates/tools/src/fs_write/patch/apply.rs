@@ -4,8 +4,12 @@ use core::result::Result;
 
 use rig::tool::ToolExecutionError;
 
-use super::edit::{EditOp, LineEdit};
-use crate::workspace::{LineAnchor, format_numbered_range, split_file_lines};
+use super::edit::LineEdit;
+use crate::workspace::{format_numbered_range, split_file_lines};
+
+mod resolve;
+
+use resolve::{ResolvedEdit, resolve_edit};
 
 // Post-edit previews intentionally show only the changed lines (with fresh `LINE#HASH`
 // anchors), not surrounding context, to keep model I/O compact.
@@ -17,6 +21,8 @@ pub struct PatchOutcome {
 	pub preview: String,
 }
 
+/// Every edit resolved against the file and applied in one pass, or the sentence that says which
+/// edit could not be and why.
 pub fn apply_edits_to_text(
 	raw: &str,
 	edits: &[LineEdit],
@@ -30,250 +36,34 @@ pub fn apply_edits_to_text(
 	let was_empty = split.lines.is_empty();
 	let mut lines: Vec<String> = split.lines.into_iter().map(str::to_owned).collect();
 
-	struct ResolvedEdit {
-		lo: usize,
-		hi: usize,
-		new_lines: Vec<String>,
-	}
-
 	let mut resolved_edits = Vec::with_capacity(edits.len());
-
 	for edit in edits {
-		let require_start = || -> Result<LineAnchor, ToolExecutionError> {
-			edit.start.ok_or_else(|| {
-				ToolExecutionError::other("`start` anchor is required for this edit operation")
-			})
-		};
-
-		let split_replacement = |text: &str| -> Vec<String> {
-			text.split('\n')
-				.map(|s| s.strip_suffix('\r').unwrap_or(s).to_string())
-				.collect()
-		};
-
-		let resolved = match edit.op {
-			EditOp::Append => {
-				if let Some(anchor) = edit.start
-					&& anchor != LineAnchor::Eof
-				{
-					return Err(ToolExecutionError::other(
-						"when `op` is 'append', omit `start` or set it to 'EOF'",
-					));
-				}
-				if edit.end.is_some() {
-					return Err(ToolExecutionError::other(
-						"`end` must be omitted when `op` is 'append'",
-					));
-				}
-				let text = edit
-					.replacement
-					.as_deref()
-					.or(edit.replace.as_deref())
-					.ok_or_else(|| {
-						ToolExecutionError::other("'append' requires `replacement` text")
-					})?;
-				ResolvedEdit {
-					lo: lines.len(),
-					hi: lines.len(),
-					new_lines: split_replacement(text),
-				}
-			}
-			EditOp::Sub => {
-				let s_line = require_start()?.resolve_line(&lines)?;
-				let e_line = match edit.end {
-					Some(e) => e.resolve_line(&lines)?,
-					None => s_line,
-				};
-				if e_line < s_line {
-					return Err(ToolExecutionError::other(format!(
-						"edit `end` line ({e_line}) is before `start` line ({s_line})"
-					)));
-				}
-				let needle_raw = edit.find.as_deref().ok_or_else(|| {
-					ToolExecutionError::other("`op: 'sub'` requires `find` text")
-				})?;
-				let needle = needle_raw.replace("\r\n", "\n");
-				if needle.is_empty() {
-					return Err(ToolExecutionError::other(
-						"`find` in `op: 'sub'` must not be empty",
-					));
-				}
-				let rep_raw = edit
-					.replace
-					.as_deref()
-					.or(edit.replacement.as_deref())
-					.ok_or_else(|| {
-						ToolExecutionError::other(
-							"`op: 'sub'` requires `replace` text (use \"\" to delete substring)",
-						)
-					})?;
-				let rep = rep_raw.replace("\r\n", "\n");
-
-				let region = lines[s_line - 1..e_line].join("\n");
-				let count = region.matches(&needle).count();
-				if count == 0 {
-					return Err(ToolExecutionError::other(format!(
-						"`find` text {:?} not found in lines {s_line}..={e_line}:\n{}",
-						needle,
-						format_numbered_range(&lines, s_line, e_line)
-					)));
-				}
-				if count > 1 && !edit.all {
-					return Err(ToolExecutionError::other(format!(
-						"`find` text {:?} matched {count} times in lines {s_line}..={e_line}; pass `all: true` to replace all occurrences or narrow `start`..`end`",
-						needle
-					)));
-				}
-
-				let updated = if edit.all {
-					region.replace(&needle, &rep)
-				} else {
-					region.replacen(&needle, &rep, 1)
-				};
-
-				let new_lines = if updated.is_empty() && rep.is_empty() && region == needle {
-					vec![String::new()]
-				} else {
-					split_replacement(&updated)
-				};
-
-				ResolvedEdit {
-					lo: s_line - 1,
-					hi: e_line,
-					new_lines,
-				}
-			}
-			EditOp::InsertBefore => {
-				if edit.end.is_some() {
-					return Err(ToolExecutionError::other(
-						"`end` must be omitted when `op` is 'insert_before'",
-					));
-				}
-				let text = edit.replacement.as_deref().ok_or_else(|| {
-					ToolExecutionError::other("'insert_before' requires `replacement` text")
-				})?;
-				let pos = match require_start()? {
-					LineAnchor::Bof => 0,
-					LineAnchor::Eof => lines.len(),
-					concrete => concrete.resolve_line(&lines)? - 1,
-				};
-				ResolvedEdit {
-					lo: pos,
-					hi: pos,
-					new_lines: split_replacement(text),
-				}
-			}
-			EditOp::InsertAfter => {
-				if edit.end.is_some() {
-					return Err(ToolExecutionError::other(
-						"`end` must be omitted when `op` is 'insert_after'",
-					));
-				}
-				let text = edit.replacement.as_deref().ok_or_else(|| {
-					ToolExecutionError::other("'insert_after' requires `replacement` text")
-				})?;
-				let pos = match require_start()? {
-					LineAnchor::Bof => 0,
-					LineAnchor::Eof => lines.len(),
-					concrete => concrete.resolve_line(&lines)?,
-				};
-				ResolvedEdit {
-					lo: pos,
-					hi: pos,
-					new_lines: split_replacement(text),
-				}
-			}
-			EditOp::Delete => {
-				if edit.replacement.as_deref().is_some_and(|r| !r.is_empty()) {
-					return Err(ToolExecutionError::other(
-						"`replacement` must be omitted when `op` is 'delete'",
-					));
-				}
-				let s_line = require_start()?.resolve_line(&lines)?;
-				let e_line = match edit.end {
-					Some(e) => e.resolve_line(&lines)?,
-					None => s_line,
-				};
-				if e_line < s_line {
-					return Err(ToolExecutionError::other(format!(
-						"edit `end` line ({e_line}) is before `start` line ({s_line})"
-					)));
-				}
-				ResolvedEdit {
-					lo: s_line - 1,
-					hi: e_line,
-					new_lines: Vec::new(),
-				}
-			}
-			EditOp::Replace => match require_start()? {
-				LineAnchor::Bof => {
-					if let Some(e) = edit.end
-						&& e != LineAnchor::Bof
-					{
-						return Err(ToolExecutionError::other(
-							"when `start` is 'BOF', `end` must be omitted or 'BOF'",
-						));
-					}
-					let text = edit.replacement.as_deref().ok_or_else(|| {
-						ToolExecutionError::other(
-							"'BOF' insertion requires `replacement` text",
-						)
-					})?;
-					ResolvedEdit {
-						lo: 0,
-						hi: 0,
-						new_lines: split_replacement(text),
-					}
-				}
-				LineAnchor::Eof => {
-					if let Some(e) = edit.end
-						&& e != LineAnchor::Eof
-					{
-						return Err(ToolExecutionError::other(
-							"when `start` is 'EOF', `end` must be omitted or 'EOF'",
-						));
-					}
-					let text = edit.replacement.as_deref().ok_or_else(|| {
-						ToolExecutionError::other(
-							"'EOF' insertion requires `replacement` text",
-						)
-					})?;
-					ResolvedEdit {
-						lo: lines.len(),
-						hi: lines.len(),
-						new_lines: split_replacement(text),
-					}
-				}
-				concrete => {
-					let s_line = concrete.resolve_line(&lines)?;
-					let e_line = match edit.end {
-						Some(e) => e.resolve_line(&lines)?,
-						None => s_line,
-					};
-					if e_line < s_line {
-						return Err(ToolExecutionError::other(format!(
-							"edit `end` line ({e_line}) is before `start` line ({s_line})"
-						)));
-					}
-					let new_lines = match &edit.replacement {
-						Some(text) => split_replacement(text),
-						None => Vec::new(),
-					};
-					ResolvedEdit {
-						lo: s_line - 1,
-						hi: e_line,
-						new_lines,
-					}
-				}
-			},
-		};
-
-		resolved_edits.push(resolved);
+		resolved_edits.push(resolve_edit(edit, &lines)?);
 	}
+	resolved_edits.sort_by_key(|edit| (edit.lo, edit.hi));
+	check_no_overlaps(&resolved_edits, file_label)?;
 
-	resolved_edits.sort_by_key(|e| (e.lo, e.hi));
+	let post_spans = post_edit_spans(&resolved_edits);
+	let applied = resolved_edits.len();
+	splice_all(&mut lines, resolved_edits);
 
-	for pair in resolved_edits.windows(2) {
+	let preview = build_post_edit_preview(&lines, &post_spans);
+	let new_content = join_lines(&lines, split.newline, split.trailing_newline, was_empty);
+
+	Ok(PatchOutcome {
+		new_content,
+		applied,
+		total_lines: lines.len(),
+		preview,
+	})
+}
+
+/// Two edits that touch the same lines are refused before either of them is applied.
+fn check_no_overlaps(
+	resolved: &[ResolvedEdit],
+	file_label: &str,
+) -> Result<(), ToolExecutionError> {
+	for pair in resolved.windows(2) {
 		let a = &pair[0];
 		let b = &pair[1];
 		if a.hi > b.lo || (a.lo == b.lo && a.hi == b.hi) {
@@ -284,39 +74,44 @@ pub fn apply_edits_to_text(
 			)));
 		}
 	}
+	Ok(())
+}
 
-	let mut post_spans: Vec<(usize, usize)> = Vec::with_capacity(resolved_edits.len());
+/// Where each edit's new lines land, once every earlier edit has shifted the file.
+fn post_edit_spans(resolved: &[ResolvedEdit]) -> Vec<(usize, usize)> {
+	let mut spans = Vec::with_capacity(resolved.len());
 	let mut delta: isize = 0;
-	for edit in &resolved_edits {
+	for edit in resolved {
 		let new_lo = (edit.lo as isize + delta) as usize;
 		let new_hi = new_lo + edit.new_lines.len();
-		post_spans.push((new_lo, new_hi));
+		spans.push((new_lo, new_hi));
 		delta += edit.new_lines.len() as isize - (edit.hi - edit.lo) as isize;
 	}
+	spans
+}
 
-	let applied = resolved_edits.len();
-	for edit in resolved_edits.into_iter().rev() {
+/// Every edit spliced in, last first, so an earlier edit's lines are still where it found them.
+fn splice_all(lines: &mut Vec<String>, resolved: Vec<ResolvedEdit>) {
+	for edit in resolved.into_iter().rev() {
 		lines.splice(edit.lo..edit.hi, edit.new_lines);
 	}
+}
 
-	let preview = build_post_edit_preview(&lines, &post_spans);
-
-	let new_content = if lines.is_empty() {
-		String::new()
-	} else {
-		let mut joined = lines.join(split.newline);
-		if split.trailing_newline || was_empty {
-			joined.push_str(split.newline);
-		}
-		joined
-	};
-
-	Ok(PatchOutcome {
-		new_content,
-		applied,
-		total_lines: lines.len(),
-		preview,
-	})
+/// The lines back into one string, in the newline the file used, with the one it ended with.
+fn join_lines(
+	lines: &[String],
+	newline: &str,
+	trailing_newline: bool,
+	was_empty: bool,
+) -> String {
+	if lines.is_empty() {
+		return String::new();
+	}
+	let mut joined = lines.join(newline);
+	if trailing_newline || was_empty {
+		joined.push_str(newline);
+	}
+	joined
 }
 
 pub fn build_post_edit_preview(lines: &[String], post_spans: &[(usize, usize)]) -> String {

@@ -57,14 +57,8 @@ pub fn instantiate_formula(
 						 Return exact file paths, `LINE#HASH` anchors, trait/struct signatures, and test modules."
 					),
 					role: Some("research".into()),
-					depends_on: vec![],
-					touch_paths: vec![],
-					acceptance_filter: None,
-					model: None,
 					max_turns: Some(30),
-					contract: None,
-					autonomy: None,
-					tool_policy: None,
+					..Default::default()
 				},
 				ConvoyTaskSpec {
 					id: "execute".into(),
@@ -77,11 +71,8 @@ pub fn instantiate_formula(
 					depends_on: vec!["recon".into()],
 					touch_paths: targets.to_vec(),
 					acceptance_filter,
-					model: None,
 					max_turns: Some(60),
-					contract: None,
-					autonomy: None,
-					tool_policy: None,
+					..Default::default()
 				},
 			])
 		}
@@ -93,14 +84,10 @@ pub fn instantiate_formula(
 					"Implement the following cleanly within scope and verify compilation with `cargo_check`:\n{goal_trimmed}"
 				),
 				role: Some("polecat".into()),
-				depends_on: vec![],
 				touch_paths: targets.to_vec(),
 				acceptance_filter: acceptance_filter.clone(),
-				model: None,
 				max_turns: Some(45),
-				contract: None,
-				autonomy: None,
-				tool_policy: None,
+				..Default::default()
 			},
 			ConvoyTaskSpec {
 				id: "tests".into(),
@@ -113,11 +100,8 @@ pub fn instantiate_formula(
 				depends_on: vec!["impl".into()],
 				touch_paths: targets.to_vec(),
 				acceptance_filter,
-				model: None,
 				max_turns: Some(40),
-				contract: None,
-				autonomy: None,
-				tool_policy: None,
+				..Default::default()
 			},
 		]),
 		"parallel-module-sweep" | "parallel_module_sweep" => {
@@ -137,14 +121,10 @@ pub fn instantiate_formula(
 						"Apply the following objective strictly within `{target}` and verify with `cargo_check`:\n{goal_trimmed}"
 					),
 					role: Some("polecat".into()),
-					depends_on: vec![],
 					touch_paths: vec![target.clone()],
 					acceptance_filter: acceptance_filter.clone(),
-					model: None,
 					max_turns: Some(40),
-					contract: None,
-					autonomy: None,
-					tool_policy: None,
+					..Default::default()
 				})
 				.collect())
 		}
@@ -156,14 +136,8 @@ pub fn instantiate_formula(
 					"Locate the exact root cause, call chain, and `LINE#HASH` anchors for bug:\n{goal_trimmed}"
 				),
 				role: Some("research".into()),
-				depends_on: vec![],
-				touch_paths: vec![],
-				acceptance_filter: None,
-				model: None,
 				max_turns: Some(25),
-				contract: None,
-				autonomy: None,
-				tool_policy: None,
+				..Default::default()
 			},
 			ConvoyTaskSpec {
 				id: "fix".into(),
@@ -175,11 +149,8 @@ pub fn instantiate_formula(
 				depends_on: vec!["diagnose".into()],
 				touch_paths: targets.to_vec(),
 				acceptance_filter,
-				model: None,
 				max_turns: Some(45),
-				contract: None,
-				autonomy: None,
-				tool_policy: None,
+				..Default::default()
 			},
 		]),
 		other => {
@@ -193,22 +164,4 @@ pub fn instantiate_formula(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use crate::swarm::convoy::validate_convoy_specs;
-
-	#[test]
-	fn all_builtin_formulas_produce_valid_acyclic_convoys() {
-		let targets = vec!["src/a.rs".to_string(), "src/b.rs".to_string()];
-		for desc in BUILTIN_FORMULAS {
-			let specs = instantiate_formula(
-				desc.name,
-				"test objective",
-				&targets,
-				Some("smoke".into()),
-			)
-			.unwrap();
-			validate_convoy_specs(&specs).expect(desc.name);
-		}
-	}
-}
+mod tests;

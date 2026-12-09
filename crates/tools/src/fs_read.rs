@@ -75,12 +75,14 @@ pub fn read_directory(
 	walk_directory(
 		&resolved,
 		1,
-		depth_limit,
-		show_ignored,
-		is_compact,
-		&mut visited_dirs,
-		&mut entries,
-		&mut truncated,
+		&mut Walk {
+			max_depth: depth_limit,
+			include_ignored: show_ignored,
+			compact: is_compact,
+			visited_dirs: &mut visited_dirs,
+			entries: &mut entries,
+			truncated: &mut truncated,
+		},
 	)?;
 
 	let rel_dir = display_relative(&resolved);
@@ -101,16 +103,20 @@ pub fn read_directory(
 	}
 }
 
-#[allow(clippy::too_many_arguments)]
-fn walk_directory(
-	dir: &Path,
-	current_depth: usize,
+/// The options and the running state of one directory walk.
+struct Walk<'a> {
 	max_depth: usize,
 	include_ignored: bool,
 	compact: bool,
-	visited_dirs: &mut HashSet<PathBuf>,
-	entries: &mut Vec<String>,
-	truncated: &mut bool,
+	visited_dirs: &'a mut HashSet<PathBuf>,
+	entries: &'a mut Vec<String>,
+	truncated: &'a mut bool,
+}
+
+fn walk_directory(
+	dir: &Path,
+	current_depth: usize,
+	walk: &mut Walk<'_>,
 ) -> Result<(), ToolExecutionError> {
 	let mut dir_entries: Vec<_> = fs::read_dir(dir)
 		.map_err(|e| ToolExecutionError::other(e.to_string()))?
@@ -120,8 +126,8 @@ fn walk_directory(
 	dir_entries.sort_by_key(|e| e.file_name());
 
 	for entry in dir_entries {
-		if entries.len() >= MAX_DIR_ENTRIES_CAP {
-			*truncated = true;
+		if walk.entries.len() >= MAX_DIR_ENTRIES_CAP {
+			*walk.truncated = true;
 			return Ok(());
 		}
 
@@ -147,47 +153,41 @@ fn walk_directory(
 
 		let indent = "  ".repeat(current_depth.saturating_sub(1));
 		if target_path.is_dir() {
-			if !include_ignored && IGNORED_DIRS.contains(&name_str.as_ref()) {
+			if !walk.include_ignored && IGNORED_DIRS.contains(&name_str.as_ref()) {
 				continue;
 			}
-			if compact && current_depth >= max_depth {
+			if walk.compact && current_depth >= walk.max_depth {
 				let (f_count, l_count) = count_dir_files_and_lines(&target_path);
 				if f_count > 0 {
-					entries.push(format!("{indent}{name_str}/ ({f_count} files, {l_count}L)"));
+					walk.entries
+						.push(format!("{indent}{name_str}/ ({f_count} files, {l_count}L)"));
 				} else {
-					entries.push(format!("{indent}{name_str}/"));
+					walk.entries.push(format!("{indent}{name_str}/"));
 				}
 				continue;
 			}
-			entries.push(format!("{indent}{name_str}/"));
+			walk.entries.push(format!("{indent}{name_str}/"));
 
-			if current_depth < max_depth {
+			if current_depth < walk.max_depth {
 				let Ok(canon_dir) = target_path.canonicalize_plain() else {
 					continue;
 				};
-				if !visited_dirs.insert(canon_dir) {
+				if !walk.visited_dirs.insert(canon_dir) {
 					continue;
 				}
-				walk_directory(
-					&entry_path,
-					current_depth + 1,
-					max_depth,
-					include_ignored,
-					compact,
-					visited_dirs,
-					entries,
-					truncated,
-				)?;
-				if *truncated {
+				walk_directory(&entry_path, current_depth + 1, walk)?;
+				if *walk.truncated {
 					return Ok(());
 				}
 			}
 		} else if target_path.is_file() {
 			if is_secret_path(&target_path) {
-				entries.push(format!("{indent}{name_str} (redacted secret)"));
+				walk.entries
+					.push(format!("{indent}{name_str} (redacted secret)"));
 			} else {
 				let meta_suffix = describe_file_size(&target_path);
-				entries.push(format!("{indent}{name_str} ({meta_suffix})"));
+				walk.entries
+					.push(format!("{indent}{name_str} ({meta_suffix})"));
 			}
 		}
 	}
@@ -379,73 +379,4 @@ fn read_files_truncation_hint(requested: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn read_file_batch_is_deduped_ordered_and_capped_with_hint() {
-		let files = (0..15).map(|n| format!("src/f{n}.rs")).collect::<Vec<_>>();
-		let args = ReadFileArgs {
-			file: Some("src/f0.rs".to_string()),
-			files: Some(files.clone()),
-			..Default::default()
-		};
-		let (targets, requested) = collect_read_targets(&args).unwrap();
-		assert_eq!(requested, 15); // f0 appears in both `file` and `files`
-		assert_eq!(targets.len(), MAX_READ_FILES);
-		assert_eq!(targets[0], "src/f0.rs");
-		assert_eq!(targets[1], "src/f1.rs");
-		assert_eq!(targets.last().unwrap(), "src/f11.rs");
-		let hint = read_files_truncation_hint(requested);
-		assert!(hint.contains(&format!("truncated at {MAX_READ_FILES} files")));
-		assert!(hint.contains("15 requested"));
-
-		let small = ReadFileArgs {
-			files: Some(vec![
-				"src/b.rs".into(),
-				" src/a.rs ".into(),
-				"src/b.rs".into(),
-			]),
-			..Default::default()
-		};
-		let (kept, requested) = collect_read_targets(&small).unwrap();
-		assert_eq!(kept, vec!["src/b.rs", "src/a.rs"]);
-		assert_eq!(requested, 2);
-		assert!(read_files_truncation_hint(requested).is_empty());
-	}
-
-	#[tokio::test]
-	async fn read_file_batch_headers_include_each_files_full_content_revision() {
-		use crate::workspace::{WORKSPACE_ROOT, content_revision};
-		use rig::tool::{Tool, ToolContext};
-		use std::{
-			fs,
-			sync::atomic::{AtomicUsize, Ordering},
-		};
-
-		static NEXT_SANDBOX: AtomicUsize = AtomicUsize::new(1);
-		let id = NEXT_SANDBOX.fetch_add(1, Ordering::Relaxed);
-		let rel_dir = format!("target/tool_test_rev_read_{}_{}", std::process::id(), id);
-		let abs_dir = WORKSPACE_ROOT.join(&rel_dir);
-		fs::create_dir_all(&abs_dir).unwrap();
-
-		let text_a = "alpha\nbeta\ngamma\n";
-		let text_b = "one\ntwo\n";
-		fs::write(abs_dir.join("a.txt"), text_a).unwrap();
-		fs::write(abs_dir.join("b.txt"), text_b).unwrap();
-
-		let args: ReadFileArgs = serde_json::from_value(json!({
-			"files": [format!("{rel_dir}/a.txt"), format!("{rel_dir}/b.txt")],
-			"ranges": "1-1"
-		}))
-		.unwrap();
-		let mut ctx = ToolContext::default();
-		let out = ReadFile.call(&mut ctx, args).await.unwrap();
-		assert!(out.contains(&format!("rev={}", content_revision(text_a))));
-		assert!(out.contains(&format!("rev={}", content_revision(text_b))));
-		assert!(out.contains("lines 1 of 3"));
-		assert!(out.contains("lines 1 of 2"));
-
-		fs::remove_dir_all(&abs_dir).unwrap();
-	}
-}
+mod tests;

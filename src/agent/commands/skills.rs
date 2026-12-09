@@ -1,18 +1,9 @@
 //! `/skills`: what is installed, where each one came from, and what is loaded this run.
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
-use crate::{
-	Result, skills,
-	tools::workspace::workspace_root,
-	tui::{
-		InlineTui,
-		theme::{ACCENT_ERR, BRAND_CYAN, TEXT_BODY, TEXT_DIM, TEXT_MUTED},
-	},
-};
+use crate::tui::cards::{accent, body, dim, err, muted};
+use crate::{Result, skills, tools::workspace::workspace_root, tui::InlineTui};
 
 pub(super) fn handle_skills_command(tui: &mut InlineTui) -> Result<()> {
 	let found = skills::discover(&workspace_root());
@@ -25,25 +16,16 @@ pub(super) fn handle_skills_command(tui: &mut InlineTui) -> Result<()> {
 			""
 		};
 		lines.push(Line::from(vec![
-			Span::styled("• ", Style::default().fg(BRAND_CYAN)),
-			Span::styled(format!("{} ", skill.name), Style::default().fg(TEXT_BODY)),
-			Span::styled(
-				format!("[{}]{mark}  ", skill.source.label()),
-				Style::default().fg(TEXT_DIM),
-			),
-			Span::styled(skill.description.clone(), Style::default().fg(TEXT_MUTED)),
+			accent("• "),
+			body(format!("{} ", skill.name)),
+			dim(format!("[{}]{mark}  ", skill.source.label())),
+			muted(skill.description.clone()),
 		]));
 	}
 	for problem in &found.problems {
-		lines.push(Line::from(Span::styled(
-			format!("! {problem}"),
-			Style::default().fg(ACCENT_ERR),
-		)));
+		lines.push(Line::from(err(format!("! {problem}"))));
 	}
-	lines.push(Line::from(Span::styled(
-		"load one by asking the model, or name it in a task's `skills`; yours live in ~/.config/refinery/skills, a project's in .refinery/skills",
-		Style::default().fg(TEXT_DIM),
-	)));
+	lines.push(Line::from(dim("load one by asking the model, or name it in a task's `skills`; yours live in ~/.config/refinery/skills, a project's in .refinery/skills")));
 	tui.commit_system_note(&format!("skills ({})", found.skills.len()), lines)?;
 	Ok(())
 }

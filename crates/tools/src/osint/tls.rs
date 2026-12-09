@@ -1,19 +1,19 @@
 //! `tls_cert`: the certificate chain a host presents, read as it comes and not verified.
 
-use std::{
-	net::IpAddr,
-	sync::Arc,
-	time::{Duration, SystemTime, UNIX_EPOCH},
-};
-
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use refinery_base::tool_impl;
+use rig::tool::ToolExecutionError;
 use rustls::{
 	DigitallySignedStruct, ProtocolVersion, SignatureScheme,
 	client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
 	pki_types::{CertificateDer, ServerName, UnixTime},
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
+use std::{
+	net::IpAddr,
+	sync::Arc,
+	time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use x509_parser::{
@@ -36,30 +36,16 @@ pub struct TlsCertArgs {
 
 pub struct TlsCert;
 
-impl Tool for TlsCert {
-	const NAME: &'static str = "tls_cert";
-	type Error = ToolExecutionError;
-	type Args = TlsCertArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Read the certificate a host presents over TLS: subject, issuer, validity and days left, alternative names, key and signature algorithm, and the chain. The chain is not verified, so expired and self-signed certificates can be read."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["host"],"properties":{
-			"host":{"type":"string","description":"Hostname without a scheme, such as example.com"},
-			"port":{"type":"integer","description":"Default 443"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		tls_cert_exec(args).await
+tool_impl! {
+	TlsCert {
+		name: "tls_cert",
+		args: TlsCertArgs,
+		description: "Read the certificate a host presents over TLS: subject, issuer, validity and days left, alternative names, key and signature algorithm, and the chain. The chain is not verified, so expired and self-signed certificates can be read.",
+		parameters: json!({"type":"object","required":["host"],"properties":{
+					"host":{"type":"string","description":"Hostname without a scheme, such as example.com"},
+					"port":{"type":"integer","description":"Default 443"}
+				}}),
+		call: args => tls_cert_exec(args).await,
 	}
 }
 
@@ -372,13 +358,4 @@ pub(super) async fn tls_cert_exec(args: TlsCertArgs) -> Result<String, ToolExecu
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn unix_time_becomes_a_date() {
-		assert_eq!(date(0), "1970-01-01");
-		assert_eq!(date(1_767_225_599), "2025-12-31");
-		assert_eq!(date(1_767_225_600), "2026-01-01");
-	}
-}
+mod tests;

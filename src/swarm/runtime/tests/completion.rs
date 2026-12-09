@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use super::support::{claimed_convoy, escalations_for, task_of, test_env};
 use crate::dotenv::Env;
 use crate::swarm::convoy::{
-	ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, ConvoyUpdateRejected,
+	ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, ConvoyUpdateRejected, EscalationInput,
 	EscalationRecord, claim_ready_wave, create_convoy, current_assignment_task, get_convoy,
 	list_escalations, record_assignment_escalation, record_escalation, resolve_escalation,
 	update_convoy_task, update_current_assignment_task,
@@ -27,14 +27,8 @@ async fn cancelled_convoy_worker_stays_pending_without_escalation_or_commit() {
 			title: "Cancel worker".into(),
 			prompt: "do work".into(),
 			role: Some("polecat".into()),
-			depends_on: vec![],
 			touch_paths: vec!["src/lib.rs".into()],
-			acceptance_filter: None,
-			model: None,
-			max_turns: None,
-			contract: None,
-			autonomy: None,
-			tool_policy: None,
+			..Default::default()
 		}],
 	)
 	.expect("valid convoy");
@@ -228,15 +222,15 @@ fn manual_requeue_advances_attempt_and_preserves_branch_history() {
 		task.worktree_git_root = Some(old_worktree.clone());
 		task.artifact_summary = Some("stale result".into());
 	});
-	let escalation = record_escalation(
-		Some(77),
-		Some(convoy.id.clone()),
-		Some("fence-requeue".into()),
-		Some("loop/task-77".into()),
-		"blocked".into(),
-		"needs a decision".into(),
-		vec![],
-	);
+	let escalation = record_escalation(EscalationInput {
+		subagent_id: Some(77),
+		convoy_id: Some(convoy.id.clone()),
+		convoy_task_id: Some("fence-requeue".into()),
+		branch: Some("loop/task-77".into()),
+		summary: "blocked".into(),
+		details: "needs a decision".into(),
+		options: vec![],
+	});
 	assert_eq!(task_of(&convoy.id).status, ConvoyTaskStatus::Escalated);
 
 	resolve_escalation(escalation.id, "merge carefully", true).expect("resolved");
@@ -302,15 +296,15 @@ async fn normal_completion_after_blocker_preserves_escalated_state() {
 		task.commit_sha = Some("blocker-sha".into());
 		task.worktree_git_root = Some(worktree.worktree_git_root.clone());
 	});
-	let escalation = record_escalation(
-		Some(77),
-		Some(convoy.id.clone()),
-		Some(task_id.into()),
-		Some(worktree.branch.clone()),
-		"blocked".into(),
-		"needs a decision".into(),
-		vec![],
-	);
+	let escalation = record_escalation(EscalationInput {
+		subagent_id: Some(77),
+		convoy_id: Some(convoy.id.clone()),
+		convoy_task_id: Some(task_id.into()),
+		branch: Some(worktree.branch.clone()),
+		summary: "blocked".into(),
+		details: "needs a decision".into(),
+		options: vec![],
+	});
 	assert_eq!(escalation.attempt, assignment.attempt);
 	assert_eq!(task_of(&convoy.id).status, ConvoyTaskStatus::Escalated);
 	let before = escalations_for(&convoy.id).len();
@@ -371,15 +365,15 @@ async fn cancellation_after_blocker_keeps_escalated_state() {
 		task.worktree_git_root = Some(worktree.worktree_git_root.clone());
 		task.artifact_summary = Some("keep me".into());
 	});
-	let escalation = record_escalation(
-		Some(77),
-		Some(convoy.id.clone()),
-		Some(task_id.into()),
-		Some(worktree.branch.clone()),
-		"blocked".into(),
-		"needs a decision".into(),
-		vec![],
-	);
+	let escalation = record_escalation(EscalationInput {
+		subagent_id: Some(77),
+		convoy_id: Some(convoy.id.clone()),
+		convoy_task_id: Some(task_id.into()),
+		branch: Some(worktree.branch.clone()),
+		summary: "blocked".into(),
+		details: "needs a decision".into(),
+		options: vec![],
+	});
 	assert_eq!(escalation.attempt, assignment.attempt);
 	let before = escalations_for(&convoy.id).len();
 
@@ -413,15 +407,15 @@ fn stale_resolution_is_rejected_without_partial_mutation() {
 		task.worktree_git_root =
 			Some(PathBuf::from("/tmp/loop-worktrees/blocker-stale-resolve"));
 	});
-	let escalation = record_escalation(
-		Some(77),
-		Some(convoy.id.clone()),
-		Some(task_id.into()),
-		Some("loop/task-77".into()),
-		"blocked".into(),
-		"details".into(),
-		vec![],
-	);
+	let escalation = record_escalation(EscalationInput {
+		subagent_id: Some(77),
+		convoy_id: Some(convoy.id.clone()),
+		convoy_task_id: Some(task_id.into()),
+		branch: Some("loop/task-77".into()),
+		summary: "blocked".into(),
+		details: "details".into(),
+		options: vec![],
+	});
 	assert_eq!(escalation.attempt, assignment.attempt);
 	// A newer generation took over without resolving this record.
 	update_convoy_task(&convoy.id, task_id, |task| task.attempt += 1);
@@ -453,15 +447,15 @@ fn resolution_requires_escalated_task_and_legacy_attempt_zero_is_scoped() {
 	let task_id = "blocker-legacy";
 	let (convoy, _assignment) = claimed_convoy(task_id);
 	// No worker match: the legacy record has attempt 0 and does not flip task state.
-	let escalation = record_escalation(
-		None,
-		Some(convoy.id.clone()),
-		Some(task_id.into()),
-		None,
-		"blocked".into(),
-		"details".into(),
-		vec![],
-	);
+	let escalation = record_escalation(EscalationInput {
+		subagent_id: None,
+		convoy_id: Some(convoy.id.clone()),
+		convoy_task_id: Some(task_id.into()),
+		branch: None,
+		summary: "blocked".into(),
+		details: "details".into(),
+		options: vec![],
+	});
 	assert_eq!(escalation.attempt, 0);
 	update_convoy_task(&convoy.id, task_id, |task| {
 		task.status = ConvoyTaskStatus::Completed;
@@ -632,15 +626,15 @@ async fn failure_after_blocker_does_not_stack_a_second_escalation() {
 		task.branch = Some(worktree.branch.clone());
 		task.worktree_git_root = Some(worktree.worktree_git_root.clone());
 	});
-	let escalation = record_escalation(
-		Some(77),
-		Some(convoy.id.clone()),
-		Some(task_id.into()),
-		Some(worktree.branch.clone()),
-		"blocked".into(),
-		"details".into(),
-		vec![],
-	);
+	let escalation = record_escalation(EscalationInput {
+		subagent_id: Some(77),
+		convoy_id: Some(convoy.id.clone()),
+		convoy_task_id: Some(task_id.into()),
+		branch: Some(worktree.branch.clone()),
+		summary: "blocked".into(),
+		details: "details".into(),
+		options: vec![],
+	});
 	assert_eq!(escalation.attempt, assignment.attempt);
 
 	let note = finish_delegated_worker(

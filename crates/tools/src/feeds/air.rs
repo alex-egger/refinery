@@ -1,11 +1,11 @@
 //! `flight_track`: the aircraft public receivers reported, adsb.fi by default and OpenSky
 //! second.
 
-use std::time::{Duration, Instant};
-
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use refinery_base::tool_impl;
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 
 use super::{Endpoints, brief, grouped, measure, tight, unix_now};
 use crate::{dates, http, osint_lookup::under};
@@ -45,34 +45,20 @@ pub struct FlightTrackArgs {
 
 pub struct FlightTrack;
 
-impl Tool for FlightTrack {
-	const NAME: &'static str = "flight_track";
-	type Error = ToolExecutionError;
-	type Args = FlightTrackArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Aircraft around a point, or one by its callsign or its transponder address, as public receivers reported them: position, altitude, speed, course and how old the report is. adsb.fi answers by default and OpenSky second. What receivers heard, which is not a complete picture."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","properties":{
-			"lat":{"type":"number","description":"A point's latitude in decimal degrees, with lon"},
-			"lon":{"type":"number","description":"A point's longitude in decimal degrees, with lat"},
-			"radius_nm":{"type":"number","description":"A radius around the point in nautical miles, 1 to 250; 50 when omitted"},
-			"callsign":{"type":"string","description":"An aircraft's callsign, as DAL682: asks that one aircraft. OpenSky cannot search by callsign"},
-			"icao24":{"type":"string","description":"An aircraft's transponder address, as a9336d: asks that one aircraft"},
-			"backend":{"type":"string","description":"adsbfi, the default, or opensky"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		flight_track_in(&args, &Endpoints::live(), unix_now()).await
+tool_impl! {
+	FlightTrack {
+		name: "flight_track",
+		args: FlightTrackArgs,
+		description: "Aircraft around a point, or one by its callsign or its transponder address, as public receivers reported them: position, altitude, speed, course and how old the report is. adsb.fi answers by default and OpenSky second. What receivers heard, which is not a complete picture.",
+		parameters: json!({"type":"object","properties":{
+					"lat":{"type":"number","description":"A point's latitude in decimal degrees, with lon"},
+					"lon":{"type":"number","description":"A point's longitude in decimal degrees, with lat"},
+					"radius_nm":{"type":"number","description":"A radius around the point in nautical miles, 1 to 250; 50 when omitted"},
+					"callsign":{"type":"string","description":"An aircraft's callsign, as DAL682: asks that one aircraft. OpenSky cannot search by callsign"},
+					"icao24":{"type":"string","description":"An aircraft's transponder address, as a9336d: asks that one aircraft"},
+					"backend":{"type":"string","description":"adsbfi, the default, or opensky"}
+				}}),
+		call: args => flight_track_in(&args, &Endpoints::live(), unix_now()).await,
 	}
 }
 
