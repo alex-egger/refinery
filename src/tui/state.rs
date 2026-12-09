@@ -5,7 +5,13 @@ use std::time::{Duration, Instant};
 /// Rows of a tool result kept in the transcript before "… +N lines" takes over.
 pub(crate) const VERBOSE_TOOL_MAX_LINES: usize = 8;
 pub(crate) const COMPACT_TOOL_MAX_LINES: usize = 2;
-pub(crate) const SPINNER_FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const SPINNER_FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+/// The spinner glyph for a frame. It steps every other frame, so it turns at the same speed
+/// whatever the frame clock.
+pub(crate) fn spinner_at(tick: usize) -> &'static str {
+	SPINNER_FRAMES[(tick / 2) % SPINNER_FRAMES.len()]
+}
 
 pub(crate) use refinery_base::verbosity::Verbosity;
 

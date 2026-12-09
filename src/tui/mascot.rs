@@ -229,12 +229,13 @@ impl Mascot {
 			}
 		}
 
-		// An error: the flare burns wide on the rim, and its tongue flickers.
+		// An error: the flare burns wide on the rim, and its tongue flickers, a colour every two
+		// frames.
 		if mood == Mood::Startled {
 			for x in [STACK_MOUTH.0 - 1, STACK_MOUTH.0, STACK_MOUTH.0 + 1] {
 				plant[FLARE_ROW][x] = Some(ACCENT_WARN);
 			}
-			plant[FLARE_ROW - 1][STACK_MOUTH.0] = Some(if tick.is_multiple_of(2) {
+			plant[FLARE_ROW - 1][STACK_MOUTH.0] = Some(if (tick / 2).is_multiple_of(2) {
 				ACCENT_ERR
 			} else {
 				TEXT_BRIGHT

@@ -270,11 +270,16 @@ fn an_error_lights_the_flare_above_the_stack() {
 			assert_eq!(pixel(&lit, x, FLARE_ROW), Some(ACCENT_WARN));
 		}
 	}
-	// The flame on top flickers between two colours.
-	let (even, _) = mascot.pixels(Mood::Startled, 0, 1.0);
-	let (odd, _) = mascot.pixels(Mood::Startled, 1, 1.0);
+	// The flame on top flickers between two colours, each held for two frames.
+	let (first, _) = mascot.pixels(Mood::Startled, 0, 1.0);
+	let (held, _) = mascot.pixels(Mood::Startled, 1, 1.0);
+	let (second, _) = mascot.pixels(Mood::Startled, 2, 1.0);
+	assert_eq!(
+		pixel(&first, STACK_MOUTH.0, FLARE_ROW - 1),
+		pixel(&held, STACK_MOUTH.0, FLARE_ROW - 1)
+	);
 	assert_ne!(
-		pixel(&even, STACK_MOUTH.0, FLARE_ROW - 1),
-		pixel(&odd, STACK_MOUTH.0, FLARE_ROW - 1)
+		pixel(&first, STACK_MOUTH.0, FLARE_ROW - 1),
+		pixel(&second, STACK_MOUTH.0, FLARE_ROW - 1)
 	);
 }

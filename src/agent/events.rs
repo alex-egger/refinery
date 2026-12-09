@@ -18,8 +18,8 @@ use crate::{
 
 /// Cadence for reconciling terminal background records while the live stream is closed.
 ///
-/// The frame timer ticks every 33ms; sweeping four times a second keeps recovery responsive
-/// without re-locking the registry on every frame.
+/// The frame timer ticks sixty times a second; sweeping four times a second keeps recovery
+/// responsive without re-locking the registry on every frame.
 const CLOSED_STREAM_RESYNC_CADENCE: Duration = Duration::from_millis(250);
 
 /// Schedules registry reconciliation after the subagent notification stream closes.
