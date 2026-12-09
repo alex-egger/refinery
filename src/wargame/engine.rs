@@ -10,7 +10,8 @@
 //! One concern a file: the seam here — the handle the TUI holds, and the tasks that start
 //! a game — the referee under [`ruling`], a side's run under [`side`], the machine and its
 //! loop under [`machine`], the after-action leaf under [`after_action`], the white cell under
-//! [`white_cell`], and the tests beside them under `tests`.
+//! [`white_cell`], the check a game makes of its models before its first turn under [`probe`],
+//! and the tests beside them under `tests`.
 
 use std::sync::{Arc, Mutex};
 
@@ -24,6 +25,7 @@ use crate::{
 
 mod after_action;
 pub(crate) mod machine;
+mod probe;
 pub(crate) mod ruling;
 pub(crate) mod side;
 #[cfg(test)]
@@ -32,6 +34,7 @@ mod white_cell;
 
 use machine::play;
 pub(crate) use machine::{GameEvent, GameSeed};
+pub(crate) use probe::probe_models;
 use ruling::{ParsedRuling, parse_rulings};
 pub(crate) use side::{RealRunner, SideRunner, Spend};
 pub(crate) use white_cell::rule_the_table;
