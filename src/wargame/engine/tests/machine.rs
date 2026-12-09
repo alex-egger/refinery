@@ -749,3 +749,160 @@ async fn a_whole_move_call_written_as_text_files_the_move() {
 	}
 	assert!(slot.take().is_none(), "nothing was filed");
 }
+
+/// The check a game makes of its models before its first turn, against a server on this
+/// machine: every model the game will run on must file a move. It needs a server, so it is
+/// ignored by default:
+///
+///     REFINERY_LOCAL_SMOKE=http://127.0.0.1:8080/v1 \
+///     REFINERY_LOCAL_SMOKE_MODEL=<an id /v1/models lists> \
+///       cargo test a_game_on_a_server_of_your_own_probes_its_models -- --ignored --nocapture
+///
+/// It passes when the probe files a move on the model the environment names, and fails with the
+/// sentence `/wargame` refuses a game on when it does not.
+#[tokio::test]
+#[ignore = "needs a model server on this machine: set REFINERY_LOCAL_SMOKE to its /v1 address"]
+async fn a_game_on_a_server_of_your_own_probes_its_models() {
+	let Ok(base_url) = std::env::var("REFINERY_LOCAL_SMOKE") else {
+		eprintln!(
+			"skipped: set REFINERY_LOCAL_SMOKE to the server's /v1 address to play this"
+		);
+		return;
+	};
+	let model =
+		std::env::var("REFINERY_LOCAL_SMOKE_MODEL").unwrap_or_else(|_| "default".to_string());
+	let env = Env::from_toml_str(&format!(
+		"personal = \"local\"\nprovider = \"compatible\"\nor_url = \"{base_url}\"\n\
+		 route = \"chat\"\nmodel = \"{model}\"\n"
+	))
+	.expect("a configuration for the server");
+	// No side names a model, so the one the environment names is the only one the game runs on.
+	let scenario = crate::wargame::scenario::parse(
+		"title = \"The Probe Strait\"\nturns = 2\nsituation = \"A strait and a convoy.\"\n\
+		 [sides.blue]\nname = \"Bluefleet\"\nobjective = \"Bring it through.\"\n\
+		 can = \"Ships.\"\ncannot = \"No strikes.\"\nprivate = \"Yours alone.\"\n\
+		 [sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\n\
+		 can = \"Ships.\"\ncannot = \"No mines.\"\nprivate = \"Red's own.\"\n",
+	)
+	.expect("a scenario");
+	let ledger = Ledger::default();
+	let runner = RealRunner { env: env.clone() };
+	let started = std::time::Instant::now();
+	probe_models(&scenario, &env, &runner, &ledger)
+		.await
+		.unwrap_or_else(|sentence| panic!("{sentence}"));
+	eprintln!(
+		"{model}: the probe filed a move in {:.0}s and spent {} tokens; a game on it starts",
+		started.elapsed().as_secs_f64(),
+		ledger.figures().tokens
+	);
+}
+
+/// A game probes every model it will run on before its first turn, and refuses to start on one
+/// that files no move: a model that never calls the harness's tool would leave every table
+/// empty. A model two sides share is asked once, and the environment's model is asked as well,
+/// because the white cell and the after-action run on it.
+#[tokio::test]
+async fn a_game_probes_each_model_once_and_refuses_one_that_files_no_move() {
+	/// A runner that files a move for the models it knows and answers in prose for the rest,
+	/// remembering which model each run was on and what it was handed.
+	struct FilesFor {
+		known: Vec<String>,
+		asked: Arc<Mutex<Vec<(String, String)>>>,
+	}
+
+	impl SideRunner for FilesFor {
+		async fn run_side(&self, run: SideRun) -> SideOutcome {
+			let model = run
+				.model
+				.as_ref()
+				.map(ToString::to_string)
+				.unwrap_or_default();
+			self.asked
+				.lock()
+				.unwrap_or_else(|error| error.into_inner())
+				.push((model.clone(), run.prompt.clone()));
+			if self.known.contains(&model)
+				&& let EndTool::Move { tool } = run.end_tool
+			{
+				let mut ctx = ToolContext::default();
+				let _ = tool
+					.execute(
+						json!({"intent": "a", "argument": "b", "action": "c"}).to_string(),
+						&mut ctx,
+					)
+					.await;
+			}
+			SideOutcome {
+				spend: Spend {
+					tokens: 10,
+					..Spend::default()
+				},
+				note: "prose".into(),
+				..SideOutcome::default()
+			}
+		}
+	}
+
+	let env = Env::from_toml_str(
+		"personal = \"local\"\nprovider = \"compatible\"\nor_url = \"http://127.0.0.1:8080/v1\"\n\
+		 model = \"env-model\"\n",
+	)
+	.expect("a configuration for the server");
+	// Both sides name the same model, and neither names the environment's.
+	let scenario = crate::wargame::scenario::parse(
+		"title = \"The Probe Strait\"\nturns = 2\nsituation = \"A strait and a convoy.\"\n\
+		 [sides.blue]\nname = \"Bluefleet\"\nobjective = \"Move it.\"\ncan = \"Ships.\"\n\
+		 cannot = \"No strikes.\"\nprivate = \"Yours alone.\"\nmodel = \"side-model\"\n\
+		 [sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\ncan = \"Guns.\"\n\
+		 cannot = \"No mines.\"\nprivate = \"Red's own.\"\nmodel = \"side-model\"\n",
+	)
+	.expect("a scenario");
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let ledger = Ledger::default();
+	let runner = FilesFor {
+		known: vec!["side-model".into(), "env-model".into()],
+		asked: Arc::clone(&asked),
+	};
+	assert!(
+		probe_models(&scenario, &env, &runner, &ledger)
+			.await
+			.is_ok(),
+		"every model filed a move"
+	);
+	let asked = asked
+		.lock()
+		.unwrap_or_else(|error| error.into_inner())
+		.clone();
+	let mut models: Vec<String> = asked.iter().map(|(model, _)| model.clone()).collect();
+	models.sort();
+	assert_eq!(
+		models,
+		vec!["env-model".to_string(), "side-model".to_string()],
+		"one probe a model: {asked:?}"
+	);
+	// Each probe is a side's real leaf at turn 1.
+	assert!(
+		asked
+			.iter()
+			.all(|(_, prompt)| prompt.contains("This is turn 1 of 2.")),
+		"{asked:?}"
+	);
+	// What the probes spent is the game's own.
+	assert_eq!(ledger.figures().tokens, 20);
+
+	// A model that files nothing is named, and the game does not start.
+	let refused = probe_models(
+		&scenario,
+		&env,
+		&FilesFor {
+			known: vec!["side-model".into()],
+			asked: Arc::new(Mutex::new(Vec::new())),
+		},
+		&ledger,
+	)
+	.await
+	.expect_err("the environment's model files nothing");
+	assert!(refused.contains("`env-model`"), "{refused}");
+	assert!(!refused.contains("side-model"), "{refused}");
+}

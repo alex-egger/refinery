@@ -19,7 +19,7 @@ use crate::{
 	},
 	tui::InlineTui,
 	wargame::{
-		engine::spawn_game,
+		engine::{Ledger, RealRunner, probe_models, spawn_game},
 		scenario::{self, Scenario},
 		tabs,
 	},
@@ -63,12 +63,27 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 	};
 	let cap = scenario.max_cost_usd.unwrap_or_else(tabs::default_cap);
 	let token_cap = scenario.max_tokens.or_else(tabs::default_token_cap);
+	// The game checks its models before its first turn: a model that files no move would leave
+	// every table empty, and a game of empty turns is not worth starting. What the probes spend
+	// is the game's own, so the ledger is made first and handed to both.
+	tui.commit_system_note(
+		"wargame",
+		vec![muted(
+			"checking that the models call the harness's tool before the first turn…",
+		)],
+	)?;
+	let ledger = Ledger::default();
+	if let Err(sentence) =
+		probe_models(&scenario, &env, &RealRunner { env: env.clone() }, &ledger).await
+	{
+		return tui.commit_error(&sentence);
+	}
 	let seed = crate::wargame::engine::machine::GameSeed {
 		scenario: scenario.clone(),
 		slug,
 		max_cost_usd: cap,
 		max_tokens: token_cap,
-		ledger: crate::wargame::engine::Ledger::default(),
+		ledger,
 		watch_minutes: env.watch.interval_minutes,
 	};
 	let scope = SessionScope::capture();
