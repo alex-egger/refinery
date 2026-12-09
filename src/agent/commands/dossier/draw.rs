@@ -1,17 +1,15 @@
 //! `/dossier <name>`: the neighbourhood of the named entity at one link, drawn in box
 //! characters: the entity in the middle, the relations around it.
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
 use super::help;
 
+use crate::tui::cards::muted;
 use crate::{
 	AnyError, Result,
 	memory::{Neighbourhood, RelationLine, resolve_entity},
-	tui::{InlineTui, theme::TEXT_MUTED},
+	tui::InlineTui,
 };
 
 /// The most characters of one line inside a box of the drawing.
@@ -39,15 +37,12 @@ pub(super) async fn draw(
 		.map_err(|error| {
 			AnyError::from(format!("the neighbourhood could not be walked: {error}"))
 		})?;
-	let mut lines = vec![Line::from(Span::styled(
-		format!(
-			"{} · {} entity(s) within 1 link · {} relation(s) · this is what the kept sources say",
-			hood.start.title(),
-			hood.others.len(),
-			hood.relations.len(),
-		),
-		Style::default().fg(TEXT_MUTED),
-	))];
+	let mut lines = vec![Line::from(muted(format!(
+		"{} · {} entity(s) within 1 link · {} relation(s) · this is what the kept sources say",
+		hood.start.title(),
+		hood.others.len(),
+		hood.relations.len(),
+	)))];
 	for row in drawing(&hood).lines() {
 		lines.push(Line::from(row.to_string()));
 	}

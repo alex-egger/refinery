@@ -1,11 +1,12 @@
 //! `dossier_link`: keep the relation a stored source states between two entities, and
 //! the store method that keeps it, or finds the one already kept from the same source.
 
+use refinery_base::tool_impl;
 use std::sync::Arc;
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{
 	Kept, NAME_MAX, Neighbour, NewRelation, cited_source, other, parse_day, parse_line,
@@ -35,38 +36,24 @@ pub struct DossierLinkArgs {
 
 pub struct DossierLink;
 
-impl Tool for DossierLink {
-	const NAME: &'static str = "dossier_link";
-	type Error = ToolExecutionError;
-	type Args = DossierLinkArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Link two entities of the dossier, by name or alias, with the word a source calls the \
-		 relation by: owns, subsidiary_of, met, paid, shipped_to. The source is kept with it, \
-		 cited as [S12], with the day the source dates the relation to. Nothing is linked on \
-		 resemblance: a relation without a kept source is not made, and a name that two entities \
-		 hold is asked about, not guessed."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["from","to","verb","source"],"properties":{
-			"from":{"type":"string","description":"An entity of the dossier, by name or alias"},
-			"to":{"type":"string","description":"The entity at the other end, by name or alias"},
-			"verb":{"type":"string","description":"The word the source calls the relation by: owns, subsidiary_of, met, paid"},
-			"source":{"type":"string","description":"The stored source that states the relation, cited as [S12]"},
-			"as_of":{"type":"string","description":"The day the source dates the relation to, as YYYY-MM-DD, when it gives one"},
-			"note":{"type":"string","description":"What the source says about it, in a line"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		dossier_link_in(&args, open_store(), &now()).await
+tool_impl! {
+	DossierLink {
+		name: "dossier_link",
+		args: DossierLinkArgs,
+		description: "Link two entities of the dossier, by name or alias, with the word a source calls the \
+				 relation by: owns, subsidiary_of, met, paid, shipped_to. The source is kept with it, \
+				 cited as [S12], with the day the source dates the relation to. Nothing is linked on \
+				 resemblance: a relation without a kept source is not made, and a name that two entities \
+				 hold is asked about, not guessed.",
+		parameters: json!({"type":"object","required":["from","to","verb","source"],"properties":{
+					"from":{"type":"string","description":"An entity of the dossier, by name or alias"},
+					"to":{"type":"string","description":"The entity at the other end, by name or alias"},
+					"verb":{"type":"string","description":"The word the source calls the relation by: owns, subsidiary_of, met, paid"},
+					"source":{"type":"string","description":"The stored source that states the relation, cited as [S12]"},
+					"as_of":{"type":"string","description":"The day the source dates the relation to, as YYYY-MM-DD, when it gives one"},
+					"note":{"type":"string","description":"What the source says about it, in a line"}
+				}}),
+		call: args => dossier_link_in(&args, open_store(), &now()).await,
 	}
 }
 

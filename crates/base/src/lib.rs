@@ -48,6 +48,7 @@ pub use roles::{
 pub mod session;
 mod tool_class;
 pub use tool_class::{CLASSES, Group, PermissionClass, SHELL, class_of, verb};
+mod tool_impl;
 mod usage;
 pub use usage::TurnUsageSummary;
 pub mod verbosity;

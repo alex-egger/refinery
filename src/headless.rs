@@ -389,14 +389,7 @@ pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
 }
 
 #[cfg(test)]
-mod build_provenance_tests {
-	#[test]
-	fn status_is_allowed_for_short_lived_read_only_control() {
-		assert!(super::short_lived_action_allowed("status"));
-		assert!(!super::short_lived_action_allowed("dispatch"));
-		assert!(!super::short_lived_action_allowed("unknown"));
-	}
-}
+mod build_provenance_tests;
 
 #[cfg(test)]
 mod tests;

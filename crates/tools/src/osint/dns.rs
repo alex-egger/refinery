@@ -1,5 +1,6 @@
 //! `dns_lookup`: the records a name publishes, as a resolver answers them.
 
+use refinery_base::tool_impl;
 use std::{net::IpAddr, time::Duration};
 
 use hickory_resolver::{
@@ -9,9 +10,9 @@ use hickory_resolver::{
 	proto::rr::{RData, RecordType},
 };
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{cut, validate_domain};
 
@@ -38,31 +39,17 @@ pub struct DnsLookupArgs {
 
 pub struct DnsLookup;
 
-impl Tool for DnsLookup {
-	const NAME: &'static str = "dns_lookup";
-	type Error = ToolExecutionError;
-	type Args = DnsLookupArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Look up DNS records for a domain (A, AAAA, MX, TXT, NS, SOA, CAA, SRV) or the name behind an IP (PTR)."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["name"],"properties":{
-			"name":{"type":"string","description":"Domain such as example.com; an IP address when record_type is PTR"},
-			"record_type":{"type":"string","enum":["summary","A","AAAA","MX","TXT","NS","SOA","CAA","SRV","PTR"],"description":"Default summary: A, AAAA, MX, NS, TXT and SOA"},
-			"resolver":{"type":"string","description":"Optional resolver IP instead of the system's"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		dns_lookup_exec(args).await
+tool_impl! {
+	DnsLookup {
+		name: "dns_lookup",
+		args: DnsLookupArgs,
+		description: "Look up DNS records for a domain (A, AAAA, MX, TXT, NS, SOA, CAA, SRV) or the name behind an IP (PTR).",
+		parameters: json!({"type":"object","required":["name"],"properties":{
+					"name":{"type":"string","description":"Domain such as example.com; an IP address when record_type is PTR"},
+					"record_type":{"type":"string","enum":["summary","A","AAAA","MX","TXT","NS","SOA","CAA","SRV","PTR"],"description":"Default summary: A, AAAA, MX, NS, TXT and SOA"},
+					"resolver":{"type":"string","description":"Optional resolver IP instead of the system's"}
+				}}),
+		call: args => dns_lookup_exec(args).await,
 	}
 }
 
@@ -290,79 +277,4 @@ pub(super) async fn dns_lookup_exec(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::super::tls::tls_host;
-	use super::*;
-	use hickory_resolver::proto::rr::{
-		Name,
-		rdata::{A, AAAA, CNAME, NS, PTR},
-	};
-	use std::net::{Ipv4Addr, Ipv6Addr};
-
-	#[test]
-	fn names_are_validated_and_reversed() {
-		assert_eq!(validate_domain(" example.com. ").unwrap(), "example.com.");
-		assert_eq!(
-			validate_domain("_sip._tcp.example.com").unwrap(),
-			"_sip._tcp.example.com."
-		);
-		for bad in [
-			"",
-			"a..b",
-			"exa mple.com",
-			"example.com/path",
-			"https://example.com",
-		] {
-			assert!(validate_domain(bad).is_err(), "{bad}");
-		}
-		assert_eq!(
-			reverse_name("8.8.8.8".parse().unwrap()),
-			"8.8.8.8.in-addr.arpa."
-		);
-		assert_eq!(
-			reverse_name("2001:db8::1".parse().unwrap()),
-			"1.0.".to_string() + &"0.".repeat(22) + "8.b.d.0.1.0.0.2.ip6.arpa.",
-		);
-		assert_eq!(tls_host("https://example.com/").unwrap().0, "example.com");
-		assert!(tls_host("example.com:8443").is_err());
-		assert!(tls_host("exa mple.com").is_err());
-		assert_eq!(
-			tls_host("127.0.0.1").unwrap().1,
-			Some("127.0.0.1".parse().unwrap())
-		);
-		assert!(matches!(lookup_kind(None), Ok(Lookup::Summary)));
-		assert!(matches!(
-			lookup_kind(Some(" mx ")),
-			Ok(Lookup::Single(RecordType::MX))
-		));
-		assert!(lookup_kind(Some("AXFR")).is_err());
-	}
-
-	#[test]
-	fn records_are_shaped_for_reading() {
-		let name = |s: &str| s.parse::<Name>().unwrap();
-		assert_eq!(
-			format_rdata(&RData::A(A(Ipv4Addr::new(1, 2, 3, 4)))).unwrap(),
-			"1.2.3.4"
-		);
-		assert_eq!(
-			format_rdata(&RData::AAAA(AAAA(Ipv6Addr::new(
-				0x2606, 0x2800, 0, 0, 0, 0, 0, 1
-			))))
-			.unwrap(),
-			"2606:2800::1"
-		);
-		assert_eq!(
-			format_rdata(&RData::NS(NS(name("a.iana-servers.net.")))).unwrap(),
-			"a.iana-servers.net."
-		);
-		assert_eq!(
-			format_rdata(&RData::CNAME(CNAME(name("www.example.com.")))).unwrap(),
-			"www.example.com."
-		);
-		assert_eq!(
-			format_rdata(&RData::PTR(PTR(name("dns.google.")))).unwrap(),
-			"dns.google."
-		);
-	}
-}
+mod tests;

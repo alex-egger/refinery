@@ -4,12 +4,13 @@
 //! little under body text, and colour only marks errors, warnings, and pass/fail status.
 
 use ratatui::{
-	style::{Modifier, Style},
+	style::Style,
 	text::{Line, Span},
 };
 use serde_json::Value;
 
-use crate::tui::theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN, TEXT_BODY, TEXT_DIM};
+use crate::tui::cards::{body, dim, dim_bold, dim_italic, err_bold, warn};
+use crate::tui::theme::{ACCENT_ERR, ACCENT_OK, TEXT_DIM};
 
 use super::sanitize_text;
 
@@ -34,18 +35,12 @@ pub fn format_tool_result_lines(
 				format_json_value(value, 0, &mut lines);
 			}
 			rig::message::ToolResultContent::Image(_) => {
-				lines.push(Line::from(Span::styled(
-					"[image attachment]",
-					Style::default().fg(TEXT_DIM),
-				)));
+				lines.push(Line::from(dim("[image attachment]")));
 			}
 		}
 	}
 	if lines.is_empty() {
-		lines.push(Line::from(Span::styled(
-			"(empty output)",
-			Style::default().fg(TEXT_DIM),
-		)));
+		lines.push(Line::from(dim("(empty output)")));
 	}
 	lines
 }
@@ -58,10 +53,7 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 	match val {
 		Value::Object(map) => {
 			if map.is_empty() {
-				out.push(Line::from(Span::styled(
-					format!("{pad}{{}}"),
-					Style::default().fg(TEXT_DIM),
-				)));
+				out.push(Line::from(dim(format!("{pad}{{}}"))));
 				return;
 			}
 			for (k, v) in map {
@@ -70,7 +62,7 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 						out.push(Line::from(vec![
 							Span::raw(pad.clone()),
 							Span::styled(format!("{k}: "), key),
-							Span::styled("│", Style::default().fg(TEXT_DIM)),
+							dim("│"),
 						]));
 						let block_pad = "  ".repeat(indent + 1);
 						for line in sanitize_text(s).split('\n') {
@@ -81,7 +73,7 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 						out.push(Line::from(vec![
 							Span::raw(pad.clone()),
 							Span::styled(format!("{k}: "), key),
-							Span::styled("\"\"", Style::default().fg(TEXT_DIM)),
+							dim("\"\""),
 						]));
 					}
 					Value::Object(inner) if !inner.is_empty() => {
@@ -97,18 +89,12 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 					{
 						out.push(Line::from(vec![
 							Span::raw(pad.clone()),
-							Span::styled(
-								format!("{k}: [{} items]", arr.len()),
-								Style::default().fg(TEXT_DIM),
-							),
+							dim(format!("{k}: [{} items]", arr.len())),
 						]));
 						for (idx, el) in arr.iter().enumerate() {
 							out.push(Line::from(vec![
 								Span::raw("  ".repeat(indent + 1)),
-								Span::styled(
-									format!("- #{idx}"),
-									Style::default().fg(TEXT_DIM),
-								),
+								dim(format!("- #{idx}")),
 							]));
 							format_json_value(el, indent + 2, out);
 						}
@@ -124,20 +110,14 @@ pub(crate) fn format_json_value(val: &Value, indent: usize, out: &mut Vec<Line<'
 		}
 		Value::Array(arr) => {
 			if arr.is_empty() {
-				out.push(Line::from(Span::styled(
-					format!("{pad}[]"),
-					Style::default().fg(TEXT_DIM),
-				)));
+				out.push(Line::from(dim(format!("{pad}[]"))));
 				return;
 			}
 			for el in arr {
 				if el.is_object() || el.is_array() {
 					format_json_value(el, indent + 1, out);
 				} else {
-					let mut spans = vec![
-						Span::raw(pad.clone()),
-						Span::styled("- ", Style::default().fg(TEXT_DIM)),
-					];
+					let mut spans = vec![Span::raw(pad.clone()), dim("- ")];
 					spans.extend(inline_value_spans(el));
 					out.push(Line::from(spans));
 				}
@@ -170,10 +150,7 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 		if !pad.is_empty() {
 			spans.push(Span::raw(pad.to_string()));
 		}
-		spans.push(Span::styled(
-			line.to_string(),
-			Style::default().fg(TEXT_DIM).add_modifier(Modifier::ITALIC),
-		));
+		spans.push(dim_italic(line.to_string()));
 		return Line::from(spans);
 	}
 
@@ -206,10 +183,7 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 			TEXT_DIM
 		};
 		return Line::from(vec![
-			Span::styled(
-				format!("{head}: "),
-				Style::default().fg(TEXT_DIM).add_modifier(Modifier::BOLD),
-			),
+			dim_bold(format!("{head}: ")),
 			Span::styled(rest.to_string(), Style::default().fg(status_color)),
 		]);
 	}
@@ -218,29 +192,20 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 	if trimmed.starts_with("✗ error") {
 		return Line::from(vec![
 			Span::raw(pad.to_string()),
-			Span::styled(
-				line.replacen("✗", "×", 1),
-				Style::default().fg(ACCENT_ERR).add_modifier(Modifier::BOLD),
-			),
+			err_bold(line.replacen("✗", "×", 1)),
 		]);
 	}
 	if trimmed.starts_with("⚠ warning") {
 		return Line::from(vec![
 			Span::raw(pad.to_string()),
-			Span::styled(line.replacen("⚠", "▲", 1), Style::default().fg(ACCENT_WARN)),
+			warn(line.replacen("⚠", "▲", 1)),
 		]);
 	}
 	if trimmed.starts_with("[verify:") {
-		return Line::from(vec![
-			Span::raw(pad.to_string()),
-			Span::styled(line.to_string(), Style::default().fg(ACCENT_WARN)),
-		]);
+		return Line::from(vec![Span::raw(pad.to_string()), warn(line.to_string())]);
 	}
 	if trimmed.starts_with("--> ") {
-		return Line::from(vec![
-			Span::raw(pad.to_string()),
-			Span::styled(line.to_string(), Style::default().fg(TEXT_BODY)),
-		]);
+		return Line::from(vec![Span::raw(pad.to_string()), body(line.to_string())]);
 	}
 
 	if let Some((prefix, rest)) = line.split_once('|')
@@ -252,26 +217,14 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 		if !pad.is_empty() {
 			spans.push(Span::raw(pad.to_string()));
 		}
-		spans.push(Span::styled(
-			prefix.to_string(),
-			Style::default().fg(TEXT_DIM),
-		));
-		spans.push(Span::styled("│", Style::default().fg(TEXT_DIM)));
+		spans.push(dim(prefix.to_string()));
+		spans.push(dim("│"));
 
 		if let Some((sig_part, attr_part)) = rest.rsplit_once("  [#[attr] ") {
-			spans.push(Span::styled(
-				sig_part.to_string(),
-				Style::default().fg(TEXT_BODY),
-			));
-			spans.push(Span::styled(
-				format!("  [#[attr] {attr_part}"),
-				Style::default().fg(TEXT_DIM),
-			));
+			spans.push(body(sig_part.to_string()));
+			spans.push(dim(format!("  [#[attr] {attr_part}")));
 		} else {
-			spans.push(Span::styled(
-				rest.to_string(),
-				Style::default().fg(TEXT_BODY),
-			));
+			spans.push(body(rest.to_string()));
 		}
 		return Line::from(spans);
 	}
@@ -290,15 +243,9 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 			if !pad.is_empty() {
 				spans.push(Span::raw(pad.to_string()));
 			}
-			spans.push(Span::styled(
-				prefix.to_string(),
-				Style::default().fg(TEXT_DIM),
-			));
-			spans.push(Span::styled("┊", Style::default().fg(TEXT_DIM)));
-			spans.push(Span::styled(
-				rest.to_string(),
-				Style::default().fg(TEXT_BODY),
-			));
+			spans.push(dim(prefix.to_string()));
+			spans.push(dim("┊"));
+			spans.push(body(rest.to_string()));
 			return Line::from(spans);
 		}
 	}
@@ -307,34 +254,22 @@ fn style_multiline_line(pad: &str, line: &str) -> Line<'static> {
 	if !pad.is_empty() {
 		spans.push(Span::raw(pad.to_string()));
 	}
-	spans.push(Span::styled(
-		line.to_string(),
-		Style::default().fg(TEXT_BODY),
-	));
+	spans.push(body(line.to_string()));
 	Line::from(spans)
 }
 
 fn inline_value_spans(val: &Value) -> Vec<Span<'static>> {
 	match val {
-		Value::Null => vec![Span::styled("null", Style::default().fg(TEXT_DIM))],
-		Value::String(s) => vec![Span::styled(
-			format!("\"{}\"", sanitize_text(s)),
-			Style::default().fg(TEXT_BODY),
-		)],
-		Value::Array(arr) => vec![Span::styled(
-			format!(
-				"[{}]",
-				arr.iter()
-					.map(Value::to_string)
-					.collect::<Vec<_>>()
-					.join(", ")
-			),
-			Style::default().fg(TEXT_BODY),
-		)],
-		other => vec![Span::styled(
-			other.to_string(),
-			Style::default().fg(TEXT_BODY),
-		)],
+		Value::Null => vec![dim("null")],
+		Value::String(s) => vec![body(format!("\"{}\"", sanitize_text(s)))],
+		Value::Array(arr) => vec![body(format!(
+			"[{}]",
+			arr.iter()
+				.map(Value::to_string)
+				.collect::<Vec<_>>()
+				.join(", ")
+		))],
+		other => vec![body(other.to_string())],
 	}
 }
 
@@ -394,58 +329,4 @@ pub(crate) fn compact_json_summary(val: &Value, max_chars: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use crate::tui::render::truncate_styled_lines;
-	use serde_json::json;
-
-	#[test]
-	fn format_json_expands_multiline_strings_and_truncates_cleanly() {
-		let val = json!({
-			"ok": true,
-			"preview": "1#aa|fn a() {}\n2#bb|fn b() {}"
-		});
-		let mut out = Vec::new();
-		format_json_value(&val, 0, &mut out);
-		assert!(out.len() >= 4);
-
-		let capped = truncate_styled_lines(out, 2);
-		assert_eq!(capped.len(), 3);
-	}
-
-	#[test]
-	fn plain_text_tool_envelopes_highlight_headers_and_anchors() {
-		let content = vec![rig::message::ToolResultContent::text(
-			"file: src/lib.rs (lines 1..2 of 15)\n1#aa|pub mod agent;  [#[attr] 1#aa]\n...",
-		)];
-		let rendered = format_tool_result_lines(&content);
-		assert_eq!(rendered.len(), 3);
-	}
-
-	#[test]
-	fn compact_summary_keeps_a_batch_of_subtasks_readable() {
-		let val = json!({"tasks": [
-			{"prompt": "Map src/tui: list each module and one line on what it owns", "role": "research"},
-			{"prompt": "Map src/swarm: list each module", "role": "research"},
-			{"prompt": "Map src/tools: list each module", "role": "research"}
-		]});
-		let summary = compact_json_summary(&val, 220);
-		assert!(
-			summary.contains("Map src/tools: list each mod…"),
-			"{summary}"
-		);
-		assert!(summary.contains("role: \"research\""));
-		assert!(summary.len() <= 221, "{summary}");
-		assert_eq!(compact_json_summary(&json!("a\nb"), 60), "\"a…\"");
-	}
-
-	#[test]
-	fn diagnostics_swap_the_glyphs_tools_print_for_ones_every_font_has() {
-		let content = vec![rig::message::ToolResultContent::text(
-			"✗ error: could not compile\n⚠ warning: unused variable",
-		)];
-		let rendered = format_tool_result_lines(&content);
-		assert_eq!(rendered[0].to_string(), "× error: could not compile");
-		assert_eq!(rendered[1].to_string(), "▲ warning: unused variable");
-	}
-}
+mod tests;

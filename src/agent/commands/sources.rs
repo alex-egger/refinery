@@ -5,15 +5,14 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::tui::cards::{accent, body, dim, err, muted};
 use crate::{
 	Result,
 	memory::{Checked, Opened, Source, check_citations, counted, date_of, open, take_notice},
 	tools::workspace::resolve_workspace_path,
 	tui::{
 		InlineTui,
-		theme::{
-			ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BRAND_CYAN, TEXT_BODY, TEXT_DIM, TEXT_MUTED,
-		},
+		theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN, TEXT_DIM, TEXT_MUTED},
 	},
 };
 
@@ -65,22 +64,18 @@ pub(super) async fn handle_sources_command(tui: &mut InlineTui, arg: &str) -> Re
 		crate::AnyError::from(format!("the sources could not be listed: {error}"))
 	})?;
 	let total = store.count().await.unwrap_or(0);
-	let mut lines = vec![Line::from(Span::styled(
-		format!(
-			"{} · {} kept, {} shown · /sources check <file> checks a report's citations",
-			store.path(),
-			counted(total, "source"),
-			sources.len()
-		),
-		Style::default().fg(TEXT_MUTED),
-	))];
+	let mut lines = vec![Line::from(muted(format!(
+		"{} · {} kept, {} shown · /sources check <file> checks a report's citations",
+		store.path(),
+		counted(total, "source"),
+		sources.len()
+	)))];
 	for source in &sources {
 		lines.push(source_line(source));
 	}
 	if sources.is_empty() {
-		lines.push(Line::from(Span::styled(
+		lines.push(Line::from(dim(
 			"none yet; web_fetch keeps what it fetches, and source_search finds it again",
-			Style::default().fg(TEXT_DIM),
 		)));
 	}
 	tui.commit_system_note("sources", lines)
@@ -115,13 +110,7 @@ fn commit_check(tui: &mut InlineTui, file: &str, found: &Checked) -> Result<()> 
 
 /// The file is off for this run, and this is why.
 fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
-	tui.commit_system_note(
-		"sources",
-		vec![Line::from(Span::styled(
-			reason.to_string(),
-			Style::default().fg(ACCENT_ERR),
-		))],
-	)
+	tui.commit_system_note("sources", vec![Line::from(err(reason.to_string()))])
 }
 
 /// One source as the list shows it: its number, title, where it came from, when, and its units.
@@ -134,55 +123,15 @@ fn source_line(source: &Source) -> Line<'static> {
 	};
 	let when = date_of(&source.fetched_at).unwrap_or("");
 	Line::from(vec![
-		Span::styled(
-			format!("[S{}] ", source.id),
-			Style::default().fg(BRAND_CYAN),
-		),
-		Span::styled(title.to_string(), Style::default().fg(TEXT_BODY)),
-		Span::styled(
-			format!(
-				" ({} · fetched {when} · {})",
-				source.origin.name(),
-				counted(source.units, "unit")
-			),
-			Style::default().fg(TEXT_MUTED),
-		),
+		accent(format!("[S{}] ", source.id)),
+		body(title.to_string()),
+		muted(format!(
+			" ({} · fetched {when} · {})",
+			source.origin.name(),
+			counted(source.units, "unit")
+		)),
 	])
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use crate::memory::Origin;
-
-	#[test]
-	fn a_source_is_shown_by_its_number_title_origin_date_and_units() {
-		let source = Source {
-			id: 12,
-			url: "https://a.test/isr".to_string(),
-			final_url: "https://a.test/isr".to_string(),
-			origin: Origin::Web,
-			fetched_at: "2026-12-05T18:03:11Z".to_string(),
-			published_at: String::new(),
-			path: String::new(),
-			title: "Collection plans".to_string(),
-			content_type: "text/html".to_string(),
-			status: 200,
-			bytes: 1_024,
-			units: 5,
-		};
-		assert_eq!(
-			source_line(&source).to_string(),
-			"[S12] Collection plans (web · fetched 2026-12-05 · 5 units)"
-		);
-		let untitled = Source {
-			title: String::new(),
-			units: 1,
-			..source
-		};
-		assert_eq!(
-			source_line(&untitled).to_string(),
-			"[S12] https://a.test/isr (web · fetched 2026-12-05 · 1 unit)"
-		);
-	}
-}
+mod tests;

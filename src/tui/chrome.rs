@@ -11,4 +11,4 @@ pub(crate) use composer::{
 	composer_border_color, frame_composer_line,
 };
 pub(crate) use status::{build_status_line, clip_spans, mode_hints};
-pub(crate) use tabs::build_tab_line;
+pub(crate) use tabs::{TabLine, build_tab_line};

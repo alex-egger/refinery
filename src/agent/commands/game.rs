@@ -1,19 +1,14 @@
 //! `/game`: the verbs over the game this tab is playing — hand its tables to the white cell,
 //! end it where it stands, see the moves so far, and export the log once it has ended.
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
+use crate::tui::cards::{body, dim, muted, warn};
 use crate::{
 	Result,
 	memory::{GameRow, Opened, open, take_notice},
 	tools::workspace::{resolve_workspace_write_path, workspace_root},
-	tui::{
-		InlineTui, SessionId,
-		theme::{ACCENT_WARN, TEXT_BODY, TEXT_DIM, TEXT_MUTED},
-	},
+	tui::{InlineTui, SessionId},
 	wargame::{
 		engine::GameEvent,
 		log,
@@ -40,18 +35,18 @@ pub(super) async fn handle_game_command(tui: &mut InlineTui, arg: &str) -> Resul
 			if tabs::spawn_auto(tab) {
 				tui.commit_system_note(
 					"game",
-					vec![body(
+					vec![Line::from(body(
 						"the white cell takes the table in hand: it rules every move still \
 						 waiting, and the table comes back with its words",
-					)],
+					))],
 				)
 			} else {
 				tui.commit_system_note(
 					"game",
-					vec![body(
+					vec![Line::from(body(
 						"from here on a white-cell leaf rules every table; it takes the next \
 						 one when the sides have moved",
-					)],
+					))],
 				)
 			}
 		}
@@ -71,10 +66,9 @@ pub(in crate::agent) fn render_notice(tui: &mut InlineTui, notice: TabNotice) ->
 		NoticeKind::AutoOff(reason) => tui.commit_system_note(
 			"game",
 			vec![
-				Line::from(Span::styled(reason, Style::default().fg(ACCENT_WARN))),
-				Line::from(Span::styled(
+				Line::from(warn(reason)),
+				Line::from(dim(
 					"the table is yours again: rule it with `<n> ok|part|fail - reason`",
-					Style::default().fg(TEXT_DIM),
 				)),
 			],
 		)?,
@@ -150,10 +144,10 @@ async fn end(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
 	let Some(game_id) = ended.game_id else {
 		return tui.commit_system_note(
 			"game",
-			vec![body(
+			vec![Line::from(body(
 				"the game is ended where it stands; nothing was written: its row never \
 			           reached the memory file",
-			)],
+			))],
 		);
 	};
 	let store = match open().await {
@@ -174,25 +168,19 @@ async fn end(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
 		.await
 		.map(|moves| moves.iter().map(|play| play.turn).max().unwrap_or(0))
 		.unwrap_or(0);
-	let mut lines = vec![Line::from(Span::styled(
-		format!(
-			"the game is ended where it stands · {turns} turn{} played · ${:.4} of its runs · \
+	let mut lines = vec![Line::from(body(format!(
+		"the game is ended where it stands · {turns} turn{} played · ${:.4} of its runs · \
 			 the sides' runs in flight were cancelled · no after-action runs",
-			if turns == 1 { "" } else { "s" },
-			ended.spent
-		),
-		Style::default().fg(TEXT_BODY),
-	))];
+		if turns == 1 { "" } else { "s" },
+		ended.spent
+	)))];
 	if let Ok(Some(row)) = store.game_by_id(game_id).await
 		&& let Ok(path) = log::write_game_file(&store, &row, workspace_root().as_path()).await
 	{
-		lines.push(Line::from(Span::styled(
-			format!(
-				"the log is written with the moves there are: {}",
-				path.display()
-			),
-			Style::default().fg(TEXT_MUTED),
-		)));
+		lines.push(Line::from(muted(format!(
+			"the log is written with the moves there are: {}",
+			path.display()
+		))));
 	}
 	tui.commit_system_note("game", lines)
 }
@@ -237,9 +225,9 @@ async fn log_(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
 			}
 		}
 		if lines.is_empty() {
-			lines.push(body(
+			lines.push(Line::from(body(
 				"no move has been made yet: the sides open the first turn",
-			));
+			)));
 		}
 		return tui.commit_system_note("wargame · moves so far", lines);
 	}
@@ -249,11 +237,11 @@ async fn log_(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
 	};
 	tui.commit_system_note(
 		"game",
-		vec![body(&format!(
+		vec![Line::from(body(format!(
 			"the log of \"{}\" is in {}",
 			row.title,
 			log::markdown_path(workspace_root().as_path(), &row).display()
-		))],
+		)))],
 	)
 }
 
@@ -307,12 +295,12 @@ async fn export(tui: &mut InlineTui, tab: SessionId, file: &str) -> Result<()> {
 	}
 	tui.commit_system_note(
 		"game",
-		vec![body(&format!(
+		vec![Line::from(body(format!(
 			"wrote {} (game #{}, {})",
 			path.display(),
 			row.id,
 			row.title
-		))],
+		)))],
 	)
 }
 
@@ -321,24 +309,18 @@ fn usage(tui: &mut InlineTui) -> Result<()> {
 	tui.commit_system_note(
 		"game",
 		vec![
-			muted("`/game auto` — from here on a white-cell leaf rules every table"),
-			muted("`/game end` — the game finishes where it stands; the log keeps the moves"),
-			muted("`/game log` — the moves so far, or the log's file once it has ended"),
-			muted("`/game export <file>` — the rendered log, written to a workspace path"),
+			Line::from(muted(
+				"`/game auto` — from here on a white-cell leaf rules every table",
+			)),
+			Line::from(muted(
+				"`/game end` — the game finishes where it stands; the log keeps the moves",
+			)),
+			Line::from(muted(
+				"`/game log` — the moves so far, or the log's file once it has ended",
+			)),
+			Line::from(muted(
+				"`/game export <file>` — the rendered log, written to a workspace path",
+			)),
 		],
 	)
-}
-
-fn body(text: &str) -> Line<'static> {
-	Line::from(Span::styled(
-		text.to_string(),
-		Style::default().fg(TEXT_BODY),
-	))
-}
-
-fn muted(text: &str) -> Line<'static> {
-	Line::from(Span::styled(
-		text.to_string(),
-		Style::default().fg(TEXT_MUTED),
-	))
 }

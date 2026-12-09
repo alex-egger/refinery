@@ -8,7 +8,7 @@ use crate::{
 	swarm::{
 		contract::{EvidenceKind, EvidenceReceipt},
 		convoy::{
-			ConvoyTask, ConvoyTaskStatus, collect_refinery_candidates,
+			ConvoyTask, ConvoyTaskStatus, EscalationInput, collect_refinery_candidates,
 			record_escalation_checked, update_current_convoy_task,
 		},
 		refinery::{RefineryCandidate, RefineryOutcome, run_refinery_batch},
@@ -193,22 +193,21 @@ pub(super) async fn run_refinery_and_update(
 						 Retry budget: {} of {} used.\n\n{diagnostics}",
 						updated.refinery_retries, cfg.max_refinery_retries
 					);
-					let _ = record_escalation_checked(
-						updated.subagent_id,
-						Some(candidate_convoy.clone()),
-						Some(task.id.clone()),
-						task.attempt,
-						updated.branch.clone(),
-						format!("Refinery rejected `{}`", task.id),
+					let _ = record_escalation_checked(EscalationInput {
+						subagent_id: updated.subagent_id,
+						convoy_id: Some(candidate_convoy.clone()),
+						convoy_task_id: Some(task.id.clone()),
+						branch: updated.branch.clone(),
+						summary: format!("Refinery rejected `{}`", task.id),
 						details,
-						vec![
+						options: vec![
 							format!(
 								"Inspect preserved branch `{preserved_branch}` and fix the reported failure before re-dispatching."
 							),
 							"Resolve the escalation with a steering decision and re-dispatch the task."
 								.to_string(),
 						],
-					);
+					}, task.attempt);
 				}
 			}
 		}
@@ -223,18 +222,17 @@ pub(super) async fn run_refinery_and_update(
 						.iter()
 						.any(|(failed, _)| failed == b)
 			}) {
-				let _ = record_escalation_checked(
-					task.subagent_id,
-					Some(candidate_convoy.clone()),
-					Some(task.id.clone()),
-					task.attempt,
-					task.branch.clone(),
-					format!("Verified `{}` could not fast-forward the host", task.id),
-					outcome.summary.clone(),
-					vec![
+				let _ = record_escalation_checked(EscalationInput {
+					subagent_id: task.subagent_id,
+					convoy_id: Some(candidate_convoy.clone()),
+					convoy_task_id: Some(task.id.clone()),
+					branch: task.branch.clone(),
+					summary: format!("Verified `{}` could not fast-forward the host", task.id),
+					details: outcome.summary.clone(),
+					options: vec![
 						"Commit/stash host edits, then merge the verified `loop/refinery` branch manually.".to_string(),
 					],
-				);
+				}, task.attempt);
 			}
 		}
 	}

@@ -10,9 +10,9 @@ use super::{
 		compact_messages_safely, compact_messages_with_rollup_style, compact_to_token_target,
 		is_clean_user_turn_start, parse_token_count,
 	},
+	model::switchable,
 	parsing::{ParsedCommand, parse_slash_command},
 	summary::preview_single_line,
-	switchable,
 };
 
 mod compaction_tests {

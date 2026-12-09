@@ -1,19 +1,17 @@
 //! `/redteam`: the command that starts the work, and the background job that writes the
 //! report and lands its card through the session's job sink.
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
 use super::super::swarm_jobs::{job_sink, swarm_job_future, track_job_handle};
+use crate::tui::cards::body;
 use crate::{
 	Result,
 	dotenv::Env,
 	redteam::{RealLeaves, resolve_target, run_redteam, start_line},
 	session::{SessionScope, spawn_with_session_scope},
 	tools::workspace::{atomic_write_file, current_interactive_session, workspace_root},
-	tui::{InlineTui, theme::TEXT_BODY},
+	tui::InlineTui,
 };
 
 /// `/redteam <file | text>`: a file of the workspace or the text as given, attacked by four
@@ -43,10 +41,7 @@ pub(super) fn handle_redteam_command(tui: &mut InlineTui, arg: &str) -> Result<(
 	};
 	tui.commit_system_note(
 		"red team",
-		vec![Line::from(Span::styled(
-			start_line(target.name(), target.slug()),
-			Style::default().fg(TEXT_BODY),
-		))],
+		vec![Line::from(body(start_line(target.name(), target.slug())))],
 	)?;
 
 	let name = target.name().to_string();

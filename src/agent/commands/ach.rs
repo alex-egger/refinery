@@ -8,13 +8,14 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::tui::cards::{body, dim, muted};
 use crate::{
 	Result,
 	memory::{AchMatrix, Opened, Store, counted, open, take_notice},
 	tools::ach::{AchArgs, By, ach_in, diagnostics, layout, totals_line},
 	tui::{
 		InlineTui,
-		theme::{ACCENT_OK, ACCENT_WARN, TEXT_BODY, TEXT_DIM, TEXT_MUTED},
+		theme::{ACCENT_OK, ACCENT_WARN, TEXT_BODY, TEXT_MUTED},
 	},
 };
 
@@ -79,12 +80,7 @@ pub(super) async fn handle_ach_command(tui: &mut InlineTui, arg: &str) -> Result
 		Ok(said) => tui.commit_system_note(
 			"ach",
 			said.lines()
-				.map(|line| {
-					Line::from(Span::styled(
-						line.to_string(),
-						Style::default().fg(TEXT_BODY),
-					))
-				})
+				.map(|line| Line::from(body(line.to_string())))
 				.collect(),
 		),
 		Err(error) => tui.commit_error(&error.to_string()),
@@ -96,16 +92,13 @@ pub(super) async fn handle_ach_command(tui: &mut InlineTui, arg: &str) -> Result
 /// judgement honest. Colour is never the only sign: the leader is bold and named.
 fn matrix_lines(matrix: &AchMatrix) -> Vec<Line<'static>> {
 	let laid = layout(matrix);
-	let mut lines = vec![Line::from(Span::styled(
-		format!(
-			"ach #{} · \"{}\" · {} hypotheses · {} · {RATE_USAGE}",
-			matrix.id,
-			laid.question,
-			matrix.hypotheses.len(),
-			counted(matrix.evidence.len() as i64, "evidence row"),
-		),
-		Style::default().fg(TEXT_MUTED),
-	))];
+	let mut lines = vec![Line::from(muted(format!(
+		"ach #{} · \"{}\" · {} hypotheses · {} · {RATE_USAGE}",
+		matrix.id,
+		laid.question,
+		matrix.hypotheses.len(),
+		counted(matrix.evidence.len() as i64, "evidence row"),
+	)))];
 	let mut head = vec![Span::styled(" ".repeat(laid.width + 2), Style::default())];
 	for (at, column) in laid.columns.iter().enumerate() {
 		let style = if at == laid.leader {
@@ -120,10 +113,7 @@ fn matrix_lines(matrix: &AchMatrix) -> Vec<Line<'static>> {
 	}
 	lines.push(Line::from(head));
 	for (label, cells) in &laid.rows {
-		let mut line = vec![Span::styled(
-			format!("{:<width$}  ", label, width = laid.width),
-			Style::default().fg(TEXT_DIM),
-		)];
+		let mut line = vec![dim(format!("{:<width$}  ", label, width = laid.width))];
 		for (column, cell) in cells.iter().enumerate() {
 			// A positive rating argues against the hypothesis, so it reads as a warning; a
 			// negative one as evidence for it. The leader's column is bold above and below.
@@ -144,10 +134,7 @@ fn matrix_lines(matrix: &AchMatrix) -> Vec<Line<'static>> {
 		}
 		lines.push(Line::from(line));
 	}
-	let mut totals = vec![Span::styled(
-		format!("{:<width$}  ", "total", width = laid.width),
-		Style::default().fg(TEXT_DIM),
-	)];
+	let mut totals = vec![dim(format!("{:<width$}  ", "total", width = laid.width))];
 	for (at, total) in laid.totals.iter().enumerate() {
 		let mut text = format!("{:>cw$}", total.to_string(), cw = laid.columns_width[at]);
 		let style = if at == laid.leader {
@@ -163,23 +150,14 @@ fn matrix_lines(matrix: &AchMatrix) -> Vec<Line<'static>> {
 	if matrix.evidence.is_empty() {
 		said.push_str(" · no evidence yet");
 	}
-	lines.push(Line::from(Span::styled(
-		said,
-		Style::default().fg(TEXT_BODY),
-	)));
+	lines.push(Line::from(body(said)));
 	// The diagnostics read as findings; the judgement that closes them stands a shade dimmer.
 	let diags = diagnostics(matrix, &matrix.cells());
 	if let Some((footer, findings)) = diags.split_last() {
 		for finding in findings {
-			lines.push(Line::from(Span::styled(
-				finding.clone(),
-				Style::default().fg(TEXT_MUTED),
-			)));
+			lines.push(Line::from(muted(finding.clone())));
 		}
-		lines.push(Line::from(Span::styled(
-			footer.clone(),
-			Style::default().fg(TEXT_DIM),
-		)));
+		lines.push(Line::from(dim(footer.clone())));
 	}
 	lines
 }
@@ -196,11 +174,10 @@ async fn show(tui: &mut InlineTui, store: &Arc<Store>) -> Result<()> {
 	else {
 		return tui.commit_system_note(
 			"ach",
-			vec![Line::from(Span::styled(
+			vec![Line::from(dim(
 				"no matrix is open yet; ask for the `ach` tool with action open — a question \
 				 and two to eight hypotheses"
 					.to_string(),
-				Style::default().fg(TEXT_DIM),
 			))],
 		);
 	};
@@ -216,138 +193,8 @@ async fn show(tui: &mut InlineTui, store: &Arc<Store>) -> Result<()> {
 
 /// The file is off for this run, and this is why.
 fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
-	tui.commit_system_note(
-		"ach",
-		vec![Line::from(Span::styled(
-			reason.to_string(),
-			Style::default().fg(TEXT_DIM),
-		))],
-	)
+	tui.commit_system_note("ach", vec![Line::from(dim(reason.to_string()))])
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use crate::memory::{AchEvidence, AchHypothesis, AchRating};
-
-	fn matrix() -> AchMatrix {
-		AchMatrix {
-			id: 4,
-			question: "Is the exercise a prelude?".to_string(),
-			opened_at: "2026-12-06T02:03:00Z".to_string(),
-			hypotheses: vec![
-				AchHypothesis {
-					number: 1,
-					text: "a drill".to_string(),
-				},
-				AchHypothesis {
-					number: 2,
-					text: "a probe".to_string(),
-				},
-				AchHypothesis {
-					number: 3,
-					text: "signalling".to_string(),
-				},
-			],
-			evidence: vec![
-				AchEvidence {
-					number: 1,
-					text: "two battalions at the railhead".to_string(),
-					source_id: 12,
-					source_title: Some("Rail movement".to_string()),
-				},
-				AchEvidence {
-					number: 2,
-					text: "leave cancelled".to_string(),
-					source_id: 13,
-					source_title: None,
-				},
-			],
-			ratings: vec![
-				AchRating {
-					evidence: 1,
-					hypothesis: 1,
-					score: 2,
-					note: String::new(),
-					by: "model".to_string(),
-				},
-				AchRating {
-					evidence: 1,
-					hypothesis: 2,
-					score: -2,
-					note: String::new(),
-					by: "model".to_string(),
-				},
-				AchRating {
-					evidence: 2,
-					hypothesis: 3,
-					score: 1,
-					note: String::new(),
-					by: "user".to_string(),
-				},
-			],
-		}
-	}
-
-	#[test]
-	fn the_matrix_is_drawn_with_the_leader_marked_in_weight_and_in_words() {
-		let lines = matrix_lines(&matrix());
-		let drawn: Vec<String> = lines.iter().map(|line| line.to_string()).collect();
-		let joined = drawn.join("\n");
-		assert!(
-			drawn[0].starts_with(
-				"ach #4 · \"Is the exercise a prelude?\" · 3 hypotheses · 2 evidence rows · "
-			),
-			"{}",
-			drawn[0]
-		);
-		assert!(drawn[0].contains("/ach rate"), "{}", drawn[0]);
-		assert!(
-			drawn[1].contains("H1 a drill") && drawn[1].contains("H3 signalling"),
-			"{}",
-			drawn[1]
-		);
-		let row = drawn
-			.iter()
-			.find(|line| line.starts_with("E2 [S13] leave cancelled"))
-			.unwrap_or_else(|| panic!("the row is drawn:\n{joined}"));
-		assert!(
-			row.contains("the snapshot is no longer kept"),
-			"a source that has left the file is said so: {row}"
-		);
-		assert!(row.trim_end().ends_with("+1"), "{row}");
-		let total = drawn
-			.iter()
-			.find(|line| line.starts_with("total"))
-			.unwrap_or_else(|| panic!("the totals are drawn:\n{joined}"));
-		assert!(total.contains("← leads"), "the leader is marked: {total}");
-		assert!(
-			joined.contains(
-				"inconsistency totals, the lowest first: H2 0 (leads) · H3 1 · H1 2"
-			),
-			"the leader is named in words:\n{joined}"
-		);
-		assert!(
-			joined.contains("1 cell overridden by you (/ach rate)"),
-			"\n{joined}"
-		);
-		assert!(
-			joined.contains("no hypothesis is ever called true"),
-			"\n{joined}"
-		);
-	}
-
-	#[test]
-	fn an_empty_matrix_is_a_header_and_how_to_start() {
-		let mut empty = matrix();
-		empty.evidence.clear();
-		empty.ratings.clear();
-		let joined = matrix_lines(&empty)
-			.iter()
-			.map(|line| line.to_string())
-			.collect::<Vec<_>>()
-			.join("\n");
-		assert!(joined.contains("0 evidence rows"), "{joined}");
-		assert!(joined.contains("no evidence yet"), "{joined}");
-	}
-}
+mod tests;

@@ -1,15 +1,13 @@
 //! Context-window watermark enforcement between turns.
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 use rig::message::Message;
 
+use crate::tui::cards::muted;
 use crate::{
 	Result,
 	agent::{commands, prune},
-	tui::{InlineTui, theme::TEXT_MUTED},
+	tui::InlineTui,
 };
 
 /// Compact or prune conversation history when it crosses configured context watermarks.
@@ -44,10 +42,9 @@ pub(super) fn enforce_context_watermarks(
 		};
 		tui.commit_system_note(
 			&format!("auto-compact ({})", cfg.mode),
-			vec![Line::from(Span::styled(
-				format!("context reached ~{est_tokens} tokens — compacted {before} -> {after} messages{prune_note}"),
-				Style::default().fg(TEXT_MUTED),
-			))],
+			vec![Line::from(muted(format!(
+				"context reached ~{est_tokens} tokens — compacted {before} -> {after} messages{prune_note}"
+			)))],
 		)?;
 	} else if est_tokens >= cfg.auto_prune_tokens {
 		let stats = prune::prune_messages_in_place_with_options(
@@ -57,10 +54,10 @@ pub(super) fn enforce_context_watermarks(
 		if !stats.is_empty() {
 			tui.commit_system_note(
 				&format!("auto-prune ({})", cfg.mode),
-				vec![Line::from(Span::styled(
-					format!("context reached ~{est_tokens} tokens — {}", stats.summary()),
-					Style::default().fg(TEXT_MUTED),
-				))],
+				vec![Line::from(muted(format!(
+					"context reached ~{est_tokens} tokens — {}",
+					stats.summary()
+				)))],
 			)?;
 		}
 	}

@@ -199,6 +199,91 @@ macro_rules! mount_root {
 	};
 }
 
+/// How many tools a pack's parts hold in all.
+const fn pack_len(parts: &[&[&str]]) -> usize {
+	let mut n = 0;
+	let mut i = 0;
+	while i < parts.len() {
+		n += parts[i].len();
+		i += 1;
+	}
+	n
+}
+
+/// A pack's parts, in the order written, as one flat array.
+const fn pack_flatten<'a, const N: usize>(parts: &[&'a [&'a str]]) -> [&'a str; N] {
+	let mut out: [&str; N] = [""; N];
+	let mut i = 0;
+	let mut k = 0;
+	while i < parts.len() {
+		let part = parts[i];
+		let mut j = 0;
+		while j < part.len() {
+			out[k] = part[j];
+			k += 1;
+			j += 1;
+		}
+		i += 1;
+	}
+	out
+}
+
+/// The tool groups every pack and ceiling in this module is written from.
+///
+/// A list is a sequence of group names and single tool names, in the order the tools are
+/// mounted; `pack!` flattens them at compile time, so a list's order is exactly what is
+/// written and a tool added to a group reaches every list that names it. A group name that
+/// is not in the table below is a compile error, not a silent tool.
+///
+/// | group | tools |
+/// |---|---|
+/// | `FILESYSTEM` | `read_directory`, `read_file` |
+/// | `CODE_READ` | `file_outline`, `code_context`, `grep` |
+/// | `TABLES` | `csv_profile`, `xlsx_read` |
+/// | `WEB` | `web_fetch`, `docs_search` |
+/// | `SOURCES` | `source_search`, `source_open` |
+/// | `WEB_SOURCES` | `WEB`, then `SOURCES` |
+/// | `FEDERAL` | `congress_search`, `govinfo_search`, `crs_search` |
+/// | `FEDERAL_AWARDS` | `contract_lookup`, then `FEDERAL` |
+/// | `SHELL_ESCALATE` | `shell`, `escalate_blocker` |
+macro_rules! pack {
+	($($part:tt),* $(,)?) => {{
+		const PARTS: &[&[&str]] = &[ $( pack!(@ $part) ),* ];
+		const N: usize = crate::catalog::pack_len(PARTS);
+		const BUF: [&str; N] = crate::catalog::pack_flatten::<N>(PARTS);
+		&BUF
+	}};
+	(@ FILESYSTEM) => {
+		&["read_directory", "read_file"]
+	};
+	(@ CODE_READ) => {
+		&["file_outline", "code_context", "grep"]
+	};
+	(@ TABLES) => {
+		&["csv_profile", "xlsx_read"]
+	};
+	(@ WEB) => {
+		&["web_fetch", "docs_search"]
+	};
+	(@ SOURCES) => {
+		&["source_search", "source_open"]
+	};
+	(@ WEB_SOURCES) => {
+		&["web_fetch", "docs_search", "source_search", "source_open"]
+	};
+	(@ FEDERAL) => {
+		&["congress_search", "govinfo_search", "crs_search"]
+	};
+	(@ FEDERAL_AWARDS) => {
+		&["contract_lookup", "congress_search", "govinfo_search", "crs_search"]
+	};
+	(@ SHELL_ESCALATE) => {
+		&["shell", "escalate_blocker"]
+	};
+	(@ $tool:literal) => {
+		&[$tool]
+	};
+}
 // The children are declared here, after the last `macro_rules!` above: a `macro_rules!` is
 // in scope only from its definition on, in the module's textual order, and `tool_pack` and
 // the tests expand these.

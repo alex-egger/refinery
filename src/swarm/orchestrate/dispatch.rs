@@ -1,6 +1,11 @@
 //! Action dispatch, JSON entrypoint, and Mayor-only guards for `swarm_orchestrate`.
-
-mod scheduler;
+//!
+//! Submodules:
+//! - [`convoys`]: creating a Convoy, the built-in formulas, and the list/show views.
+//! - [`escalations`]: listing escalations, and resolving one.
+//! - [`worktrees`]: the managed-worktree list, and pruning.
+//! - [`config`]: applying and rendering the global swarm config.
+//! - [`scheduler`]: the Convoy scheduler control actions.
 
 use serde_json::Value;
 use std::path::Path;
@@ -8,32 +13,25 @@ use std::path::Path;
 use crate::{
 	dotenv::Env,
 	swarm::{
-		EvidenceKind, OrchestratorMode,
-		convoy::{
-			Convoy, ConvoyTaskStatus, get_convoy, list_convoys, list_escalations,
-			resolve_escalation,
-		},
-		formulas::BUILTIN_FORMULAS,
+		EvidenceKind,
+		convoy::{Convoy, ConvoyTaskStatus, list_convoys, list_escalations},
 		persistence,
 		runtime::{dispatch_ready_wave, run_convoy_refinery},
-		update_swarm_config,
-		worktree::{
-			head_commit_sha, list_managed_worktrees, prune_managed_worktrees,
-			resolve_repo_layout, run_git,
-		},
+		worktree::{head_commit_sha, list_managed_worktrees, resolve_repo_layout, run_git},
 	},
 	tools::workspace::WORKSPACE_ROOT,
 };
 
 use super::{
 	args::{SwarmOrchestrateArgs, required},
-	render::{
-		COMPACT_CONVOY_LIMIT, ConvoyActionCounts, HostGitFacts, compact_convoy_list,
-		compact_convoy_show, compact_worktrees, render_compact_convoy_list,
-		render_compact_convoy_show, render_compact_worktrees, render_convoy,
-		render_status_human, status_view,
-	},
+	render::{ConvoyActionCounts, HostGitFacts, render_status_human, status_view},
 };
+
+mod config;
+mod convoys;
+mod escalations;
+mod scheduler;
+mod worktrees;
 
 /// Execute the same action payload accepted by the native tool (used by TUI slash commands).
 ///
@@ -237,87 +235,35 @@ pub(super) fn render_status(
 	}
 }
 
-#[derive(serde::Serialize)]
-struct CompactConfigView {
-	mode: &'static str,
-	max_depth: usize,
-	auto_worktree: bool,
-	auto_refinery: bool,
-	max_refinery_retries: u32,
-	witness_enabled: bool,
+/// Whether the caller asked for machine-readable output.
+fn wants_json(args: &SwarmOrchestrateArgs) -> bool {
+	args.json_output.unwrap_or(false)
+}
+
+/// Whether the caller wants the compact rendering, which is the default.
+fn wants_compact(args: &SwarmOrchestrateArgs) -> bool {
+	args.summary_only.unwrap_or(true)
 }
 
 pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, String> {
 	let action = args.action.trim().to_ascii_lowercase();
-	let compact = args.summary_only.unwrap_or(true);
 	guard_mayor_only_actions(&action, args.prune.unwrap_or(false))?;
 	if action == "scheduler" {
 		return self::scheduler::handle_scheduler(&args).await;
 	}
 	match action.as_str() {
-		"create" | "formula" => super::super::orchestrate_args::run(&args).await,
-		"formulas" => Ok(BUILTIN_FORMULAS
-			.iter()
-			.map(|f| format!("{} — {}", f.name, f.summary))
-			.collect::<Vec<_>>()
-			.join("\n")),
+		"create" | "formula" => convoys::create(&args).await,
+		"formulas" => convoys::formulas(),
 		"health" => {
-			if args.json_output.unwrap_or(false) {
+			if wants_json(&args) {
 				serde_json::to_string_pretty(&persistence::health()).map_err(|e| e.to_string())
 			} else {
 				// The dispatcher appends the status it read after the action.
 				Ok(String::new())
 			}
 		}
-		"list" => {
-			let convoys = list_convoys();
-			if args.json_output.unwrap_or(false) {
-				let payload = if compact {
-					serde_json::to_string_pretty(&compact_convoy_list(
-						&convoys,
-						COMPACT_CONVOY_LIMIT,
-					))
-				} else {
-					serde_json::to_string_pretty(&convoys)
-				};
-				return payload.map_err(|e| e.to_string());
-			}
-			if convoys.is_empty() {
-				return Ok("No Convoys. Use action=create or action=formula.".to_string());
-			}
-			if compact {
-				return Ok(render_compact_convoy_list(&convoys));
-			}
-			Ok(convoys
-				.iter()
-				.map(|c| {
-					let statuses = c
-						.tasks
-						.iter()
-						.map(|t| format!("{}:{}", t.id, t.status.as_str()))
-						.collect::<Vec<_>>()
-						.join(", ");
-					format!("{} — {} [{}]", c.id, c.title, statuses)
-				})
-				.collect::<Vec<_>>()
-				.join("\n"))
-		}
-		"show" => {
-			let id = required(args.convoy_id.as_deref(), "convoy_id")?;
-			let convoy = get_convoy(id).ok_or_else(|| format!("unknown convoy `{id}`"))?;
-			if args.json_output.unwrap_or(false) {
-				let payload = if compact {
-					serde_json::to_string_pretty(&compact_convoy_show(&convoy))
-				} else {
-					serde_json::to_string_pretty(&convoy)
-				};
-				return payload.map_err(|e| e.to_string());
-			}
-			if compact {
-				return Ok(render_compact_convoy_show(&convoy));
-			}
-			Ok(render_convoy(&convoy))
-		}
+		"list" => convoys::list(&args),
+		"show" => convoys::show(&args),
 		"dispatch" => {
 			let id = required(args.convoy_id.as_deref(), "convoy_id")?;
 			let env = Env::new().map_err(|e| format!("env error: {e}"))?;
@@ -333,134 +279,11 @@ pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, 
 			}
 			Ok(output)
 		}
-		"escalations" => {
-			let records = list_escalations(args.unresolved_only.unwrap_or(true));
-			if args.json_output.unwrap_or(false) {
-				return serde_json::to_string_pretty(&records).map_err(|e| e.to_string());
-			}
-			if records.is_empty() {
-				return Ok("No matching escalations.".to_string());
-			}
-			Ok(records
-				.iter()
-				.map(|e| {
-					format!(
-						"#{} {}{}\n  {}\n  Options: {}",
-						e.id,
-						e.summary,
-						e.resolution
-							.as_ref()
-							.map(|r| format!(" [resolved: {r}]"))
-							.unwrap_or_default(),
-						e.details.lines().next().unwrap_or_default(),
-						e.options.join(" | ")
-					)
-				})
-				.collect::<Vec<_>>()
-				.join("\n\n"))
-		}
-		"resolve_escalation" => {
-			let id = args
-				.escalation_id
-				.ok_or_else(|| "`escalation_id` is required".to_string())?;
-			let resolution = required(args.resolution.as_deref(), "resolution")?;
-			let requeue = args.requeue.unwrap_or(false);
-			let record = resolve_escalation(id, resolution, requeue)?;
-			let mut output = format!("Resolved escalation #{id}.");
-			if requeue && let Some(convoy_id) = record.convoy_id {
-				let env = Env::new().map_err(|e| format!("env error: {e}"))?;
-				output.push('\n');
-				output.push_str(&dispatch_ready_wave(&env, &convoy_id)?);
-			}
-			Ok(output)
-		}
-		"worktrees" => {
-			let worktrees = list_managed_worktrees(&WORKSPACE_ROOT)?;
-			if args.json_output.unwrap_or(false) {
-				let payload = if compact {
-					serde_json::to_string_pretty(&compact_worktrees(&worktrees))
-				} else {
-					serde_json::to_string_pretty(&worktrees)
-				};
-				return payload.map_err(|e| e.to_string());
-			}
-			if worktrees.is_empty() && !compact {
-				return Ok("No managed `.loop-worktrees` worktrees.".to_string());
-			}
-			if compact {
-				return Ok(render_compact_worktrees(&worktrees));
-			}
-			Ok(worktrees
-				.iter()
-				.map(|wt| {
-					format!(
-						"{}  {}  {}{}{}",
-						wt.branch,
-						wt.head_sha,
-						wt.path.display(),
-						if wt.dirty { "  [dirty]" } else { "" },
-						if wt.is_refinery { "  [refinery]" } else { "" }
-					)
-				})
-				.collect::<Vec<_>>()
-				.join("\n"))
-		}
-		"prune" => {
-			let removed =
-				prune_managed_worktrees(&WORKSPACE_ROOT, args.force.unwrap_or(false))?;
-			Ok(format!(
-				"Pruned {removed} managed worktree(s). Unmerged clean branches and dirty worktrees are preserved unless force=true."
-			))
-		}
-		"config" => {
-			let requested_mode = args
-				.mode
-				.as_deref()
-				.map(|raw| {
-					OrchestratorMode::parse(raw)
-						.ok_or_else(|| format!("unknown orchestrator mode `{raw}`"))
-				})
-				.transpose()?;
-			let config = update_swarm_config(|config| {
-				if let Some(mode) = requested_mode {
-					config.mode = mode;
-				}
-				if let Some(value) = args.max_depth {
-					config.max_depth = value;
-				}
-				if let Some(value) = args.auto_worktree {
-					config.auto_worktree = value;
-				}
-				if let Some(value) = args.auto_refinery {
-					config.auto_refinery = value;
-				}
-				if let Some(value) = args.max_refinery_retries {
-					config.max_refinery_retries = value;
-				}
-				if let Some(value) = args.witness_enabled {
-					config.witness_enabled = value;
-				}
-				if let Some(value) = args.mayor_mcp_allowlist {
-					config.mayor_mcp_allowlist = value;
-				}
-				if let Some(value) = args.worker_mcp_ceiling {
-					config.worker_mcp_ceiling = value;
-				}
-			});
-			if compact {
-				let view = CompactConfigView {
-					mode: config.mode.as_str(),
-					max_depth: config.max_depth,
-					auto_worktree: config.auto_worktree,
-					auto_refinery: config.auto_refinery,
-					max_refinery_retries: config.max_refinery_retries,
-					witness_enabled: config.witness_enabled,
-				};
-				serde_json::to_string_pretty(&view).map_err(|e| e.to_string())
-			} else {
-				serde_json::to_string_pretty(&config).map_err(|e| e.to_string())
-			}
-		}
+		"escalations" => escalations::list(&args),
+		"resolve_escalation" => escalations::resolve(&args),
+		"worktrees" => worktrees::list(&args),
+		"prune" => worktrees::prune(&args),
+		"config" => config::apply(&args),
 		"status" => {
 			let convoys = list_convoys();
 			let worktrees = list_managed_worktrees(&WORKSPACE_ROOT)?;
@@ -468,11 +291,9 @@ pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, 
 			let convoy = convoy_action_counts(&convoys);
 			render_status(&args, facts, &worktrees, convoy)
 		}
-
 		_ => Err(format!("unknown swarm action `{}`", args.action)),
 	}
 }
-
 #[cfg(test)]
 pub(super) fn args(value: Value) -> SwarmOrchestrateArgs {
 	serde_json::from_value(value).expect("valid swarm orchestrate args")

@@ -6,9 +6,8 @@ use ratatui::{
 };
 
 use super::{Composer, VimMode};
-use crate::tui::theme::{
-	ACCENT_WARN, BORDER_DIM, BRAND_CYAN, BRAND_VIOLET, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED,
-};
+use crate::tui::cards::{border, bright, dim, muted};
+use crate::tui::theme::{ACCENT_WARN, BORDER_DIM, BRAND_CYAN, BRAND_VIOLET};
 
 impl Composer {
 	pub(crate) fn visual_lines(
@@ -34,10 +33,7 @@ impl Composer {
 			if !self.text.is_empty() {
 				for (idx, raw_line) in self.text.split('\n').take(3).enumerate() {
 					let pfx = if idx == 0 { "❯ " } else { "│ " };
-					lines.push(Line::from(vec![
-						Span::styled(pfx, Style::default().fg(BORDER_DIM)),
-						Span::styled(raw_line.to_string(), Style::default().fg(TEXT_MUTED)),
-					]));
+					lines.push(Line::from(vec![border(pfx), muted(raw_line.to_string())]));
 				}
 			}
 			let cmd_y = lines.len() as u16;
@@ -50,7 +46,7 @@ impl Composer {
 						.fg(BRAND_VIOLET)
 						.add_modifier(Modifier::BOLD),
 				),
-				Span::styled(self.cmd_text.clone(), Style::default().fg(TEXT_BRIGHT)),
+				bright(self.cmd_text.clone()),
 			]));
 			return (lines, cmd_x, cmd_y);
 		}
@@ -64,7 +60,7 @@ impl Composer {
 			return (
 				vec![Line::from(vec![
 					Span::styled("❯ ", lead_style),
-					Span::styled(placeholder, Style::default().fg(TEXT_DIM)),
+					dim(placeholder),
 				])],
 				2,
 				0,
@@ -130,7 +126,7 @@ impl Composer {
 
 					visual_lines.push(Line::from(vec![
 						Span::styled(chunk_prefix, chunk_prefix_style),
-						Span::styled(chunk_str, Style::default().fg(TEXT_BRIGHT)),
+						bright(chunk_str),
 					]));
 				}
 			}

@@ -6,8 +6,9 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::tui::cards::{accent, dim};
 use crate::tui::{
-	theme::{BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED},
+	theme::{BRAND_CYAN, TEXT_BODY, TEXT_BRIGHT, TEXT_MUTED},
 	workbench::Tab,
 };
 
@@ -48,7 +49,7 @@ pub(crate) fn build_tab_line(tabs: &[Tab], active: usize, width: usize) -> Optio
 
 	let mut spans = Vec::new();
 	if first > 0 {
-		spans.push(Span::styled("… ", Style::default().fg(TEXT_DIM)));
+		spans.push(dim("… "));
 	}
 	let mut lit_at = None;
 	for (idx, label) in labels.iter().enumerate().take(last).skip(first) {
@@ -61,7 +62,7 @@ pub(crate) fn build_tab_line(tabs: &[Tab], active: usize, width: usize) -> Optio
 		spans.extend(label.iter().cloned());
 	}
 	if last < tabs.len() {
-		spans.push(Span::styled(" …", Style::default().fg(TEXT_DIM)));
+		spans.push(dim(" …"));
 	}
 	let lit_at = lit_at?;
 	let lit_len = widths[active].min(width.saturating_sub(lit_at));
@@ -76,14 +77,14 @@ pub(crate) fn build_tab_line(tabs: &[Tab], active: usize, width: usize) -> Optio
 /// thing on the rule; the others are muted.
 fn tab_label(place: usize, tab: &Tab, active: bool) -> Vec<Span<'static>> {
 	let mut spans = vec![
-		Span::styled(format!("{place} "), Style::default().fg(TEXT_DIM)),
+		dim(format!("{place} ")),
 		Span::styled(
 			tab.title.clone(),
 			Style::default().fg(if active { TEXT_BRIGHT } else { TEXT_MUTED }),
 		),
 	];
 	if tab.running || tab.queued > 0 {
-		spans.push(Span::styled(" ▶", Style::default().fg(BRAND_CYAN)));
+		spans.push(accent(" ▶"));
 	}
 	if tab.unread > 0 {
 		spans.push(Span::styled(
@@ -92,7 +93,7 @@ fn tab_label(place: usize, tab: &Tab, active: bool) -> Vec<Span<'static>> {
 		));
 	}
 	if tab.has_draft && !active {
-		spans.push(Span::styled(" •", Style::default().fg(TEXT_DIM)));
+		spans.push(dim(" •"));
 	}
 	spans
 }
@@ -132,70 +133,4 @@ fn lit_rule_cell() -> Cell {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn tab_line_shows_every_tab_and_lights_the_active_one() {
-		use super::super::super::workbench::{DEFAULT_SESSION_ID, Workbench};
-
-		let mut wb = Workbench::new();
-		assert!(
-			build_tab_line(wb.tabs(), 0, 80).is_none(),
-			"one tab is no line"
-		);
-
-		let second = wb.create_tab(Some("permissions".to_string())).unwrap();
-		let third = wb.create_tab(Some("search".to_string())).unwrap();
-		wb.set_running(second, true);
-		for _ in 0..3 {
-			wb.mark_unread(third);
-		}
-		wb.set_draft(third, true);
-		wb.select(DEFAULT_SESSION_ID);
-		let line = build_tab_line(wb.tabs(), wb.active_index(), 80).unwrap();
-		assert_eq!(
-			line.labels.to_string().trim_end(),
-			"1 main  2 permissions ▶  3 search +3 •"
-		);
-		assert_eq!((line.lit_at, line.lit.len()), (0, "1 main".len()));
-		assert_eq!(line.lit[0].symbol(), "─");
-		assert_eq!(line.lit[0].fg, BRAND_CYAN);
-
-		// Arriving on a tab reads it, and the draft there is the one being typed.
-		wb.select(third);
-		let line = build_tab_line(wb.tabs(), wb.active_index(), 80).unwrap();
-		assert_eq!(
-			line.labels.to_string().trim_end(),
-			"1 main  2 permissions ▶  3 search"
-		);
-		assert_eq!((line.lit_at, line.lit.len()), (25, "3 search".len()));
-	}
-
-	#[test]
-	fn tab_line_keeps_the_active_tab_when_they_do_not_all_fit() {
-		use super::super::super::workbench::Workbench;
-
-		let mut wb = Workbench::new();
-		for idx in 0..6 {
-			wb.create_tab(Some(format!("tab number {idx}"))).unwrap();
-		}
-		// 34 columns: the active tab, one after it, and an ellipsis on either side.
-		wb.select(3);
-		let line = build_tab_line(wb.tabs(), wb.active_index(), 34).unwrap();
-		assert_eq!(
-			line.labels.to_string().trim_end(),
-			"… 3 tab number 1  4 tab number 2 …"
-		);
-		assert_eq!((line.lit_at, line.lit.len()), (2, 14));
-
-		// At the start of the row there is nothing to stand in for on the left.
-		wb.select(1);
-		let line = build_tab_line(wb.tabs(), wb.active_index(), 34).unwrap();
-		assert_eq!(
-			line.labels.to_string().trim_end(),
-			"1 main  2 tab number 0 …"
-		);
-		assert_eq!((line.lit_at, line.lit.len()), (0, 6));
-	}
-}
+mod tests;

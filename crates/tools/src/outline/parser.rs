@@ -1,10 +1,15 @@
 //! Brace-, comment-, and string-aware code declaration & Markdown heading outline parser.
+//!
+//! Submodules:
+//! - [`scan`]: one pass over a file's bytes, and the state it keeps between lines.
 
 use std::path::Path;
 
 use crate::workspace::line_hash;
 
-use super::lexer::{try_parse_raw_string_start, try_skip_char_literal};
+mod scan;
+
+use scan::Scan;
 
 pub fn is_markdown_path(path: &Path) -> bool {
 	matches!(
@@ -80,13 +85,6 @@ pub struct OutlineItem {
 	pub signature: String,
 }
 
-#[derive(Debug)]
-struct PendingDecl {
-	item_idx: usize,
-	depth: usize,
-	opened_brace: bool,
-}
-
 // Inlined on purpose: one call outlines a file, and when the compiler keeps it a call across
 // the units it cuts the crate into, the outline of a file costs a tenth more.
 #[inline]
@@ -147,215 +145,25 @@ pub(super) fn extract_code_outline(lines: &[&str], max_depth: usize) -> Vec<Stri
 	out
 }
 
+/// Every declaration in `lines` down to `max_depth`, and the span of the leading import block
+/// when the file has one.
 pub fn collect_code_outline(
 	lines: &[&str],
 	max_depth: usize,
 ) -> (Option<ImportBlockSpan>, Vec<OutlineItem>) {
-	let mut items: Vec<OutlineItem> = Vec::new();
-	let mut pending: Vec<PendingDecl> = Vec::new();
-
-	let mut import_start: Option<usize> = None;
-	let mut import_end: usize = 0;
-	let mut import_count: usize = 0;
-	let mut in_import_stmt = false;
-	let mut imports_sealed = false;
-
-	let mut brace_depth: usize = 0;
-	let mut paren_depth: usize = 0;
-	let mut block_comment_depth: usize = 0;
-	let mut in_string = false;
-	let mut raw_string_hashes: Option<usize> = None;
+	let mut scan = Scan::new();
 
 	for (idx, &line) in lines.iter().enumerate() {
 		let line_no = idx + 1;
-
-		let waiting_for_open = pending
-			.last()
-			.is_some_and(|p| !p.opened_brace && p.depth == brace_depth);
-
-		if block_comment_depth == 0
-			&& !in_string
-			&& raw_string_hashes.is_none()
-			&& paren_depth == 0
-		{
-			if !imports_sealed && brace_depth == 0 {
-				let trimmed = strip_line_comment(line).trim();
-				if in_import_stmt {
-					import_end = line_no;
-					if trimmed.ends_with(';') {
-						in_import_stmt = false;
-					}
-				} else if has_keyword_head(trimmed, "use") {
-					import_start.get_or_insert(line_no);
-					import_end = line_no;
-					import_count += 1;
-					if !trimmed.ends_with(';') {
-						in_import_stmt = true;
-					}
-				} else if !trimmed.is_empty()
-					&& !trimmed.starts_with("//")
-					&& !trimmed.starts_with("#![")
-					&& import_start.is_some()
-				{
-					imports_sealed = true;
-				}
-			}
-
-			if brace_depth < max_depth
-				&& !waiting_for_open
-				&& let Some(sig) = detect_declaration_signature(line)
-			{
-				if brace_depth == 0 && !sig.starts_with("pub use") {
-					imports_sealed = true;
-				}
-				let (full_start_line, attr_start_line) = find_leading_preamble(lines, idx);
-				let item_idx = items.len();
-				items.push(OutlineItem {
-					full_start_line,
-					attr_start_line,
-					start_line: line_no,
-					end_line: line_no,
-					depth: brace_depth,
-					signature: sig,
-				});
-				pending.push(PendingDecl {
-					item_idx,
-					depth: brace_depth,
-					opened_brace: false,
-				});
-			}
+		if scan.at_statement_start() {
+			scan.track_imports(line, line_no);
+			scan.open_declaration(lines, idx, line_no, max_depth);
 		}
-
-		let bytes = line.as_bytes();
-		let mut i = 0;
-		while i < bytes.len() {
-			if let Some(hashes) = raw_string_hashes {
-				if bytes[i] == b'"'
-					&& i + hashes < bytes.len()
-					&& bytes[i + 1..=i + hashes].iter().all(|&b| b == b'#')
-				{
-					raw_string_hashes = None;
-					i += hashes + 1;
-				} else {
-					i += 1;
-				}
-				continue;
-			}
-
-			if in_string {
-				if bytes[i] == b'\\' {
-					i = (i + 2).min(bytes.len());
-				} else if bytes[i] == b'"' {
-					in_string = false;
-					i += 1;
-				} else {
-					i += 1;
-				}
-				continue;
-			}
-
-			if block_comment_depth > 0 {
-				if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
-					block_comment_depth += 1;
-					i += 2;
-				} else if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
-					block_comment_depth -= 1;
-					i += 2;
-				} else {
-					i += 1;
-				}
-				continue;
-			}
-
-			if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
-				break;
-			}
-			if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
-				block_comment_depth += 1;
-				i += 2;
-				continue;
-			}
-
-			if let Some((advance, hashes)) = try_parse_raw_string_start(bytes, i) {
-				raw_string_hashes = Some(hashes);
-				i += advance;
-				continue;
-			}
-
-			if bytes[i] == b'"' {
-				in_string = true;
-				i += 1;
-				continue;
-			}
-
-			if bytes[i] == b'\'' {
-				if let Some(advance) = try_skip_char_literal(&line[i..]) {
-					i += advance;
-				} else {
-					i += 1;
-				}
-				continue;
-			}
-
-			match bytes[i] {
-				b'(' | b'[' => {
-					paren_depth += 1;
-				}
-				b')' | b']' => {
-					paren_depth = paren_depth.saturating_sub(1);
-				}
-				b'{' => {
-					if let Some(top) = pending.last_mut()
-						&& !top.opened_brace
-						&& top.depth == brace_depth
-					{
-						top.opened_brace = true;
-					}
-					brace_depth += 1;
-				}
-				b'}' => {
-					brace_depth = brace_depth.saturating_sub(1);
-					if in_import_stmt && brace_depth == 0 {
-						import_end = line_no;
-					}
-					while let Some(top) = pending.last() {
-						if top.opened_brace && top.depth == brace_depth {
-							let finished = pending.pop().unwrap();
-							items[finished.item_idx].end_line = line_no;
-						} else {
-							break;
-						}
-					}
-				}
-				b';' if paren_depth == 0 => {
-					if in_import_stmt && brace_depth == 0 {
-						import_end = line_no;
-						in_import_stmt = false;
-					}
-					if let Some(top) = pending.last()
-						&& !top.opened_brace
-						&& top.depth == brace_depth
-					{
-						let finished = pending.pop().unwrap();
-						items[finished.item_idx].end_line = line_no;
-					}
-				}
-				_ => {}
-			}
-
-			i += 1;
-		}
+		scan.scan_line(line, line_no);
 	}
 
-	let imports = import_start.map(|start_line| ImportBlockSpan {
-		start_line,
-		end_line: import_end.max(start_line),
-		count: import_count,
-	});
-
-	(imports, items)
+	scan.finish()
 }
-
 /// Walk upward from `decl_idx` across contiguous `///` doc comments and `#[...]` attributes.
 fn find_leading_preamble(lines: &[&str], decl_idx: usize) -> (usize, Option<usize>) {
 	let mut full_start = decl_idx + 1;

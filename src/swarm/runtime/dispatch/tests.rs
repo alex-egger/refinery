@@ -53,14 +53,9 @@ fn pause_before_claim_linearizes_without_later_claim_or_provider_activity() {
 			title: "Paused task".into(),
 			prompt: "must remain pending".into(),
 			role: Some("research".into()),
-			depends_on: vec![],
-			touch_paths: vec![],
-			acceptance_filter: None,
 			model: Some("glm".into()),
 			max_turns: Some(1),
-			contract: None,
-			autonomy: None,
-			tool_policy: None,
+			..Default::default()
 		}],
 	)
 	.expect("valid convoy");
@@ -108,14 +103,9 @@ fn manual_dispatch_resumes_and_preserves_empty_wave_behavior() {
 			title: "Already running".into(),
 			prompt: "already claimed without a provider".into(),
 			role: Some("research".into()),
-			depends_on: vec![],
-			touch_paths: vec![],
-			acceptance_filter: None,
 			model: Some("glm".into()),
 			max_turns: Some(1),
-			contract: None,
-			autonomy: None,
-			tool_policy: None,
+			..Default::default()
 		}],
 	)
 	.expect("valid convoy");
@@ -146,14 +136,9 @@ fn binding_precedes_drive_and_stale_claim_never_launches() {
 			title: "Race task".into(),
 			prompt: "inspect symbols".into(),
 			role: Some("research".into()),
-			depends_on: vec![],
-			touch_paths: vec![],
-			acceptance_filter: None,
 			model: Some("glm".into()),
 			max_turns: Some(1),
-			contract: None,
-			autonomy: None,
-			tool_policy: None,
+			..Default::default()
 		}],
 	)
 	.expect("valid convoy");
@@ -236,14 +221,9 @@ fn same_attempt_already_bound_discards_without_escalation_or_task_mutation() {
 			title: "Race task".into(),
 			prompt: "inspect symbols".into(),
 			role: Some("research".into()),
-			depends_on: vec![],
-			touch_paths: vec![],
-			acceptance_filter: None,
 			model: Some("glm".into()),
 			max_turns: Some(1),
-			contract: None,
-			autonomy: None,
-			tool_policy: None,
+			..Default::default()
 		}],
 	)
 	.expect("valid convoy");
@@ -337,28 +317,18 @@ fn dispatch_spec_carries_frozen_autonomy_and_convoy_scope() {
 				title: "Writer".into(),
 				prompt: "mutate scoped path".into(),
 				role: Some("polecat".into()),
-				depends_on: vec![],
 				touch_paths: vec!["src/swarm".into()],
-				acceptance_filter: None,
-				model: None,
 				max_turns: Some(3),
-				contract: None,
 				autonomy: Some(envelope),
-				tool_policy: None,
+				..Default::default()
 			},
 			ConvoyTaskSpec {
 				id: "scout".into(),
 				title: "Scout".into(),
 				prompt: "read code".into(),
 				role: Some("research".into()),
-				depends_on: vec![],
-				touch_paths: vec![],
-				acceptance_filter: None,
-				model: None,
-				max_turns: None,
-				contract: None,
 				autonomy: Some(envelope),
-				tool_policy: None,
+				..Default::default()
 			},
 		],
 	)

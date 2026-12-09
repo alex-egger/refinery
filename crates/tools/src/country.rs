@@ -9,9 +9,10 @@
 //! the one asked for is found, and `indicators`, what one indicator answered and how it is shown.
 
 use futures::future;
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use refinery_base::tool_impl;
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use refinery_memory::now;
 
@@ -44,31 +45,17 @@ pub struct CountryProfileArgs {
 
 pub struct CountryProfile;
 
-impl Tool for CountryProfile {
-	const NAME: &'static str = "country_profile";
-	type Error = ToolExecutionError;
-	type Args = CountryProfileArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"A country's public indicators from the World Bank, six years of each with the year every value was measured: population, GDP, prices, trade and military expenditure, or the indicators named by their codes. A country is found by its name or by its three-letter code."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["country"],"properties":{
-			"country":{"type":"string","description":"A country's name, or its three-letter code such as VNM"},
-			"indicators":{"type":"array","items":{"type":"string"},"description":"World Bank indicator codes, such as NY.GDP.MKTP.CD; a default set when omitted"},
-			"year":{"type":"integer","description":"The last year wanted; this year when omitted"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		country_profile_in(&args, &Endpoints::live()).await
+tool_impl! {
+	CountryProfile {
+		name: "country_profile",
+		args: CountryProfileArgs,
+		description: "A country's public indicators from the World Bank, six years of each with the year every value was measured: population, GDP, prices, trade and military expenditure, or the indicators named by their codes. A country is found by its name or by its three-letter code.",
+		parameters: json!({"type":"object","required":["country"],"properties":{
+					"country":{"type":"string","description":"A country's name, or its three-letter code such as VNM"},
+					"indicators":{"type":"array","items":{"type":"string"},"description":"World Bank indicator codes, such as NY.GDP.MKTP.CD; a default set when omitted"},
+					"year":{"type":"integer","description":"The last year wanted; this year when omitted"}
+				}}),
+		call: args => country_profile_in(&args, &Endpoints::live()).await,
 	}
 }
 

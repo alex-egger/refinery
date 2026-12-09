@@ -5,10 +5,11 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::tui::cards::muted;
 use crate::tui::{
 	composer::VimMode,
 	render::sanitize_text,
-	theme::{BORDER_DIM, BRAND_VIOLET, TEXT_DIM, TEXT_MUTED},
+	theme::{BORDER_DIM, BRAND_VIOLET, TEXT_DIM},
 };
 
 /// Border colour for the input box: violet while a `:command` is being typed, dim otherwise.
@@ -72,10 +73,7 @@ pub(crate) fn build_queued_prompt_lines(queued: &[String], width: u16) -> Vec<Li
 		lines.push(Line::from(vec![
 			Span::styled("  ↳ ", dim),
 			Span::styled(format!("{} queued ", idx + 1), dim),
-			Span::styled(
-				format!("\"{preview}{ellipsis}\""),
-				Style::default().fg(TEXT_MUTED),
-			),
+			muted(format!("\"{preview}{ellipsis}\"")),
 		]));
 	}
 	if queued.len() > 3 {
@@ -88,16 +86,4 @@ pub(crate) fn build_queued_prompt_lines(queued: &[String], width: u16) -> Vec<Li
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn queued_prompt_rows_are_plain_and_capped() {
-		let queued: Vec<String> = (0..5).map(|i| format!("prompt {i}")).collect();
-		let lines = build_queued_prompt_lines(&queued, 80);
-
-		assert_eq!(lines.len(), 4);
-		assert!(lines[3].to_string().contains("+2 more queued"));
-		assert!(!lines.iter().any(|l| l.to_string().contains('\n')));
-	}
-}
+mod tests;

@@ -6,11 +6,9 @@
 //! says what the game is and what it may cost. The machine's events reach the user through the
 //! loop's game arm; the rulings the user types are handed in there too.
 
-use ratatui::{
-	style::{Modifier, Style},
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
+use crate::tui::cards::{body, body_bold, muted, warn};
 use crate::{
 	Result,
 	memory::{Opened, open, take_notice},
@@ -19,10 +17,7 @@ use crate::{
 		ensure_workspace_read_allowed, read_bounded_utf8, resolve_workspace_path,
 		workspace_root,
 	},
-	tui::{
-		InlineTui,
-		theme::{ACCENT_WARN, TEXT_BODY, TEXT_MUTED},
-	},
+	tui::InlineTui,
 	wargame::{
 		engine::spawn_game,
 		scenario::{self, Scenario},
@@ -108,30 +103,20 @@ pub(crate) fn started_note(scenario: &Scenario, cap: f64) -> Vec<Line<'static>> 
 	let turns = scenario.turns;
 	vec![
 		Line::from(vec![
-			Span::styled(
-				format!("\"{}\"", scenario.title),
-				Style::default().fg(TEXT_BODY).add_modifier(Modifier::BOLD),
-			),
-			Span::styled(
-				format!(
-					" — {sides} · {turns} turn{} · you are the referee",
-					if turns == 1 { "" } else { "s" }
-				),
-				Style::default().fg(TEXT_BODY),
-			),
+			body_bold(format!("\"{}\"", scenario.title)),
+			body(format!(
+				" — {sides} · {turns} turn{} · you are the referee",
+				if turns == 1 { "" } else { "s" }
+			)),
 		]),
-		Line::from(Span::styled(
+		Line::from(muted(
 			"after each turn it asks you to rule: `<n> ok|part|fail - reason`, one a line · \
 			 `/game auto` hands the table to a white-cell leaf",
-			Style::default().fg(TEXT_MUTED),
 		)),
-		Line::from(Span::styled(
-			format!(
-				"starting the game is your approval to spend: its sides run until the turns are \
+		Line::from(warn(format!(
+			"starting the game is your approval to spend: its sides run until the turns are \
 				 out or they reach ${cap:.2}"
-			),
-			Style::default().fg(ACCENT_WARN),
-		)),
+		))),
 	]
 }
 
@@ -140,24 +125,19 @@ fn usage(tui: &mut InlineTui) -> Result<()> {
 	tui.commit_system_note(
 		"wargame",
 		vec![
-			muted("`/wargame <scenario>` starts a game in this tab, and you rule it"),
-			muted(
+			Line::from(muted(
+				"`/wargame <scenario>` starts a game in this tab, and you rule it",
+			)),
+			Line::from(muted(
 				"`<scenario>` is a stem in `wargames/` — strait, grid, berlin-1961 — or the \
 				   path of a scenario file in the workspace",
-			),
-			muted(
+			)),
+			Line::from(muted(
 				"while it plays: `/game auto` · `/game end` · `/game log` · `/game export \
 				   <file>`",
-			),
+			)),
 		],
 	)
-}
-
-fn muted(text: &str) -> Line<'static> {
-	Line::from(Span::styled(
-		text.to_string(),
-		Style::default().fg(TEXT_MUTED),
-	))
 }
 
 /// Read the scenario the argument names: a stem under `wargames/`, or a path in the workspace.
@@ -189,59 +169,4 @@ fn read_scenario(arg: &str) -> std::result::Result<(Scenario, String), String> {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	/// The started card names the game, its sides, its turns, its cap, the ruling ask, and what
-	/// it may cost — the whole of what a user agrees to when they start one.
-	#[test]
-	fn the_started_card_says_what_the_game_is_and_what_it_may_cost() {
-		let scenario = scenario::parse(
-			"title = \"The Test Strait\"\nturns = 2\nsituation = \"A strait.\"\n\
-			 [sides.blue]\nname = \"Bluefleet\"\nobjective = \"Move it.\"\ncan = \"Ships.\"\n\
-			 cannot = \"No strikes.\"\nprivate = \"Yours.\"\n\
-			 [sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\ncan = \"Guns.\"\n\
-			 cannot = \"No mines.\"\nprivate = \"Red's.\"\n",
-		)
-		.expect("a valid scenario");
-		let lines: Vec<String> = started_note(&scenario, 0.5)
-			.iter()
-			.map(|line| line.to_string())
-			.collect();
-		assert_eq!(lines.len(), 3, "{lines:?}");
-		assert!(
-			lines[0].contains(
-				"\"The Test Strait\" — Bluefleet vs Redmar · 2 turns · you are the referee"
-			),
-			"{}",
-			lines[0]
-		);
-		assert!(
-			lines[1].contains("asks you to rule")
-				&& lines[1].contains("`<n> ok|part|fail - reason`")
-				&& lines[1].contains("/game auto"),
-			"{}",
-			lines[1]
-		);
-		assert!(
-			lines[2].contains("approval to spend") && lines[2].contains("$0.50"),
-			"{}",
-			lines[2]
-		);
-	}
-
-	#[test]
-	fn a_stem_reads_its_file_and_a_path_reads_itself() {
-		let (scenario, slug) = read_scenario("berlin-1961").expect("a shipped stem");
-		assert_eq!(slug, "berlin-1961");
-		assert!(
-			scenario.ground_truth.is_some(),
-			"the referee holds a reading"
-		);
-		let error = read_scenario("../outside/the-workspace").expect_err("refused");
-		assert!(
-			error.contains("not a scenario this workspace holds"),
-			"{error}"
-		);
-	}
-}
+mod tests;

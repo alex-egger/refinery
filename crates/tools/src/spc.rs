@@ -8,9 +8,10 @@
 //! One concern a file, under this one: `series`, the column read, and `limits`, `signals` and
 //! `picture`, with the tool and the answer here.
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use refinery_base::tool_impl;
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{
 	data::{delimiter_from, sniff_delimiter},
@@ -63,58 +64,47 @@ pub struct SpcChartArgs {
 
 pub struct SpcChart;
 
-impl Tool for SpcChart {
-	const NAME: &'static str = "spc_chart";
-	type Error = ToolExecutionError;
-	type Args = SpcChartArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"A control chart for one numeric column of a workspace CSV or TSV: the centre line, the three-sigma limits from the file's own variation, a picture of the points, and the signals, which are points beyond the limits, runs of eight on one side and trends of six. With `subgroup`, consecutive rows are charted as subgroup means and ranges."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["file"],"properties":{
-			"file":{"type":"string","description":"Workspace-relative CSV or TSV path (8 MiB at most)"},
-			"column":{"type":"string","description":"The numeric column to chart; the first numeric one when omitted"},
-			"subgroup":{"type":"string","description":"A column that groups consecutive rows into subgroups; without it each row is a point"},
-			"delimiter":{"type":"string","enum":[",","tab",";","|"],"description":"Sniffed when omitted"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		let path = resolve_workspace_path(&args.file)?;
-		if !path.is_file() {
-			return Err(ToolExecutionError::other(format!(
-				"'{}' is not a file",
-				display_relative(&path)
-			)));
-		}
-		let text = read_bounded_utf8(&path, MAX_TOOL_FILE_BYTES)?;
-		let delimiter = match &args.delimiter {
-			Some(raw) => delimiter_from(raw)?,
-			None => sniff_delimiter(&text),
-		};
-		chart(
-			&text,
-			delimiter,
-			args.column
-				.as_deref()
-				.map(str::trim)
-				.filter(|c| !c.is_empty()),
-			args.subgroup
-				.as_deref()
-				.map(str::trim)
-				.filter(|c| !c.is_empty()),
-			&display_relative(&path),
-		)
+tool_impl! {
+	SpcChart {
+		name: "spc_chart",
+		args: SpcChartArgs,
+		description: "A control chart for one numeric column of a workspace CSV or TSV: the centre line, the three-sigma limits from the file's own variation, a picture of the points, and the signals, which are points beyond the limits, runs of eight on one side and trends of six. With `subgroup`, consecutive rows are charted as subgroup means and ranges.",
+		parameters: json!({"type":"object","required":["file"],"properties":{
+					"file":{"type":"string","description":"Workspace-relative CSV or TSV path (8 MiB at most)"},
+					"column":{"type":"string","description":"The numeric column to chart; the first numeric one when omitted"},
+					"subgroup":{"type":"string","description":"A column that groups consecutive rows into subgroups; without it each row is a point"},
+					"delimiter":{"type":"string","enum":[",","tab",";","|"],"description":"Sniffed when omitted"}
+				}}),
+		call: args => {
+			let path = resolve_workspace_path(&args.file)?;
+					if !path.is_file() {
+						return Err(ToolExecutionError::other(format!(
+							"'{}' is not a file",
+							display_relative(&path)
+						)));
+					}
+					let text = read_bounded_utf8(&path, MAX_TOOL_FILE_BYTES)?;
+					let delimiter = match &args.delimiter {
+						Some(raw) => delimiter_from(raw)?,
+						None => sniff_delimiter(&text),
+					};
+					chart(
+						&text,
+						delimiter,
+						args.column
+							.as_deref()
+							.map(str::trim)
+							.filter(|c| !c.is_empty()),
+						args.subgroup
+							.as_deref()
+							.map(str::trim)
+							.filter(|c| !c.is_empty()),
+						&display_relative(&path),
+					)
+		},
 	}
 }
+
 fn counted(count: usize, one: &str, many: &str) -> String {
 	match count {
 		0 => format!("no {one}"),

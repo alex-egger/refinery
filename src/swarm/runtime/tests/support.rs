@@ -50,14 +50,8 @@ pub(super) fn claimed_convoy(task_id: &str) -> (Convoy, ConvoyAssignment) {
 			title: "Fenced task".into(),
 			prompt: "do scoped work".into(),
 			role: Some("polecat".into()),
-			depends_on: vec![],
 			touch_paths: vec!["src/lib.rs".into()],
-			acceptance_filter: None,
-			model: None,
-			max_turns: None,
-			contract: None,
-			autonomy: None,
-			tool_policy: None,
+			..Default::default()
 		}],
 	)
 	.expect("valid convoy");

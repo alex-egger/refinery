@@ -1,15 +1,11 @@
 //! `/paste`: an image from the system clipboard, to go with the next prompt.
 
-use ratatui::{style::Style, text::Span};
-
+use crate::tui::cards::{body, dim};
 use crate::{
 	Result,
 	clipboard::ClipboardImage,
 	dotenv::Provider,
-	tui::{
-		Composer, InlineTui,
-		theme::{TEXT_BODY, TEXT_DIM},
-	},
+	tui::{Composer, InlineTui},
 };
 
 const USAGE: &str = "/paste · /paste drop";
@@ -77,20 +73,14 @@ pub(in crate::agent) async fn handle_paste_command(
 		Plan::Drop => {
 			return tui.commit_note_line(
 				"images",
-				vec![Span::styled(
-					drop_note(composer.drop_attachments()),
-					Style::default().fg(TEXT_DIM),
-				)],
+				vec![dim(drop_note(composer.drop_attachments()))],
 			);
 		}
 		Plan::Note { title, text, error } => {
 			return if error {
 				tui.commit_error(&text)
 			} else {
-				tui.commit_note_line(
-					title,
-					vec![Span::styled(text, Style::default().fg(TEXT_DIM))],
-				)
+				tui.commit_note_line(title, vec![dim(text)])
 			};
 		}
 	}
@@ -111,44 +101,11 @@ pub(in crate::agent) async fn handle_paste_command(
 	tui.commit_note_line(
 		"image attached",
 		vec![
-			Span::styled(described, Style::default().fg(TEXT_BODY)),
-			Span::styled(
-				"  goes with the next prompt · /paste drop",
-				Style::default().fg(TEXT_DIM),
-			),
+			body(described),
+			dim("  goes with the next prompt · /paste drop"),
 		],
 	)
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	fn note(plan: Plan) -> (&'static str, String, bool) {
-		let Plan::Note { title, text, error } = plan else {
-			panic!("it would read the clipboard, or drop what waits");
-		};
-		(title, text, error)
-	}
-
-	#[test]
-	fn paste_reads_unless_told_to_drop_or_there_is_nothing_an_image_could_go_to() {
-		assert_eq!(plan("", Provider::Compatible), Plan::Read);
-		assert_eq!(plan("", Provider::OpenAi), Plan::Read);
-		assert_eq!(plan("drop", Provider::Compatible), Plan::Drop);
-		assert_eq!(plan(" clear ", Provider::Local), Plan::Drop);
-		assert_eq!(drop_note(2), "2 dropped: nothing goes with the next prompt");
-		assert_eq!(drop_note(0), "there was no image waiting");
-
-		let (title, text, error) = note(plan("image.png", Provider::Compatible));
-		assert_eq!(title, "/paste");
-		assert!(error);
-		assert!(text.ends_with("usage: /paste · /paste drop"), "{text}");
-
-		// The model on this machine reads text only: nothing went wrong, there is just nothing
-		// an image could go to.
-		let (title, _, error) = note(plan("", Provider::Local));
-		assert_eq!(title, "no image");
-		assert!(!error);
-	}
-}
+mod tests;

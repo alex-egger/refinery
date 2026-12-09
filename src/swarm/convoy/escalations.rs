@@ -12,14 +12,16 @@ use super::{
 	types::{ConvoyTaskHistory, ConvoyTaskStatus, ConvoyUpdateRejected},
 };
 
-struct EscalationInput {
-	subagent_id: Option<usize>,
-	convoy_id: Option<String>,
-	convoy_task_id: Option<String>,
-	branch: Option<String>,
-	summary: String,
-	details: String,
-	options: Vec<String>,
+/// One escalation to record: who raised it, what it is about, and what could be done.
+#[derive(Clone)]
+pub struct EscalationInput {
+	pub subagent_id: Option<usize>,
+	pub convoy_id: Option<String>,
+	pub convoy_task_id: Option<String>,
+	pub branch: Option<String>,
+	pub summary: String,
+	pub details: String,
+	pub options: Vec<String>,
 }
 
 fn build_record(
@@ -44,20 +46,12 @@ fn build_record(
 }
 
 /// Fallible recording used by orchestration paths that can propagate durability errors.
-fn try_record_escalation(
-	subagent_id: Option<usize>,
-	convoy_id: Option<String>,
-	convoy_task_id: Option<String>,
-	branch: Option<String>,
-	summary: String,
-	details: String,
-	options: Vec<String>,
-) -> Result<EscalationRecord, String> {
+fn try_record_escalation(input: EscalationInput) -> Result<EscalationRecord, String> {
 	let mut guard = write_store();
 	guard.mutate(move |store| {
 		let mut attempt = 0;
 		if let (Some(worker), Some(cid), Some(tid)) =
-			(&subagent_id, &convoy_id, &convoy_task_id)
+			(&input.subagent_id, &input.convoy_id, &input.convoy_task_id)
 			&& let Some(convoy) = store.convoys.iter_mut().find(|c| &c.id == cid)
 			&& let Some(task) = convoy.tasks.iter_mut().find(|t| &t.id == tid)
 			&& task.subagent_id == Some(*worker)
@@ -67,19 +61,7 @@ fn try_record_escalation(
 			task.status = ConvoyTaskStatus::Escalated;
 			attempt = task.attempt;
 		}
-		let record = build_record(
-			store,
-			attempt,
-			EscalationInput {
-				subagent_id,
-				convoy_id,
-				convoy_task_id,
-				branch,
-				summary,
-				details,
-				options,
-			},
-		);
+		let record = build_record(store, attempt, input);
 		store.escalations.push(record.clone());
 		record
 	})
@@ -93,33 +75,17 @@ fn try_record_escalation(
 ///
 /// On a persistence failure nothing is recorded in durable state; the returned record carries a
 /// zero ID and a warning summary, and the failure is exposed via `swarm_orchestrate(action:"health")`.
-pub fn record_escalation(
-	subagent_id: Option<usize>,
-	convoy_id: Option<String>,
-	convoy_task_id: Option<String>,
-	branch: Option<String>,
-	summary: String,
-	details: String,
-	options: Vec<String>,
-) -> EscalationRecord {
-	match try_record_escalation(
-		subagent_id,
-		convoy_id.clone(),
-		convoy_task_id.clone(),
-		branch.clone(),
-		summary.clone(),
-		details.clone(),
-		options.clone(),
-	) {
+pub fn record_escalation(input: EscalationInput) -> EscalationRecord {
+	match try_record_escalation(input.clone()) {
 		Ok(record) => record,
 		Err(error) => EscalationRecord {
 			id: 0,
 			attempt: 0,
-			subagent_id,
-			convoy_id,
-			convoy_task_id,
+			subagent_id: input.subagent_id,
+			convoy_id: input.convoy_id,
+			convoy_task_id: input.convoy_task_id,
 			branch: None,
-			summary: format!("[NOT PERSISTED: {error}] {summary}"),
+			summary: format!("[NOT PERSISTED: {error}] {}", input.summary),
 			details: "Convoy snapshot write failed; no escalation was durably recorded."
 				.to_string(),
 			options: vec![
@@ -136,38 +102,26 @@ pub fn record_escalation(
 ///
 /// Returns [`ConvoyUpdateRejected`] without recording anything or touching task state when the
 /// generation or worker no longer matches the current assignment.
-// Cohesive descriptor for one generation-fenced escalation; kept positional to preserve the
-// facade used by lifecycle callbacks.
-#[allow(clippy::too_many_arguments)]
 pub fn record_escalation_checked(
-	subagent_id: Option<usize>,
-	convoy_id: Option<String>,
-	convoy_task_id: Option<String>,
+	input: EscalationInput,
 	attempt: u64,
-	branch: Option<String>,
-	summary: String,
-	details: String,
-	options: Vec<String>,
 ) -> Result<EscalationRecord, ConvoyUpdateRejected> {
-	let (Some(cid), Some(tid)) = (convoy_id.clone(), convoy_task_id.clone()) else {
+	let (Some(cid), Some(tid)) = (input.convoy_id.clone(), input.convoy_task_id.clone())
+	else {
 		return Err(ConvoyUpdateRejected::MissingTask);
 	};
 	let mut guard = write_store();
 	guard
 		.mutate(move |store| {
-			let task = fenced_task_mut(store, &cid, &tid, attempt, subagent_id)?;
+			let task = fenced_task_mut(store, &cid, &tid, attempt, input.subagent_id)?;
 			task.status = ConvoyTaskStatus::Escalated;
 			let record = build_record(
 				store,
 				attempt,
 				EscalationInput {
-					subagent_id,
 					convoy_id: Some(cid.clone()),
 					convoy_task_id: Some(tid.clone()),
-					branch,
-					summary,
-					details,
-					options,
+					..input
 				},
 			);
 			store.escalations.push(record.clone());
@@ -186,14 +140,16 @@ pub fn record_assignment_escalation(
 	options: Vec<String>,
 ) -> Result<EscalationRecord, ConvoyUpdateRejected> {
 	record_escalation_checked(
-		Some(subagent_id),
-		Some(assignment.convoy_id.clone()),
-		Some(assignment.task_id.clone()),
+		EscalationInput {
+			subagent_id: Some(subagent_id),
+			convoy_id: Some(assignment.convoy_id.clone()),
+			convoy_task_id: Some(assignment.task_id.clone()),
+			branch,
+			summary,
+			details,
+			options,
+		},
 		assignment.attempt,
-		branch,
-		summary,
-		details,
-		options,
 	)
 }
 

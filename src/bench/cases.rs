@@ -537,18 +537,11 @@ fn synthetic_convoy_specs() -> Vec<ConvoyTaskSpec> {
 			id: format!("task-{index}"),
 			title: format!("Task {index}"),
 			prompt: format!("Investigate area {index} and report findings."),
-			role: None,
-			depends_on: Vec::new(),
 			touch_paths: vec![
 				format!("crates/task{index}/src"),
 				format!("crates/task{index}/tests"),
 			],
-			acceptance_filter: None,
-			model: None,
-			max_turns: None,
-			contract: None,
-			autonomy: None,
-			tool_policy: None,
+			..Default::default()
 		})
 		.collect()
 }

@@ -1,11 +1,12 @@
 //! `dossier_add`: keep an entity the stored source states, with the other names the
 //! source gives it, and the store methods that keep it and find who holds a name.
 
+use refinery_base::tool_impl;
 use std::sync::Arc;
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{
 	ALIAS_MAX, DossierEntity, NAME_MAX, NOTE_MAX, Neighbour, cited_source, other, parse_kind,
@@ -33,36 +34,22 @@ pub struct DossierAddArgs {
 
 pub struct DossierAdd;
 
-impl Tool for DossierAdd {
-	const NAME: &'static str = "dossier_add";
-	type Error = ToolExecutionError;
-	type Args = DossierAddArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Add an entity to the dossier: a person, an organisation, a place, an event, a vessel, an \
-		 aircraft or a programme, with its other names and a note. It is kept only because a \
-		 stored source states it, cited as [S12] — a public register, a filing, an indictment or \
-		 a news report. A person is never inferred, and a name already kept is not added twice."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["kind","name","source"],"properties":{
-			"kind":{"type":"string","enum":["person","organisation","place","event","vessel","aircraft","programme"],"description":"What kind of entity it is"},
-			"name":{"type":"string","description":"The name the source calls it, as one line"},
-			"source":{"type":"string","description":"The stored source that states it, cited as [S12]"},
-			"aliases":{"type":"array","items":{"type":"string"},"description":"Other names the source gives it, each one line"},
-			"note":{"type":"string","description":"What the source says, in a line or two"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		dossier_add_in(&args, open_store(), &now()).await
+tool_impl! {
+	DossierAdd {
+		name: "dossier_add",
+		args: DossierAddArgs,
+		description: "Add an entity to the dossier: a person, an organisation, a place, an event, a vessel, an \
+				 aircraft or a programme, with its other names and a note. It is kept only because a \
+				 stored source states it, cited as [S12] — a public register, a filing, an indictment or \
+				 a news report. A person is never inferred, and a name already kept is not added twice.",
+		parameters: json!({"type":"object","required":["kind","name","source"],"properties":{
+					"kind":{"type":"string","enum":["person","organisation","place","event","vessel","aircraft","programme"],"description":"What kind of entity it is"},
+					"name":{"type":"string","description":"The name the source calls it, as one line"},
+					"source":{"type":"string","description":"The stored source that states it, cited as [S12]"},
+					"aliases":{"type":"array","items":{"type":"string"},"description":"Other names the source gives it, each one line"},
+					"note":{"type":"string","description":"What the source says, in a line or two"}
+				}}),
+		call: args => dossier_add_in(&args, open_store(), &now()).await,
 	}
 }
 

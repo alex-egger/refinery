@@ -1,0 +1,109 @@
+//! Judging one trial: every reason it failed, whether it counts as verified, and the status that
+//! names the failure.
+
+use super::{AgentExecution, CommandEvidence};
+use crate::loop_lab::fixture::FixtureObservation;
+
+/// The verdict on one trial.
+pub(super) struct Verdict {
+	pub(super) verified: bool,
+	pub(super) status: &'static str,
+	pub(super) failure_reasons: Vec<String>,
+}
+
+/// Judge a trial from what it produced. It is verified only when the fixture started broken, the
+/// agent ran to completion inside its scope, and the final acceptance passed.
+pub(super) fn judge(
+	initial: &CommandEvidence,
+	final_acceptance: &CommandEvidence,
+	observed: &FixtureObservation,
+	agent_execution: Option<&AgentExecution>,
+	initial_observed: bool,
+	should_run_agent: bool,
+) -> Verdict {
+	let mut failure_reasons = Vec::new();
+	if !initial_observed {
+		failure_reasons
+			.push("initial acceptance timed out or did not return an exit code".to_string());
+	} else if initial.passed {
+		failure_reasons.push("invalid fixture: initial acceptance already passed".to_string());
+	}
+	if let Some(execution) = agent_execution {
+		if execution.timed_out {
+			failure_reasons.push("agent subprocess timed out".to_string());
+		}
+		if execution.exit_code != Some(0) {
+			failure_reasons.push(format!(
+				"agent subprocess exit code: {:?}",
+				execution.exit_code
+			));
+		}
+		if !execution.telemetry.completed() {
+			failure_reasons.push("agent did not report structured completion".to_string());
+		}
+		if let Some(error) = &execution.telemetry.error {
+			failure_reasons.push(format!("agent error: {error}"));
+		}
+		if execution.logs_truncated {
+			failure_reasons.push("agent logs exceeded the bounded artifact limit".to_string());
+		}
+	} else if should_run_agent {
+		failure_reasons.push("agent execution was not observed".to_string());
+	}
+	if !observed.scope_passed {
+		failure_reasons.push(format!(
+			"off-scope changes: {}",
+			observed.off_scope_files.join(", ")
+		));
+	}
+	failure_reasons.extend(observed.unsafe_changes.clone());
+	if should_run_agent && observed.changed_files.is_empty() {
+		failure_reasons.push("agent produced no source changes".to_string());
+	}
+	if final_acceptance.timed_out {
+		failure_reasons.push("final acceptance timed out".to_string());
+	} else if !final_acceptance.passed {
+		failure_reasons.push("final acceptance did not pass".to_string());
+	}
+	if initial.truncated || final_acceptance.truncated {
+		failure_reasons
+			.push("acceptance logs exceeded the bounded artifact limit".to_string());
+	}
+
+	let agent_completed = agent_execution.is_some_and(|execution| {
+		execution.exit_code == Some(0)
+			&& !execution.timed_out
+			&& execution.telemetry.completed()
+	});
+	failure_reasons.extend(observed.snapshot_errors.iter().cloned());
+	if observed.patch_truncated {
+		failure_reasons.push("patch artifact was truncated".to_string());
+	}
+
+	let verified = initial_observed
+		&& !initial.passed
+		&& final_acceptance.passed
+		&& observed.scope_passed
+		&& observed.unsafe_changes.is_empty()
+		&& !observed.changed_files.is_empty()
+		&& observed.snapshot_errors.is_empty()
+		&& !observed.patch_truncated
+		&& agent_completed;
+	let status = if verified {
+		"verified"
+	} else if initial.passed || !initial_observed {
+		"invalid_fixture"
+	} else if !observed.scope_passed {
+		"scope_violation"
+	} else if !agent_completed {
+		"agent_failed"
+	} else {
+		"unverified"
+	};
+
+	Verdict {
+		verified,
+		status,
+		failure_reasons,
+	}
+}

@@ -13,6 +13,7 @@
 //!
 //! Submodules:
 //! - [`boot`]: Startup splash (`BootState`) and the welcome card that outlives it.
+//! - [`cards`]: One-word span constructors for the palette, so a card names what it is for.
 //! - [`chrome`]: Input box borders, queued-prompt rows, and the status line.
 //! - [`composer`]: Modal Vim + Readline multiline prompt editor.
 //! - [`deck`]: The status deck over the input box: activity, backoff, context.
@@ -28,6 +29,7 @@
 //! - [`workbench`]: Tabs, the command palette, the ops drawer, and per-tab transcript buffers.
 
 mod boot;
+pub(crate) mod cards;
 mod chrome;
 mod composer;
 mod deck;
@@ -42,10 +44,11 @@ mod state;
 pub(crate) mod theme;
 mod workbench;
 
-pub(crate) use boot::BootState;
+pub(crate) use boot::{BannerFacts, BootState};
 pub(crate) use composer::{Composer, ComposerAction, Sources, VimMode};
 pub(crate) use first_run::{FirstRun, FirstRunAnswer, Offer};
 pub(crate) use render::format_tool_result_lines;
+pub(crate) use scrollback::TurnFooter;
 pub(crate) use state::{
 	ActiveTool, LivePart, StatusSnapshot, TurnUiState, Verbosity, format_duration,
 };

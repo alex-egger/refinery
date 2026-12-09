@@ -2,19 +2,10 @@
 
 use std::collections::VecDeque;
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
-use crate::{
-	Result,
-	catalog::workspace_pending_verification,
-	tui::{
-		InlineTui,
-		theme::{ACCENT_WARN, TEXT_BODY},
-	},
-};
+use crate::tui::cards::{body, warn};
+use crate::{Result, catalog::workspace_pending_verification, tui::InlineTui};
 
 /// Queue one verification follow-up turn when build files changed without a green
 /// check + test cycle. The gate is used at most once per user prompt.
@@ -32,15 +23,9 @@ pub(super) fn maybe_enqueue_verification_gate(
 		tui.commit_system_note(
 			"verification gate",
 			vec![Line::from(vec![
-				Span::styled(
-					"⚠ unverified build edits (",
-					Style::default().fg(ACCENT_WARN),
-				),
-				Span::styled(dirty_files.join(", "), Style::default().fg(TEXT_BODY)),
-				Span::styled(
-					") — auto-running verification pass",
-					Style::default().fg(ACCENT_WARN),
-				),
+				warn("⚠ unverified build edits ("),
+				body(dirty_files.join(", ")),
+				warn(") — auto-running verification pass"),
 			])],
 		)?;
 		queued_prompts.push_back(gate_prompt);
@@ -67,26 +52,4 @@ fn build_verification_gate_prompt(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn verification_gate_prompt_pinpoints_missing_stage() {
-		let both = build_verification_gate_prompt(&["src/lib.rs".to_string()], false, false);
-		assert!(both.contains("cargo_verify"));
-		assert!(both.contains("src/lib.rs"));
-
-		let test_only =
-			build_verification_gate_prompt(&["src/main.rs".to_string()], true, false);
-		assert!(test_only.contains("cargo_test"));
-		assert!(!test_only.contains("cargo_check"));
-
-		let check_only =
-			build_verification_gate_prompt(&["Cargo.toml".to_string()], false, true);
-		assert!(check_only.contains("cargo_check"));
-		assert!(check_only.contains("Cargo.toml"));
-
-		let green = build_verification_gate_prompt(&["build.rs".to_string()], true, true);
-		assert!(green.contains("cargo_verify"));
-	}
-}
+mod tests;

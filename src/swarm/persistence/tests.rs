@@ -14,7 +14,7 @@ use super::{
 };
 use crate::swarm::{
 	convoy::{
-		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, claim_ready_wave,
+		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, EscalationInput, claim_ready_wave,
 		collect_refinery_candidates, create_convoy, current_convoy_task, get_convoy,
 		list_convoys, list_escalations, record_escalation, update_convoy_task,
 	},
@@ -52,15 +52,7 @@ fn spec(id: &str) -> ConvoyTaskSpec {
 		id: id.to_string(),
 		title: id.to_string(),
 		prompt: format!("do {id}"),
-		role: None,
-		depends_on: Vec::new(),
-		touch_paths: Vec::new(),
-		acceptance_filter: None,
-		model: None,
-		max_turns: None,
-		contract: None,
-		autonomy: None,
-		tool_policy: None,
+		..Default::default()
 	}
 }
 
@@ -74,15 +66,15 @@ fn roundtrip_preserves_state_and_advances_counters() {
 	assert!(first.durable);
 	let convoy = create_convoy("First", "goal", vec![spec("one")]).expect("create");
 	assert_eq!(convoy.id, "convoy-1");
-	let escalation = record_escalation(
-		None,
-		Some(convoy.id.clone()),
-		Some("one".to_string()),
-		None,
-		"blocked".to_string(),
-		"details".to_string(),
-		vec![],
-	);
+	let escalation = record_escalation(EscalationInput {
+		subagent_id: None,
+		convoy_id: Some(convoy.id.clone()),
+		convoy_task_id: Some("one".to_string()),
+		branch: None,
+		summary: "blocked".to_string(),
+		details: "details".to_string(),
+		options: vec![],
+	});
 	assert_eq!(escalation.id, 1);
 
 	reset_for_tests();
@@ -99,7 +91,16 @@ fn roundtrip_preserves_state_and_advances_counters() {
 		"convoy-2"
 	);
 	assert_eq!(
-		record_escalation(None, None, None, None, "b".into(), "d".into(), vec![]).id,
+		record_escalation(EscalationInput {
+			subagent_id: None,
+			convoy_id: None,
+			convoy_task_id: None,
+			branch: None,
+			summary: "b".into(),
+			details: "d".into(),
+			options: vec![],
+		})
+		.id,
 		2
 	);
 	let saved = fs::read(repo.snapshot_path()).expect("snapshot bytes");

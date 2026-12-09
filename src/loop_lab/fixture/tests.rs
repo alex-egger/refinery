@@ -1,0 +1,54 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::*;
+
+static NEXT: AtomicUsize = AtomicUsize::new(1);
+
+fn root() -> PathBuf {
+	let root = std::env::temp_dir().join(format!(
+		"loop-lab-fixture-test-{}-{}",
+		std::process::id(),
+		NEXT.fetch_add(1, Ordering::Relaxed)
+	));
+	let _ = fs::remove_dir_all(&root);
+	fs::create_dir_all(&root).unwrap();
+	root
+}
+
+fn write(root: &Path, path: &str, content: &str) {
+	let target = root.join(path);
+	fs::create_dir_all(target.parent().unwrap()).unwrap();
+	fs::write(target, content).unwrap();
+}
+
+#[test]
+fn deterministic_base_and_independent_scope_include_untracked_and_deleted() {
+	let suite = root();
+	write(
+		&suite,
+		"fixtures/tiny/src/lib.rs",
+		"pub fn value() -> u8 { 0 }\n",
+	);
+	write(&suite, "fixtures/tiny/delete.txt", "base\n");
+	let first = suite.join("out/first");
+	let second = suite.join("out/second");
+	let prepared = prepare_fixture(&suite, "fixtures/tiny", &first).unwrap();
+	let other = prepare_fixture(&suite, "fixtures/tiny", &second).unwrap();
+	assert_eq!(prepared.digest, other.digest);
+	assert_eq!(prepared.base_commit, other.base_commit);
+
+	fs::remove_file(first.join("delete.txt")).unwrap();
+	write(&first, "src/lib.rs", "pub fn value() -> u8 { 1 }\n");
+	write(&first, "untracked.txt", "off scope\n");
+	let observed = observe_fixture(&first, &prepared, &["src/lib.rs".to_string()]);
+	assert_eq!(observed.changed_files.len(), 3);
+	assert_eq!(
+		observed.off_scope_files,
+		vec!["delete.txt", "untracked.txt"]
+	);
+	assert!(!observed.scope_passed);
+	assert!(observed.patch.contains("+pub fn value() -> u8 { 1 }"));
+	assert!(observed.patch.contains("-base"));
+
+	let _ = fs::remove_dir_all(suite);
+}

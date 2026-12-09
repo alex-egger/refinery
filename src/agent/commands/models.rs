@@ -13,6 +13,7 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use crate::tui::cards::{body, dim};
 use crate::{
 	Result,
 	agent::swarm_jobs::{job_sink, swarm_job_future, track_job_handle},
@@ -22,7 +23,7 @@ use crate::{
 	tools::workspace::current_interactive_session,
 	tui::{
 		InlineTui,
-		theme::{ACCENT_OK, TEXT_BODY, TEXT_DIM},
+		theme::{ACCENT_OK, TEXT_DIM},
 	},
 };
 
@@ -79,9 +80,8 @@ fn list_lines(rows: &[(&'static models::Model, bool, u64)]) -> Vec<Line<'static>
 		.iter()
 		.map(|(model, here, outstanding)| list_row(model, *here, *outstanding))
 		.collect();
-	lines.push(Line::from(Span::styled(
+	lines.push(Line::from(dim(
 		"/models install <id> · /models remove <id>",
-		Style::default().fg(TEXT_DIM),
 	)));
 	lines
 }
@@ -119,8 +119,8 @@ fn list_row(model: &models::Model, here: bool, outstanding: u64) -> Line<'static
 	};
 	Line::from(vec![
 		Span::styled(glyph.to_string(), Style::default().fg(colour)),
-		Span::styled(model.title.to_string(), Style::default().fg(TEXT_BODY)),
-		Span::styled(format!("  {stands}"), Style::default().fg(TEXT_DIM)),
+		body(model.title.to_string()),
+		dim(format!("  {stands}")),
 	])
 }
 
@@ -156,15 +156,12 @@ fn usage() -> String {
 /// The line the fetch commits as it starts: what it will bring, and where the progress is read.
 fn fetching_lines(model: &models::Model) -> Vec<Line<'static>> {
 	let files = model.files.len();
-	vec![Line::from(Span::styled(
-		format!(
-			"{} in {} {} · the line over the input box says how far it has got",
-			models::size(model.bytes()),
-			files,
-			if files == 1 { "file" } else { "files" }
-		),
-		Style::default().fg(TEXT_DIM),
-	))]
+	vec![Line::from(dim(format!(
+		"{} in {} {} · the line over the input box says how far it has got",
+		models::size(model.bytes()),
+		files,
+		if files == 1 { "file" } else { "files" }
+	)))]
 }
 
 /// `install <id>`: choose the model, so it is fetched again without asking if it is ever
@@ -177,10 +174,7 @@ async fn install(tui: &mut InlineTui, id: &str) -> Result<SlashOutcome> {
 	if models::installed(model) {
 		tui.commit_system_note(
 			"models",
-			vec![Line::from(Span::styled(
-				format!("{} is here already", model.title),
-				Style::default().fg(TEXT_BODY),
-			))],
+			vec![Line::from(body(format!("{} is here already", model.title)))],
 		)?;
 		return Ok(SlashOutcome::Continue);
 	}
@@ -240,90 +234,10 @@ fn remove(tui: &mut InlineTui, id: &str, provider: Provider) -> Result<SlashOutc
 			model.title
 		)
 	};
-	tui.commit_system_note(
-		"models",
-		vec![Line::from(Span::styled(
-			said,
-			Style::default().fg(TEXT_BODY),
-		))],
-	)?;
+	tui.commit_system_note("models", vec![Line::from(body(said))])?;
 	// What the model is offered follows on its own: the loop looks at the models as it comes round.
 	Ok(SlashOutcome::Continue)
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn the_list_names_every_model_and_where_it_stands() {
-		let chat = models::by(models::Kind::Chat);
-		let vision = models::by(models::Kind::Vision);
-		let draw = models::by(models::Kind::Draw);
-		let rows = vec![
-			(chat, true, 0),
-			(vision, false, vision.bytes() - 412_000_000),
-			(draw, false, draw.bytes()),
-		];
-		let lines = list_lines(&rows);
-		assert_eq!(lines.len(), 4, "a model a line, and the line of what to do");
-		assert_eq!(
-			lines[0].to_string(),
-			"● LFM2.5-1.2B-Instruct  lfm2.5-1.2b-instruct · 731 MB · answers with no key"
-		);
-		assert_eq!(
-			lines[1].to_string(),
-			"○ LFM2.5-VL-450M  lfm2.5-vl-450m · 412 MB of 902 MB came down · reads pictures"
-		);
-		assert_eq!(
-			lines[2].to_string(),
-			"○ SD-Turbo  sd-turbo · 2.6 GB · draws pictures"
-		);
-		assert_eq!(
-			lines[3].to_string(),
-			"/models install <id> · /models remove <id>"
-		);
-	}
-
-	#[test]
-	fn the_chat_model_stays_while_the_session_runs_on_it() {
-		let chat = models::by(models::Kind::Chat);
-		let vision = models::by(models::Kind::Vision);
-		let refusal = removal_refusal(chat, Provider::Local).expect("the chat model is kept");
-		assert!(refusal.contains("with an API key"), "{refusal}");
-		assert!(removal_refusal(chat, Provider::Compatible).is_none());
-		assert!(removal_refusal(chat, Provider::Anthropic).is_none());
-		assert!(removal_refusal(vision, Provider::Local).is_none());
-	}
-
-	#[test]
-	fn an_unknown_id_lists_the_ids_there_are() {
-		let said = unknown_model("sd2");
-		assert!(said.contains("'sd2'"), "{said}");
-		assert!(said.contains("lfm2.5-1.2b-instruct"), "{said}");
-		assert!(said.contains("lfm2.5-vl-450m"), "{said}");
-		assert!(said.contains("sd-turbo"), "{said}");
-	}
-
-	#[test]
-	fn the_fetch_note_says_what_it_will_bring_and_where_progress_is_read() {
-		let vision = models::by(models::Kind::Vision);
-		let said = fetching_lines(vision)[0].to_string();
-		assert!(said.contains("902 MB"), "{said}");
-		assert!(said.contains("in 7 files"), "{said}");
-		assert!(said.contains("the line over the input box"), "{said}");
-		let chat = models::by(models::Kind::Chat);
-		assert!(
-			fetching_lines(chat)[0].to_string().contains("in 1 file"),
-			"{said}"
-		);
-	}
-
-	#[test]
-	fn the_usage_names_all_three_shapes() {
-		let said = usage();
-		assert!(said.contains("/models"), "{said}");
-		assert!(said.contains("/models install <id>"), "{said}");
-		assert!(said.contains("/models remove <id>"), "{said}");
-	}
-}
+mod tests;

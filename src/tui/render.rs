@@ -2,13 +2,14 @@
 //!
 //! Submodules:
 //! - [`tool_output`]: Structured JSON & plain-text tool result syntax highlighting (`LINE#HASH` anchors).
+//! - [`live`]: the lines each kind of live part shows before it is committed.
 
+mod live;
 mod tool_output;
 
+use live::live_lines;
 pub use tool_output::format_tool_result_lines;
 pub(crate) use tool_output::{compact_json_summary, format_json_value};
-
-use std::time::Duration;
 
 use ratatui::{
 	buffer::{Buffer, Cell},
@@ -20,12 +21,10 @@ use ratatui::{
 
 use super::{
 	scrollback::{RULE, RULE_COLS},
-	state::{LivePart, TurnUiState, format_duration},
-	theme::{
-		ACCENT_WARN, BORDER_DIM, BRAND_CYAN, MarkdownStyles, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM,
-		TEXT_MUTED, THINK_VIOLET, TOOL_GOLD, format_tokens, smooth_progress_bar,
-	},
+	state::{LivePart, TurnUiState},
+	theme::{BORDER_DIM, BRAND_CYAN, MarkdownStyles, THINK_VIOLET, TOOL_GOLD},
 };
+use crate::tui::cards::dim_italic;
 
 /// The first line of `text`, cut to `max_chars` with an ellipsis when it was longer.
 fn first_line(text: &str, max_chars: usize) -> String {
@@ -55,161 +54,8 @@ pub(crate) fn build_live_preview_rows(
 	// The gutter rule takes the first two columns.
 	let width = width.saturating_sub(RULE_COLS);
 
-	let accent = Style::default().fg(BRAND_CYAN).add_modifier(Modifier::BOLD);
-	let dim = Style::default().fg(TEXT_DIM);
-	let muted = Style::default().fg(TEXT_MUTED);
-	let body = Style::default().fg(TEXT_BODY);
-	let thinking = Style::default()
-		.fg(THINK_VIOLET)
-		.add_modifier(Modifier::ITALIC);
-
-	let (lead, detail): (Vec<Line<'static>>, Vec<Line<'static>>) = match &turn.live {
-		LivePart::None => {
-			let records = crate::swarm::delegate::list_subagent_records();
-			let live: Vec<_> = records
-				.iter()
-				.filter(|r| matches!(r.status.as_str(), "running" | "queued"))
-				.collect();
-			if live.is_empty() {
-				// Tool activity and the phase are already on the status line.
-				return Vec::new();
-			}
-			let running = live.iter().filter(|r| r.status == "running").count();
-			let queued = live.len() - running;
-			let head = Line::from(vec![
-				Span::styled("● ", Style::default().fg(TOOL_GOLD)),
-				Span::styled(
-					match (running, queued) {
-						(0, 1) => "1 subagent queued".to_string(),
-						(0, q) => format!("{q} subagents queued"),
-						(1, 0) => "1 subagent running".to_string(),
-						(n, 0) => format!("{n} subagents running"),
-						(n, q) => format!("{n} subagents running · {q} queued"),
-					},
-					body,
-				),
-			]);
-
-			// One line of live telemetry per subagent, then the first line of its prompt.
-			let preview_cap = usize::from(width).saturating_sub(8).clamp(20, 100);
-			let mut rows = Vec::new();
-			for r in live.iter().take(6) {
-				let short_model = r.model.rsplit('/').next().unwrap_or(&r.model);
-				rows.push(Line::from(vec![
-					Span::styled(format!("  #{:<4} ", r.id), dim),
-					Span::styled(format!("{:<10} ", r.role), body),
-					Span::styled(format!("{:<14} ", short_model), muted),
-					Span::styled(
-						r.status.clone(),
-						if r.status == "running" { accent } else { muted },
-					),
-					Span::styled(format!(" · turn {}", r.turns_used.max(1)), dim),
-					Span::styled(
-						format!(
-							" · {}",
-							format_duration(Duration::from_millis(r.elapsed_ms))
-						),
-						dim,
-					),
-					Span::styled(format!(" · {} tok", format_tokens(r.tokens_used)), dim),
-				]));
-				rows.push(Line::from(vec![
-					Span::styled("     ", dim),
-					Span::styled(first_line(&r.prompt, preview_cap), muted),
-				]));
-			}
-			(vec![head], rows)
-		}
-		LivePart::Reasoning { text } => {
-			// Only the last rows of a long think stream; the row cap below trims the rest
-			// once the lines have wrapped.
-			const KEPT_LINES: usize = 12;
-			let clean = sanitize_text(text.trim_matches('\n'));
-			let lines: Vec<&str> = clean.lines().collect();
-			let hidden = lines.len().saturating_sub(KEPT_LINES);
-			let rows = lines[hidden..]
-				.iter()
-				.enumerate()
-				.map(|(idx, l)| {
-					let lead = if idx == 0 && hidden > 0 { "… " } else { "" };
-					Line::from(Span::styled(format!("{lead}{l}"), thinking))
-				})
-				.collect();
-			(Vec::new(), rows)
-		}
-		LivePart::ToolArgs { name, json } => {
-			let label = if name.is_empty() {
-				"tool call"
-			} else {
-				name.as_str()
-			};
-			let preview = match serde_json::from_str::<serde_json::Value>(json) {
-				Ok(args) => compact_json_summary(&args, 220),
-				Err(_) => streaming_json_preview(json, 220),
-			};
-			let mut head = vec![
-				Span::styled("● ", Style::default().fg(TOOL_GOLD)),
-				Span::styled(
-					label.to_string(),
-					Style::default()
-						.fg(TEXT_BRIGHT)
-						.add_modifier(Modifier::BOLD),
-				),
-			];
-			if !preview.is_empty() {
-				head.push(Span::raw("  "));
-				head.push(Span::styled(preview, muted));
-			}
-			(vec![Line::from(head)], Vec::new())
-		}
-		LivePart::Text { markdown } => {
-			if markdown.trim().is_empty() {
-				return Vec::new();
-			}
-			let clean = sanitize_text(markdown.trim_matches('\n'));
-			(Vec::new(), markdown_to_owned_lines(&clean, width))
-		}
-		LivePart::Backoff {
-			label,
-			provider,
-			summary,
-			attempt,
-			max_attempts,
-			remaining,
-			total,
-		} => {
-			let via = provider
-				.as_deref()
-				.map(|p| format!(" · {p}"))
-				.unwrap_or_default();
-			let head = Line::from(vec![
-				Span::styled(
-					format!("▲ retry {attempt}/{max_attempts}"),
-					Style::default()
-						.fg(ACCENT_WARN)
-						.add_modifier(Modifier::BOLD),
-				),
-				Span::styled(format!(" · {label}{via}"), muted),
-			]);
-			let total_s = total.as_secs_f32().max(0.001);
-			let ratio = (1.0 - (remaining.as_secs_f32() / total_s)).clamp(0.0, 1.0);
-			let bar_w = usize::from(width.saturating_sub(44)).clamp(10, 34);
-
-			let mut bar = smooth_progress_bar(bar_w, ratio);
-			bar.push(Span::styled(
-				format!("  {:.1}s left", remaining.as_secs_f32()),
-				muted,
-			));
-			bar.push(Span::styled("   alt+r retry now · esc cancel", dim));
-
-			(
-				vec![head],
-				vec![
-					Line::from(bar),
-					Line::from(Span::styled(sanitize_text(summary), dim)),
-				],
-			)
-		}
+	let Some((lead, detail)) = live_lines(turn, width) else {
+		return Vec::new();
 	};
 
 	let mut out = render_plain_lines_to_rows(&lead, width);
@@ -280,10 +126,9 @@ pub(crate) fn truncate_styled_lines(
 	if lines.len() > max_lines {
 		let omitted = lines.len() - max_lines;
 		lines.truncate(max_lines);
-		lines.push(Line::from(Span::styled(
-			format!("… +{omitted} lines (/v full shows all)"),
-			Style::default().fg(TEXT_DIM).add_modifier(Modifier::ITALIC),
-		)));
+		lines.push(Line::from(dim_italic(format!(
+			"… +{omitted} lines (/v full shows all)"
+		))));
 	}
 	lines
 }
@@ -433,48 +278,4 @@ fn row_has_content(buf: &Buffer, y: u16, width: u16) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use crate::tui::state::ActiveTool;
-	use std::time::Instant;
-
-	#[test]
-	fn live_preview_leaves_tools_and_phases_to_the_status_line() {
-		let mut turn = TurnUiState::new();
-		assert!(build_live_preview_rows(&turn, 80, 10, 0).is_empty());
-		turn.active_tools.push(ActiveTool {
-			id: "call_123".to_string(),
-			name: "patch_lines".to_string(),
-			started_at: Instant::now(),
-		});
-		assert!(build_live_preview_rows(&turn, 80, 10, 0).is_empty());
-	}
-
-	#[test]
-	fn live_preview_streams_text_and_keeps_its_tail_when_short_of_room() {
-		let mut turn = TurnUiState::new();
-		turn.live = LivePart::Text {
-			markdown: "one\n\ntwo\n\nthree".to_string(),
-		};
-		let rows = build_live_preview_rows(&turn, 80, 10, 0);
-		assert!(rows.len() >= 3);
-		assert_eq!(build_live_preview_rows(&turn, 80, 2, 0).len(), 2);
-	}
-
-	#[test]
-	fn table_cells_do_not_print_their_line_break_tags() {
-		let md = "| a | b |\n| --- | --- |\n| tui | one.<br>two.<BR /> three |";
-		let text: Vec<String> = markdown_to_owned_lines(md, 80)
-			.iter()
-			.map(Line::to_string)
-			.collect();
-		assert!(
-			text.iter().any(|l| l.contains("one. two. three")),
-			"{text:?}"
-		);
-		assert!(
-			!text.iter().any(|l| l.to_lowercase().contains("<br")),
-			"{text:?}"
-		);
-	}
-}
+mod tests;

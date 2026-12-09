@@ -157,15 +157,7 @@ async fn compact_show_excludes_detail_and_summary_only_false_restores_it() {
 		id: "t1".into(),
 		title: "Compact task".into(),
 		prompt: "SECRET_PROMPT_BODY".into(),
-		role: None,
-		depends_on: Vec::new(),
-		touch_paths: Vec::new(),
-		acceptance_filter: None,
-		model: None,
-		max_turns: None,
-		contract: None,
-		autonomy: None,
-		tool_policy: None,
+		..Default::default()
 	};
 	let convoy = create_convoy("Compact detail", "goal", vec![spec]).expect("convoy fixture");
 	let _ = try_update_convoy_task(&convoy.id, "t1", |task| {

@@ -114,21 +114,40 @@ fn try_handle_workbench_command(
 	Ok(true)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) async fn dispatch_command<'a>(
-	raw: &str,
-	agent: &'a Agent,
-	tui: &mut InlineTui,
-	sessions: &mut Vec<session::SessionState>,
-	turns: &mut Vec<SessionTurn<'a>>,
-	current_model: &ModelSpec,
-	provider: Provider,
-	tool_names: &[String],
-	mcp_connected: &[(String, usize)],
-	mcp_stopped: &[String],
-	pending_model_switch: &mut Option<ModelSpec>,
-	pending_mcp: &mut Option<session::McpToggle>,
+/// One raw command and the workbench, session, and agent state it is dispatched against. The
+/// agent and the turns borrowing it outlive the mutable borrows taken here.
+pub(super) struct CommandDispatch<'a, 'b> {
+	pub raw: &'b str,
+	pub agent: &'a Agent,
+	pub tui: &'b mut InlineTui,
+	pub sessions: &'b mut Vec<session::SessionState>,
+	pub turns: &'b mut Vec<SessionTurn<'a>>,
+	pub current_model: &'b ModelSpec,
+	pub provider: Provider,
+	pub tool_names: &'b [String],
+	pub mcp_connected: &'b [(String, usize)],
+	pub mcp_stopped: &'b [String],
+	pub pending_model_switch: &'b mut Option<ModelSpec>,
+	pub pending_mcp: &'b mut Option<session::McpToggle>,
+}
+
+pub(super) async fn dispatch_command<'a, 'b>(
+	command: CommandDispatch<'a, 'b>,
 ) -> Result<session::SessionAction> {
+	let CommandDispatch {
+		raw,
+		agent,
+		tui,
+		sessions,
+		turns,
+		current_model,
+		provider,
+		tool_names,
+		mcp_connected,
+		mcp_stopped,
+		pending_model_switch,
+		pending_mcp,
+	} = command;
 	let active_id = tui.workbench().active_id();
 	tui.set_output_session(active_id);
 	if try_handle_workbench_command(raw, tui, sessions, turns)? {
@@ -147,23 +166,23 @@ pub(super) async fn dispatch_command<'a>(
 		let state = &mut sessions[index];
 		with_session_scope(
 			state.scope.clone(),
-			session::handle_command_input(
+			session::handle_command_input(session::CommandInput {
 				raw,
 				agent,
-				tui,
-				&mut state.messages,
-				&mut state.verbosity,
+				tui: &mut *tui,
+				messages: &mut state.messages,
+				verbosity: &mut state.verbosity,
 				current_model,
 				provider,
 				tool_names,
 				mcp_connected,
 				mcp_stopped,
-				&mut state.composer,
-				&mut state.queued_prompts,
-				pending_model_switch,
+				composer: &mut state.composer,
+				queued_prompts: &mut state.queued_prompts,
+				pending_model_switch: &mut *pending_model_switch,
 				other_turns_active,
-				&mut active_turn,
-			),
+				active_turn: &mut active_turn,
+			}),
 		)
 		.await
 	} else {

@@ -11,12 +11,9 @@ use crate::{
 };
 
 /// Focused Standard-mode ceiling before applying the model-specific intersection.
-const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
-	"read_directory",
-	"read_file",
-	"file_outline",
-	"code_context",
-	"grep",
+const ROOT_STANDARD_TOOL_NAMES: &[&str] = pack![
+	FILESYSTEM,
+	CODE_READ,
 	"inspect_crate",
 	"write_file",
 	"patch_lines",
@@ -29,8 +26,7 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"cargo_verify",
 	"workspace_diff",
 	"commit_host_patch",
-	"web_fetch",
-	"docs_search",
+	WEB,
 	"csv_profile",
 	"dns_lookup",
 	"tls_cert",
@@ -38,8 +34,7 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = &[
 	"skill",
 	"recall",
 	"remember",
-	"source_search",
-	"source_open",
+	SOURCES,
 	"ach",
 	"decide",
 	"watch",
@@ -64,9 +59,8 @@ pub(crate) const GIT_REQUIRED_TOOL_NAMES: &[&str] =
 	&["delegate_task", "swarm_orchestrate", "commit_host_patch"];
 
 /// Exact native allowlist enforced on every completion turn when `OrchestratorMode::Mayor` is active.
-pub(crate) const MAYOR_NATIVE_TOOL_NAMES: &[&str] = &[
-	"read_directory",
-	"read_file",
+pub(crate) const MAYOR_NATIVE_TOOL_NAMES: &[&str] = pack![
+	FILESYSTEM,
 	"file_outline",
 	"grep",
 	"find_symbol",
@@ -77,8 +71,7 @@ pub(crate) const MAYOR_NATIVE_TOOL_NAMES: &[&str] = &[
 	"delegate_task",
 	"swarm_orchestrate",
 	"escalate_blocker",
-	"web_fetch",
-	"docs_search",
+	WEB,
 	"csv_profile",
 	"dns_lookup",
 	"tls_cert",
@@ -226,89 +219,4 @@ pub(crate) fn root_tools(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	/// The analysis tools the registry mounts at the root are root tools: `/ach` tells the user
-	/// to ask for the `ach` tool, the docs tell a run of the model's own to weigh a decision
-	/// with `decide`, and `watch` keeps a source read again on its own. They ride the ceilings
-	/// that hold them: the presets and every Custom model see all three, the smallest ceiling
-	/// stays as it was designed, and the Mayor list keeps its own.
-	#[test]
-	fn the_standard_root_list_offers_ach_decide_and_watch_to_the_ceilings_that_hold_them() {
-		let swarm = SwarmConfig::default();
-		let models = [
-			ModelSpec::Kimi,
-			ModelSpec::Glm,
-			ModelSpec::Custom("probe".to_string()),
-		];
-		for model in &models {
-			let tools = root_tools(OrchestratorMode::Standard, &swarm, &[], model, true, true);
-			for name in ["ach", "decide", "watch"] {
-				assert!(
-					tools.iter().any(|tool| tool == name),
-					"{model:?} is not offered {name}"
-				);
-			}
-		}
-		let cheap = root_tools(
-			OrchestratorMode::Standard,
-			&swarm,
-			&[],
-			&ModelSpec::Cheap,
-			true,
-			true,
-		);
-		for name in ["ach", "decide", "watch"] {
-			assert!(!cheap.iter().any(|tool| tool == name), "cheap got {name}");
-		}
-		for name in ["ach", "decide", "watch"] {
-			assert!(
-				!MAYOR_NATIVE_TOOL_NAMES.contains(&name),
-				"the Mayor list took {name}"
-			);
-		}
-	}
-
-	/// A tool is offered where the root's list and the model's ceiling both hold it. The model on
-	/// this machine reaches no pack, so every tool its ceiling names is on the root's list:
-	/// `image_read` sat mounted and in the ceilings without being offered.
-	#[test]
-	fn every_tool_the_model_on_this_machine_may_be_offered_is_on_the_root_list() {
-		for name in profiles::LOCAL_SEEING {
-			assert!(
-				ROOT_STANDARD_TOOL_NAMES.contains(name),
-				"{name} is in a ceiling and not on the root's list, so it is never offered"
-			);
-		}
-		// The presets are offered it, and the smallest ceiling is not.
-		for model in [ModelSpec::Kimi, ModelSpec::Glm] {
-			let tools = root_tools(
-				OrchestratorMode::Standard,
-				&SwarmConfig::default(),
-				&[],
-				&model,
-				true,
-				true,
-			);
-			assert!(
-				tools.iter().any(|tool| tool == "image_read"),
-				"{model:?} is not offered image_read"
-			);
-		}
-		for model in [ModelSpec::Cheap, ModelSpec::Hy4] {
-			let tools = root_tools(
-				OrchestratorMode::Standard,
-				&SwarmConfig::default(),
-				&[],
-				&model,
-				true,
-				true,
-			);
-			assert!(
-				!tools.iter().any(|tool| tool == "image_read"),
-				"{model:?} is offered image_read"
-			);
-		}
-	}
-}
+mod tests;

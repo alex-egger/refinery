@@ -1,18 +1,16 @@
 //! `/dossier export`: the dossier, or one entity's neighbourhood, written out as
 //! Markdown with a Mermaid graph, every row citing its kept source.
 
-use ratatui::{
-	style::Style,
-	text::{Line, Span},
-};
+use ratatui::text::Line;
 
 use super::help;
 
+use crate::tui::cards::muted;
 use crate::{
 	AnyError, Result,
 	memory::{Neighbour, RelationLine, counted, resolve_entity},
 	tools::workspace::resolve_workspace_path,
-	tui::{InlineTui, theme::TEXT_MUTED},
+	tui::InlineTui,
 };
 
 /// `/dossier export <file>.md [<name>]`.
@@ -83,15 +81,12 @@ pub(super) async fn export(
 	tui.commit_system_note(
 		&format!("dossier export · {file}"),
 		vec![
-			Line::from(Span::styled(
-				format!(
+			Line::from(muted(format!(
 					"{} written · {} · {} · the citations are the stored sources, checkable with /sources check",
 					path.display(),
 					counted(entities.len() as i64, "entity"),
 					counted(relations.len() as i64, "relation"),
-				),
-				Style::default().fg(TEXT_MUTED),
-			)),
+				))),
 			help(
 				"every entity and every relation in the file cites its source; a missing link means none was kept",
 			),

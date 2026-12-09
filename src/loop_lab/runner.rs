@@ -1,4 +1,8 @@
 //! Agent-backed trial runner. The parent independently verifies fixture, scope, and acceptance.
+//!
+//! Submodules:
+//! - [`worker`]: running the agent for one trial, and keeping its logs.
+//! - [`verdict`]: judging one trial: its failure reasons, and whether it is verified.
 
 use std::{
 	fs,
@@ -21,6 +25,9 @@ use super::{
 	},
 	process::{MAX_LOG_BYTES, ProcessRequest, args, run_process},
 };
+
+mod verdict;
+mod worker;
 
 const EXECUTOR: &str = "agent_subprocess_v1";
 
@@ -206,7 +213,6 @@ fn trial_prompt(case: &LabCase, candidate: &CandidateConfig) -> String {
 	prompt
 }
 
-#[allow(clippy::too_many_arguments)]
 fn execute_trial_at(
 	suite_root: &Path,
 	suite: &LabSuite,
@@ -225,6 +231,7 @@ fn execute_trial_at(
 	let prepared = prepare_fixture(suite_root, &case.template, &repo)?;
 	let command = acceptance_command(case);
 	let timeout = Duration::from_secs(suite.timeout_secs);
+
 	let initial = run_acceptance(&repo, case, timeout)?;
 	let (initial_log, _) =
 		save_command_logs(trial_dir, &trial_id, "acceptance-initial", &initial)?;
@@ -240,35 +247,14 @@ fn execute_trial_at(
 		max_cost_usd: candidate.max_cost_usd,
 		allowed_paths: case.allowed_paths.clone(),
 	};
-	let agent_execution = if should_run_agent {
-		match executor.execute(&request, &repo, timeout) {
-			Ok(execution) => Some(execution),
-			Err(error) => Some(AgentExecution {
-				telemetry: failed_telemetry(&request, error),
-				stdout: String::new(),
-				stderr: String::new(),
-				exit_code: None,
-				timed_out: false,
-				logs_truncated: false,
-			}),
-		}
-	} else {
-		None
-	};
+	let agent_execution = worker::run(&request, &repo, timeout, should_run_agent, executor);
 	let mut agent_stdout_log = String::new();
 	let mut agent_stderr_log = String::new();
 	if let Some(execution) = &agent_execution {
-		agent_stdout_log = format!("{trial_id}/artifacts/{trial_id}.agent.stdout.log");
-		agent_stderr_log = format!("{trial_id}/artifacts/{trial_id}.agent.stderr.log");
-		write_atomic(
-			&trial_dir.join(format!("artifacts/{trial_id}.agent.stdout.log")),
-			execution.stdout.as_bytes(),
-		)?;
-		write_atomic(
-			&trial_dir.join(format!("artifacts/{trial_id}.agent.stderr.log")),
-			execution.stderr.as_bytes(),
-		)?;
+		(agent_stdout_log, agent_stderr_log) =
+			worker::save_logs(trial_dir, &trial_id, execution)?;
 	}
+
 	let final_acceptance = run_acceptance(&repo, case, timeout)?;
 	let (final_log, _) =
 		save_command_logs(trial_dir, &trial_id, "acceptance-final", &final_acceptance)?;
@@ -279,84 +265,15 @@ fn execute_trial_at(
 		observed.patch.as_bytes(),
 	)?;
 
-	let mut failure_reasons = Vec::new();
-	if !initial_observed {
-		failure_reasons
-			.push("initial acceptance timed out or did not return an exit code".to_string());
-	} else if initial.passed {
-		failure_reasons.push("invalid fixture: initial acceptance already passed".to_string());
-	}
-	if let Some(execution) = &agent_execution {
-		if execution.timed_out {
-			failure_reasons.push("agent subprocess timed out".to_string());
-		}
-		if execution.exit_code != Some(0) {
-			failure_reasons.push(format!(
-				"agent subprocess exit code: {:?}",
-				execution.exit_code
-			));
-		}
-		if !execution.telemetry.completed() {
-			failure_reasons.push("agent did not report structured completion".to_string());
-		}
-		if let Some(error) = &execution.telemetry.error {
-			failure_reasons.push(format!("agent error: {error}"));
-		}
-		if execution.logs_truncated {
-			failure_reasons.push("agent logs exceeded the bounded artifact limit".to_string());
-		}
-	} else if should_run_agent {
-		failure_reasons.push("agent execution was not observed".to_string());
-	}
-	if !observed.scope_passed {
-		failure_reasons.push(format!(
-			"off-scope changes: {}",
-			observed.off_scope_files.join(", ")
-		));
-	}
-	failure_reasons.extend(observed.unsafe_changes.clone());
-	if should_run_agent && observed.changed_files.is_empty() {
-		failure_reasons.push("agent produced no source changes".to_string());
-	}
-	if final_acceptance.timed_out {
-		failure_reasons.push("final acceptance timed out".to_string());
-	} else if !final_acceptance.passed {
-		failure_reasons.push("final acceptance did not pass".to_string());
-	}
-	if initial.truncated || final_acceptance.truncated {
-		failure_reasons
-			.push("acceptance logs exceeded the bounded artifact limit".to_string());
-	}
+	let verdict = verdict::judge(
+		&initial,
+		&final_acceptance,
+		&observed,
+		agent_execution.as_ref(),
+		initial_observed,
+		should_run_agent,
+	);
 
-	let agent_completed = agent_execution.as_ref().is_some_and(|execution| {
-		execution.exit_code == Some(0)
-			&& !execution.timed_out
-			&& execution.telemetry.completed()
-	});
-	failure_reasons.extend(observed.snapshot_errors.iter().cloned());
-	if observed.patch_truncated {
-		failure_reasons.push("patch artifact was truncated".to_string());
-	}
-	let verified = initial_observed
-		&& !initial.passed
-		&& final_acceptance.passed
-		&& observed.scope_passed
-		&& observed.unsafe_changes.is_empty()
-		&& !observed.changed_files.is_empty()
-		&& observed.snapshot_errors.is_empty()
-		&& !observed.patch_truncated
-		&& agent_completed;
-	let status = if verified {
-		"verified"
-	} else if initial.passed || !initial_observed {
-		"invalid_fixture"
-	} else if !observed.scope_passed {
-		"scope_violation"
-	} else if !agent_completed {
-		"agent_failed"
-	} else {
-		"unverified"
-	};
 	// A skipped worker is still recorded as a completed evaluation: every trial must carry
 	// telemetry so a report cannot omit an unexecuted fixture. The failure reason and the initial
 	// pass flag keep this trial unverifiable.
@@ -372,12 +289,13 @@ fn execute_trial_at(
 				},
 			)
 		});
+
 	Ok(TrialRecord {
 		trial_id,
 		case_id: case.id.clone(),
 		repetition,
-		status: status.to_string(),
-		verified,
+		status: verdict.status.to_string(),
+		verified: verdict.verified,
 		started_unix_ms,
 		duration_ms: started.elapsed().as_millis().min(u64::MAX as u128) as u64,
 		fixture: super::model::FixtureEvidence {
@@ -401,13 +319,12 @@ fn execute_trial_at(
 			final_log,
 		},
 		agent: Some(agent),
-		failure_reasons,
+		failure_reasons: verdict.failure_reasons,
 		agent_stdout_log,
 		agent_stderr_log,
 		command,
 	})
 }
-
 #[derive(Debug)]
 pub(crate) struct LabRunOutput {
 	pub report: LabRunReport,

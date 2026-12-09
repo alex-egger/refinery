@@ -1,6 +1,7 @@
 //! Tests for the ach tool: the scoring arithmetic, the laid-out grid, and the four
 //! actions, each answered straight from a store of its own.
 
+use rig::tool::ToolExecutionError;
 use std::sync::Arc;
 
 use sqlx::SqlitePool;

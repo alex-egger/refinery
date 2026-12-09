@@ -38,9 +38,10 @@ mod processes;
 mod summary;
 mod trust;
 
-use rig::tool::{Tool, ToolContext, ToolExecutionError};
+use refinery_base::tool_impl;
+use rig::tool::ToolExecutionError;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use common::render;
 
@@ -71,37 +72,23 @@ pub struct HostAuditArgs {
 
 pub struct HostAudit;
 
-impl Tool for HostAudit {
-	const NAME: &'static str = "host_audit";
-	type Error = ToolExecutionError;
-	type Args = HostAuditArgs;
-	type Output = String;
-
-	fn description(&self) -> String {
-		"Read this machine for what should not be running, listening or starting on its own: \
-		 what listens and what connects out, the processes and where they run from, what starts \
-		 by itself, the accounts, the kernel and boot state, the logins, the files changed \
-		 lately, the trust anchors and proxy variables, and the distribution's own package \
-		 check. Read-only: it changes nothing, never runs sudo, reaches no network, and never \
-		 prints a secret. It is the machine telling on itself, and no run of it calls a machine \
-		 clean. What it reads goes to the model that called it, so a local model keeps it on \
-		 this machine."
-			.to_string()
-	}
-
-	fn parameters(&self) -> Value {
-		json!({"type":"object","required":["action"],"properties":{
-			"action":{"type":"string","enum":ACTIONS,"description":"listeners, processes, persistence, accounts, boot, logins, changes, trust, packages, or summary for the quick layers' flags"},
-			"days":{"type":"integer","description":"For changes: files changed in the last N days, 1 to 30 (default 3)"}
-		}})
-	}
-
-	async fn call(
-		&self,
-		_ctx: &mut ToolContext,
-		args: Self::Args,
-	) -> Result<String, Self::Error> {
-		host_audit_in(&args, common::now()).await
+tool_impl! {
+	HostAudit {
+		name: "host_audit",
+		args: HostAuditArgs,
+		description: "Read this machine for what should not be running, listening or starting on its own: \
+				 what listens and what connects out, the processes and where they run from, what starts \
+				 by itself, the accounts, the kernel and boot state, the logins, the files changed \
+				 lately, the trust anchors and proxy variables, and the distribution's own package \
+				 check. Read-only: it changes nothing, never runs sudo, reaches no network, and never \
+				 prints a secret. It is the machine telling on itself, and no run of it calls a machine \
+				 clean. What it reads goes to the model that called it, so a local model keeps it on \
+				 this machine.",
+		parameters: json!({"type":"object","required":["action"],"properties":{
+					"action":{"type":"string","enum":ACTIONS,"description":"listeners, processes, persistence, accounts, boot, logins, changes, trust, packages, or summary for the quick layers' flags"},
+					"days":{"type":"integer","description":"For changes: files changed in the last N days, 1 to 30 (default 3)"}
+				}}),
+		call: args => host_audit_in(&args, common::now()).await,
 	}
 }
 
@@ -220,66 +207,4 @@ pub async fn host_audit_in(
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[tokio::test]
-	async fn an_unknown_action_names_the_ones_it_does() {
-		let refused = host_audit_in(
-			&HostAuditArgs {
-				action: "clean".to_string(),
-				days: None,
-			},
-			1_796_522_580,
-		)
-		.await
-		.expect_err("unknown action");
-		assert!(
-			refused.to_string().contains(
-				"action is listeners, processes, persistence, accounts, boot, logins, changes, \
-				 trust, packages or summary, not \"clean\""
-			),
-			"{refused}"
-		);
-	}
-
-	#[test]
-	fn every_platform_names_a_shell_command_for_every_action() {
-		for action in ACTIONS {
-			let said = platform_sentence(action);
-			assert!(
-				said.contains("through the `shell` tool"),
-				"{action}: {said}"
-			);
-		}
-	}
-
-	/// Live smoke, run by hand, twice at most. It reads the machine it runs on: the socket
-	/// tables and the quick layers, both read-only and both written to print no secret. It
-	/// prints the counts and the last lines, not the listing.
-	/// `cargo test --locked --offline --lib -- --ignored host_audit --nocapture`
-	#[tokio::test]
-	#[ignore = "reads the machine it runs on; run by hand, listeners and summary only"]
-	async fn live_host_audit() {
-		let now = common::now();
-		for action in ["listeners", "summary"] {
-			let started = std::time::Instant::now();
-			let said = host_audit_in(
-				&HostAuditArgs {
-					action: action.to_string(),
-					days: None,
-				},
-				now,
-			)
-			.await
-			.unwrap_or_else(|error| format!("(not answered) {error}"));
-			let rows = said.lines().count();
-			let last: Vec<&str> = said.lines().rev().take(3).collect();
-			eprintln!(
-				"--- {action}: {rows} lines in {:?}; last lines:\n{}",
-				started.elapsed(),
-				last.iter().rev().cloned().collect::<Vec<_>>().join("\n")
-			);
-		}
-	}
-}
+mod tests;
