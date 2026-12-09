@@ -6,9 +6,9 @@
 use refinery_base::tool_impl;
 use std::sync::{Arc, Mutex};
 
-use rig::tool::ToolExecutionError;
+use rig::tool::{Tool, ToolExecutionError};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::memory::{Analysis, BrokenAssumption, Indicator, RulingWord};
 use crate::swarm::FINAL_MARKER;

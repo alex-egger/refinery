@@ -49,6 +49,7 @@ pub(crate) use refinery_base::base64;
 pub mod bench;
 pub(crate) mod budget;
 pub(crate) mod catalog;
+pub mod cli;
 pub(crate) mod clipboard;
 pub(crate) mod command_table;
 pub(crate) mod decide;

@@ -20,7 +20,7 @@ use crate::{
 	tui::InlineTui,
 	wargame::{
 		engine::{Ledger, RealRunner, probe_models, spawn_game},
-		scenario::{self, Scenario},
+		scenario::{self, MAX_TURNS, Scenario},
 		tabs,
 	},
 };
@@ -28,7 +28,7 @@ use crate::{
 /// How much of a scenario file outside `wargames/` is read.
 const MAX_SCENARIO_BYTES: u64 = 256 * 1024;
 
-/// `/wargame <scenario>` starts a game in this tab. `/wargame` alone says how.
+/// `/wargame <scenario> [--turns <n>]` starts a game in this tab. `/wargame` alone says how.
 pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
 	let tab = tui.workbench().active_id();
 	if tabs::running_in(tab) {
@@ -37,14 +37,22 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 			 `/game log` shows the moves so far",
 		);
 	}
-	let arg = arg.trim();
-	if arg.is_empty() {
-		return usage(tui);
-	}
-	let (scenario, slug) = match read_scenario(arg) {
+	let (name, turns) = match split_turns(arg.trim()) {
 		Ok(found) => found,
 		Err(sentence) => return tui.commit_error(&sentence),
 	};
+	if name.is_empty() {
+		return usage(tui);
+	}
+	let (mut scenario, slug) = match read_scenario(name) {
+		Ok(found) => found,
+		Err(sentence) => return tui.commit_error(&sentence),
+	};
+	// A turn count asked for on the command line stands in for the scenario's own: the
+	// game, its log and its card all read the one the tab will play.
+	if let Some(turns) = turns {
+		scenario.turns = turns;
+	}
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(reason) => {
@@ -68,9 +76,9 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 	// is the game's own, so the ledger is made first and handed to both.
 	tui.commit_system_note(
 		"wargame",
-		vec![muted(
+		vec![Line::from(muted(
 			"checking that the models call the harness's tool before the first turn…",
-		)],
+		))],
 	)?;
 	let ledger = Ledger::default();
 	if let Err(sentence) =
@@ -166,8 +174,43 @@ fn usage(tui: &mut InlineTui) -> Result<()> {
 				"while it plays: `/game auto` · `/game end` · `/game log` · `/game export \
 				   <file>`",
 			)),
+			Line::from(muted(format!(
+				"`--turns <n>` after the scenario plays n turns instead of its own (1 to {MAX_TURNS})"
+			))),
 		],
 	)
+}
+
+/// A trailing `--turns <n>` or `--turns=<n>`: the turns to play, and the scenario that is
+/// left. A stem that merely ends in the word (`berlin--turns`) is a stem; a flag with nothing
+/// after it, or with something that is not a count, is refused in words.
+fn split_turns(arg: &str) -> std::result::Result<(&str, Option<usize>), String> {
+	let Some((head, tail)) = arg.rsplit_once("--turns") else {
+		return Ok((arg, None));
+	};
+	let tail = tail.trim_start_matches('=').trim();
+	if tail.is_empty() {
+		if head.is_empty() || head.ends_with(char::is_whitespace) {
+			return Err(format!(
+				"`--turns` takes a number of turns, 1 to {MAX_TURNS}"
+			));
+		}
+		return Ok((arg, None));
+	}
+	if !tail.chars().all(|c| c.is_ascii_digit()) {
+		return Err(format!(
+			"`--turns {tail}` is not a whole number of turns, 1 to {MAX_TURNS}"
+		));
+	}
+	let turns: usize = tail
+		.parse()
+		.map_err(|_| format!("`--turns {tail}` is not a whole number of turns"))?;
+	if !(1..=MAX_TURNS).contains(&turns) {
+		return Err(format!(
+			"`--turns {turns}`: a game runs 1 to {MAX_TURNS} turns"
+		));
+	}
+	Ok((head.trim(), Some(turns)))
 }
 
 /// Read the scenario the argument names: a stem under `wargames/`, or a path in the workspace.

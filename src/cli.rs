@@ -1,0 +1,823 @@
+//! `refinery`'s command line.
+//!
+//! With no command, `refinery` opens the terminal UI. `refinery <state>` opens it in a state:
+//! a state is a short list of slash commands the session pre-runs once the UI is up, which is
+//! what `/swarm`, `/wargame`, `/build` and `/design` do when they are typed. Every state takes
+//! the same two utilities — `--model <id>` switches the session's model as it opens, and
+//! `--dry-run` prints what would be pre-run and exits — and the flags of its own.
+//!
+//! The two commands that used to sit where the states now are keep their work under flags:
+//! `refinery swarm --headless '<json>'` (or `refinery headless '<json>'`) is the JSON control
+//! facade for swarms, and `refinery wargame --list|--show|--export` reads the games a run
+//! kept. Every other command keeps the arguments and the parser it had.
+
+use std::{io::Write, process::ExitCode};
+
+use clap::{ArgGroup, Args, CommandFactory, Parser, Subcommand};
+
+use crate::{AgentLoop, wargame::scenario::MAX_TURNS};
+
+/// The command line: what `refinery` is asked to do when it starts.
+#[derive(Debug, Parser)]
+#[command(
+	name = "refinery",
+	version,
+	propagate_version = true,
+	about = "A coding-agent harness: a terminal UI over a streaming agent, with swarms, wargames and a memory file",
+	long_about = "A coding-agent harness: a terminal UI over a streaming agent, with swarms, wargames and a memory file.\n\nWith no command the terminal UI opens. `refinery <state>` opens it in a state — swarm, wargame, build or design — which pre-runs that state's slash commands once the UI is up. Every command takes `--help`, and `refinery help <command>` prints the same page."
+)]
+pub struct Cli {
+	#[command(subcommand)]
+	pub command: Option<Command>,
+}
+
+/// What the command line asks for.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+	/// Open the terminal UI in the swarm state: swarms, convoys and the scheduler.
+	///
+	/// Pre-runs `/swarm`, which shows the swarm configuration. `--start`, `--pause` and
+	/// `--resume` act on one convoy's scheduler as the UI opens, and `--headless` runs the
+	/// JSON control facade instead of opening the UI at all.
+	Swarm(SwarmArgs),
+	/// Open the terminal UI in the wargame state: a game you referee.
+	///
+	/// Pre-runs `/wargame <scenario>`, which checks that every model calls the harness's tool
+	/// before the first turn. `--list`, `--show` and `--export` read the games a run kept
+	/// instead of opening the UI.
+	Wargame(WargameArgs),
+	/// Open the terminal UI in the build state: make the change, then verify it.
+	///
+	/// Pre-runs `/build [goal]`: every prompt the tab sends is answered under the build mode,
+	/// which asks for the change and then the project's own checks. With a goal the first
+	/// turn starts as the UI opens.
+	Build(BuildArgs),
+	/// Open the terminal UI in the design state: a plan, and no edit.
+	///
+	/// Pre-runs `/design [question]`: every prompt the tab sends is answered under the design
+	/// mode, which asks for the steps, the files, the risks and the checks, and for nothing to
+	/// be changed. With a question the first turn starts as the UI opens.
+	Design(DesignArgs),
+	/// The headless JSON control facade for swarms, as `refinery swarm --headless`.
+	///
+	/// Takes one JSON object, or `-` to read one from stdin, and prints one JSON value.
+	#[command(disable_help_flag = true)]
+	Headless(PassThrough),
+	/// The notes, the ledger and the sources in this workspace's memory file.
+	#[command(disable_help_flag = true)]
+	Memory(PassThrough),
+	/// ProofPatch: compile a bounded change contract and gather its evidence.
+	#[command(disable_help_flag = true)]
+	Proofpatch(PassThrough),
+	/// Time the harness's own hot paths against this workspace.
+	#[command(disable_help_flag = true)]
+	Bench(PassThrough),
+	/// Loop Lab: run a suite, or compare two runs.
+	#[command(disable_help_flag = true)]
+	Lab(PassThrough),
+	/// The Loop Lab agent: one request on stdin, one JSON answer on stdout.
+	LabAgent,
+	/// Print a shell completion script for `refinery`.
+	Completions(CompletionArgs),
+}
+
+/// What every state takes.
+#[derive(Debug, Args)]
+pub struct Common {
+	/// Switch the session's model as the UI opens, as `/model <id>` does.
+	#[arg(long, value_name = "MODEL")]
+	pub model: Option<String>,
+	/// Print the slash commands this state would pre-run, and exit without opening the UI.
+	#[arg(long)]
+	pub dry_run: bool,
+}
+
+/// `refinery swarm`: the swarm state, and the JSON control facade under `--headless`.
+#[derive(Debug, Args)]
+#[command(group(ArgGroup::new("swarm-action").multiple(false)))]
+pub struct SwarmArgs {
+	#[command(flatten)]
+	pub common: Common,
+	/// Start a convoy's scheduler as the UI opens.
+	#[arg(long, value_name = "CONVOY_ID", group = "swarm-action")]
+	pub start: Option<String>,
+	/// Pause a convoy's scheduler.
+	#[arg(long, value_name = "CONVOY_ID", group = "swarm-action")]
+	pub pause: Option<String>,
+	/// Resume a paused convoy's scheduler.
+	#[arg(long, value_name = "CONVOY_ID", group = "swarm-action")]
+	pub resume: Option<String>,
+	/// The scheduler's status: for one convoy, or for all of them.
+	#[arg(long, value_name = "CONVOY_ID", num_args = 0..=1, default_missing_value = "", group = "swarm-action")]
+	pub scheduler: Option<String>,
+	/// Set the orchestrator's mode.
+	#[arg(long, value_name = "MODE", value_parser = ["mayor", "standard"], group = "swarm-action")]
+	pub mode: Option<String>,
+	/// Set how deep a swarm may delegate.
+	#[arg(long, value_name = "DEPTH", value_parser = parse_depth, group = "swarm-action")]
+	pub depth: Option<u8>,
+	/// Turn the witness on or off.
+	#[arg(long, value_name = "ON|OFF", value_parser = ["on", "off"], group = "swarm-action")]
+	pub witness: Option<String>,
+	/// Turn automatic worktrees on or off.
+	#[arg(long, value_name = "ON|OFF", value_parser = ["on", "off"], group = "swarm-action")]
+	pub auto_worktree: Option<String>,
+	/// Turn the automatic Refinery on or off.
+	#[arg(long, value_name = "ON|OFF", value_parser = ["on", "off"], group = "swarm-action")]
+	pub auto_refinery: Option<String>,
+	/// Run the headless JSON control facade instead of opening the UI: a JSON object, `-` for
+	/// stdin, or `--help` for its own page.
+	#[arg(
+		long,
+		value_name = "PAYLOAD",
+		num_args = 0..=1,
+		default_missing_value = "",
+		allow_hyphen_values = true,
+		conflicts_with = "dry_run",
+		group = "swarm-action"
+	)]
+	pub headless: Option<String>,
+}
+
+/// `refinery wargame`: the wargame state, and the games a run kept under `--list|--show|--export`.
+#[derive(Debug, Args)]
+#[command(group(ArgGroup::new("wargame-action").multiple(false)))]
+pub struct WargameArgs {
+	#[command(flatten)]
+	pub common: Common,
+	/// The scenario to play: a stem under `wargames/`, or a file in the workspace.
+	#[arg(long, value_name = "SCENARIO", group = "wargame-action")]
+	pub scenario: Option<String>,
+	/// Play this many turns instead of the scenario's own.
+	#[arg(long, value_name = "TURNS", value_parser = parse_turns, requires = "scenario")]
+	pub turns: Option<u32>,
+	/// Hand the table to a white cell as the game starts, as `/game auto` does.
+	#[arg(long, requires = "scenario")]
+	pub auto: bool,
+	/// The games in this workspace's memory file, latest first.
+	#[arg(long, group = "wargame-action")]
+	pub list: bool,
+	/// One game's log, as Markdown.
+	#[arg(long, value_name = "ID|SLUG", group = "wargame-action")]
+	pub show: Option<String>,
+	/// Write one game's log to a file.
+	#[arg(long, num_args = 2, value_names = ["ID|SLUG", "FILE"], group = "wargame-action")]
+	pub export: Option<Vec<String>>,
+}
+
+/// `refinery build`: the build state.
+#[derive(Debug, Args)]
+pub struct BuildArgs {
+	#[command(flatten)]
+	pub common: Common,
+	/// What to build. Without it the tab enters the mode and waits for a prompt.
+	#[arg(value_name = "GOAL")]
+	pub goal: Option<String>,
+	/// Run the workspace's checks as the session opens, as `/verify` does.
+	#[arg(long, conflicts_with = "clippy")]
+	pub verify: bool,
+	/// The same checks with clippy's lints, as `/verify clippy` does.
+	#[arg(long)]
+	pub clippy: bool,
+}
+
+/// `refinery design`: the design state.
+#[derive(Debug, Args)]
+pub struct DesignArgs {
+	#[command(flatten)]
+	pub common: Common,
+	/// What to design. Without it the tab enters the mode and waits for a prompt.
+	#[arg(value_name = "QUESTION")]
+	pub question: Option<String>,
+	/// Weigh the question in the background as well, as `/decide <question>` does.
+	#[arg(long, requires = "question")]
+	pub decide: bool,
+}
+
+/// Everything after a command that keeps the parser it had, passed on unchanged.
+#[derive(Debug, Args)]
+pub struct PassThrough {
+	/// Everything after the command, passed on to it unchanged. `--help` goes with it: each of
+	/// these commands answers it in its own words.
+	#[arg(
+		trailing_var_arg = true,
+		allow_hyphen_values = true,
+		value_name = "ARGS"
+	)]
+	pub args: Vec<String>,
+}
+
+/// `refinery completions <shell>`.
+#[derive(Debug, Args)]
+pub struct CompletionArgs {
+	/// The shell to write a completion script for.
+	#[arg(value_enum)]
+	pub shell: clap_complete::Shell,
+}
+
+/// `--turns`: a whole number of turns, within what a scenario may ask for.
+fn parse_turns(raw: &str) -> Result<u32, String> {
+	let turns: u32 = raw
+		.trim()
+		.parse()
+		.map_err(|_| format!("`{raw}` is not a whole number of turns"))?;
+	if !(1..=MAX_TURNS as u32).contains(&turns) {
+		return Err(format!("a game runs 1 to {MAX_TURNS} turns"));
+	}
+	Ok(turns)
+}
+
+/// `--depth`: how deep a swarm may delegate, the range `/swarm depth` takes.
+fn parse_depth(raw: &str) -> Result<u8, String> {
+	let depth: u8 = raw
+		.trim()
+		.parse()
+		.map_err(|_| format!("`{raw}` is not a whole number"))?;
+	if !(1..=8).contains(&depth) {
+		return Err("a swarm delegates 1 to 8 deep".to_string());
+	}
+	Ok(depth)
+}
+
+impl Common {
+	/// What every state runs before its own command.
+	fn head(&self) -> Vec<String> {
+		self.model
+			.as_ref()
+			.map(|model| vec![format!("/model {model}")])
+			.unwrap_or_default()
+	}
+}
+
+impl SwarmArgs {
+	/// The slash commands this state pre-runs, in order.
+	pub fn pre_run(&self) -> Vec<String> {
+		let mut commands = self.common.head();
+		let action = if let Some(id) = &self.start {
+			format!("/swarm start {id}")
+		} else if let Some(id) = &self.pause {
+			format!("/swarm pause {id}")
+		} else if let Some(id) = &self.resume {
+			format!("/swarm resume {id}")
+		} else if let Some(id) = &self.scheduler {
+			format!("/swarm scheduler {id}").trim_end().to_string()
+		} else if let Some(mode) = &self.mode {
+			format!("/swarm mode {mode}")
+		} else if let Some(depth) = self.depth {
+			format!("/swarm depth {depth}")
+		} else if let Some(setting) = &self.witness {
+			format!("/swarm witness {setting}")
+		} else if let Some(setting) = &self.auto_worktree {
+			format!("/swarm auto-worktree {setting}")
+		} else if let Some(setting) = &self.auto_refinery {
+			format!("/swarm auto-refinery {setting}")
+		} else {
+			"/swarm".to_string()
+		};
+		commands.push(action);
+		commands
+	}
+}
+
+impl WargameArgs {
+	/// The slash commands this state pre-runs, in order.
+	pub fn pre_run(&self) -> Vec<String> {
+		let mut commands = self.common.head();
+		match &self.scenario {
+			// Without a scenario there is nothing to start: `/wargame` alone says what it takes.
+			None => commands.push("/wargame".to_string()),
+			Some(scenario) => {
+				let mut command = format!("/wargame {scenario}");
+				if let Some(turns) = self.turns {
+					command.push_str(&format!(" --turns {turns}"));
+				}
+				commands.push(command);
+				if self.auto {
+					commands.push("/game auto".to_string());
+				}
+			}
+		}
+		commands
+	}
+
+	/// The arguments the games a run kept are read with, when this is not the state.
+	pub fn listing(&self) -> Option<Vec<String>> {
+		if self.list {
+			return Some(vec!["list".to_string()]);
+		}
+		if let Some(game) = &self.show {
+			return Some(vec!["show".to_string(), game.clone()]);
+		}
+		self.export.as_ref().map(|export| {
+			let mut args = vec!["export".to_string()];
+			args.extend(export.iter().cloned());
+			args
+		})
+	}
+}
+
+impl BuildArgs {
+	/// The slash commands this state pre-runs, in order. The checks run before the goal, so
+	/// the first turn starts from what they say about the workspace.
+	pub fn pre_run(&self) -> Vec<String> {
+		let mut commands = self.common.head();
+		if self.verify {
+			commands.push("/verify".to_string());
+		}
+		if self.clippy {
+			commands.push("/verify clippy".to_string());
+		}
+		commands.push(match &self.goal {
+			Some(goal) => format!("/build {goal}"),
+			None => "/build".to_string(),
+		});
+		commands
+	}
+}
+
+impl DesignArgs {
+	/// The slash commands this state pre-runs, in order.
+	pub fn pre_run(&self) -> Vec<String> {
+		let mut commands = self.common.head();
+		commands.push(match &self.question {
+			Some(question) => format!("/design {question}"),
+			None => "/design".to_string(),
+		});
+		if self.decide
+			&& let Some(question) = &self.question
+		{
+			commands.push(format!("/decide {question}"));
+		}
+		commands
+	}
+}
+
+/// Parse the command line and run what it asks for.
+pub fn run() -> ExitCode {
+	match Cli::parse().command {
+		None => open_tui(Vec::new()),
+		Some(command) => command.run(),
+	}
+}
+
+impl Command {
+	fn run(self) -> ExitCode {
+		match self {
+			Self::Swarm(args) => match &args.headless {
+				// An empty payload is handed over as no argument at all, so the facade says what
+				// it wants in its own words.
+				Some(payload) if payload.is_empty() => crate::headless::run_swarm_cli(&[]),
+				Some(payload) => crate::headless::run_swarm_cli(std::slice::from_ref(payload)),
+				None => open_or_print(args.common.dry_run, args.pre_run()),
+			},
+			Self::Wargame(args) => match args.listing() {
+				Some(listing) => crate::run_wargame_cli(&listing),
+				None => open_or_print(args.common.dry_run, args.pre_run()),
+			},
+			Self::Build(args) => open_or_print(args.common.dry_run, args.pre_run()),
+			Self::Design(args) => open_or_print(args.common.dry_run, args.pre_run()),
+			Self::Headless(args) => crate::headless::run_swarm_cli(&args.args),
+			Self::Memory(args) => crate::run_memory_cli(&args.args),
+			Self::Proofpatch(args) => crate::proofpatch::run_proofpatch_cli(&args.args),
+			Self::Bench(args) => ExitCode::from(crate::bench::run_bench_cli(&args.args) as u8),
+			Self::Lab(args) => ExitCode::from(AgentLoop::run_lab_cli(&args.args) as u8),
+			Self::LabAgent => ExitCode::from(AgentLoop::run_lab_agent_cli() as u8),
+			Self::Completions(args) => {
+				match std::io::stdout().write_all(&completion_script(args.shell)) {
+					Ok(()) => ExitCode::SUCCESS,
+					// A pipe that closes early (`refinery completions bash | head`) is how the
+					// script is read, not a failure.
+					Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {
+						ExitCode::SUCCESS
+					}
+					Err(error) => {
+						eprintln!("refinery completions: {error}");
+						ExitCode::FAILURE
+					}
+				}
+			}
+		}
+	}
+}
+
+/// The completion script for `shell`. It is built in memory, so a reader that goes away
+/// cannot fail the write half way through.
+fn completion_script(shell: clap_complete::Shell) -> Vec<u8> {
+	let mut command = Cli::command();
+	let mut script = Vec::new();
+	clap_complete::generate(shell, &mut command, "refinery", &mut script);
+	script
+}
+
+/// Open the terminal UI, pre-running `commands` once it is up.
+fn open_tui(commands: Vec<String>) -> ExitCode {
+	match AgentLoop::run_with(commands) {
+		Ok(()) => ExitCode::SUCCESS,
+		Err(error) => {
+			eprintln!("error: {error}");
+			ExitCode::FAILURE
+		}
+	}
+}
+
+/// `--dry-run` prints what the state would pre-run; anything else opens the UI in it.
+fn open_or_print(dry_run: bool, commands: Vec<String>) -> ExitCode {
+	if !dry_run {
+		return open_tui(commands);
+	}
+	for command in &commands {
+		println!("{command}");
+	}
+	ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// The command a command line parses to.
+	fn parse(args: &[&str]) -> Command {
+		Cli::try_parse_from(args)
+			.expect("a command line that parses")
+			.command
+			.expect("a command")
+	}
+
+	impl Command {
+		fn as_swarm(&self) -> &SwarmArgs {
+			match self {
+				Self::Swarm(args) => args,
+				other => panic!("not the swarm state: {other:?}"),
+			}
+		}
+
+		fn as_wargame(&self) -> &WargameArgs {
+			match self {
+				Self::Wargame(args) => args,
+				other => panic!("not the wargame state: {other:?}"),
+			}
+		}
+
+		fn as_build(&self) -> &BuildArgs {
+			match self {
+				Self::Build(args) => args,
+				other => panic!("not the build state: {other:?}"),
+			}
+		}
+
+		fn as_design(&self) -> &DesignArgs {
+			match self {
+				Self::Design(args) => args,
+				other => panic!("not the design state: {other:?}"),
+			}
+		}
+
+		fn as_pass_through(&self) -> &PassThrough {
+			match self {
+				Self::Headless(args)
+				| Self::Memory(args)
+				| Self::Proofpatch(args)
+				| Self::Bench(args)
+				| Self::Lab(args) => args,
+				other => panic!("not a command that keeps its parser: {other:?}"),
+			}
+		}
+	}
+
+	#[test]
+	fn no_command_opens_the_ui_with_nothing_pre_run() {
+		assert!(Cli::try_parse_from(["refinery"]).unwrap().command.is_none());
+	}
+
+	#[test]
+	fn every_state_pre_runs_its_own_command() {
+		assert_eq!(
+			parse(&["refinery", "swarm"]).as_swarm().pre_run(),
+			["/swarm"]
+		);
+		assert_eq!(
+			parse(&["refinery", "wargame"]).as_wargame().pre_run(),
+			["/wargame"]
+		);
+		assert_eq!(
+			parse(&["refinery", "build"]).as_build().pre_run(),
+			["/build"]
+		);
+		assert_eq!(
+			parse(&["refinery", "design"]).as_design().pre_run(),
+			["/design"]
+		);
+	}
+
+	#[test]
+	fn a_model_is_switched_before_the_state_runs() {
+		assert_eq!(
+			parse(&["refinery", "build", "--model", "kimi", "add clap"])
+				.as_build()
+				.pre_run(),
+			["/model kimi", "/build add clap"]
+		);
+		assert_eq!(
+			parse(&[
+				"refinery",
+				"wargame",
+				"--model",
+				"local",
+				"--scenario",
+				"strait"
+			])
+			.as_wargame()
+			.pre_run(),
+			["/model local", "/wargame strait"]
+		);
+	}
+
+	#[test]
+	fn the_swarm_flags_are_the_swarm_commands() {
+		for (args, expected) in [
+			(
+				vec!["refinery", "swarm", "--start", "convoy-1"],
+				"/swarm start convoy-1",
+			),
+			(
+				vec!["refinery", "swarm", "--pause", "convoy-1"],
+				"/swarm pause convoy-1",
+			),
+			(
+				vec!["refinery", "swarm", "--resume", "convoy-1"],
+				"/swarm resume convoy-1",
+			),
+			(vec!["refinery", "swarm", "--scheduler"], "/swarm scheduler"),
+			(
+				vec!["refinery", "swarm", "--scheduler", "convoy-1"],
+				"/swarm scheduler convoy-1",
+			),
+			(
+				vec!["refinery", "swarm", "--mode", "mayor"],
+				"/swarm mode mayor",
+			),
+			(vec!["refinery", "swarm", "--depth", "3"], "/swarm depth 3"),
+			(
+				vec!["refinery", "swarm", "--witness", "on"],
+				"/swarm witness on",
+			),
+			(
+				vec!["refinery", "swarm", "--auto-worktree", "off"],
+				"/swarm auto-worktree off",
+			),
+			(
+				vec!["refinery", "swarm", "--auto-refinery", "on"],
+				"/swarm auto-refinery on",
+			),
+		] {
+			assert_eq!(parse(&args).as_swarm().pre_run(), [expected], "{args:?}");
+		}
+	}
+
+	#[test]
+	fn two_swarm_actions_at_once_and_a_bad_value_are_refused() {
+		assert!(
+			Cli::try_parse_from(["refinery", "swarm", "--start", "a", "--pause", "b"])
+				.is_err()
+		);
+		assert!(Cli::try_parse_from(["refinery", "swarm", "--mode", "boss"]).is_err());
+		assert!(Cli::try_parse_from(["refinery", "swarm", "--depth", "9"]).is_err());
+		assert!(Cli::try_parse_from(["refinery", "swarm", "--witness", "maybe"]).is_err());
+	}
+
+	#[test]
+	fn a_game_takes_its_scenario_its_turns_and_a_white_cell() {
+		assert_eq!(
+			parse(&[
+				"refinery",
+				"wargame",
+				"--scenario",
+				"strait",
+				"--turns",
+				"3",
+				"--auto"
+			])
+			.as_wargame()
+			.pre_run(),
+			["/wargame strait --turns 3", "/game auto"]
+		);
+		// The turns a scenario may ask for are the turns a flag may ask for.
+		assert!(
+			Cli::try_parse_from([
+				"refinery",
+				"wargame",
+				"--scenario",
+				"strait",
+				"--turns",
+				"0"
+			])
+			.is_err()
+		);
+		assert!(
+			Cli::try_parse_from([
+				"refinery",
+				"wargame",
+				"--scenario",
+				"strait",
+				"--turns",
+				"31"
+			])
+			.is_err()
+		);
+		// Turns and a white cell mean nothing without a game to play.
+		assert!(Cli::try_parse_from(["refinery", "wargame", "--turns", "3"]).is_err());
+		assert!(Cli::try_parse_from(["refinery", "wargame", "--auto"]).is_err());
+	}
+
+	#[test]
+	fn the_games_a_run_kept_are_read_without_the_ui() {
+		assert_eq!(
+			parse(&["refinery", "wargame", "--list"])
+				.as_wargame()
+				.listing(),
+			Some(vec!["list".to_string()])
+		);
+		assert_eq!(
+			parse(&["refinery", "wargame", "--show", "strait"])
+				.as_wargame()
+				.listing(),
+			Some(vec!["show".to_string(), "strait".to_string()])
+		);
+		assert_eq!(
+			parse(&["refinery", "wargame", "--export", "3", "wargames/three.md"])
+				.as_wargame()
+				.listing(),
+			Some(vec![
+				"export".to_string(),
+				"3".to_string(),
+				"wargames/three.md".to_string()
+			])
+		);
+		// A scenario and a listing are two different things.
+		assert!(
+			Cli::try_parse_from(["refinery", "wargame", "--scenario", "strait", "--list"])
+				.is_err()
+		);
+		assert_eq!(
+			parse(&["refinery", "wargame", "--scenario", "strait"])
+				.as_wargame()
+				.listing(),
+			None
+		);
+	}
+
+	#[test]
+	fn the_build_state_checks_the_workspace_before_it_builds() {
+		assert_eq!(
+			parse(&["refinery", "build", "--clippy", "add clap"])
+				.as_build()
+				.pre_run(),
+			["/verify clippy", "/build add clap"]
+		);
+		assert_eq!(
+			parse(&["refinery", "build", "--verify"])
+				.as_build()
+				.pre_run(),
+			["/verify", "/build"]
+		);
+		assert!(Cli::try_parse_from(["refinery", "build", "--verify", "--clippy"]).is_err());
+	}
+
+	#[test]
+	fn the_design_state_can_weigh_its_question_too() {
+		assert_eq!(
+			parse(&["refinery", "design", "build or buy?", "--decide"])
+				.as_design()
+				.pre_run(),
+			["/design build or buy?", "/decide build or buy?"]
+		);
+		// Nothing to weigh without a question.
+		assert!(Cli::try_parse_from(["refinery", "design", "--decide"]).is_err());
+	}
+
+	#[test]
+	fn the_facade_keeps_its_payload_under_a_flag_and_under_its_own_command() {
+		let payload = r#"{"action": "list"}"#;
+		assert_eq!(
+			parse(&["refinery", "swarm", "--headless", payload])
+				.as_swarm()
+				.headless
+				.as_deref(),
+			Some(payload)
+		);
+		// The facade's own help reaches it, rather than clap's.
+		assert_eq!(
+			parse(&["refinery", "swarm", "--headless", "--help"])
+				.as_swarm()
+				.headless
+				.as_deref(),
+			Some("--help")
+		);
+		assert_eq!(
+			parse(&["refinery", "headless", "-"]).as_pass_through().args,
+			["-"]
+		);
+		// Everything after `--headless` is the payload, so a flag there is the facade's to
+		// refuse, in its own words.
+		assert_eq!(
+			parse(&["refinery", "swarm", "--headless", "--dry-run"])
+				.as_swarm()
+				.headless
+				.as_deref(),
+			Some("--dry-run")
+		);
+		// A state that runs something else is not also a dry run.
+		assert!(
+			Cli::try_parse_from(["refinery", "swarm", "--dry-run", "--headless"]).is_err()
+		);
+	}
+
+	#[test]
+	fn the_commands_that_keep_their_parser_keep_their_arguments() {
+		assert_eq!(
+			parse(&["refinery", "memory", "search", "rehearsal"])
+				.as_pass_through()
+				.args,
+			["search", "rehearsal"]
+		);
+		assert_eq!(
+			parse(&["refinery", "bench", "--json"])
+				.as_pass_through()
+				.args,
+			["--json"]
+		);
+		assert_eq!(
+			parse(&["refinery", "lab", "compare", "a.json", "b.json"])
+				.as_pass_through()
+				.args,
+			["compare", "a.json", "b.json"]
+		);
+		assert_eq!(
+			parse(&["refinery", "proofpatch", "--help"])
+				.as_pass_through()
+				.args,
+			["--help"]
+		);
+	}
+
+	#[test]
+	fn a_completion_script_names_the_binary_and_every_state() {
+		let script = String::from_utf8(completion_script(clap_complete::Shell::Bash))
+			.expect("a script of text");
+		assert!(script.contains("refinery"));
+		for state in ["swarm", "wargame", "build", "design"] {
+			assert!(script.contains(state), "{state} is not completed");
+		}
+	}
+
+	#[test]
+	fn an_unknown_command_is_refused_with_what_clap_says() {
+		let error = Cli::try_parse_from(["refinery", "frobnicate"]).unwrap_err();
+		assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
+	}
+
+	#[test]
+	fn every_command_answers_help_and_names_what_it_does() {
+		let mut command = Cli::command();
+		let named: Vec<String> = command
+			.get_subcommands()
+			.map(|sub| sub.get_name().to_string())
+			.collect();
+		for expected in [
+			"swarm",
+			"wargame",
+			"build",
+			"design",
+			"headless",
+			"memory",
+			"proofpatch",
+			"bench",
+			"lab",
+			"lab-agent",
+			"completions",
+		] {
+			assert!(
+				named.iter().any(|name| name == expected),
+				"{expected} is not a command: {named:?}"
+			);
+		}
+		for sub in command.get_subcommands_mut() {
+			assert!(
+				sub.get_about().is_some(),
+				"{} has no help text",
+				sub.get_name()
+			);
+			let help = sub.render_long_help().to_string();
+			assert!(
+				!help.trim().is_empty(),
+				"{} renders no help",
+				sub.get_name()
+			);
+		}
+		// The four states are named on the front page.
+		let front = command.render_long_help().to_string();
+		for state in ["swarm", "wargame", "build", "design"] {
+			assert!(front.contains(state), "{state} is not on the front page");
+		}
+	}
+}

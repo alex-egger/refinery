@@ -5,6 +5,7 @@
 //! read from the same list the parser matches against.
 
 use crate::{
+	agent::mode::Mode,
 	command_table::{self, CommandId},
 	model::ModelSpec,
 };
@@ -17,6 +18,8 @@ pub(in crate::agent) enum SlashOutcome {
 	OffMcp(String),
 	Steer(String),
 	QueueEdit,
+	/// The mode this tab answers in from now on, and the first prompt to answer in it.
+	Mode(Option<Mode>, Option<String>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +56,8 @@ pub(in crate::agent) enum ParsedCommand<'a> {
 	Checkpoint(&'a str),
 	Diff(&'a str),
 	Verify(&'a str),
+	Build(&'a str),
+	Design(&'a str),
 	Steer(&'a str),
 	Tasks(&'a str),
 	Queue(&'a str),
@@ -96,6 +101,8 @@ fn parsed(id: CommandId, arg: &str) -> Option<ParsedCommand<'_>> {
 		CommandId::Checkpoint => ParsedCommand::Checkpoint(arg),
 		CommandId::Diff => ParsedCommand::Diff(arg),
 		CommandId::Verify => ParsedCommand::Verify(arg),
+		CommandId::Build => ParsedCommand::Build(arg),
+		CommandId::Design => ParsedCommand::Design(arg),
 		CommandId::Steer => ParsedCommand::Steer(arg),
 		CommandId::Tasks => ParsedCommand::Tasks(arg),
 		CommandId::Queue => ParsedCommand::Queue(arg),

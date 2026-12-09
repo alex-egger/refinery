@@ -10,7 +10,9 @@ use crate::{
 };
 
 use super::{
-	commands, context, events, session,
+	commands, context, events,
+	mode::Mode,
+	session,
 	turn::ActiveTurn,
 	turns::{
 		SessionTurn, active_session_index, remove_turn_with_own_scope, restore_session_turn,
@@ -60,6 +62,7 @@ pub(super) fn submit_prompt<'a>(
 				queued_prompts: &mut state.queued_prompts,
 				memory: &mut state.memory_preamble,
 				front: false,
+				mode: state.mode,
 			})
 		})
 	} else {
@@ -159,7 +162,8 @@ pub(super) fn start_queued_turns<'a>(
 				tui,
 				next_prompt,
 				format!(
-					"{}{}",
+					"{}{}{}",
+					Mode::preamble(state.mode),
 					state.memory_preamble,
 					shell_preamble(&state.shell_notes)
 				),

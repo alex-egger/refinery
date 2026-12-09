@@ -28,8 +28,10 @@ use crate::{
 
 use super::{
 	AgentLoop, build_with_live_prompt,
+	dispatch::{CommandDispatch, dispatch_command},
 	draw::draw_active_session,
 	poll::{handle_turn_poll, poll_session_turns},
+	session,
 	submit::start_queued_turns,
 	turns::SessionTurn,
 	workbench_sync::sync_tab_metadata,
@@ -97,6 +99,13 @@ impl AgentLoop {
 	/// Launch the Tokio runtime, ask on the first run which models to fetch, animate the live
 	/// subsystem boot screen, and run the interactive TUI.
 	pub fn run() -> Result<()> {
+		Self::run_with(Vec::new())
+	}
+
+	/// The same, with slash commands the session pre-runs once the UI is up: what
+	/// `refinery <state>` opens in. They run in the main tab, in order, and whatever they start
+	/// is polled like any other turn.
+	pub fn run_with(init: Vec<String>) -> Result<()> {
 		let rt = Runtime::new()?;
 		rt.block_on(async {
 			// Validate the configuration before entering raw mode so config errors exit cleanly.
@@ -222,7 +231,7 @@ impl AgentLoop {
 				.ready_in()
 				.unwrap_or_else(|| boot_start.elapsed());
 			agent_loop
-				.run_tui(tui, term_rx, &workspace_name, ready_in)
+				.run_tui(tui, term_rx, &workspace_name, ready_in, init)
 				.await
 		})
 	}
@@ -270,6 +279,7 @@ impl AgentLoop {
 		mut term_rx: mpsc::UnboundedReceiver<Event>,
 		workspace_name: &str,
 		boot_elapsed: Duration,
+		init: Vec<String>,
 	) -> Result<()> {
 		let setup::Setup {
 			swarm_session,
@@ -285,11 +295,43 @@ impl AgentLoop {
 			mut watch_rx,
 			mut game_rx,
 		} = setup::build(&mut self, &mut tui, workspace_name, boot_elapsed)?;
+		let mut init: std::collections::VecDeque<String> = init.into();
 
 		'session: loop {
 			self.apply_pending_rebuilds(&mut tui, &mut state).await?;
 
 			let mut active_turns: Vec<SessionTurn<'_>> = Vec::new();
+
+			// The state this run opened in. Its commands run once, in the main tab, and what
+			// they start is polled like any other turn. A command that asks for a model or an
+			// MCP change stops the list here: the change is applied first, and the commands
+			// after it run under the new one.
+			while let Some(command) = init.pop_front() {
+				if state.pending_model_switch.is_some() || state.pending_mcp.is_some() {
+					init.push_front(command);
+					break;
+				}
+				if dispatch_command(CommandDispatch {
+					raw: &command,
+					agent: &self.agent,
+					tui: &mut tui,
+					sessions: &mut sessions,
+					turns: &mut active_turns,
+					current_model: &self.active_model,
+					provider: self.env.provider,
+					tool_names: &state.tool_names,
+					mcp_connected: &self.registry.mcp_connected,
+					mcp_stopped: &self.registry.mcp_stopped(),
+					pending_model_switch: &mut state.pending_model_switch,
+					pending_mcp: &mut state.pending_mcp,
+				})
+				.await?
+					== session::SessionAction::Quit
+				{
+					break 'session;
+				}
+				state.dirty = true;
+			}
 
 			loop {
 				// A model is global. Stop starting work under the old model and wait for every
