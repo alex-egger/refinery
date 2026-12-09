@@ -22,6 +22,7 @@ mod dispatch;
 mod draw;
 mod event_loop;
 mod events;
+mod mode;
 mod notify;
 mod poll;
 pub(crate) mod prune;

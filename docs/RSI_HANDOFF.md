@@ -62,7 +62,8 @@ src/                          # the application (`refinery`)
 ├── model.rs                  # Model client construction and token/cost accounting
 ├── local.rs                  # The model on this machine
 ├── image/                    # `image_gen` (`generate.rs`) and `image_read` (`read.rs` + `read/`), the local and cloud engines, the pinned fetches
-├── headless.rs + headless/   # Short-lived CLI facade (`refinery swarm`) and split test suite
+├── cli.rs                    # The command line: the states the UI opens in, their flags, completions
+├── headless.rs + headless/   # Short-lived CLI facade (`refinery swarm --headless`) and split test suite
 ├── skills.rs + skills/       # Skills: built-in, user, workspace; the index in the prompt and the `skill` tool
 ├── prompt_invariant.rs       # The guard: a shipped prompt may only name tools its reader can call
 ├── memory_cli.rs             # `refinery memory`: the notes, the ledger, the sources, from a shell
@@ -243,8 +244,8 @@ source of truth for CI.
 
 ## 6. Remaining limitations and backlog
 
-- The harness includes a thin, short-lived headless CLI facade (`refinery swarm '<json>'` /
-  `refinery swarm -`) for offline-safe inspection (`list`, `show`, `health`, `escalations`,
+- The harness includes a thin, short-lived headless CLI facade (`refinery swarm --headless '<json>'` /
+  `refinery swarm --headless -`) for offline-safe inspection (`list`, `show`, `health`, `escalations`,
   `worktrees`, `config`/`scheduler` status, `formulas`, `create`/`formula` with `dispatch: false`).
   Live execution (`dispatch`, `refinery`, supervisor `pause`/`resume`) requires the interactive TUI
   or a long-lived harness host; there is no background daemon or HTTP remote control plane yet.

@@ -25,6 +25,12 @@ rig = { version = "0.47.0", default-features = false, features = ["agent", "deri
 
 regex = "1.13.2"
 
+# The command line: which state the TUI opens in, every flag on it, and the help and shell
+# completions that describe them. `derive` builds the parser from the types in `src/cli.rs`;
+# `wrap_help` wraps help to the terminal's width instead of a fixed eighty columns.
+clap = { version = "4.6.10", features = ["derive", "wrap_help"] }
+clap_complete = "4.6.12"
+
 futures = "0.3.34"
 
 ratatui = "0.30.2"

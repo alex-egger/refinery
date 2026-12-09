@@ -80,7 +80,7 @@ the prompt. It counts both now.
 
 ## Start and memory
 
-`refinery swarm '{"action":"health"}'` from the repo root: the binary starts, reads its convoy
+`refinery swarm --headless '{"action":"health"}'` from the repo root: the binary starts, reads its convoy
 state, prints it, and exits.
 
 | | |

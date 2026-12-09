@@ -171,15 +171,18 @@ the game — `strait #3: <the indicator>` — run on the watch tick like any oth
 the watches a game made is in the line it closes with. A game ended with `/game end` writes the
 log with the moves there are and runs no after-action.
 
-From a shell, `refinery wargame` reads the same file for the workspace it is called from:
+From a shell, `refinery wargame --list|--show|--export` reads the same file for the workspace it
+is called from:
 
 ```bash
-refinery wargame list                  # the games in the file, latest first
-refinery wargame show <id|slug>        # one game's log, as Markdown
-refinery wargame export <id|slug> <file>   # the same log, written to a file
+refinery wargame --list                      # the games in the file, latest first
+refinery wargame --show <id|slug>            # one game's log, as Markdown
+refinery wargame --export <id|slug> <file>   # the same log, written to a file
 ```
 
-The terminal starts the game: `/wargame <scenario>` in a tab, as the next section says.
+The terminal starts the game: `refinery wargame --scenario <scenario>` opens the UI and starts it
+in the first tab, or `/wargame <scenario>` starts one in the tab you are in, as the next section
+says. `--turns <n>` and `--auto` are on both spellings; [docs/CLI.md](CLI.md) has every flag.
 
 ## The `matrix-game` method
 
@@ -211,7 +214,8 @@ for a reason that still stands fails again the same way.
 
 `/wargame <scenario>` starts a game in the tab that asked for it; `<scenario>` is a stem under
 `wargames/` — `strait`, `grid`, `berlin-1961` — or the path of a scenario file in the
-workspace, at most 256 KiB of it. The card it commits names the game, its sides, its turns and
+workspace, at most 256 KiB of it. A trailing `--turns <n>` plays n turns instead of the
+scenario's own, 1 to 30. The card it commits names the game, its sides, its turns and
 its cap — and its token cap, when it has one — and says the two things a person starting a game
 should read: that after each turn it asks you to rule, with the shape of a ruling line, and that
 starting the game is your approval to spend — its sides run until the turns are out or they reach

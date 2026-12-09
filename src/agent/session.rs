@@ -16,6 +16,7 @@ use crate::{
 			CommandCtx, ParsedCommand, SlashOutcome, handle_paste_command,
 			handle_slash_command, parse_slash_command,
 		},
+		mode::Mode,
 		turn::ActiveTurn,
 	},
 	budget::{GLOBAL_BUDGET, SharedBudget},
@@ -40,6 +41,8 @@ pub(super) struct SessionState {
 	pub composer: Composer,
 	pub queued_prompts: VecDeque<String>,
 	pub verbosity: Verbosity,
+	/// The mode this tab answers in, if any: a paragraph in front of every prompt it sends.
+	pub mode: Option<Mode>,
 	/// `$` commands the user ran with nothing asked of the model. They go in front of the next
 	/// prompt, where the model reads them.
 	pub shell_notes: Vec<String>,
@@ -66,6 +69,7 @@ impl SessionState {
 			composer: Composer::default(),
 			queued_prompts: VecDeque::new(),
 			verbosity,
+			mode: None,
 			shell_notes: Vec::new(),
 			memory_preamble: String::new(),
 			session_cost: 0.0,
@@ -238,6 +242,7 @@ pub(super) struct CommandInput<'a, 'b> {
 	pub tui: &'b mut InlineTui,
 	pub messages: &'b mut Vec<Message>,
 	pub verbosity: &'b mut Verbosity,
+	pub mode: &'b mut Option<Mode>,
 	pub current_model: &'b ModelSpec,
 	pub provider: Provider,
 	pub tool_names: &'b [String],
@@ -261,6 +266,7 @@ pub(super) async fn handle_command_input<'a, 'b>(
 		tui,
 		messages,
 		verbosity,
+		mode,
 		current_model,
 		provider,
 		tool_names,
@@ -346,7 +352,34 @@ pub(super) async fn handle_command_input<'a, 'b>(
 					queued_prompts: &mut *queued_prompts,
 					memory: &mut String::new(),
 					front: true,
+					mode: *mode,
 				})?;
+			}
+		}
+		SlashOutcome::Mode(next, goal) => {
+			*mode = next;
+			if let Some(goal) = goal {
+				// A model switch waiting for its turn takes the prompt with it: the goal is
+				// answered under the new model, as the first prompt of the tab would be.
+				if pending_model_switch.is_some() && active_turn.is_none() {
+					queued_prompts.push_front(goal);
+				} else {
+					enqueue_or_start(PromptStart {
+						prompt: goal,
+						agent,
+						tui: &mut *tui,
+						messages: &messages[..],
+						verbosity: *verbosity,
+						shell_notes: &mut Vec::new(),
+						// A goal is sent as it is: no image goes with it.
+						composer: &mut Composer::default(),
+						active_turn: &mut *active_turn,
+						queued_prompts: &mut *queued_prompts,
+						memory: &mut String::new(),
+						front: true,
+						mode: *mode,
+					})?;
+				}
 			}
 		}
 		SlashOutcome::QueueEdit => {
@@ -381,6 +414,7 @@ pub(super) struct PromptStart<'a, 'b> {
 	pub queued_prompts: &'b mut VecDeque<String>,
 	pub memory: &'b mut String,
 	pub front: bool,
+	pub mode: Option<Mode>,
 }
 
 /// Queue a prompt for the next turn, or start it now when no turn is active.
@@ -399,6 +433,7 @@ pub(super) fn enqueue_or_start<'a, 'b>(start: PromptStart<'a, 'b>) -> Result<()>
 		queued_prompts,
 		memory,
 		front,
+		mode,
 	} = start;
 	if active_turn.is_some() {
 		if front {
@@ -407,13 +442,18 @@ pub(super) fn enqueue_or_start<'a, 'b>(start: PromptStart<'a, 'b>) -> Result<()>
 			queued_prompts.push_back(prompt);
 		}
 	} else {
-		// What the model reads before the prompt and the screen never shows: the notes earlier
-		// sessions left for a tab's first prompt, then the `$` runs since the last turn.
+		// What the model reads before the prompt and the screen never shows: the mode this
+		// tab answers in, the notes earlier sessions left for a tab's first prompt, then the
+		// `$` runs since the last turn.
 		let turn = ActiveTurn::start(
 			agent,
 			tui,
 			prompt,
-			format!("{memory}{}", shell_preamble(shell_notes)),
+			format!(
+				"{}{memory}{}",
+				Mode::preamble(mode),
+				shell_preamble(shell_notes)
+			),
 			verbosity,
 			composer.take_attachments(),
 			messages,

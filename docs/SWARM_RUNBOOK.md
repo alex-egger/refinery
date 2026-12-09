@@ -1,7 +1,7 @@
 # Swarm Operator Runbook
 
 This runbook describes the interactive `refinery` harness and its headless JSON
-control CLI (`refinery swarm '<json>'` / `refinery swarm -`). There is no separate swarm
+control CLI (`refinery swarm --headless '<json>'` / `refinery swarm --headless -`). There is no separate swarm
 daemon: operations run through TUI slash commands, the native `swarm_orchestrate` tool, or the thin
 headless CLI facade. The harness mounts **76 native tools** plus connected MCP tools.
 
@@ -162,20 +162,23 @@ Automatic wave dispatch and Refinery progression are event-driven—triggered by
   - All Convoys start with fresh default (`running`) supervisor state in memory.
   - There is **no automatic startup scan**, no daemon, and no automatic wave dispatch or Refinery run on startup.
   - Operators must review state with `/convoy show <id>` and explicitly dispatch or resume ready work via `/convoy dispatch <id>` or `/swarm resume <id>`.
-### Headless JSON Control Facade (`refinery swarm`)
+### Headless JSON Control Facade (`refinery swarm --headless`)
 
 The CLI accepts swarm action JSON either as an argument or from stdin:
 
 ```bash
 # Direct argument
-refinery swarm '{"action": "health"}'
-refinery swarm '{"action": "list"}'
-refinery swarm '{"action": "status"}' # integration + build/source provenance
-refinery swarm '{"action": "show", "convoy_id": "convoy-1"}'
+refinery swarm --headless '{"action": "health"}'
+refinery swarm --headless '{"action": "list"}'
+refinery swarm --headless '{"action": "status"}' # integration + build/source provenance
+refinery swarm --headless '{"action": "show", "convoy_id": "convoy-1"}'
 
 # Stdin payload
-cat request.json | refinery swarm -
+cat request.json | refinery swarm --headless -
 ```
+
+`refinery headless` is the same command under its own name; `refinery swarm` without
+`--headless` opens the terminal UI in the swarm state ([docs/CLI.md](CLI.md)).
 
 **Short-lived process limits:**
 - **Allowed actions (offline / process-local status):** `list`, `show`, `status`, `health`, `escalations`, `worktrees`, `config`/`scheduler` (status queries), `formulas`, `create` (`dispatch: false`), `formula` (`dispatch: false`).

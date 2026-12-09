@@ -94,6 +94,14 @@ that answers up front.
 
 ![The startup splash](../assets/splash.png)
 
+### Opening in a state
+
+`refinery <state>` opens the UI in a state — `swarm`, `wargame`, `build` or `design` — which
+pre-runs that state's slash commands in the main tab once the UI is up: `/swarm`, `/wargame
+<scenario>`, `/build [goal]` or `/design [question]`. `--model <id>` switches the session's model
+first, `--dry-run` prints what would be pre-run and exits, and each state has flags of its own
+(`refinery wargame --scenario strait --turns 3 --auto`). [docs/CLI.md](CLI.md) has every flag.
+
 ## Concurrent tabs (Workbench)
 
 Independent interactive sessions run concurrently in one harness. Each tab owns its
@@ -277,11 +285,12 @@ show.
 | `/redteam <file \| text>` | — | A red team of a file of the workspace or of the text as given: four stances argue in the background, the report lands as a card with its path and its five highest-ranked claims ([docs/ANALYSIS.md](ANALYSIS.md)) |
 | `/decide <question>` | — | A decision run in the background: a draft leaf, then a challenge and a score, the totals shown and `decisions/<slug>.md` written ([docs/ANALYSIS.md](ANALYSIS.md)) |
 | `/audit [layer…] [question]` | — | The host audit, as a background job on the `blue_team` specialist; the report lands in `audits/<date>-<hostname>.md` ([docs/HOST_AUDIT.md](HOST_AUDIT.md)) |
-| `/wargame <scenario>` | — | Start a game in this tab, and you rule it; `<scenario>` is a stem under `wargames/` or a scenario file's path ([docs/WARGAMES.md](WARGAMES.md)) |
+| `/wargame <scenario> [--turns <n>]` | — | Start a game in this tab, and you rule it; `<scenario>` is a stem under `wargames/` or a scenario file's path, and `--turns <n>` plays n turns instead of the scenario's own ([docs/WARGAMES.md](WARGAMES.md)) |
 | `/game auto` · `/game end` · `/game log` · `/game export <file>` | — | Hand the tables to a white-cell leaf, end the game where it stands, show the moves so far, write the ended log to a workspace path ([docs/WARGAMES.md](WARGAMES.md)) |
 | `/budget` (`/b`, `/limits`) | — | What this session may spend: the turn and session caps, and the spend against them |
 | `/queue` | — | The prompts queued behind a streaming turn |
 | `/verify [clippy] [filter]` | — | Run `cargo verify` (fmt + check + test) over the workspace now |
+| `/build [<goal>\|off]` · `/design [<question>\|off]` | `:build`, `:design` | The mode this tab answers in: build makes the change and verifies it, design plans and changes nothing; `off` leaves the mode |
 | `/usage` | — | What this run's model calls took, how each agent's tool calls ended, and what was refused |
 | `/q` (`/quit`, `/exit`) | `:q`, `ZQ` | Exit the harness and print session token/cost summary |
 

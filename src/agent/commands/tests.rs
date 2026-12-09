@@ -305,6 +305,20 @@ mod parsing_tests {
 			parse_slash_command("/steer prioritize tests"),
 			ParsedCommand::Steer("prioritize tests")
 		);
+		assert_eq!(parse_slash_command("/build"), ParsedCommand::Build(""));
+		assert_eq!(
+			parse_slash_command("/build add clap"),
+			ParsedCommand::Build("add clap")
+		);
+		assert_eq!(
+			parse_slash_command("/build off"),
+			ParsedCommand::Build("off")
+		);
+		assert_eq!(parse_slash_command("/design"), ParsedCommand::Design(""));
+		assert_eq!(
+			parse_slash_command("/design how should the ledger be keyed?"),
+			ParsedCommand::Design("how should the ledger be keyed?")
+		);
 		assert_eq!(parse_slash_command("/tasks"), ParsedCommand::Tasks(""));
 		assert_eq!(parse_slash_command("/sources"), ParsedCommand::Sources(""));
 		assert_eq!(

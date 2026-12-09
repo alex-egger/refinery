@@ -6,10 +6,10 @@ use super::*;
 fn the_started_card_says_what_the_game_is_and_what_it_may_cost() {
 	let scenario = scenario::parse(
 		"title = \"The Test Strait\"\nturns = 2\nsituation = \"A strait.\"\n\
-			 [sides.blue]\nname = \"Bluefleet\"\nobjective = \"Move it.\"\ncan = \"Ships.\"\n\
-			 cannot = \"No strikes.\"\nprivate = \"Yours.\"\n\
-			 [sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\ncan = \"Guns.\"\n\
-			 cannot = \"No mines.\"\nprivate = \"Red's.\"\n",
+		 [sides.blue]\nname = \"Bluefleet\"\nobjective = \"Move it.\"\ncan = \"Ships.\"\n\
+		 cannot = \"No strikes.\"\nprivate = \"Yours.\"\n\
+		 [sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\ncan = \"Guns.\"\n\
+		 cannot = \"No mines.\"\nprivate = \"Red's.\"\n",
 	)
 	.expect("a valid scenario");
 	let lines: Vec<String> = started_note(&scenario, 0.5, None)
@@ -58,4 +58,24 @@ fn a_stem_reads_its_file_and_a_path_reads_itself() {
 		error.contains("not a scenario this workspace holds"),
 		"{error}"
 	);
+}
+
+/// A turn count asked for after the scenario is read, and the scenario is what is left.
+#[test]
+fn a_trailing_turns_flag_is_read_and_the_scenario_is_left() {
+	assert_eq!(split_turns("strait"), Ok(("strait", None)));
+	assert_eq!(split_turns("strait --turns 3"), Ok(("strait", Some(3))));
+	assert_eq!(split_turns("strait --turns=3"), Ok(("strait", Some(3))));
+	assert_eq!(
+		split_turns("scenarios/my game.toml --turns 12"),
+		Ok(("scenarios/my game.toml", Some(12)))
+	);
+	assert_eq!(split_turns("--turns 3"), Ok(("", Some(3))));
+	// A stem that merely ends in the word is a stem.
+	assert_eq!(split_turns("berlin--turns"), Ok(("berlin--turns", None)));
+	let refused = split_turns("strait --turns 0").expect_err("no turns is no game");
+	assert!(refused.contains("1 to 30"), "{refused}");
+	assert!(split_turns("strait --turns 31").is_err());
+	assert!(split_turns("strait --turns many").is_err());
+	assert!(split_turns("strait --turns").is_err());
 }

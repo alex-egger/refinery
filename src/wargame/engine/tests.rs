@@ -192,6 +192,50 @@ fn script_two_turns() -> BTreeMap<String, Vec<Option<&'static str>>> {
 	])
 }
 
+/// How many turns of moves the gate's long table holds: what a side reads at turn 21 of a
+/// thirty-turn game, three sides a turn.
+const LONG_TABLE_TURNS: usize = 20;
+
+/// The scenario the gate's long sample plays: three sides and thirty turns, the side under the
+/// gate first. It is the shape of a long game, so the prompt the gate hands is the one a side
+/// reads late in one.
+fn long_scenario() -> Scenario {
+	crate::wargame::scenario::parse(
+		"title = \"The Gate Strait\"\nturns = 30\nsituation = \"A strait and a convoy.\"\n\
+		 [sides.blue]\nname = \"Bluefleet\"\nobjective = \"Bring it through.\"\n\
+		 can = \"Ships.\"\ncannot = \"No strikes.\"\nprivate = \"Your relief crew is short.\"\n\
+		 [sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\n\
+		 can = \"Ships.\"\ncannot = \"No mines.\"\nprivate = \"Red's own.\"\n\
+		 [sides.green]\nname = \"Greenmark\"\nobjective = \"Keep the peace.\"\n\
+		 can = \"Ships.\"\ncannot = \"No force.\"\nprivate = \"Green's own.\"\n",
+	)
+	.expect("a scenario")
+}
+
+/// A table as long as a long game's: `turns` turns of three sides, every move ruled. The gate
+/// hands it to a side's leaf, because a model that calls the tool on turn 1 may stop calling it
+/// once the table in front of it is long.
+fn a_long_table(turns: usize) -> String {
+	let sides = ["blue", "red", "green"];
+	let mut moves = Vec::with_capacity(turns * sides.len());
+	for turn in 1..=turns {
+		for (index, side) in sides.iter().enumerate() {
+			let id = (turn as i64 - 1) * sides.len() as i64 + index as i64 + 1;
+			moves.push(StoredMove {
+				id,
+				turn: turn as i64,
+				side_id: (*side).to_string(),
+				intent: format!("Turn {turn}: {side} presses the narrows."),
+				argument: format!("The givens of turn {turn} leave {side} the initiative."),
+				action: format!("A film of the next hour shows {side}'s ships closing."),
+				outcome: ["ok", "part", "fail"][(id % 3) as usize].to_string(),
+				ruling: format!("ruled on the givens of turn {turn}"),
+			});
+		}
+	}
+	moves_table(&moves)
+}
+
 mod machine;
 mod ruling;
 mod store;

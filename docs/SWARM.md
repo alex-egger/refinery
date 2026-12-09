@@ -50,21 +50,26 @@ refinery lab compare baseline.json candidate.json --max-cost-increase-percent 10
 Comparisons bind suite, fixture, and executor identity, fail on verified-rate regressions or scope violations, and fail closed when an enforced cost comparison lacks provider-reported cost. See [docs/LOOP_LAB.md](LOOP_LAB.md) for artifacts, evidence semantics, safety boundaries, and current limitations.
 
 
-## Headless JSON Control Facade (`refinery swarm`)
+## Headless JSON Control Facade (`refinery swarm --headless`)
 
 For automation, CI, and external scripting, `refinery` provides a thin, short-lived headless JSON control facade:
 
 ```bash
 # Direct JSON argument
-refinery swarm '{"action": "list"}'
-refinery swarm '{"action": "health"}'
-refinery swarm '{"action": "show", "convoy_id": "convoy-1"}'
-refinery swarm '{"action": "status"}'   # includes build/source provenance
+refinery swarm --headless '{"action": "list"}'
+refinery swarm --headless '{"action": "health"}'
+refinery swarm --headless '{"action": "show", "convoy_id": "convoy-1"}'
+refinery swarm --headless '{"action": "status"}'   # includes build/source provenance
 
 # Read JSON payload from stdin
-cat request.json | refinery swarm -
-echo '{"action": "formulas"}' | refinery swarm -
+cat request.json | refinery swarm --headless -
+echo '{"action": "formulas"}' | refinery swarm --headless -
 ```
+
+`refinery headless` is the same command under its own name, and everything after `--headless` is
+the payload, so `refinery swarm --headless --help` prints the facade's own page. `refinery swarm`
+without `--headless` opens the terminal UI in the swarm state instead
+([docs/CLI.md](CLI.md)).
 
 ### Output Contract
 - **stdout**: Contains exactly one machine-readable JSON value (success payload or structured error) and zero chatter.

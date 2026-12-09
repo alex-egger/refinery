@@ -190,7 +190,7 @@ The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge'
 Measured on one laptop: AMD Ryzen AI 9 HX 370, 12 cores / 24 threads, Linux, and the CPU alone for
 every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a recorded run.
 
-- **5 ms to start, 14 MB of memory.** `refinery swarm health` starts, reads its state and exits
+- **5 ms to start, 14 MB of memory.** `refinery swarm --headless '{"action":"health"}'` starts, reads its state and exits
   in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The release binary is
   59 MB.
 - **The harness stays out of a tool call's way.** Mounting the tool registry took 184 µs in the recorded bench run,
@@ -301,6 +301,7 @@ This is an early project and these are real:
 
 ## Documentation
 
+- [The command line: the states the UI opens in, their flags, and every command](docs/CLI.md)
 - [Architecture and module map](docs/ARCHITECTURE.md)
 - [Native tool suite and the `LINE#HASH` protocol](docs/TOOLS.md)
 - [Research and analysis: the sources, the citations, the lookups, watch, ACH, the dossier, the red team, a decision weighed](docs/ANALYSIS.md)

@@ -27,12 +27,14 @@ fn lab_help_is_available_without_credentials() {
 			.as_str()
 			.is_some_and(|usage| usage.contains("lab run"))
 	}));
-	let help_alias = Command::new(env!("CARGO_BIN_EXE_refinery"))
-		.arg("help")
-		.output()
-		.unwrap();
+	// The front page names the command, and the command's own page is one word away.
+	let help_alias = run(&["help"]);
 	assert!(help_alias.status.success());
-	assert!(String::from_utf8_lossy(&help_alias.stdout).contains("refinery lab --help"));
+	let front = String::from_utf8_lossy(&help_alias.stdout);
+	assert!(front.contains("lab"), "{front}");
+	let lab_page = run(&["help", "lab"]);
+	assert!(lab_page.status.success());
+	assert!(String::from_utf8_lossy(&lab_page.stdout).contains("refinery lab"));
 	assert!(output.stdout.starts_with(b"{"));
 }
 #[test]

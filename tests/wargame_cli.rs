@@ -16,29 +16,52 @@ fn help_is_available_without_credentials_or_a_file() {
 		String::from_utf8_lossy(&output.stderr)
 	);
 	let help = String::from_utf8_lossy(&output.stdout);
-	assert!(help.contains("refinery wargame list"), "{help}");
-	assert!(help.contains("export <id|slug> <file>"), "{help}");
-	assert!(help.contains("show <id|slug>"), "{help}");
+	// The games a run kept are read under flags now, beside the state that starts one.
+	for expected in [
+		"--list",
+		"--show <ID|SLUG>",
+		"--export <ID|SLUG> <FILE>",
+		"--scenario <SCENARIO>",
+		"--turns <TURNS>",
+		"--auto",
+		"--dry-run",
+	] {
+		assert!(
+			help.contains(expected),
+			"{expected} is not in the help: {help}"
+		);
+	}
 
 	// The whole command's help names it too.
 	let top = run(&["--help"]);
 	assert!(top.status.success());
-	assert!(
-		String::from_utf8_lossy(&top.stdout).contains("refinery wargame --help"),
-		"{}",
-		String::from_utf8_lossy(&top.stdout)
-	);
+	let front = String::from_utf8_lossy(&top.stdout);
+	assert!(front.contains("wargame"), "{front}");
 }
 
 #[test]
 fn a_mistyped_command_is_refused_before_any_file_is_opened() {
-	let output = run(&["wargame"]);
-	assert!(!output.status.success());
-	assert!(
-		String::from_utf8_lossy(&output.stderr).contains("refinery wargame"),
-		"{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
+	// A word that is not a flag is refused by the command line, before anything is opened.
 	let output = run(&["wargame", "play"]);
 	assert!(!output.status.success());
+	let error = String::from_utf8_lossy(&output.stderr);
+	assert!(error.contains("unexpected argument 'play'"), "{error}");
+
+	// The state itself opens nothing to say what it would pre-run.
+	let dry = run(&["wargame", "--dry-run"]);
+	assert!(dry.status.success());
+	assert_eq!(String::from_utf8_lossy(&dry.stdout).trim(), "/wargame");
+	let game = run(&[
+		"wargame",
+		"--scenario",
+		"strait",
+		"--turns",
+		"3",
+		"--dry-run",
+	]);
+	assert!(game.status.success());
+	assert_eq!(
+		String::from_utf8_lossy(&game.stdout).trim(),
+		"/wargame strait --turns 3"
+	);
 }

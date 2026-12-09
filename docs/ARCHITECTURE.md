@@ -17,7 +17,7 @@ src/                            # the application (`refinery`): the agent, the t
 ├── agent/
 │   ├── boot.rs                 # Building the loop from the environment: budget, MCP servers, memory, the chat server, the first agent
 │   ├── commands.rs             # Slash/:ex dispatcher (help, status, model, budget, tasks, swarm, …)
-│   ├── commands/               # Command handlers: ach, audit, budget, compaction/, decide, dossier/, game, help, memory, models, parsing, paste, permissions, redteam, skills, sources, status, summary, tasks, wargame, watch
+│   ├── commands/               # Command handlers: ach, audit, budget, compaction/, decide, dossier/, game, help, memory, mode, models, parsing, paste, permissions, redteam, skills, sources, status, summary, tasks, wargame, watch
 │   ├── event_loop.rs           # The session loop's arms: MCP toggles, skill rebuilds, the watch tick
 │   ├── turn.rs + turn/         # Streaming multi-turn state machine with `429` backoff & step recovery (`stream.rs`)
 │   ├── prune.rs + prune/       # Tombstoning/compaction of stale tool output and context budgets (engine, protection, render, stats)
@@ -35,6 +35,7 @@ src/                            # the application (`refinery`): the agent, the t
 │   ├── notify.rs               # Routing a background subagent's notification to the tab that owns it
 │   ├── draw.rs                 # Drawing the active session's frame
 │   ├── workbench_sync.rs       # Keeping the TUI's workbench tabs and the session state in step
+│   ├── mode.rs                 # The mode a tab answers in (`/build`, `/design`): the paragraph in front of every prompt it sends
 │   └── session.rs              # Session token/cost summary, and the scope a briefed run is spawned under
 ├── budget.rs + budget/         # The budgets in action: the enforcement hook, the limits, the notices (the configuration is the base's)
 ├── catalog.rs                  # Which tools exist, and which a session, a model or a role is offered; the one list of the native tools
@@ -45,7 +46,8 @@ src/                            # the application (`refinery`): the agent, the t
 │   └── tool_registry.rs        # The running `ToolRegistry`: its MCP connections, and the workspace status helpers
 ├── clipboard.rs                # An image from the system clipboard, as a part of the next prompt
 ├── decide.rs + decide/         # `/decide`: the draft, challenge and score leaves (`leaves.rs`), the report, the slug; the `decide` tool is `tool.rs` + `tool/`
-├── headless.rs + headless/     # Thin short-lived CLI facade (`refinery swarm`) and its split test suite
+├── cli.rs                      # The command line: the states the UI opens in, their flags, the commands that keep their parsers, completions
+├── headless.rs + headless/     # Thin short-lived CLI facade (`refinery swarm --headless`) and its split test suite
 ├── image/
 │   ├── mod.rs                  # Which engine draws, and the plan
 │   ├── local.rs                # SD-Turbo on this machine, through stable-diffusion.cpp

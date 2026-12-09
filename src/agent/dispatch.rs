@@ -172,6 +172,7 @@ pub(super) async fn dispatch_command<'a, 'b>(
 				tui: &mut *tui,
 				messages: &mut state.messages,
 				verbosity: &mut state.verbosity,
+				mode: &mut state.mode,
 				current_model,
 				provider,
 				tool_names,
