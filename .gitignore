@@ -1,7 +1,6 @@
 # Real credentials/config: never commit. Examples/templates are explicitly allowed below.
 .env
 .env.*
-.env.toml
 config.json
 
 # Safe committed placeholders (kept in git so operators can copy them).
@@ -9,18 +8,17 @@ config.json
 !.env.sample
 !.env.template
 !.env.dist
-!.env.toml.example
-!.env.toml.sample
-!.env.toml.template
 !.env.*.example
 !.env.*.sample
 !.env.*.template
-!config.json.example
-!config.json.sample
 
 # Local build/runtime artifacts. `target/` is deliberately unanchored: the loop-lab
 # fixture crates under benchmarks/ build into their own target/ directories.
 target/
+# That unanchored rule also matches the source module src/redteam/target/, and a
+# directory excluded by a parent rule cannot be re-included from inside it. Naming
+# the directory here keeps new files in it visible to a fresh clone.
+!/src/redteam/target/
 *.log
 .DS_Store
 
