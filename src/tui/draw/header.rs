@@ -40,7 +40,8 @@ pub(super) fn render_header(
 	render_cell_rows(
 		frame,
 		Rect::new(
-			area.x.saturating_add(u16::try_from(tabs.lit_at).unwrap_or(u16::MAX)),
+			area.x
+				.saturating_add(u16::try_from(tabs.lit_at).unwrap_or(u16::MAX)),
 			rule_y,
 			u16::try_from(tabs.lit.len()).unwrap_or(u16::MAX),
 			1,

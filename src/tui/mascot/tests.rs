@@ -267,7 +267,10 @@ fn the_works_are_awake_and_waiting_before_the_first_prompt() {
 	let smoking = (0..MOMENTS)
 		.filter(|index| !aloft(Mood::Ready, moment(*index)).is_empty())
 		.count();
-	assert!(smoking > MOMENTS / 2, "the stack went cold while the works waited");
+	assert!(
+		smoking > MOMENTS / 2,
+		"the stack went cold while the works waited"
+	);
 	for index in 0..MOMENTS {
 		let been = moment(index);
 		assert!(!crates_in_the_yard(&mascot, Mood::Ready, FLAME, been));
@@ -278,7 +281,11 @@ fn the_works_are_awake_and_waiting_before_the_first_prompt() {
 #[test]
 fn the_intro_is_rectangular_and_stands_only_where_it_has_feet() {
 	assert_eq!(INTRO.len(), 2 * (usize::from(INTRO_ROWS) - 1));
-	assert!(INTRO.iter().all(|r| r.chars().count() == usize::from(INTRO_COLS)));
+	assert!(
+		INTRO
+			.iter()
+			.all(|r| r.chars().count() == usize::from(INTRO_COLS))
+	);
 	assert_eq!(INTRO_GROUND.chars().count(), usize::from(INTRO_COLS));
 	let bottom = *INTRO.last().expect("the intro has a bottom row");
 	for (x, foot) in INTRO_GROUND.chars().enumerate() {
@@ -315,7 +322,8 @@ fn the_intro_keeps_its_size_and_leaves_the_sky_above_its_stack() {
 #[test]
 fn the_intro_thins_out_as_it_fades_and_is_gone_at_the_end() {
 	let mascot = Mascot::new();
-	let drawn = |rows: &[Vec<Cell>]| rows.iter().flatten().filter(|c| c.symbol() != " ").count();
+	let drawn =
+		|rows: &[Vec<Cell>]| rows.iter().flatten().filter(|c| c.symbol() != " ").count();
 	let whole = drawn(&mascot.intro_frame(Mood::Ready, 0, 0.0));
 	let part = drawn(&mascot.intro_frame(Mood::Ready, 0, 0.6));
 	assert!(part < whole, "the scene did not thin: {part} of {whole}");
