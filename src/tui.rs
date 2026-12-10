@@ -78,9 +78,18 @@ use crate::Result;
 const DEFAULT_VIEWPORT_HEIGHT: u16 = 27;
 const INSERT_CHUNK_MAX_ROWS: u16 = 8;
 
-/// Rows the window always gives up when idle: the header's seven, the deck's two, two borders,
-/// one text row, and one status row.
-const CHROME_ROWS: u16 = 13;
+/// Rows the window always gives up when idle: the header's rule, the deck's two, two borders,
+/// one text row, and one status row. The header is a row taller when the tabs stand on it.
+const CHROME_ROWS: u16 = 7;
+
+/// The intro scene's place in the session: up and filling the window, fading now that the user
+/// has started to type, or gone for good.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Intro {
+	Up,
+	Fading(Instant),
+	Gone,
+}
 /// One frame of the animation clock: sixty a second. Everything that moves counts frames
 /// rather than seconds, so a rate written in frames keeps its speed only while the frame timer
 /// is set to this.
@@ -103,6 +112,8 @@ pub struct InlineTui {
 	/// would otherwise be ambiguous.
 	last_tool_name: Option<String>,
 	mascot: mascot::Mascot,
+	/// The intro scene, which fills the window until the user starts to type.
+	intro: Intro,
 	/// Context size for the deck, recomputed only when the history changes length.
 	context_tokens: usize,
 	context_seen: Option<usize>,
@@ -158,6 +169,7 @@ impl InlineTui {
 			drawn_session: None,
 			last_tool_name: None,
 			mascot: mascot::Mascot::new(),
+			intro: Intro::Up,
 			context_tokens: 0,
 			context_seen: None,
 			context_limit: None,
@@ -256,7 +268,12 @@ impl InlineTui {
 
 	/// Most rows the transcript window can hold while the input box is idle.
 	fn window_capacity(&self) -> usize {
-		usize::from(self.viewport_height.saturating_sub(CHROME_ROWS).max(1))
+		let tabs = u16::from(self.workbench.tabs().len() > 1);
+		usize::from(
+			self.viewport_height
+				.saturating_sub(CHROME_ROWS + tabs)
+				.max(1),
+		)
 	}
 
 	/// Add transcript rows for the output session. Rows that fit in that session's on-screen

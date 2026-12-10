@@ -1,59 +1,50 @@
-//! The top of the window: the factory at the left, its rule running to the edge,
-//! and the tabs standing on that rule with the active one lit.
+//! The top of the window: the rule the live window begins at, and the tabs standing on it
+//! with the active one lit.
 
-use ratatui::{buffer::Cell, layout::Rect};
+use ratatui::layout::Rect;
 
 use super::render_cell_rows;
 use crate::tui::{chrome::TabLine, mascot, render::render_plain_lines_to_rows};
 
-/// Draw the header when the geometry gives it room. Nothing is drawn on a terminal too small
-/// for any of it.
+/// Draw the header when the geometry gives it room: the rule across the window, and the tabs
+/// standing on the row above it. Nothing is drawn on a terminal too small for any of it.
 pub(super) fn render_header(
 	frame: &mut ratatui::Frame,
 	area: Rect,
 	header_h: u16,
-	sprite: &[Vec<Cell>],
 	tabs: Option<&TabLine>,
 ) {
 	if header_h == 0 {
 		return;
 	}
+	// The rule is the band's last row. The tabs stand on the row above it, which the geometry
+	// only gives when there are tabs to put there.
+	let rule_y = area.y + header_h - 1;
 	render_cell_rows(
 		frame,
-		Rect::new(area.x, area.y, mascot::COLS, mascot::ROWS),
-		sprite,
+		Rect::new(area.x, rule_y, area.width, 1),
+		&[mascot::Mascot::rule(usize::from(area.width))],
 	);
-	let rule = mascot::Mascot::rule(usize::from(area.width - mascot::COLS));
+	let Some(tabs) = tabs.filter(|_| header_h > 1) else {
+		return;
+	};
+	let labels = render_plain_lines_to_rows(std::slice::from_ref(&tabs.labels), area.width)
+		.into_iter()
+		.next()
+		.unwrap_or_default();
+	render_cell_rows(
+		frame,
+		Rect::new(area.x, rule_y - 1, area.width, 1),
+		&[labels],
+	);
 	render_cell_rows(
 		frame,
 		Rect::new(
-			area.x + mascot::COLS,
-			area.y + mascot::ROWS - 1,
-			area.width - mascot::COLS,
+			area.x.saturating_add(u16::try_from(tabs.lit_at).unwrap_or(u16::MAX)),
+			rule_y,
+			u16::try_from(tabs.lit.len()).unwrap_or(u16::MAX),
 			1,
 		),
-		&[rule],
+		std::slice::from_ref(&tabs.lit),
 	);
-	if let Some(tabs) = tabs {
-		let (x, w) = (area.x + mascot::COLS + 1, area.width - mascot::COLS - 1);
-		let labels = render_plain_lines_to_rows(std::slice::from_ref(&tabs.labels), w)
-			.into_iter()
-			.next()
-			.unwrap_or_default();
-		render_cell_rows(
-			frame,
-			Rect::new(x, area.y + mascot::ROWS - 2, w, 1),
-			&[labels],
-		);
-		render_cell_rows(
-			frame,
-			Rect::new(
-				x + u16::try_from(tabs.lit_at).unwrap_or(u16::MAX),
-				area.y + mascot::ROWS - 1,
-				u16::try_from(tabs.lit.len()).unwrap_or(u16::MAX),
-				1,
-			),
-			std::slice::from_ref(&tabs.lit),
-		);
-	}
 }

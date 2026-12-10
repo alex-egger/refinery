@@ -875,7 +875,8 @@ SCENARIOS = {
         "title": "refinery: map the crate, fan out, run a shell check",
         "steps": [
             {"do": "idle"},
-            {"do": "pause", "seconds": 0.4},
+            # Long enough to see the intro scene before the first keystroke fades it out.
+            {"do": "pause", "seconds": 3.5},
             {"do": "type", "text": "Map the crate, starting at @src/li"},
             {"do": "key", "key": "Tab"},
             {"do": "key", "key": "Enter"},
