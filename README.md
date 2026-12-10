@@ -13,7 +13,7 @@ workspace-sandboxed native tools, and git-worktree-native swarms whose work land
 only after passing a verified merge queue. An API key is optional. With none, the model runs on
 your hardware and nothing leaves the machine.
 
-157k lines of Rust across four crates and 1,362 tests. It starts in 5 ms, peaks at 13.2 MiB of
+157k lines of Rust across four crates and 1,366 tests. It starts in 5 ms, peaks at 13.2 MiB of
 memory and ships as a 59 MB binary. Every figure here was measured on one laptop; the method and
 a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
@@ -240,7 +240,7 @@ approval gate's blind spot under a subagent.
   holds the other eight, each beside what it drives (the swarm's own four, the decision tool, the
   two image tools, the skill tool), and the agent, the terminal, the swarms and the command lines.
   Edition 2024, on tokio, 157k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,362 tests, and CI runs the gate on Linux,
+  `ring` and the copy of SQLite that comes with sqlx. 1,366 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
