@@ -27,8 +27,8 @@ use std::{cell::Cell as Clock, time::Instant};
 use ratatui::{buffer::Cell, style::Color};
 
 use super::theme::{
-	ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BORDER_DIM, DRAWER_BORDER, FLAME, TEXT_BODY, TEXT_BRIGHT,
-	TEXT_DIM, TEXT_MUTED, WINDOW,
+	ACCENT_ERR, ACCENT_OK, ACCENT_WARN, BORDER_DIM, DRAWER_BORDER, FLAME, TEXT_BODY,
+	TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, WINDOW,
 };
 
 /// The icon's size in terminal cells. The last row is shared with the rule it stands on.
@@ -243,7 +243,15 @@ impl Mascot {
 		tick: usize,
 		been: f32,
 	) -> (Vec<Vec<Option<Color>>>, Vec<Option<Color>>) {
-		pixels_from(&INTRO, INTRO_GROUND, INTRO_MOUTH, INTRO_FLARE_ROW, mood, tick, been)
+		pixels_from(
+			&INTRO,
+			INTRO_GROUND,
+			INTRO_MOUTH,
+			INTRO_FLARE_ROW,
+			mood,
+			tick,
+			been,
+		)
 	}
 }
 
@@ -291,11 +299,7 @@ fn pixels_from(
 ) -> (Vec<Vec<Option<Color>>>, Vec<Option<Color>>) {
 	let mut plant: Vec<Vec<Option<Color>>> = grid
 		.iter()
-		.map(|row| {
-			row.chars()
-				.map(|key| key_colour(key, mood, been))
-				.collect()
-		})
+		.map(|row| row.chars().map(|key| key_colour(key, mood, been)).collect())
 		.collect();
 	// The feet carry on the course the works stand on, so the base reads as one band.
 	let bottom = plant[plant.len() - 1].clone();
@@ -323,9 +327,9 @@ fn pixels_from(
 			&& let Some(beside) = plant
 				.get_mut(puff.y)
 				.and_then(|row| row.get_mut(puff.x + width))
-			{
-				*beside = Some(mix(colour, BORDER_DIM, 0.45));
-			}
+		{
+			*beside = Some(mix(colour, BORDER_DIM, 0.45));
+		}
 	}
 
 	// An error: the flare burns wide on the rim, and its tongue flickers, a colour every two

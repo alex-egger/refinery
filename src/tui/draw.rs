@@ -121,7 +121,8 @@ impl InlineTui {
 		if fade >= 1.0 {
 			self.intro = Intro::Gone;
 		}
-		let intro = (fade < 1.0).then(|| self.mascot.intro_frame(mascot::Mood::Ready, tick, fade));
+		let intro =
+			(fade < 1.0).then(|| self.mascot.intro_frame(mascot::Mood::Ready, tick, fade));
 		// While the intro is whole it covers everything above the input box, so none of that is
 		// drawn: it would only be painted over.
 		let whole = fade <= 0.0;
@@ -156,8 +157,11 @@ impl InlineTui {
 			);
 			// The tabs stand on the header's rule when there is more than one of them, and the band
 			// is a row taller for their labels.
-			let tab_line =
-				build_tab_line(workbench.tabs(), workbench.active_index(), usize::from(area.width));
+			let tab_line = build_tab_line(
+				workbench.tabs(),
+				workbench.active_index(),
+				usize::from(area.width),
+			);
 			let geo = workbench_geometry(
 				area,
 				raw_comp_lines.len(),
@@ -182,7 +186,8 @@ impl InlineTui {
 				render_header(frame, area, geo.header_h, tab_line.as_ref());
 
 				// The transcript tail, bottom-aligned so its last row touches the live region.
-				let tail = workbench.transcript_rows(active, area.width, usize::from(geo.tail_h));
+				let tail =
+					workbench.transcript_rows(active, area.width, usize::from(geo.tail_h));
 				let tail_y = geo
 					.tail_h
 					.saturating_sub(u16::try_from(tail.len()).unwrap_or(u16::MAX));
