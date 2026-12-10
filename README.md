@@ -2,10 +2,20 @@
 
 [![CI](https://github.com/alex-egger/refinery/actions/workflows/ci.yml/badge.svg)](https://github.com/alex-egger/refinery/actions/workflows/ci.yml)
 
-A coding-agent harness in Rust, built to run on your own machine first: a Ratatui terminal UI over
-a streaming multi-turn agent, seventy-six workspace-sandboxed native tools, and git-worktree-native
-swarms whose work lands on your branch only after passing a verified merge queue. An API key is
-optional. With none, the model runs on your hardware and nothing leaves the machine.
+refinery is a coding agent I built to run on my own machine. It is Rust, it starts in 5 ms, and
+it holds its own output to checks a program can run rather than a model's say-so: a change
+contract that stops at a branch waiting for my approval, a report's citations verified with no
+model in the loop, and an eval layer that will not call a difference an improvement unless the
+matched pairs say so.
+
+Under that sits a Ratatui terminal UI over a streaming multi-turn agent, seventy-six
+workspace-sandboxed native tools, and git-worktree-native swarms whose work lands on your branch
+only after passing a verified merge queue. An API key is optional. With none, the model runs on
+your hardware and nothing leaves the machine.
+
+157k lines of Rust across four crates and 1,362 tests. It starts in 5 ms, peaks at 13.2 MiB of
+memory and ships as a 59 MB binary. Every figure here was measured on one laptop; the method and
+a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
 
@@ -37,6 +47,33 @@ its prompt grows.
 `cargo run --release --locked -- --help` lists the subcommands: the TUI (default), `swarm` (a JSON
 control facade for scripting), `proofpatch`, `lab`, `bench`, `memory` (the saved notes and the
 ledger, from a shell), and `wargame` (the games that have been played, from a shell).
+
+## What is different here
+
+Most of this category is a loop, a set of tools and a terminal. These are the parts that are not.
+
+**ProofPatch** turns a versioned contract (a goal, allowed paths, a turn limit) into an isolated
+task, then projects durable state into an evidence report saying what landed and what was
+verified. Its default endpoint is a branch waiting for you, and worker prose is never treated as
+verification. [docs/PROOFPATCH.md](docs/PROOFPATCH.md)
+
+**Loop Lab** runs immutable fixtures in throwaway repositories, holds out a test the agent is
+never shown, and compares against a named baseline in an append-only ledger that survives
+`cargo clean`. Two runs of the same configuration are refused outright, because there is no delta
+to attribute. A pass that comes back `inconclusive` means no harm was shown, not that anything
+improved. [docs/LOOP_LAB.md](docs/LOOP_LAB.md)
+
+**A citation check with no model in it.** `/sources check report.md` reads the citations and the
+quotations: every `[S#]` has to be a stored source, every quotation has to be in a source cited
+where it stands. The exit code says whether the report holds.
+
+**A measurement that was wrong, published.** Local swarm concurrency buys about 1.8x on this
+hardware, not 4x. The 4x was prompt-cache reuse across identical prompts. The same document says
+why a core-count heuristic overshoots by three to six times.
+[docs/LOCAL_SWARM_CONCURRENCY.md](docs/LOCAL_SWARM_CONCURRENCY.md)
+
+The gaps are published too. [Known gaps](#known-gaps) lists what this does not do, including the
+approval gate's blind spot under a subagent.
 
 ## Local first
 
@@ -317,7 +354,8 @@ This is an early project and these are real:
 
 Deep dives: [Swarm Operator Runbook](docs/SWARM_RUNBOOK.md) ·
 [One Swarm foundation](docs/ONE_SWARM_FOUNDATION.md) · [ProofPatch](docs/PROOFPATCH.md) ·
-[Loop Lab](docs/LOOP_LAB.md) · [RSI handoff](docs/RSI_HANDOFF.md)
+[Loop Lab](docs/LOOP_LAB.md) · [RSI handoff](docs/RSI_HANDOFF.md) ·
+[Local swarm](docs/LOCAL_SWARM.md) · [Local swarm concurrency](docs/LOCAL_SWARM_CONCURRENCY.md)
 
 ## License
 

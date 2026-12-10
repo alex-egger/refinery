@@ -88,7 +88,6 @@ impl InlineTui {
 
 	pub fn commit_error(&mut self, message: &str) -> Result<()> {
 		let width = self.term_width();
-		self.mascot.startle();
 		let err = Style::default().fg(ACCENT_ERR);
 		let clean = sanitize_text(message);
 		let mut raw = clean.lines().map(str::to_string);
@@ -286,10 +285,9 @@ impl InlineTui {
 			note,
 		} = footer;
 		let width = self.term_width();
-		// A turn that landed on its own terms gets a nod and a border sweep; a warning
-		// (cancelled, no usage metadata) only closes the line.
+		// A turn that landed on its own terms gets a border sweep; a warning (cancelled, no usage
+		// metadata) only closes the line.
 		if note.is_none() {
-			self.mascot.please();
 			self.sweep_at = Some(Instant::now());
 		}
 		let dim = Style::default().fg(TEXT_DIM);

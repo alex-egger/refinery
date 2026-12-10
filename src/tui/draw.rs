@@ -6,7 +6,10 @@
 //! - [`live_rows`]: the rows between the transcript and the input box, and which of them win.
 //! - [`composer_box`]: the input box, its border sweep, and the cursor inside it.
 
-use std::{io, time::Duration};
+use std::{
+	io,
+	time::{Duration, Instant},
+};
 
 use crossterm::{cursor::SetCursorStyle, execute};
 use ratatui::{
@@ -20,7 +23,7 @@ use crate::Result;
 
 use super::chrome::{build_status_line, build_tab_line, composer_border_color};
 use super::{
-	BootState, FirstRun, InlineTui, SWEEP, Workbench,
+	BootState, FirstRun, InlineTui, Intro, SWEEP, Workbench,
 	composer::{Composer, VimMode},
 	deck::build_deck_lines,
 	layout::workbench_geometry,
@@ -36,6 +39,9 @@ mod live_rows;
 use composer_box::{ComposerBox, render_composer_box};
 use header::render_header;
 use live_rows::collect_live_rows;
+
+/// How long the intro takes to dim and thin out of the way once the user starts to type.
+const INTRO_FADE: Duration = Duration::from_millis(320);
 
 fn render_cell_rows(frame: &mut ratatui::Frame, area: Rect, rows: &[Vec<Cell>]) -> u16 {
 	let mut rendered = 0u16;
@@ -100,8 +106,25 @@ impl InlineTui {
 
 		let tick = self.tick;
 		let busy = status.turn.is_some();
-		let mood = self.mascot.mood(status.turn);
-		let sprite = self.mascot.frame(mood, tick);
+		// The intro fills the window until the user starts to type, and then it dims and thins
+		// out of the way for good.
+		if self.intro == Intro::Up && (!composer.is_empty() || status.turn.is_some()) {
+			self.intro = Intro::Fading(Instant::now());
+		}
+		let fade = match self.intro {
+			Intro::Up => 0.0,
+			Intro::Fading(since) => {
+				(since.elapsed().as_secs_f32() / INTRO_FADE.as_secs_f32()).clamp(0.0, 1.0)
+			}
+			Intro::Gone => 1.0,
+		};
+		if fade >= 1.0 {
+			self.intro = Intro::Gone;
+		}
+		let intro = (fade < 1.0).then(|| self.mascot.intro_frame(mascot::Mood::Ready, tick, fade));
+		// While the intro is whole it covers everything above the input box, so none of that is
+		// drawn: it would only be painted over.
+		let whole = fade <= 0.0;
 		// The border sweep, as a position along the top border from 0 to 1.
 		let sweep = self
 			.sweep_at
@@ -131,56 +154,77 @@ impl InlineTui {
 				self.context_tokens,
 				self.context_limit,
 			);
+			// The tabs stand on the header's rule when there is more than one of them, and the band
+			// is a row taller for their labels.
+			let tab_line =
+				build_tab_line(workbench.tabs(), workbench.active_index(), usize::from(area.width));
 			let geo = workbench_geometry(
 				area,
 				raw_comp_lines.len(),
 				cur_y,
 				live_rows.len(),
 				deck_lines.len(),
+				tab_line.is_some(),
 			);
+			// On a window too small for the header the tabs have nowhere to stand, so the status
+			// line counts them in their place.
+			let tab_line = tab_line.filter(|_| geo.header_h > 0);
 
 			// Every row below is placed relative to `area.y`: the viewport starts wherever the
 			// cursor was, which is usually near the bottom of the terminal, not at row 0.
-			// 1. Header: the factory on a rule at the top-left of the window, the rule on to the edge,
-			// and the tabs standing on it, the active one on a lit piece of the rule.
-			let tab_line = (geo.header_h > 0)
-				.then(|| {
-					let room = usize::from(area.width - mascot::COLS - 1);
-					build_tab_line(workbench.tabs(), workbench.active_index(), room)
-				})
-				.flatten();
-			render_header(frame, area, geo.header_h, &sprite, tab_line.as_ref());
-
-			// 2. Transcript tail, bottom-aligned so its last row touches the live region.
+			// 1. Header: the rule the live window begins at, and the tabs standing on it, the
+			// active one on a lit piece of the rule.
+			// 1-4. The header, the transcript tail, the live region and the deck, all of which the
+			// intro covers while it is whole.
 			let top = area.y + geo.header_h;
-			let tail = workbench.transcript_rows(active, area.width, usize::from(geo.tail_h));
-			let tail_y = geo
-				.tail_h
-				.saturating_sub(u16::try_from(tail.len()).unwrap_or(u16::MAX));
-			render_cell_rows(
-				frame,
-				Rect::new(area.x, top + tail_y, area.width, geo.tail_h - tail_y),
-				&tail,
-			);
+			let mut y = top + geo.tail_h + geo.live_h + geo.perch_h;
+			if !whole {
+				render_header(frame, area, geo.header_h, tab_line.as_ref());
 
-			// 3. Live region.
-			let mut y = top + geo.tail_h;
-			let live_skip = live_rows.len().saturating_sub(usize::from(geo.live_h));
-			y += render_cell_rows(
-				frame,
-				Rect::new(area.x, y, area.width, geo.live_h),
-				&live_rows[live_skip..],
-			);
+				// The transcript tail, bottom-aligned so its last row touches the live region.
+				let tail = workbench.transcript_rows(active, area.width, usize::from(geo.tail_h));
+				let tail_y = geo
+					.tail_h
+					.saturating_sub(u16::try_from(tail.len()).unwrap_or(u16::MAX));
+				render_cell_rows(
+					frame,
+					Rect::new(area.x, top + tail_y, area.width, geo.tail_h - tail_y),
+					&tail,
+				);
 
-			// 4. Deck: as many rows as it has lines, the whole width, over the input box.
-			if geo.perch_h > 0 {
-				let deck_rows = render_plain_lines_to_rows(&deck_lines, area.width);
-				let shown = deck_rows.len().min(usize::from(geo.perch_h));
-				let skip = deck_rows.len() - shown;
+				// The live region.
+				y = top + geo.tail_h;
+				let live_skip = live_rows.len().saturating_sub(usize::from(geo.live_h));
 				y += render_cell_rows(
 					frame,
-					Rect::new(area.x, y, area.width, geo.perch_h),
-					&deck_rows[skip..],
+					Rect::new(area.x, y, area.width, geo.live_h),
+					&live_rows[live_skip..],
+				);
+
+				// The deck: as many rows as it has lines, the whole width, over the input box.
+				if geo.perch_h > 0 {
+					let deck_rows = render_plain_lines_to_rows(&deck_lines, area.width);
+					let shown = deck_rows.len().min(usize::from(geo.perch_h));
+					let skip = deck_rows.len() - shown;
+					y += render_cell_rows(
+						frame,
+						Rect::new(area.x, y, area.width, geo.perch_h),
+						&deck_rows[skip..],
+					);
+				}
+			}
+
+			// The intro: the works fill what stands above the input box, centred, and thin out as
+			// they fade, which lets the window behind them come through.
+			if let Some(scene) = &intro {
+				let rows = scene.len() as u16;
+				let lead = area.width.saturating_sub(mascot::INTRO_COLS) / 2;
+				let room = y.saturating_sub(area.y);
+				let scene_top = area.y + room.saturating_sub(rows) / 2;
+				render_cell_rows(
+					frame,
+					Rect::new(area.x + lead, scene_top, mascot::INTRO_COLS, rows),
+					scene,
 				);
 			}
 
@@ -200,12 +244,12 @@ impl InlineTui {
 			);
 
 			// 6. Status line, always the last row. It carries the key hints only when the terminal
-			// is too small for the deck, and counts the tabs only when there is no rule to stand
-			// them on. A game waiting on this tab for a ruling says so in their place.
+			// is too small for the deck, and counts the tabs only when no header is drawn for them
+			// to stand on. A game waiting on this tab for a ruling says so in their place.
 			let status_line = build_status_line(
 				composer,
 				status,
-				if tab_line.is_some() {
+				if tab_line.is_some() && !whole {
 					None
 				} else {
 					workbench.tab_summary()

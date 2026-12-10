@@ -1,9 +1,10 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, time::Duration};
 
 use super::*;
 
-const MOODS: [Mood; 7] = [
+const MOODS: [Mood; 8] = [
 	Mood::Idle,
+	Mood::Ready,
 	Mood::Thinking,
 	Mood::Working,
 	Mood::Watching,
@@ -257,6 +258,69 @@ fn a_crate_rolls_to_the_edge_and_is_gone() {
 	assert_eq!(crates_at(0.01 + 0.13 * 3.0), [YARD + 3]);
 	// Off the edge, and before the next one has left.
 	assert!(crates_at(0.01 + 0.13 * 6.0).is_empty());
+}
+
+#[test]
+fn the_works_are_awake_and_waiting_before_the_first_prompt() {
+	let mascot = Mascot::new();
+	// The stack smokes and the firebox breathes, but nothing is turned out.
+	let smoking = (0..MOMENTS)
+		.filter(|index| !aloft(Mood::Ready, moment(*index)).is_empty())
+		.count();
+	assert!(smoking > MOMENTS / 2, "the stack went cold while the works waited");
+	for index in 0..MOMENTS {
+		let been = moment(index);
+		assert!(!crates_in_the_yard(&mascot, Mood::Ready, FLAME, been));
+		assert!(!crates_in_the_yard(&mascot, Mood::Ready, ACCENT_OK, been));
+	}
+}
+
+#[test]
+fn the_intro_is_rectangular_and_stands_only_where_it_has_feet() {
+	assert_eq!(INTRO.len(), 2 * (usize::from(INTRO_ROWS) - 1));
+	assert!(INTRO.iter().all(|r| r.chars().count() == usize::from(INTRO_COLS)));
+	assert_eq!(INTRO_GROUND.chars().count(), usize::from(INTRO_COLS));
+	let bottom = *INTRO.last().expect("the intro has a bottom row");
+	for (x, foot) in INTRO_GROUND.chars().enumerate() {
+		let stands = foot != '.';
+		// The haze lies along the horizon but is not a work, so the rule shows under it.
+		let painted = !matches!(bottom.chars().nth(x), Some('.') | Some('b'));
+		assert_eq!(painted, stands, "column {x}: feet and floor disagree");
+	}
+}
+
+#[test]
+fn the_intro_keeps_its_size_and_leaves_the_sky_above_its_stack() {
+	let mascot = Mascot::new();
+	for mood in MOODS {
+		for tick in 0..8 {
+			let rows = mascot.intro_frame(mood, tick, 0.0);
+			assert_eq!(rows.len(), usize::from(INTRO_ROWS), "{mood:?}");
+			assert!(
+				rows.iter().all(|r| r.len() == usize::from(INTRO_COLS)),
+				"{mood:?} tick {tick}"
+			);
+		}
+	}
+	// The smoke rises two rows above the rim and leans downwind, and the flare burns on those
+	// rows too: nothing may be painted in its way.
+	let (mouth_x, mouth_y) = INTRO_MOUTH;
+	for y in [mouth_y - 1, mouth_y - 2] {
+		for x in mouth_x - 1..=mouth_x + 4 {
+			assert_eq!(INTRO[y].chars().nth(x), Some('.'), "row {y} column {x}");
+		}
+	}
+}
+
+#[test]
+fn the_intro_thins_out_as_it_fades_and_is_gone_at_the_end() {
+	let mascot = Mascot::new();
+	let drawn = |rows: &[Vec<Cell>]| rows.iter().flatten().filter(|c| c.symbol() != " ").count();
+	let whole = drawn(&mascot.intro_frame(Mood::Ready, 0, 0.0));
+	let part = drawn(&mascot.intro_frame(Mood::Ready, 0, 0.6));
+	assert!(part < whole, "the scene did not thin: {part} of {whole}");
+	assert!(part > 0, "the scene went all at once");
+	assert_eq!(drawn(&mascot.intro_frame(Mood::Ready, 0, 1.0)), 0);
 }
 
 #[test]

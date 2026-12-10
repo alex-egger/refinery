@@ -44,22 +44,9 @@ pub(crate) const TEXT_DIM: Color = Color::Rgb(124, 139, 158); // #7c8b9e
 pub(crate) const BORDER_DIM: Color = Color::Rgb(62, 76, 94); // #3e4c5e
 pub(crate) const DRAWER_BORDER: Color = Color::Rgb(92, 108, 129); // #5c6c81
 
-// ── The factory's own colours ────────────────────────────────────────────────
+// ── The works' own colour ────────────────────────────────────────────────────
 
-/// Brick the light catches: the left edge of the works.
-pub(crate) const BRICK_EDGE: Color = Color::Rgb(238, 142, 100); // #ee8e64
-/// Brick.
-pub(crate) const BRICK: Color = Color::Rgb(208, 100, 68); // #d06444
-/// Brick in shade: the right edge, and the course the works stand on.
-pub(crate) const BRICK_SHADE: Color = Color::Rgb(148, 64, 46); // #94402e
-/// The sawtooth roof, and the rim of the stack.
-pub(crate) const ROOF: Color = Color::Rgb(138, 156, 182); // #8a9cb6
-pub(crate) const ROOF_SHADE: Color = Color::Rgb(93, 110, 135); // #5d6e87
-/// The stack: pale, with a red band.
-pub(crate) const STACK: Color = Color::Rgb(208, 216, 226); // #d0d8e2
-pub(crate) const STACK_SHADE: Color = Color::Rgb(144, 156, 172); // #909cac
-pub(crate) const STACK_BAND: Color = Color::Rgb(214, 74, 60); // #d64a3c
-/// A lit window.
+/// A lit window, and the beacon on the column: the one warm point in a scene of steel.
 pub(crate) const WINDOW: Color = Color::Rgb(255, 214, 102); // #ffd666
 
 const EIGHTH_BLOCKS: [char; 8] = [' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉'];

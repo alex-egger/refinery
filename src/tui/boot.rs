@@ -272,9 +272,14 @@ impl BootState {
 		let margin = " ".repeat(usize::from(area_width.saturating_sub(WORDMARK_WIDTH)) / 2);
 
 		let mut lines: Vec<Line<'static>> = Vec::new();
-		if area_height >= PLANT_MIN_HEIGHT {
-			lines.extend(self.plant_lines(usize::from(WORDMARK_WIDTH), tick));
-		}
+		let plant_rows = if area_height >= PLANT_MIN_HEIGHT {
+			let rows = self.plant_lines(usize::from(area_width), tick);
+			let count = rows.len();
+			lines.extend(rows);
+			count
+		} else {
+			0
+		};
 		lines.extend(
 			WORDMARK
 				.iter()
@@ -389,14 +394,17 @@ impl BootState {
 		progress.push(dim(format!(" · {}", format_duration(elapsed))));
 		lines.push(Line::from(progress));
 
-		for line in &mut lines {
+		// The works carry their own margin, so they are centred on the window and not on the
+		// wordmark; everything else is centred on the wordmark.
+		for line in lines.iter_mut().skip(plant_rows) {
 			line.spans.insert(0, Span::raw(margin.clone()));
 		}
 		lines
 	}
 
-	/// The factory over the wordmark: the works on a rule as wide as the wordmark, working while
-	/// the agent loads and shipping what it made once the agent is ready.
+	/// The works over the wordmark, working while the agent loads and shipping what they made
+	/// once the agent is ready. They are wider than the wordmark, so they take the window's own
+	/// width, centred, and clip at the edges of a window too narrow to hold them.
 	fn plant_lines(&self, width: usize, tick: usize) -> Vec<Line<'static>> {
 		let mood = if self.agent_ready {
 			Mood::Pleased
@@ -404,14 +412,21 @@ impl BootState {
 			Mood::Working
 		};
 		let sprite = self.mascot.frame(mood, tick);
-		let rule = Mascot::rule(width.saturating_sub(usize::from(COLS)));
+		let shown = width.min(usize::from(COLS));
+		let lead = width.saturating_sub(usize::from(COLS)) / 2;
+		let tail = width.saturating_sub(lead + shown);
+		let last = sprite.len().saturating_sub(1);
 		sprite
 			.iter()
 			.enumerate()
 			.map(|(row, cells)| {
-				let mut spans = line_of_cells(cells).spans;
-				if row + 1 == sprite.len() {
-					spans.extend(line_of_cells(&rule).spans);
+				let mut spans = Vec::new();
+				if lead > 0 {
+					spans.push(Span::raw(" ".repeat(lead)));
+				}
+				spans.extend(line_of_cells(&cells[..shown]).spans);
+				if row == last && tail > 0 {
+					spans.extend(line_of_cells(&Mascot::rule(tail)).spans);
 				}
 				Line::from(spans)
 			})
