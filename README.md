@@ -14,6 +14,30 @@ a question answered with tool calls, a prompt fanned out to three research subag
 one table, and a `shell` call that waits for a `y` before it runs. [The same cut in full quality
 (MP4).](assets/refinery-demo.mp4)
 
+## Quick start
+
+You need a Rust toolchain that supports edition 2024. The only C in the build is `ring` and the
+SQLite that sqlx brings, both built by the compiler a standard Rust install already comes with, so
+there is nothing else to install on Linux, macOS, or Windows.
+
+```bash
+cargo run --release --locked     # opens the TUI: on a provider's model if it finds a key, else on the model on this machine
+cargo test --workspace --locked  # offline; no credentials needed
+```
+
+To use a provider, give it a key: `export OPENAI_API_KEY=...` or `ANTHROPIC_API_KEY`, or put one in a
+`.env.toml`. It finds keys on its own, in the order listed in
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+The model on this machine is small. It lists, reads, writes and patches files, runs a shell command
+and draws an image. It loses the thread on anything that needs arithmetic or counting, the first
+answer of a session waits a few seconds while the prompt is read, and a long session gets slower as
+its prompt grows.
+
+`cargo run --release --locked -- --help` lists the subcommands: the TUI (default), `swarm` (a JSON
+control facade for scripting), `proofpatch`, `lab`, `bench`, `memory` (the saved notes and the
+ledger, from a shell), and `wargame` (the games that have been played, from a shell).
+
 ## Local first
 
 - **No key, no problem.** refinery looks for an API key on its own: the environment, a `.env`, the
@@ -178,8 +202,8 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
   sixty-one of the seventy-six native tools and the approval broker. The application at the root
   holds the other eight, each beside what it drives (the swarm's own four, the decision tool, the
   two image tools, the skill tool), and the agent, the terminal, the swarms and the command lines.
-  Edition 2024, on tokio, 144k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,172 tests, and CI runs the gate on Linux,
+  Edition 2024, on tokio, 157k lines. The only C in the build is
+  `ring` and the copy of SQLite that comes with sqlx. 1,362 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
@@ -207,30 +231,6 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
   first answer of a session waits about four and a half seconds while a 2,900-token prompt is read,
   and in a conversation the engine's prefix cache spares most of that on later turns.
 - **A picture with no key and no GPU.** SD-Turbo draws 512×512 in about 13 seconds.
-
-## Quick start
-
-You need a Rust toolchain that supports edition 2024. The only C in the build is `ring` and the
-SQLite that sqlx brings, both built by the compiler a standard Rust install already comes with, so
-there is nothing else to install on Linux, macOS, or Windows.
-
-```bash
-cargo run --release --locked     # opens the TUI: on a provider's model if it finds a key, else on the model on this machine
-cargo test --workspace --locked  # offline; no credentials needed
-```
-
-To use a provider, give it a key: `export OPENAI_API_KEY=...` or `ANTHROPIC_API_KEY`, or put one in a
-`.env.toml`. It finds keys on its own, in the order listed in
-[docs/CONFIGURATION.md](docs/CONFIGURATION.md).
-
-The model on this machine is small. It lists, reads, writes and patches files, runs a shell command
-and draws an image. It loses the thread on anything that needs arithmetic or counting, the first
-answer of a session waits a few seconds while the prompt is read, and a long session gets slower as
-its prompt grows.
-
-`cargo run --release --locked -- --help` lists the subcommands: the TUI (default), `swarm` (a JSON
-control facade for scripting), `proofpatch`, `lab`, `bench`, `memory` (the saved notes and the
-ledger, from a shell), and `wargame` (the games that have been played, from a shell).
 
 ## How it is checked
 
