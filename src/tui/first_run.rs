@@ -2,7 +2,8 @@
 //!
 //! Shown once, before the splash, when refinery starts with no model installed and no key to
 //! answer through. It holds the offers, what is ticked, and the keys that answer; the splash
-//! takes the answer from there and shows each fetch's progress on it.
+//! takes the answer from there and shows each fetch's progress on it. A key can be pasted
+//! instead, in which case nothing is fetched and the session is built on what the files say.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::{
@@ -12,6 +13,7 @@ use ratatui::{
 
 use super::{
 	boot::{clipped_to_width, human_size},
+	secret::{SecretAnswer, SecretPrompt, api_key_prompt},
 	theme::{ACCENT_OK, FLAME, TEXT_BODY, TEXT_DIM},
 };
 use crate::tui::cards::{bright, dim, muted};
@@ -23,15 +25,18 @@ const WIDE_MIN_WIDTH: u16 = 60;
 const COMPACT_MIN_HEIGHT: u16 = 10;
 
 /// The heading, in bright text.
-const HEADING: &str = "No model on this machine yet.";
+const HEADING: &str = "No API key, and no model yet.";
 /// Why the offers are here, one hard-wrapped row each.
 const PARAGRAPH: [&str; 3] = [
-	"With no API key, refinery answers through a small model served here.",
-	"Each is downloaded once, checked against a pinned checksum, and /models",
+	"refinery can answer through a small model served here, or through an API key.",
+	"Each model is downloaded once, checked against a pinned checksum, and /models",
 	"adds or removes one later.",
 ];
 /// The keys, as the user reads them.
-const KEYS: &str = "↑↓ move · space tick · ↵ fetch what is ticked · esc not now";
+const KEYS: [&str; 2] = [
+	"↑↓ move · space tick · ↵ fetch what is ticked",
+	"a add an API key instead · esc not now",
+];
 /// Columns of air between the longest title and the size column.
 const TITLE_TO_SIZE_AIR: usize = 5;
 
@@ -55,11 +60,20 @@ pub(crate) struct Offer {
 pub(crate) enum FirstRunAnswer {
 	/// Fetch the models whose ids these are.
 	Fetch(Vec<String>),
+	/// Answer through this API key instead, which is saved before the answer is returned.
+	Key(String),
 	/// Not now.
 	NotNow,
 }
 
-/// The offers, which are ticked, and where the cursor is.
+/// Which of the two screens is up.
+#[derive(Debug)]
+enum View {
+	Offers,
+	Key(SecretPrompt),
+}
+
+/// The offers, which are ticked, where the cursor is, and which screen is up.
 #[derive(Debug)]
 pub(crate) struct FirstRun {
 	offers: Vec<Offer>,
@@ -67,6 +81,7 @@ pub(crate) struct FirstRun {
 	/// needed stays ticked.
 	ticked: Vec<bool>,
 	cursor: usize,
+	view: View,
 }
 
 impl FirstRun {
@@ -77,6 +92,7 @@ impl FirstRun {
 			offers,
 			ticked,
 			cursor: 0,
+			view: View::Offers,
 		}
 	}
 
@@ -84,6 +100,21 @@ impl FirstRun {
 	pub fn key(&mut self, key: KeyEvent) -> Option<FirstRunAnswer> {
 		if key.kind == KeyEventKind::Release {
 			return None;
+		}
+		// While the key is being typed, every key is the key's: none of them tick an offer.
+		if matches!(self.view, View::Key(_)) {
+			let answer = match &mut self.view {
+				View::Key(prompt) => prompt.key(key),
+				View::Offers => None,
+			};
+			return match answer {
+				Some(SecretAnswer::Typed(typed)) => Some(FirstRunAnswer::Key(typed)),
+				Some(SecretAnswer::Cancelled) => {
+					self.view = View::Offers;
+					None
+				}
+				None => None,
+			};
 		}
 		let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 		let has_offers = !self.offers.is_empty();
@@ -102,10 +133,30 @@ impl FirstRun {
 				}
 				None
 			}
+			KeyCode::Char('a') => {
+				self.view = View::Key(api_key_prompt(
+					"refinery reads it from this start, and nothing is fetched.",
+				));
+				None
+			}
 			KeyCode::Enter => Some(self.answer()),
 			KeyCode::Esc => Some(FirstRunAnswer::NotNow),
 			KeyCode::Char('c') if ctrl => Some(FirstRunAnswer::NotNow),
 			_ => None,
+		}
+	}
+
+	/// A paste, which is text for the key screen and nothing anywhere else.
+	pub fn paste(&mut self, pasted: &str) {
+		if let View::Key(prompt) = &mut self.view {
+			prompt.paste(pasted);
+		}
+	}
+
+	/// Say why the key could not be saved. The screen stays up, and the key with it.
+	pub fn fail(&mut self, message: String) {
+		if let View::Key(prompt) = &mut self.view {
+			prompt.fail(message);
 		}
 	}
 
@@ -128,6 +179,9 @@ impl FirstRun {
 	/// The screen for a viewport `area_width` by `area_height`, centred vertically the way the
 	/// splash is.
 	pub fn render_lines(&self, area_width: u16, area_height: u16) -> Vec<Line<'static>> {
+		if let View::Key(prompt) = &self.view {
+			return prompt.render_lines(area_width, area_height);
+		}
 		let lines = if area_width < WIDE_MIN_WIDTH || area_height < COMPACT_MIN_HEIGHT {
 			self.render_compact_lines(usize::from(area_width))
 		} else {
@@ -168,7 +222,9 @@ impl FirstRun {
 			lines.push(Line::from(row));
 		}
 		lines.push(Line::default());
-		lines.push(Line::from(dim(KEYS.to_string())));
+		for keys in KEYS {
+			lines.push(Line::from(dim(keys.to_string())));
+		}
 
 		for line in &mut lines {
 			line.spans = clipped_to_width(std::mem::take(&mut line.spans), width);
@@ -220,7 +276,10 @@ impl FirstRun {
 
 	/// The heading, bare offer rows and the keys, each cut to the width.
 	fn render_compact_lines(&self, width: usize) -> Vec<Line<'static>> {
-		let mut lines = vec![Line::from(bright(HEADING.to_string()))];
+		let mut lines = vec![Line::from(clipped_to_width(
+			vec![bright(HEADING.to_string())],
+			width,
+		))];
 		for index in 0..self.offers.len() {
 			let offer = &self.offers[index];
 			let ticked = self.ticked[index];
@@ -241,16 +300,18 @@ impl FirstRun {
 			];
 			lines.push(Line::from(clipped_to_width(row, width)));
 		}
-		lines.push(Line::from(clipped_to_width(
-			vec![dim(KEYS.to_string())],
-			width,
-		)));
+		for keys in KEYS {
+			lines.push(Line::from(clipped_to_width(
+				vec![dim(keys.to_string())],
+				width,
+			)));
+		}
 		lines
 	}
 }
 
 /// Wrap one paragraph row into rows of at most `max_w` display columns, breaking on spaces.
-fn wrapped(text: &str, max_w: usize) -> Vec<String> {
+pub(super) fn wrapped(text: &str, max_w: usize) -> Vec<String> {
 	let mut rows: Vec<String> = Vec::new();
 	let mut row = String::new();
 	let mut row_w = 0usize;

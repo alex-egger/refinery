@@ -13,7 +13,7 @@ updates:
         update-types: ["minor", "patch"]
     ignore:
       # printpdf 0.13 is a rewrite that pulls a font-shaping stack (allsorts-azul,
-      # pathfinder) and a crypto stack (aes/cbc/cipher) into a binary that promises 59 MB
+      # pathfinder) and a crypto stack (aes/cbc/cipher) into a binary that promises 46 MB
       # and "the only C in the build is ring and SQLite". Writing PDFs stays on 0.7; the
       # reader of untrusted PDFs is pdf-extract, already on the patched lopdf.
       - dependency-name: "printpdf"

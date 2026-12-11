@@ -251,6 +251,7 @@ pub(super) struct CommandInput<'a, 'b> {
 	pub composer: &'b mut Composer,
 	pub queued_prompts: &'b mut VecDeque<String>,
 	pub pending_model_switch: &'b mut Option<ModelSpec>,
+	pub pending_secret: &'b mut Option<crate::tui::SecretPrompt>,
 	pub other_turns_active: bool,
 	pub active_turn: &'b mut Option<ActiveTurn<'a>>,
 }
@@ -275,6 +276,7 @@ pub(super) async fn handle_command_input<'a, 'b>(
 		composer,
 		queued_prompts,
 		pending_model_switch,
+		pending_secret,
 		other_turns_active,
 		active_turn,
 	} = input;
@@ -300,6 +302,10 @@ pub(super) async fn handle_command_input<'a, 'b>(
 	};
 	match outcome {
 		SlashOutcome::Continue => {}
+		SlashOutcome::AskKey(prompt) => {
+			// The prompt has the keyboard until it is answered; the loop draws it.
+			*pending_secret = Some(prompt);
+		}
 		SlashOutcome::Quit => return Ok(SessionAction::Quit),
 		SlashOutcome::SwitchModel(m) => {
 			if active_turn.is_some() || other_turns_active {

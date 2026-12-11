@@ -100,10 +100,10 @@ pub fn run_swarm_run_cli(args: SwarmRunArgs) -> ExitCode {
 	match runtime.block_on(run(args)) {
 		Ok(report) => {
 			let completed = report.status == "completed";
-			println!(
-				"{}",
+			crate::out::print(&format!(
+				"{}\n",
 				serde_json::to_string_pretty(&report).unwrap_or_default()
-			);
+			));
 			if completed {
 				ExitCode::SUCCESS
 			} else {
@@ -112,10 +112,10 @@ pub fn run_swarm_run_cli(args: SwarmRunArgs) -> ExitCode {
 		}
 		Err(error) => {
 			eprintln!("error: {error}");
-			println!(
-				"{}",
+			crate::out::print(&format!(
+				"{}\n",
 				serde_json::to_string_pretty(&json!({ "error": error })).unwrap_or_default()
-			);
+			));
 			ExitCode::FAILURE
 		}
 	}

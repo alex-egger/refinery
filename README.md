@@ -13,8 +13,8 @@ workspace-sandboxed native tools, and git-worktree-native swarms whose work land
 only after passing a verified merge queue. An API key is optional. With none, the model runs on
 your hardware and nothing leaves the machine.
 
-157k lines of Rust across four crates and 1,373 tests. It starts in 5 ms, peaks at 13.2 MiB of
-memory and ships as a 59 MB binary. Every figure here was measured on one laptop; the method and
+160k lines of Rust across four crates and 1,401 tests. It starts in 5 ms, peaks at 13.2 MiB of
+memory and ships as a 46 MB binary. Every figure here was measured on one laptop; the method and
 a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
@@ -26,27 +26,53 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## Quick start
 
-You need a Rust toolchain that supports edition 2024. The only C in the build is `ring` and the
-SQLite that sqlx brings, both built by the compiler a standard Rust install already comes with, so
-there is nothing else to install on Linux, macOS, or Windows.
+Download the binary for your machine from [the latest release](https://github.com/alex-egger/refinery/releases/latest), unpack it and run it. There is nothing to install and no toolchain to bring:
+
+| System | File |
+|---|---|
+| Linux x86_64 | `refinery-<version>-linux-x86_64.tar.gz` |
+| Linux arm64 | `refinery-<version>-linux-aarch64.tar.gz` |
+| macOS Intel | `refinery-<version>-macos-x86_64.tar.gz` |
+| macOS Apple silicon | `refinery-<version>-macos-aarch64.tar.gz` |
+| Windows x86_64 | `refinery-<version>-windows-x86_64.zip` |
+
+Each archive holds the binary, this README and the licence, and `SHA256SUMS` on the same page covers
+every file: `sha256sum -c SHA256SUMS` checks them all at once. The Linux builds are static, so one
+binary runs on any distribution.
+
+Two warnings come with the others, and neither is a fault in the binary:
+
+- **macOS** builds are not notarized, so a copy downloaded in a browser is refused the first time.
+  Fetch it with `curl`, or clear the flag once: `xattr -d com.apple.quarantine refinery`.
+- **Windows** shows a SmartScreen warning for the same reason: choose More info, then Run anyway.
+
+The model that runs on your own hardware has no build for an Intel Mac, and the one that draws
+pictures has none for an Intel Mac or for Linux on Arm, so on those machines bring an API key.
+
+To build from source instead, you need a Rust toolchain that supports edition 2024. The only C in
+the build is `ring` and the SQLite that sqlx brings, both built by the compiler a standard Rust
+install already comes with, so there is nothing else to install on Linux, macOS, or Windows.
 
 ```bash
 cargo run --release --locked     # opens the TUI: on a provider's model if it finds a key, else on the model on this machine
 cargo test --workspace --locked  # offline; no credentials needed
 ```
 
-To use a provider, give it a key: `export OPENAI_API_KEY=...` or `ANTHROPIC_API_KEY`, or put one in a
-`.env.toml`. It finds keys on its own, in the order listed in
-[docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+To use a provider, give it a key: `refinery setup` saves one in your own config file, where only you
+can read it (`--key-stdin` keeps it out of your shell history), or `export OPENAI_API_KEY=...` or
+`ANTHROPIC_API_KEY`, or put one in a `.env.toml`. It finds keys on its own, in the order listed in
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md), and `refinery doctor` says which one it found and
+what is missing.
 
 The model on this machine is small. It lists, reads, writes and patches files, runs a shell command
 and draws an image. It loses the thread on anything that needs arithmetic or counting, the first
 answer of a session waits a few seconds while the prompt is read, and a long session gets slower as
 its prompt grows.
 
-`cargo run --release --locked -- --help` lists the subcommands: the TUI (default), `swarm` (a JSON
-control facade for scripting), `proofpatch`, `lab`, `bench`, `memory` (the saved notes and the
-ledger, from a shell), and `wargame` (the games that have been played, from a shell).
+`refinery --help` lists the subcommands: the TUI (default), `swarm` (a JSON control facade for
+scripting), `proofpatch`, `lab`, `bench`, `memory` (the saved notes and the ledger, from a shell),
+`wargame` (the games that have been played, from a shell), `doctor` (what this machine is set up to
+answer with, and what is missing) and `setup` (save a key, or fetch the model on this machine).
 
 ## What is different here
 
@@ -239,8 +265,8 @@ approval gate's blind spot under a subagent.
   sixty-one of the seventy-six native tools and the approval broker. The application at the root
   holds the other eight, each beside what it drives (the swarm's own four, the decision tool, the
   two image tools, the skill tool), and the agent, the terminal, the swarms and the command lines.
-  Edition 2024, on tokio, 157k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,373 tests, and CI runs the gate on Linux,
+  Edition 2024, on tokio, 160k lines. The only C in the build is
+  `ring` and the copy of SQLite that comes with sqlx. 1,401 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
@@ -252,8 +278,8 @@ Measured on one laptop: AMD Ryzen AI 9 HX 370, 12 cores / 24 threads, Linux, and
 every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a recorded run.
 
 - **5 ms to start, 14 MB of memory.** `refinery swarm --headless '{"action":"health"}'` starts, reads its state and exits
-  in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The release binary is
-  59 MB.
+  in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The static Linux
+  binary is 46 MB.
 - **The harness stays out of a tool call's way.** Mounting the tool registry took 184 µs in the recorded bench run,
   reading the largest file 0.29 ms, a grep at its cap of 200 matches 0.7 ms, pruning a 400-message
   history 0.55 ms, a search over a thousand saved notes 0.55 ms, and a search over a thousand

@@ -50,7 +50,9 @@ use parse::{read_dotenv, read_table};
 pub use search::key_lookup_message;
 use search::{display_path, search_dirs, user_config_path};
 pub(crate) use search::{user_config_dir, user_data_dir};
-use sources::{ANTHROPIC, Exported, OPENAI, REFINERY, Vars, from_env, from_file};
+use sources::{ANTHROPIC, Exported, Family, OPENAI, REFINERY, Vars, from_env, from_file};
+#[cfg(test)]
+mod probe_tests;
 #[cfg(test)]
 mod tests;
 
@@ -272,6 +274,171 @@ fn is_real_file(path: &Path, name: &str) -> bool {
 		.iter()
 		.any(|suffix| lower.ends_with(suffix))
 		&& file_name == name
+}
+
+/// One place a key is looked for, and whether it holds one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyPlace {
+	/// What the place is, as the doctor names it.
+	pub name: String,
+	/// Which file or variable answered, when one did.
+	pub detail: String,
+	/// Whether a key is there.
+	pub holds: bool,
+}
+
+/// Every place a key is looked for, in the order they are read, and the one that decides.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyProbe {
+	pub places: Vec<KeyPlace>,
+	/// Which place wins, as an index into `places`.
+	pub chosen: Option<usize>,
+	/// Why the model on this machine was asked for over a key, when it was.
+	pub forced_local: Option<String>,
+}
+
+/// Look in every place a key is read from, without assembling a configuration. What this says
+/// is what [`load`] would do with the same files.
+pub fn probe() -> KeyProbe {
+	let cwd = env::current_dir()
+		.ok()
+		.and_then(|dir| dir.canonicalize_plain().ok());
+	let dirs: Vec<PathBuf> = cwd
+		.as_deref()
+		.map(|cwd| search_dirs(cwd).collect())
+		.unwrap_or_default();
+	let show = |path: &Path| match &cwd {
+		Some(cwd) => display_path(path, cwd),
+		None => path.display().to_string(),
+	};
+	let project = dirs
+		.iter()
+		.find_map(|dir| file_in(dir, ENV_FILE_NAME))
+		.and_then(|path| read_table(path).ok())
+		.map(|(path, table)| (show(&path), table));
+	let user = user_config_path()
+		.and_then(|path| read_table(path).ok())
+		.map(|(path, table)| (show(&path), table));
+	let dotenv = dirs
+		.iter()
+		.find_map(|dir| file_in(dir, DOTENV_FILE_NAME))
+		.and_then(|path| read_dotenv(&path).ok().map(|vars| (show(&path), vars)));
+	let config_dir = user_config_dir()
+		.map(|dir| dir.display().to_string())
+		.unwrap_or_else(|| "<no configuration directory>".to_string());
+	probe_in(
+		project
+			.as_ref()
+			.map(|(label, table)| (label.as_str(), table)),
+		user.as_ref().map(|(label, table)| (label.as_str(), table)),
+		dotenv.as_ref().map(|(label, vars)| (label.as_str(), vars)),
+		&Exported,
+		config_dir,
+	)
+}
+
+/// The places, from what was found: the same order and the same reading [`assemble`] uses.
+fn probe_in(
+	project: Option<(&str, &toml::Table)>,
+	user: Option<(&str, &toml::Table)>,
+	dotenv: Option<(&str, &HashMap<String, String>)>,
+	exported: &dyn Vars,
+	config_dir: String,
+) -> KeyProbe {
+	let in_a_file = |found: Option<(&str, &toml::Table)>| {
+		found.and_then(|(label, table)| from_file(label, table))
+	};
+	let in_dotenv =
+		|family: &Family| dotenv.and_then(|(_, vars)| from_env(family, vars, None));
+	let ambient_in_file = || in_dotenv(&OPENAI).or_else(|| in_dotenv(&ANTHROPIC));
+	let ambient_exported =
+		|| from_env(&OPENAI, exported, None).or_else(|| from_env(&ANTHROPIC, exported, None));
+
+	let refinery = from_env(&REFINERY, exported, dotenv);
+	let project_key = in_a_file(project);
+	let file_key = ambient_in_file();
+	let user_key = in_a_file(user);
+	let exported_key = ambient_exported();
+
+	let places = vec![
+		place(
+			"REFINERY_API_KEY in the environment, then in a .env file",
+			refinery.as_ref(),
+			dotenv.map_or_else(
+				|| "not set".to_string(),
+				|(label, vars)| {
+					if vars.contains_key("REFINERY_API_KEY") {
+						format!("{label} holds an empty one")
+					} else {
+						format!("not set, and {label} holds none")
+					}
+				},
+			),
+		),
+		place(
+			".env.toml in this directory or its parents",
+			project_key.as_ref(),
+			"no .env.toml here".to_string(),
+		),
+		place(
+			"OPENAI_API_KEY or ANTHROPIC_API_KEY in the project's .env",
+			file_key.as_ref(),
+			dotenv.map_or_else(
+				|| "no .env here".to_string(),
+				|(label, _)| format!("{label} holds neither"),
+			),
+		),
+		place(
+			"config.toml in your configuration directory, or ~/.env.toml",
+			user_key.as_ref(),
+			format!("no config.toml in {config_dir}"),
+		),
+		place(
+			"OPENAI_API_KEY or ANTHROPIC_API_KEY exported",
+			exported_key.as_ref(),
+			"not exported".to_string(),
+		),
+	];
+
+	let asked_local = |vars: &dyn Vars| {
+		vars.get("REFINERY_PROVIDER")
+			.is_some_and(|value| value.trim().eq_ignore_ascii_case("local"))
+	};
+	// A file asks for the model on this machine in either of the two ways the loader reads:
+	// `provider = "local"`, which it deserializes, or a `REFINERY_PROVIDER` of its own.
+	let file_asks_local = |table: &toml::Table| {
+		let named = table.get("provider").is_some_and(|value| {
+			value
+				.clone()
+				.try_into::<Provider>()
+				.is_ok_and(|provider| provider == Provider::Local)
+		});
+		named || asked_local(&Some(table))
+	};
+	let forced = project.is_some_and(|(_, table)| file_asks_local(table))
+		|| user.is_some_and(|(_, table)| file_asks_local(table))
+		|| asked_local(exported)
+		|| dotenv.is_some_and(|(_, vars)| asked_local(vars));
+	let forced_local = forced.then(|| local_was_asked_in(project, user, exported, dotenv));
+	let chosen = if forced_local.is_some() {
+		None
+	} else {
+		places.iter().position(|place| place.holds)
+	};
+	KeyProbe {
+		places,
+		chosen,
+		forced_local,
+	}
+}
+
+/// One place, from the credential that was found there or from what is there instead.
+fn place(name: &str, found: Option<&Credential>, missed: String) -> KeyPlace {
+	KeyPlace {
+		name: name.to_string(),
+		detail: found.map_or(missed, |credential| credential.source.clone()),
+		holds: found.is_some(),
+	}
 }
 
 /// `dir/name` only when it is a regular file (including through a symlink) and not a template.

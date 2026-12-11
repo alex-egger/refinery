@@ -94,6 +94,16 @@ fn engine_dir() -> Option<PathBuf> {
 	cache_dir().map(|cache| cache.join("engine").join(PLATFORM))
 }
 
+/// Where the engine is put on this machine, whether it is there yet or not.
+pub(crate) fn engine_path() -> Option<PathBuf> {
+	engine_dir().map(|dir| dir.join(BINARY))
+}
+
+/// Whether mistral.rs publishes a build for this platform. An Intel Mac has none.
+pub(crate) fn engine_buildable() -> bool {
+	ENGINE.is_some()
+}
+
 /// The model a server at `base` serves, or `None` when nothing answers there.
 async fn probe(base: &str) -> Option<String> {
 	crate::install_tls_provider();

@@ -5,6 +5,7 @@ use crate::{
 	agent::{completion_feed::CompletionFeed, events, session},
 	model::ModelSpec,
 	models,
+	tui::SecretPrompt,
 };
 
 /// What the `'session` loop mutates between ticks, gathered so the pieces that act on it take
@@ -16,6 +17,9 @@ pub(super) struct LoopState {
 	pub pending_model_switch: Option<ModelSpec>,
 	/// An MCP server to start or stop, applied once the active turns drain.
 	pub pending_mcp: Option<session::McpToggle>,
+	/// The prompt taking an API key, while one is being typed. It has the keyboard until it is
+	/// answered, and nothing typed into it is shown.
+	pub pending_secret: Option<SecretPrompt>,
 	/// Whether the agent was built with a vision model beside it, as it was built.
 	pub seeing: bool,
 	/// The screen needs a full redraw on the next pass.
@@ -38,6 +42,7 @@ impl LoopState {
 			tool_names,
 			pending_model_switch: None,
 			pending_mcp: None,
+			pending_secret: None,
 			seeing: models::vision_here(),
 			dirty: true,
 			stream_dirty: false,

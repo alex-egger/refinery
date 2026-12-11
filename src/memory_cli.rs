@@ -40,7 +40,7 @@ pub fn run(args: &[String]) -> ExitCode {
 		.first()
 		.is_some_and(|arg| matches!(arg.as_str(), "--help" | "-h" | "help"))
 	{
-		println!("{HELP}");
+		crate::out::print(&format!("{HELP}\n"));
 		return ExitCode::SUCCESS;
 	}
 	let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -67,14 +67,14 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 	let store = Store::open(&memory_file(), &host).await?;
 	let action = args.first().map(String::as_str).unwrap_or("");
 	match action {
-		"stats" => print!("{}", stats_text(&store).await),
+		"stats" => crate::out::print(&stats_text(&store).await),
 		"search" if args.len() > 1 => {
 			let words = args[1..].join(" ");
 			let text = search_text(&store, &words).await;
 			if text.is_empty() {
-				println!("no note here has those words");
+				crate::out::print("no note here has those words\n");
 			} else {
-				print!("{text}");
+				crate::out::print(&text);
 			}
 		}
 		"list" => {
@@ -83,7 +83,7 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 				.and_then(|arg| arg.parse::<usize>().ok())
 				.filter(|limit| (1..=SHOWN).contains(limit))
 				.unwrap_or(SHOWN);
-			print!("{}", list_text(&store, limit).await);
+			crate::out::print(&list_text(&store, limit).await);
 		}
 		"sources" => {
 			let limit = args
@@ -93,9 +93,9 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 				.unwrap_or(SOURCE_SHOWN);
 			let text = sources_text(&store, limit).await;
 			if text.is_empty() {
-				println!("no source is kept yet");
+				crate::out::print("no source is kept yet\n");
 			} else {
-				print!("{text}");
+				crate::out::print(&text);
 			}
 		}
 		"watch" => match args.get(1).map(String::as_str) {
@@ -106,7 +106,7 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 						.unwrap_or_else(|error| error.to_string()),
 					None => watch::run_due_text(&store).await,
 				};
-				print!("{text}");
+				crate::out::print(&text);
 			}
 			Some(_) => {
 				eprintln!("{HELP}");
@@ -114,16 +114,19 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 			}
 			None => {
 				let said = watch::list_text(&store, watch::unix_now()).await;
-				print!("{}", said.unwrap_or_else(|error| error.to_string()));
+				crate::out::print(&said.unwrap_or_else(|error| error.to_string()));
 			}
 		},
 		"check" if args.len() == 2 => {
 			let text = std::fs::read_to_string(&args[1])
 				.map_err(|error| format!("cannot read '{}': {error}", args[1]))?;
 			let found = check(&store, &text).await;
+			let mut said = String::new();
 			for line in found.lines() {
-				println!("{line}");
+				said.push_str(&line);
+				said.push('\n');
 			}
+			crate::out::print(&said);
 			// The code says whether the report holds, for a script.
 			if !found.is_clean() {
 				return Ok(ExitCode::FAILURE);
@@ -138,7 +141,7 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 				eprintln!("refinery memory: there is no note #{id} here");
 				return Ok(ExitCode::FAILURE);
 			}
-			println!("forgot #{id}");
+			crate::out::print(&format!("forgot #{id}\n"));
 		}
 		_ => {
 			eprintln!("{HELP}");

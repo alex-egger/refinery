@@ -1,6 +1,8 @@
 # The same gate as `just verify`, on Linux, plus a build and test on macOS and Windows: the
 # TUI is meant to run on all three. The Linux gate is one job a check, so the four run side by
-# side and a slow test no longer holds up the format check.
+# side and a slow test no longer holds up the format check. The last job checks the two targets
+# the release builds and nothing else here touches, so one that stopped compiling fails on the
+# push rather than on the tag.
 name: CI
 
 on:
@@ -124,3 +126,49 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --locked
+
+  # The two targets the release builds that no job above touches: Linux on musl, and macOS on
+  # Apple silicon. `check` still compiles the C in `ring` and SQLite for the target, so each
+  # needs that target's C compiler, and the musl one is fetched the way the release fetches it.
+  cross:
+    name: check (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            toolchain: x86_64-linux-musl
+          - os: macos-15-intel
+            target: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cross-${{ matrix.target }}
+
+      - name: Fetch the musl toolchain
+        if: matrix.toolchain
+        run: |
+          curl -fsSL -o musl-cross.tgz "https://musl.cc/${{ matrix.toolchain }}-cross.tgz"
+          tar -xzf musl-cross.tgz
+          echo "$PWD/${{ matrix.toolchain }}-cross/bin" >> "$GITHUB_PATH"
+
+      - name: Point the build at the musl toolchain
+        if: matrix.toolchain
+        run: |
+          set -euo pipefail
+          cc="${{ matrix.toolchain }}-gcc"
+          echo "CC_$(printf '%s' "${{ matrix.target }}" | tr '-' '_')=$cc" >> "$GITHUB_ENV"
+          upper=$(printf '%s' "${{ matrix.target }}" | tr 'a-z' 'A-Z' | tr '-' '_')
+          echo "CARGO_TARGET_${upper}_LINKER=$cc" >> "$GITHUB_ENV"
+
+      - name: Check
+        run: cargo check --workspace --all-targets --locked --target ${{ matrix.target }}

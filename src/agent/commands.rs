@@ -31,6 +31,7 @@ mod parsing;
 mod paste;
 mod permissions;
 mod redteam;
+mod setup;
 mod skills;
 mod sources;
 mod status;
@@ -83,6 +84,7 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Models(arg) => {
 			models::handle_models_command(ctx.tui, arg, ctx.provider).await
 		}
+		ParsedCommand::Setup(arg) => setup::handle_setup_command(ctx, arg),
 		ParsedCommand::Verbosity(arg) => verbosity::handle_verbosity_command(ctx, arg),
 		ParsedCommand::Skills => done(skills::handle_skills_command(ctx.tui)),
 		ParsedCommand::Memory(arg) => done(memory::handle_memory_command(ctx.tui, arg).await),

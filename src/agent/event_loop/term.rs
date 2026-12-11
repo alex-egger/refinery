@@ -1,6 +1,7 @@
 //! Terminal events: a resize, a paste, and the keys the workbench and the composer take.
 
 use crossterm::event::{Event, KeyEvent, KeyEventKind};
+use ratatui::text::Line;
 
 use super::{super::AgentLoop, state::LoopState};
 use crate::{
@@ -14,7 +15,10 @@ use crate::{
 		turns::{SessionTurn, active_session_index},
 	},
 	tools::approval::resolve_approval,
-	tui::{ComposerAction, InlineTui, KeyRoute},
+	tui::{
+		ComposerAction, InlineTui, KeyRoute, SecretAnswer,
+		cards::{body, dim},
+	},
 };
 
 /// Act on one terminal event. `true` means the session ends.
@@ -32,7 +36,10 @@ pub(super) async fn handle_term_event<'a>(
 			state.dirty = true;
 		}
 		Event::Paste(pasted) => {
-			if tui.workbench().picker().open {
+			if let Some(prompt) = state.pending_secret.as_mut() {
+				// A key being typed takes the paste, and nothing else does.
+				prompt.paste(&pasted);
+			} else if tui.workbench().picker().open {
 				// The picker takes no text: a paste lands nowhere rather than in the
 				// composer behind it.
 			} else if tui.workbench().palette().open {
@@ -47,6 +54,9 @@ pub(super) async fn handle_term_event<'a>(
 		}
 		Event::Key(key) if key.kind != KeyEventKind::Release => {
 			state.dirty = true;
+			if state.pending_secret.is_some() {
+				return answer_secret(key, tui, state);
+			}
 			return handle_key(agent, key, tui, sessions, active_turns, state).await;
 		}
 		_ => {}
@@ -227,6 +237,43 @@ async fn submit_input<'a>(
 	Ok(false)
 }
 
+/// While a key is being typed, every key is the prompt's: none of them reach the composer or
+/// the workbench. The answer is saved here, and the session goes back to what it was.
+fn answer_secret(key: KeyEvent, tui: &mut InlineTui, state: &mut LoopState) -> Result<bool> {
+	let Some(prompt) = state.pending_secret.as_mut() else {
+		return Ok(false);
+	};
+	let Some(answer) = prompt.key(key) else {
+		return Ok(false);
+	};
+	state.pending_secret = None;
+	match answer {
+		SecretAnswer::Cancelled => {
+			tui.commit_system_note("setup", vec![Line::from(dim("no key was saved"))])?;
+		}
+		SecretAnswer::Typed(typed) => match crate::dotenv::save_api_key(&typed, None, None) {
+			Ok(saved) => {
+				let mut lines = vec![Line::from(body(format!(
+					"the key is saved in {}",
+					saved.path.display()
+				)))];
+				if saved.dropped_local {
+					lines.push(Line::from(dim(
+						"`provider = \"local\"` was taken out of that file, so the key is used",
+					)));
+				}
+				lines.push(Line::from(dim(
+					"this session keeps the key it started with: restart refinery to answer through \
+					 this one",
+				)));
+				tui.commit_system_note("setup", lines)?;
+			}
+			Err(error) => tui.commit_error(&error)?,
+		},
+	}
+	Ok(false)
+}
+
 /// Run a slash command through the one guarded path, and say whether it asked to quit.
 async fn dispatch<'a>(
 	agent: &'a AgentLoop,
@@ -249,6 +296,7 @@ async fn dispatch<'a>(
 		mcp_stopped: &agent.registry.mcp_stopped(),
 		pending_model_switch: &mut state.pending_model_switch,
 		pending_mcp: &mut state.pending_mcp,
+		pending_secret: &mut state.pending_secret,
 	})
 	.await?;
 	Ok(action == session::SessionAction::Quit)

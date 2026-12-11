@@ -86,11 +86,11 @@ async fn evidence(args: &[String]) -> Result<Value, String> {
 }
 
 fn print_json(value: &Value) {
-	println!(
-		"{}",
+	crate::out::print(&format!(
+		"{}\n",
 		serde_json::to_string_pretty(value)
 			.unwrap_or_else(|_| json!({"error":"serialization failed"}).to_string())
-	);
+	));
 }
 
 fn json_error(error: &str) -> ExitCode {

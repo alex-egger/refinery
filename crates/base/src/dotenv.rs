@@ -14,9 +14,11 @@ use std::path::PathBuf;
 
 mod config;
 mod load;
+mod save;
 
 pub use config::{CompletionRoute, Env, Keys, Provider};
-pub use load::key_lookup_message;
+pub use load::{KeyPlace, KeyProbe, key_lookup_message, probe};
+pub use save::{Saved, save_api_key, save_in};
 
 /// Where this OS keeps the user's refinery configuration: `%APPDATA%\refinery`,
 /// `~/Library/Application Support/refinery`, or `$XDG_CONFIG_HOME/refinery`.

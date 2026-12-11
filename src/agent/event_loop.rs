@@ -72,7 +72,7 @@ fn offers_of(here: impl Fn(&'static Model) -> bool) -> Vec<Offer> {
 		.collect()
 }
 
-/// The screen that asks which models to fetch, shown until it is answered.
+/// The screen that asks which models to fetch, or for a key instead, shown until it is answered.
 async fn ask_which_models(
 	tui: &mut InlineTui,
 	term_rx: &mut mpsc::UnboundedReceiver<Event>,
@@ -85,14 +85,38 @@ async fn ask_which_models(
 		};
 		match event {
 			Event::Resize(_, _) => tui.handle_resize(),
-			Event::Key(key) if key.kind != KeyEventKind::Release => {
-				if let Some(answer) = ask.key(key) {
-					return Ok(answer);
-				}
-			}
+			Event::Paste(pasted) => ask.paste(&pasted),
+			Event::Key(key) if key.kind != KeyEventKind::Release => match ask.key(key) {
+				Some(FirstRunAnswer::Key(key)) => match save_key(&key) {
+					Ok(()) => return Ok(FirstRunAnswer::Key(key)),
+					Err(message) => ask.fail(message),
+				},
+				Some(answer) => return Ok(answer),
+				None => {}
+			},
 			_ => {}
 		}
 	}
+}
+
+/// Save a key typed on the first run, and say so when the start that follows would not use it.
+fn save_key(key: &str) -> std::result::Result<(), String> {
+	let saved = crate::dotenv::save_api_key(key, None, None)?;
+	let env = Env::new().map_err(|error| {
+		format!(
+			"the key is saved in {}, but the configuration did not read back: {error}",
+			saved.path.display()
+		)
+	})?;
+	if env.provider == Provider::Local {
+		return Err(format!(
+			"the key is saved in {}, but {} still asks for the model on this machine, so it \
+			 would not be used",
+			saved.path.display(),
+			env.source
+		));
+	}
+	Ok(())
 }
 
 impl AgentLoop {
@@ -109,7 +133,8 @@ impl AgentLoop {
 		let rt = Runtime::new()?;
 		rt.block_on(async {
 			// Validate the configuration before entering raw mode so config errors exit cleanly.
-			let env = Env::new()?;
+			// It is read again when a key is pasted on the first run, so that start uses it.
+			let mut env = Env::new()?;
 			// A game's default cap and its white cell read what this run booted with.
 			crate::wargame::tabs::install_env(env.clone());
 			// Which models are on this machine, read once: the tools the model is offered follow it.
@@ -133,13 +158,20 @@ impl AgentLoop {
 							models::want(model, true)?;
 						}
 					}
+					FirstRunAnswer::Key(_) => {
+						// The key is in the file now, so what this run answers through is read
+						// again: nothing is fetched, and the session is built on the key.
+						env = Env::new()?;
+						crate::wargame::tabs::install_env(env.clone());
+					}
 					FirstRunAnswer::NotNow => {
 						// The screen is let go first, so this is said to a terminal in its own state.
 						drop(term_rx);
 						drop(tui);
 						println!(
-							"No model was chosen, so there is nothing here to answer with. Start refinery \
-							 again to fetch one, or add an API key.\n{}",
+							"No model was chosen, so there is nothing here to answer with.\n\
+							 Run `refinery setup` to paste an API key or fetch a model, and \
+							 `refinery doctor` to see what this machine is set up for.\n\n{}",
 							crate::dotenv::key_lookup_message()
 						);
 						return Ok(());
@@ -324,6 +356,7 @@ impl AgentLoop {
 					mcp_stopped: &self.registry.mcp_stopped(),
 					pending_model_switch: &mut state.pending_model_switch,
 					pending_mcp: &mut state.pending_mcp,
+					pending_secret: &mut state.pending_secret,
 				})
 				.await?
 					== session::SessionAction::Quit
@@ -360,14 +393,20 @@ impl AgentLoop {
 				}
 
 				if state.dirty {
-					draw_active_session(
-						&mut tui,
-						&sessions,
-						&active_turns,
-						workspace_name,
-						self.active_model.as_str(),
-						state.tool_names.len(),
-					)?;
+					// A key being typed has the whole viewport: the session is behind it, and
+					// nothing typed may be drawn into the transcript.
+					if let Some(prompt) = &state.pending_secret {
+						tui.draw_secret(prompt)?;
+					} else {
+						draw_active_session(
+							&mut tui,
+							&sessions,
+							&active_turns,
+							workspace_name,
+							self.active_model.as_str(),
+							state.tool_names.len(),
+						)?;
+					}
 					state.dirty = false;
 				}
 

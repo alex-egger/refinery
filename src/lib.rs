@@ -54,6 +54,7 @@ pub mod cli;
 pub(crate) mod clipboard;
 pub(crate) mod command_table;
 pub(crate) mod decide;
+pub(crate) mod doctor;
 pub(crate) use refinery_base::dotenv;
 pub(crate) mod image;
 pub(crate) use refinery_base::keys;
@@ -66,6 +67,7 @@ pub(crate) mod memory_cli;
 pub(crate) mod mentions;
 pub(crate) mod model;
 pub(crate) mod models;
+pub(crate) mod out;
 pub(crate) use refinery_base::paths;
 #[cfg(test)]
 mod prompt_invariant;
@@ -74,6 +76,7 @@ pub(crate) mod redteam;
 #[cfg(test)]
 mod skill_invariant;
 pub(crate) use tools::session;
+pub(crate) mod setup;
 pub(crate) mod skills;
 
 pub(crate) mod swarm;

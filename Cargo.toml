@@ -59,3 +59,9 @@ sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio
 refinery-base = { path = "crates/base", features = ["test-support"] }
 refinery-memory = { path = "crates/memory", features = ["test-support"] }
 refinery-tools = { path = "crates/tools", features = ["test-support"] }
+
+# What people download. Debug symbols are 13 MiB of the binary and nothing reads them at run
+# time, so they are left out; `just release` and the release workflow both build this profile.
+[profile.release]
+strip = true
+

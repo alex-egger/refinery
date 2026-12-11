@@ -97,3 +97,24 @@ crate. In the tools crate such a test names the memory's migrator
 folder (`#[sqlx::test(migrations = "crates/memory/migrations")]`). A `#[sqlx::test]` gets a
 database of its own under `target/sqlx/test-dbs/`, which `target/` already ignores. No test
 opens the file in your data directory.
+
+## Releasing
+
+A release is a tag. Put the version in all four `Cargo.toml` files, then push the tag:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) builds the five targets — Linux
+x86_64 and arm64 (static, against musl), macOS Intel and Apple silicon, Windows x86_64 —
+smoke-tests the three their runners can execute, and publishes one GitHub Release holding the
+archives and a `SHA256SUMS` file. It refuses a tag that disagrees with the version in
+`Cargo.toml`, and four crates that disagree with each other. Run the workflow by hand from the
+Actions tab to build the same artifacts and publish nothing: that is how a release is tried before
+it is tagged. CI runs on a tag push as well, so the gate has been through the same commit.
+
+Nothing is signed. A macOS binary is signed ad hoc, so it runs, but it is not notarized and a copy
+downloaded in a browser is refused the first time; the release notes and the README say what to do
+about it, and Windows shows a warning of the same kind.

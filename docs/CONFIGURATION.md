@@ -22,6 +22,14 @@ cargo run --release --locked
 The exported keys come last on purpose: they sit in a shell for every tool to share, and should not
 quietly replace a provider this one was pointed at.
 
+`refinery setup` writes a key into your config file for you: `refinery setup --key-stdin` reads it
+from standard input, so it stays out of your shell history and out of `ps`, and the file is made
+readable by you alone. `refinery doctor` prints what this machine is set up to answer with — the
+provider and where its key came from, every place it looked, the models and the engine here, and
+what to do next — and exits non-zero when nothing could answer. It calls no provider, so a key that
+is here and wrong looks the same as one that works. Inside a session, `/setup` shows the same
+picture and opens a masked prompt for a key; a key saved that way answers from the next start.
+
 A variable already exported wins over the same one in a `.env` file. The address travels with the
 key: `OPENAI_BASE_URL` is only read from the place the key came from, so a key is never sent to an
 address that some other file chose.

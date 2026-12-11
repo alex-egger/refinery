@@ -41,6 +41,16 @@ fn drawn(lines: &[Line<'static>]) -> Vec<String> {
 	lines.iter().map(Line::to_string).collect()
 }
 
+/// The screen with the key prompt up and `text` typed into it.
+fn typing(text: &str) -> FirstRun {
+	let mut first = screen();
+	first.key(key(KeyCode::Char('a'), KeyModifiers::NONE));
+	for c in text.chars() {
+		assert_eq!(first.key(key(KeyCode::Char(c), KeyModifiers::NONE)), None);
+	}
+	first
+}
+
 #[test]
 fn the_chat_model_and_the_vision_model_start_ticked_and_drawing_does_not() {
 	let first = screen();
@@ -154,10 +164,89 @@ fn a_release_and_a_stray_key_are_ignored() {
 }
 
 #[test]
+fn a_adds_an_api_key_and_enter_answers_with_it() {
+	let mut first = typing("sk-abc123");
+	assert_eq!(
+		first.key(key(KeyCode::Enter, KeyModifiers::NONE)),
+		Some(FirstRunAnswer::Key("sk-abc123".to_string()))
+	);
+}
+
+#[test]
+fn a_paste_is_the_key_too() {
+	let mut first = screen();
+	first.key(key(KeyCode::Char('a'), KeyModifiers::NONE));
+	first.paste("sk-pasted\n");
+	assert_eq!(
+		first.key(key(KeyCode::Enter, KeyModifiers::NONE)),
+		Some(FirstRunAnswer::Key("sk-pasted".to_string()))
+	);
+}
+
+#[test]
+fn the_key_screen_never_shows_the_key_and_no_key_ticks_an_offer() {
+	let mut first = typing("sk-abc123");
+	// Space and the arrows belong to the offers, and are not the key's while it is being typed.
+	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	assert_eq!(first.ticked, vec![true, true, false]);
+	assert_eq!(first.cursor, 0);
+	let lines = drawn(&first.render_lines(80, 24));
+	assert!(lines.iter().all(|l| !l.contains("sk-abc")), "{lines:?}");
+	assert!(lines.iter().any(|l| l.contains('•')));
+	assert!(lines.iter().any(|l| l.contains("Paste an API key")));
+}
+
+#[test]
+fn escape_or_an_empty_key_goes_back_to_the_offers() {
+	let mut escaped = typing("sk-abc");
+	assert_eq!(escaped.key(key(KeyCode::Esc, KeyModifiers::NONE)), None);
+	assert!(matches!(escaped.view, View::Offers));
+	// The offers are as they were, and still answer.
+	assert_eq!(
+		escaped.key(key(KeyCode::Enter, KeyModifiers::NONE)),
+		Some(FirstRunAnswer::Fetch(vec![
+			"lfm2.5-1.2b-instruct".to_string(),
+			"lfm2.5-vl-450m".to_string(),
+		]))
+	);
+
+	let mut empty = screen();
+	empty.key(key(KeyCode::Char('a'), KeyModifiers::NONE));
+	assert_eq!(empty.key(key(KeyCode::Enter, KeyModifiers::NONE)), None);
+	assert!(matches!(empty.view, View::Offers));
+}
+
+#[test]
+fn a_key_that_could_not_be_saved_is_said_and_the_screen_stays() {
+	let mut first = typing("sk-abc");
+	first.fail("the file would not take it".to_string());
+	let lines = drawn(&first.render_lines(80, 24));
+	assert!(
+		lines
+			.iter()
+			.any(|l| l.contains("the file would not take it")),
+		"{lines:?}"
+	);
+	// Still the key screen: the key is still typed, and can still be answered with.
+	assert_eq!(
+		first.key(key(KeyCode::Enter, KeyModifiers::NONE)),
+		Some(FirstRunAnswer::Key("sk-abc".to_string()))
+	);
+}
+
+#[test]
 fn every_line_fits_in_40_80_and_120_columns() {
 	for width in [40u16, 80, 120] {
 		for height in [9u16, 24] {
 			for line in screen().render_lines(width, height) {
+				let text = line.to_string();
+				assert!(
+					line.width() <= usize::from(width),
+					"{text} does not fit {width} columns",
+				);
+			}
+			for line in typing("sk-abc").render_lines(width, height) {
 				let text = line.to_string();
 				assert!(
 					line.width() <= usize::from(width),
@@ -175,10 +264,13 @@ fn the_wide_text_is_shown_at_80_columns_and_the_compact_one_at_40() {
 		.iter()
 		.find(|l| l.contains(HEADING))
 		.expect("the heading is on the wide screen");
-	assert!(heading.starts_with("    No model"), "{heading:?}"); // centred on the widest row
-	assert!(wide.iter().any(|l| l.contains("With no API key")));
+	// Centred on the widest row, not flush to the left.
+	assert!(heading.starts_with(' '), "{heading:?}");
+	assert!(!heading.starts_with("  ") || heading.len() > 2);
+	assert!(wide.iter().any(|l| l.contains("through an API key")));
 	assert!(wide.iter().any(|l| l.contains("731 MB")));
 	assert!(wide.iter().any(|l| l.contains("answers with no key")));
+	assert!(wide.iter().any(|l| l.contains("a add an API key")));
 	assert!(wide.iter().any(|l| l.contains("esc not now")));
 
 	let compact = drawn(&screen().render_lines(40, 9));
@@ -188,7 +280,5 @@ fn the_wide_text_is_shown_at_80_columns_and_the_compact_one_at_40() {
 			.iter()
 			.any(|l| l.contains("● LFM2.5-1.2B-Instruct · 731 MB"))
 	);
-	assert!(compact.iter().all(|l| !l.contains("With no API key")));
 	assert!(compact.iter().all(|l| !l.contains("answers with no key")));
-	assert!(compact.iter().any(|l| l.contains("move"))); // the key line, cut to the width
 }

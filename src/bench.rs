@@ -39,6 +39,17 @@ const BENCH_SKIPPED_DIRS: &[&str] = &[".git", "target"];
 /// the whole-file fallback a larger input takes.
 const BENCH_DIFF_LINES: usize = 1_800;
 
+/// What `refinery bench --help` says.
+const HELP: &str = "usage: refinery bench [--json] [--quick]
+
+Times the harness's own code paths (tool mounting, grep, read_file, file_outline, diff,
+line anchors, history pruning, convoy validation, markdown rendering, token estimation,
+source search, indicator extraction, ACH scoring)
+against the current workspace. No model, no network, no credentials.
+  --json   print one JSON object with the same numbers, times in microseconds
+  --quick  shorter calibration target, so fewer iterations per benchmark
+";
+
 /// `refinery bench [--json] [--quick]`: time the harness's own code paths on the current
 /// workspace. Exit code 0 on success, 1 on a usage error or a failed run.
 pub fn run_bench_cli(args: &[String]) -> i32 {
@@ -49,24 +60,7 @@ pub fn run_bench_cli(args: &[String]) -> i32 {
 			"--json" => json_output = true,
 			"--quick" => quick = true,
 			"--help" | "-h" | "help" => {
-				println!("usage: refinery bench [--json] [--quick]");
-				println!();
-				println!(
-					"Times the harness's own code paths (tool mounting, grep, read_file, file_outline, diff,"
-				);
-				println!(
-					"line anchors, history pruning, convoy validation, markdown rendering, token estimation,"
-				);
-				println!("source search, indicator extraction, ACH scoring)");
-				println!(
-					"against the current workspace. No model, no network, no credentials."
-				);
-				println!(
-					"  --json   print one JSON object with the same numbers, times in microseconds"
-				);
-				println!(
-					"  --quick  shorter calibration target, so fewer iterations per benchmark"
-				);
+				crate::out::print(HELP);
 				return 0;
 			}
 			other => {
@@ -80,7 +74,7 @@ pub fn run_bench_cli(args: &[String]) -> i32 {
 	match run_all_benchmarks(quick) {
 		Ok(report) => {
 			if json_output {
-				println!("{}", report.to_json_pretty());
+				crate::out::print(&format!("{}\n", report.to_json_pretty()));
 			} else {
 				report.print_table();
 			}

@@ -8,7 +8,8 @@ three things:
   list of slash commands the session pre-runs once the UI is up, which is what `/swarm`,
   `/wargame`, `/build`, `/design`, `/kill-chain` and `/build-chain` do when they are typed.
 - **a command that never opens the UI** — the headless JSON facade for swarms, the games a run
-  kept, the memory file, ProofPatch, the benchmarks, Loop Lab, and shell completions.
+  kept, the memory file, ProofPatch, the benchmarks, Loop Lab, shell completions, and the two that
+  say what this machine is set up to answer with (`doctor`) and get it there (`setup`).
 - **help** — `--help` on anything, `refinery help <command>` for the same page, `--version`.
 
 Every command, every flag and every value is described by `--help`; this page is the map.
@@ -284,6 +285,23 @@ refinery completions zsh > ~/.zfunc/_refinery
 
 The script is built in memory and written once, so piping it into `head` is safe.
 
+### `refinery doctor`
+
+Prints what this machine is set up to answer with, and what is missing: the provider and where its
+key came from, every place a key is looked for in the order a session reads them, the models and
+the engine on this machine, and the one thing to do next. It calls no provider, so a key that is
+here and wrong looks exactly like one that works, and the report says so. It takes no arguments, and
+it exits `1` when nothing could answer.
+
+### `refinery setup`
+
+Gets this machine from nothing to answering. With no flags and a terminal it asks which: paste an
+API key, or fetch the model that answers when there is no key. `--key <KEY>` and `--key-stdin` save
+a key in your configuration file, where only you can read it — `--key-stdin` keeps it out of your
+shell history and out of `ps`; `--base-url <URL>` and `--provider <openai|anthropic|compatible>`
+go with a key; `--local` fetches the chat model, and `--all` the vision and drawing models with it.
+A key typed in a session with `/setup` is saved the same way, and answers from the next start.
+
 ## Help
 
 | What | What it prints |
@@ -305,7 +323,9 @@ answer `--help` in their own words, as they always did.
 | `1` | The command ran and failed, or the UI could not start. |
 | `2` | The command line was not understood: an unknown command, a flag that does not exist, two actions at once, a value out of range. |
 
-`--dry-run` exits `0` after printing what it would have pre-run.
+`--dry-run` exits `0` after printing what it would have pre-run. `refinery doctor` exits `1` when
+nothing on this machine could answer, and `refinery setup` when it could not save the key or fetch
+the model.
 
 ## What moved
 
