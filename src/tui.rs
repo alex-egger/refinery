@@ -40,6 +40,7 @@ mod layout;
 mod mascot;
 pub(crate) mod render;
 mod scrollback;
+mod secret;
 mod state;
 pub(crate) mod theme;
 mod workbench;
@@ -49,6 +50,7 @@ pub(crate) use composer::{Composer, ComposerAction, Sources, VimMode};
 pub(crate) use first_run::{FirstRun, FirstRunAnswer, Offer};
 pub(crate) use render::format_tool_result_lines;
 pub(crate) use scrollback::TurnFooter;
+pub(crate) use secret::{SecretAnswer, SecretPrompt, api_key_prompt};
 pub(crate) use state::{
 	ActiveTool, LivePart, StatusSnapshot, TurnUiState, Verbosity, format_duration,
 };

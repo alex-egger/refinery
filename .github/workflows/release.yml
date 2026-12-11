@@ -1,0 +1,215 @@
+# Release binaries, so that running refinery does not take a Rust toolchain. A `v*` tag builds
+# every target, smoke-tests the ones their runner can execute, and publishes one GitHub Release
+# holding the archives and a SHA256SUMS file. Running the workflow by hand from the Actions tab
+# builds the same artifacts and publishes nothing: the release job runs for a tag only.
+#
+# CI runs on a tag push as well (`on: push` in ci.yml covers tags), so the gate has been through
+# the same commit by the time anything is published.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The tag names the release, and the binary answers `--version` with what Cargo.toml says.
+      # A tag that disagrees with it would publish a binary calling itself something else.
+      - name: Read the version, and check the tag against it
+        id: read
+        run: |
+          set -euo pipefail
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$(grep -h '^version = ' Cargo.toml crates/*/Cargo.toml | sort -u | wc -l | tr -d ' ')" != 1 ]; then
+            echo "::error::the four crates do not carry the same version"
+            grep -H '^version = ' Cargo.toml crates/*/Cargo.toml
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* && "${GITHUB_REF_NAME#v}" != "$version" ]]; then
+            echo "::error::$GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+
+  build:
+    name: ${{ matrix.name }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux is built against musl and linked statically, so one binary runs on every
+          # distribution rather than only on those carrying the glibc the runner happens to have.
+          # musl.cc publishes the toolchain for each architecture; the runner image has neither.
+          - name: linux-x86_64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            toolchain: x86_64-linux-musl
+            bin: refinery
+            smoke: true
+          - name: linux-aarch64
+            os: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            toolchain: aarch64-linux-musl
+            bin: refinery
+            smoke: false
+          # `macos-latest` is an arm64 image and GitHub was not scheduling it for this repo (see
+          # ci.yml), so both Mac binaries come off the Intel image: clang and the macOS SDK build
+          # the arm64 one from there.
+          - name: macos-x86_64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            bin: refinery
+            smoke: true
+          - name: macos-aarch64
+            os: macos-15-intel
+            target: aarch64-apple-darwin
+            bin: refinery
+            smoke: false
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: refinery.exe
+            smoke: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      # One floor for both Mac binaries, and the one the README states. Left alone, the Intel one
+      # is built for whatever the SDK defaults to and the two disagree.
+      - name: Set the macOS floor
+        if: runner.os == 'macOS'
+        run: echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV"
+
+      - name: Fetch the musl toolchain
+        if: matrix.toolchain
+        run: |
+          curl -fsSL -o musl-cross.tgz "https://musl.cc/${{ matrix.toolchain }}-cross.tgz"
+          tar -xzf musl-cross.tgz
+          echo "$PWD/${{ matrix.toolchain }}-cross/bin" >> "$GITHUB_PATH"
+
+      # Without this rustc links with the runner's own `cc`, which cannot link against musl, and
+      # the C in `ring` and SQLite would be compiled for glibc.
+      - name: Point the build at the musl toolchain
+        if: matrix.toolchain
+        run: |
+          set -euo pipefail
+          cc="${{ matrix.toolchain }}-gcc"
+          echo "CC_$(printf '%s' "${{ matrix.target }}" | tr '-' '_')=$cc" >> "$GITHUB_ENV"
+          upper=$(printf '%s' "${{ matrix.target }}" | tr 'a-z' 'A-Z' | tr '-' '_')
+          echo "CARGO_TARGET_${upper}_LINKER=$cc" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      # The one thing a downloaded binary has to do: start, and say what it is.
+      - name: Smoke test
+        if: matrix.smoke
+        shell: bash
+        run: target/${{ matrix.target }}/release/${{ matrix.bin }} --version
+
+      # The linker signs an arm64 binary by itself; signing both, after the symbols were stripped,
+      # leaves the two Macs in the same state.
+      - name: Sign
+        if: runner.os == 'macOS'
+        run: codesign --force --sign - target/${{ matrix.target }}/release/refinery
+
+      - name: Package (unix)
+        if: runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          stage="refinery-${{ needs.version.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "dist/$stage"
+          cp "target/${{ matrix.target }}/release/refinery" README.md LICENSE "dist/$stage/"
+          tar -czf "$stage.tar.gz" -C dist "$stage"
+
+      - name: Package (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $stage = "refinery-${{ needs.version.outputs.version }}-${{ matrix.name }}"
+          New-Item -ItemType Directory -Force -Path "dist/$stage" | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/refinery.exe", "README.md", "LICENSE" "dist/$stage/"
+          Compress-Archive -Path "dist/$stage" -DestinationPath "$stage.zip"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: refinery-${{ needs.version.outputs.version }}-${{ matrix.name }}
+          path: refinery-${{ needs.version.outputs.version }}-${{ matrix.name }}.*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: release
+    needs: [version, build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: refinery-*
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd artifacts
+          sha256sum ./* > SHA256SUMS
+          cat SHA256SUMS
+
+      # `--notes` is prepended to what `--generate-notes` writes, so the page leads with what a
+      # downloader needs and the changelog follows it.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          notes=$(cat <<'EOF'
+          Binaries for Linux (x86_64 and arm64), macOS (Intel and Apple silicon) and Windows (x86_64). Each archive holds the binary, the README and the licence, and SHA256SUMS covers every file here.
+
+          The Linux builds are static, so they run on any distribution. The macOS builds are not notarized: a copy downloaded in a browser is refused the first time, so fetch it with curl, or run `xattr -d com.apple.quarantine refinery` once. Windows shows a warning of the same kind; choose More info, then Run anyway.
+
+          The model that runs on your own hardware has no build for an Intel Mac, and the one that draws pictures has none for an Intel Mac or for Linux on Arm. On those machines, bring an API key.
+          EOF
+          )
+          flags=()
+          case "${{ needs.version.outputs.version }}" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" artifacts/* \
+            --title "$GITHUB_REF_NAME" \
+            --notes "$notes" \
+            --generate-notes \
+            "${flags[@]}"

@@ -5,7 +5,11 @@ use ratatui::text::Line;
 use rig::Agent;
 
 use crate::{
-	Result, dotenv::Provider, model::ModelSpec, session::with_session_scope, tui::InlineTui,
+	Result,
+	dotenv::Provider,
+	model::ModelSpec,
+	session::with_session_scope,
+	tui::{InlineTui, SecretPrompt},
 };
 
 use super::{
@@ -132,6 +136,7 @@ pub(super) struct CommandDispatch<'a, 'b> {
 	pub mcp_stopped: &'b [String],
 	pub pending_model_switch: &'b mut Option<ModelSpec>,
 	pub pending_mcp: &'b mut Option<session::McpToggle>,
+	pub pending_secret: &'b mut Option<SecretPrompt>,
 }
 
 pub(super) async fn dispatch_command<'a, 'b>(
@@ -150,6 +155,7 @@ pub(super) async fn dispatch_command<'a, 'b>(
 		mcp_stopped,
 		pending_model_switch,
 		pending_mcp,
+		pending_secret,
 	} = command;
 	let active_id = tui.workbench().active_id();
 	tui.set_output_session(active_id);
@@ -184,6 +190,7 @@ pub(super) async fn dispatch_command<'a, 'b>(
 				composer: &mut state.composer,
 				queued_prompts: &mut state.queued_prompts,
 				pending_model_switch: &mut *pending_model_switch,
+				pending_secret: &mut *pending_secret,
 				other_turns_active,
 				active_turn: &mut active_turn,
 			}),

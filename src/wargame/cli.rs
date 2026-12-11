@@ -30,7 +30,7 @@ pub fn run(args: &[String]) -> ExitCode {
 		.first()
 		.is_some_and(|arg| matches!(arg.as_str(), "--help" | "-h" | "help"))
 	{
-		println!("{HELP}");
+		crate::out::print(&format!("{HELP}\n"));
 		return ExitCode::SUCCESS;
 	}
 	let action = args.first().map(String::as_str).unwrap_or("");
@@ -70,12 +70,13 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 		"list" => {
 			let games = store.recent_games(SHOWN).await.unwrap_or_default();
 			if games.is_empty() {
-				println!("no game is kept yet: one is started from the TUI");
+				crate::out::print("no game is kept yet: one is started from the TUI\n");
 				return Ok(ExitCode::SUCCESS);
 			}
+			let mut said = String::new();
 			for game in games {
-				println!(
-					"#{} {} `{}` — {}, {}",
+				said.push_str(&format!(
+					"#{} {} `{}` — {}, {}\n",
 					game.id,
 					game.slug,
 					game.title,
@@ -87,14 +88,15 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 						game.stop_reason.clone()
 					},
 					crate::memory::date_of(&game.started_at).unwrap_or(""),
-				);
+				));
 			}
+			crate::out::print(&said);
 		}
 		"show" => {
 			let Some(game) = find_game(&store, &args[1]).await? else {
 				return Ok(ExitCode::FAILURE);
 			};
-			print!("{}", log::render_game(&store, &game).await);
+			crate::out::print(&log::render_game(&store, &game).await);
 		}
 		"export" => {
 			let Some(game) = find_game(&store, &args[1]).await? else {
@@ -103,7 +105,10 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 			log::export_game_file(&store, &game, Path::new(&args[2]))
 				.await
 				.map_err(|error| format!("cannot write '{}': {error}", args[2]))?;
-			println!("wrote {} (game #{}, {})", args[2], game.id, game.title,);
+			crate::out::print(&format!(
+				"wrote {} (game #{}, {})\n",
+				args[2], game.id, game.title
+			));
 		}
 		_ => unreachable!("the arguments were checked before the file was opened"),
 	}

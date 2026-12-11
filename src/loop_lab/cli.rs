@@ -224,7 +224,7 @@ pub fn run_lab_agent_cli() -> i32 {
 	match run_lab_agent(request) {
 		Ok(telemetry) => match serde_json::to_string_pretty(&telemetry) {
 			Ok(json) => {
-				println!("{json}");
+				crate::out::print(&format!("{json}\n"));
 				0
 			}
 			Err(error) => cli_error((1, error.to_string())),
@@ -353,12 +353,12 @@ fn run_output_json(output: &LabRunOutput) -> Result<Value, (i32, String)> {
 }
 
 fn print_json(value: &Value) {
-	println!(
-		"{}",
+	crate::out::print(&format!(
+		"{}\n",
 		serde_json::to_string_pretty(value).unwrap_or_else(|_| {
 			json!({"schema_version":1,"error":"serialization failed"}).to_string()
 		})
-	);
+	));
 }
 
 fn cli_error((code, error): (i32, String)) -> i32 {

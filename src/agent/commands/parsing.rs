@@ -8,6 +8,7 @@ use crate::{
 	agent::mode::Mode,
 	command_table::{self, CommandId},
 	model::ModelSpec,
+	tui::SecretPrompt,
 };
 
 pub(in crate::agent) enum SlashOutcome {
@@ -18,6 +19,8 @@ pub(in crate::agent) enum SlashOutcome {
 	OffMcp(String),
 	Steer(String),
 	QueueEdit,
+	/// The prompt that takes an API key, which the loop shows until it is answered.
+	AskKey(SecretPrompt),
 	/// The mode this tab answers in from now on, and the first prompt to answer in it.
 	Mode(Option<Mode>, Option<String>),
 }
@@ -29,6 +32,7 @@ pub(in crate::agent) enum ParsedCommand<'a> {
 	Verbosity(&'a str),
 	Model(&'a str),
 	Models(&'a str),
+	Setup(&'a str),
 	Tools,
 	Skills,
 	Memory(&'a str),
@@ -76,6 +80,7 @@ fn parsed(id: CommandId, arg: &str) -> Option<ParsedCommand<'_>> {
 		CommandId::Verbosity => ParsedCommand::Verbosity(arg),
 		CommandId::Model => ParsedCommand::Model(arg),
 		CommandId::Models => ParsedCommand::Models(arg),
+		CommandId::Setup => ParsedCommand::Setup(arg),
 		CommandId::Tools => ParsedCommand::Tools,
 		CommandId::Skills => ParsedCommand::Skills,
 		CommandId::Memory => ParsedCommand::Memory(arg),

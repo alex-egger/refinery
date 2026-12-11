@@ -23,7 +23,7 @@ use crate::Result;
 
 use super::chrome::{build_status_line, build_tab_line, composer_border_color};
 use super::{
-	BootState, FirstRun, InlineTui, Intro, SWEEP, Workbench,
+	BootState, FirstRun, InlineTui, Intro, SWEEP, SecretPrompt, Workbench,
 	composer::{Composer, VimMode},
 	deck::build_deck_lines,
 	layout::workbench_geometry,
@@ -279,6 +279,11 @@ impl InlineTui {
 
 	/// Render the screen that asks which models to fetch, before the splash.
 	pub fn draw_first_run(&mut self, ask: &FirstRun) -> Result<()> {
+		self.draw_full(|width, height, _| ask.render_lines(width, height))
+	}
+
+	/// Render the prompt that takes a key without showing it, over the session.
+	pub fn draw_secret(&mut self, ask: &SecretPrompt) -> Result<()> {
 		self.draw_full(|width, height, _| ask.render_lines(width, height))
 	}
 

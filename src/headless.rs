@@ -299,10 +299,10 @@ pub fn run_swarm_cli(args: &[String]) -> ExitCode {
 /// parse, so the failure is reported as an object of its own and the detail goes to stderr.
 fn print_json<T: serde::Serialize>(value: &T) {
 	match serde_json::to_string_pretty(value) {
-		Ok(text) => println!("{text}"),
+		Ok(text) => crate::out::print(&format!("{text}\n")),
 		Err(error) => {
 			eprintln!("error: this answer could not be encoded as JSON: {error}");
-			println!("{{\"error\":\"this answer could not be encoded as JSON\"}}");
+			crate::out::print("{\"error\":\"this answer could not be encoded as JSON\"}\n");
 		}
 	}
 }

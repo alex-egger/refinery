@@ -57,8 +57,8 @@ fn fixed_line(prompt_tokens: usize, tool_count: usize, schema_tokens: usize) -> 
 
 impl BenchReport {
 	pub(super) fn print_table(&self) {
-		println!(
-			"refinery bench - {} ({} Rust files, {} lines{})",
+		let mut text = format!(
+			"refinery bench - {} ({} Rust files, {} lines{})\n",
 			self.workspace.display(),
 			self.rust_files,
 			self.rust_lines,
@@ -97,30 +97,31 @@ impl BenchReport {
 			.max()
 			.unwrap_or(5)
 			.max(5);
-		println!();
-		println!(
-			"{:<name_w$}  {:<work_w$}  {:>iter_w$}  {:>9}  {:>9}",
+		text.push('\n');
+		text.push_str(&format!(
+			"{:<name_w$}  {:<work_w$}  {:>iter_w$}  {:>9}  {:>9}\n",
 			"benchmark", "work", "iters", "median", "p95"
-		);
+		));
 		for (run, work) in self.runs.iter().zip(&work_texts) {
 			let (median, p95) = match run.note {
 				Some(_) => ("-".to_string(), "-".to_string()),
 				None => (format_duration(run.median), format_duration(run.p95)),
 			};
-			println!(
-				"{:<name_w$}  {:<work_w$}  {:>iter_w$}  {:>9}  {:>9}",
+			text.push_str(&format!(
+				"{:<name_w$}  {:<work_w$}  {:>iter_w$}  {:>9}  {:>9}\n",
 				run.name, work, run.iterations, median, p95
-			);
+			));
 		}
-		println!();
-		println!(
-			"{}",
+		text.push('\n');
+		text.push_str(&format!(
+			"{}\n",
 			fixed_line(
 				self.system_prompt_tokens,
 				self.root_tool_count,
 				self.tool_schema_tokens
 			)
-		);
+		));
+		crate::out::print(&text);
 	}
 
 	pub(super) fn to_json_pretty(&self) -> String {

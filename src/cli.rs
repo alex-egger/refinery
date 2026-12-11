@@ -92,6 +92,19 @@ pub enum Command {
 	LabAgent,
 	/// Print a shell completion script for `refinery`.
 	Completions(CompletionArgs),
+	/// Say what this machine is set up to answer with, and what is missing.
+	///
+	/// Reads the same places a session reads and prints what it found: the provider and where
+	/// its key came from, every place a key is looked for, the models and the engine on this
+	/// machine, and the one thing to do next. It calls no provider, so a key that is here and
+	/// wrong looks the same as one that works. It exits non-zero when nothing could answer.
+	Doctor,
+	/// Get this machine from nothing to answering: save an API key, or fetch the model on it.
+	///
+	/// With no flags and a terminal it asks which. `--key` or `--key-stdin` saves a key in your
+	/// configuration file, where only you can read it; `--local` fetches the chat model that
+	/// answers when there is no key.
+	Setup(SetupArgs),
 }
 
 /// What every state takes.
@@ -296,6 +309,31 @@ pub struct PassThrough {
 		value_name = "ARGS"
 	)]
 	pub args: Vec<String>,
+}
+
+/// `refinery setup`: save a key, or fetch the model on this machine.
+#[derive(Debug, Args)]
+#[command(group(ArgGroup::new("setup-action").multiple(false)))]
+pub struct SetupArgs {
+	/// Save this API key in your configuration file. It is in your shell history and in `ps`
+	/// as well: `--key-stdin` keeps it out of both.
+	#[arg(long, value_name = "KEY", group = "setup-action")]
+	pub key: Option<String>,
+	/// Read the API key from standard input instead of the command line.
+	#[arg(long, group = "setup-action")]
+	pub key_stdin: bool,
+	/// The address to send the key to, for an endpoint that speaks the OpenAI API.
+	#[arg(long, value_name = "URL")]
+	pub base_url: Option<String>,
+	/// Which API the key unlocks: openai, anthropic or compatible.
+	#[arg(long, value_name = "NAME")]
+	pub provider: Option<String>,
+	/// Fetch the chat model this machine answers with when there is no key.
+	#[arg(long, group = "setup-action")]
+	pub local: bool,
+	/// With `--local`, fetch the vision and drawing models as well.
+	#[arg(long, requires = "local")]
+	pub all: bool,
 }
 
 /// `refinery completions <shell>`.
@@ -506,6 +544,8 @@ impl Command {
 			Self::Bench(args) => ExitCode::from(crate::bench::run_bench_cli(&args.args) as u8),
 			Self::Lab(args) => ExitCode::from(AgentLoop::run_lab_cli(&args.args) as u8),
 			Self::LabAgent => ExitCode::from(AgentLoop::run_lab_agent_cli() as u8),
+			Self::Doctor => crate::doctor::run_doctor(),
+			Self::Setup(args) => crate::setup::run_setup(&args),
 			Self::Completions(args) => {
 				match std::io::stdout().write_all(&completion_script(args.shell)) {
 					Ok(()) => ExitCode::SUCCESS,
@@ -549,9 +589,12 @@ fn open_or_print(dry_run: bool, commands: Vec<String>) -> ExitCode {
 	if !dry_run {
 		return open_tui(commands);
 	}
+	let mut text = String::new();
 	for command in &commands {
-		println!("{command}");
+		text.push_str(command);
+		text.push('\n');
 	}
+	crate::out::print(&text);
 	ExitCode::SUCCESS
 }
 
@@ -607,6 +650,13 @@ mod tests {
 			match self {
 				Self::BuildChain(args) => args,
 				other => panic!("not the build-chain state: {other:?}"),
+			}
+		}
+
+		fn as_setup(&self) -> &SetupArgs {
+			match self {
+				Self::Setup(args) => args,
+				other => panic!("not setup: {other:?}"),
 			}
 		}
 
@@ -950,6 +1000,60 @@ mod tests {
 	}
 
 	#[test]
+	fn setup_saves_a_key_or_fetches_a_model_and_never_both() {
+		let with_key = parse(&["refinery", "setup", "--key", "sk-x"]);
+		let save = with_key.as_setup();
+		assert_eq!(save.key.as_deref(), Some("sk-x"));
+		assert!(!save.local && !save.all);
+
+		let from_stdin = parse(&["refinery", "setup", "--key-stdin"]);
+		let piped = from_stdin.as_setup();
+		assert!(piped.key_stdin && piped.key.is_none());
+
+		let fetching = parse(&["refinery", "setup", "--local", "--all"]);
+		let local = fetching.as_setup();
+		assert!(local.local && local.all);
+
+		// Two things at once is not a thing.
+		assert!(
+			Cli::try_parse_from(["refinery", "setup", "--key", "sk-x", "--local"]).is_err()
+		);
+		assert!(
+			Cli::try_parse_from(["refinery", "setup", "--key", "sk-x", "--key-stdin"])
+				.is_err()
+		);
+		assert!(Cli::try_parse_from(["refinery", "setup", "--local", "--key-stdin"]).is_err());
+		// `--all` is nothing without `--local`.
+		assert!(Cli::try_parse_from(["refinery", "setup", "--all"]).is_err());
+	}
+
+	#[test]
+	fn the_key_s_flags_go_with_a_key() {
+		let command = parse(&[
+			"refinery",
+			"setup",
+			"--key",
+			"sk-x",
+			"--base-url",
+			"https://openrouter.ai/api/v1",
+			"--provider",
+			"compatible",
+		]);
+		let beside = command.as_setup();
+		assert_eq!(
+			beside.base_url.as_deref(),
+			Some("https://openrouter.ai/api/v1")
+		);
+		assert_eq!(beside.provider.as_deref(), Some("compatible"));
+	}
+
+	#[test]
+	fn doctor_takes_nothing() {
+		assert!(matches!(parse(&["refinery", "doctor"]), Command::Doctor));
+		assert!(Cli::try_parse_from(["refinery", "doctor", "--verbose"]).is_err());
+	}
+
+	#[test]
 	fn an_unknown_command_is_refused_with_what_clap_says() {
 		let error = Cli::try_parse_from(["refinery", "frobnicate"]).unwrap_err();
 		assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
@@ -976,6 +1080,8 @@ mod tests {
 			"lab",
 			"lab-agent",
 			"completions",
+			"doctor",
+			"setup",
 		] {
 			assert!(
 				named.iter().any(|name| name == expected),
