@@ -13,7 +13,7 @@ workspace-sandboxed native tools, and git-worktree-native swarms whose work land
 only after passing a verified merge queue. An API key is optional. With none, the model runs on
 your hardware and nothing leaves the machine.
 
-157k lines of Rust across four crates and 1,366 tests. It starts in 5 ms, peaks at 13.2 MiB of
+157k lines of Rust across four crates and 1,373 tests. It starts in 5 ms, peaks at 13.2 MiB of
 memory and ships as a 59 MB binary. Every figure here was measured on one laptop; the method and
 a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
@@ -240,7 +240,7 @@ approval gate's blind spot under a subagent.
   holds the other eight, each beside what it drives (the swarm's own four, the decision tool, the
   two image tools, the skill tool), and the agent, the terminal, the swarms and the command lines.
   Edition 2024, on tokio, 157k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,366 tests, and CI runs the gate on Linux,
+  `ring` and the copy of SQLite that comes with sqlx. 1,373 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
@@ -305,15 +305,19 @@ This is an early project and these are real:
   session calls asks first. A subagent's own calls do not: they run under the launch you approved
   when it was delegated, inside its worktree and tool policy. A run with no one to ask, such as the
   headless swarm CLI, goes as it did before.
-- `web_fetch` validates only the URL scheme, and `dns_lookup`, `tls_cert` and `http_headers` go to
-  whatever host the model names. Each of the three reads one answer and nothing else: records, the
-  certificate presented, or the status line and headers. MCP servers are off at launch now, but
-  the built-in set still includes an unpinned `npx …@latest` if you turn it on.
+- **What refinery fetches for a model cannot reach this machine.** `web_fetch`, `feed_read`,
+  `watch` and the pages behind `docs_search`, `wayback_fetch` and `datasheet_lookup` refuse a host
+  that is, or resolves to, a loopback, private, link-local or reserved address, on the first hop
+  and on every redirect; the cloud image download has the same rule. None of them uses a proxy, so
+  a proxy cannot hide where they go, and none of them can read a server on your own machine. A tool
+  that reads a configured source goes wherever the configuration points, private addresses
+  included. MCP servers are off at launch now, but the built-in set still includes an unpinned
+  `npx …@latest` if you turn it on.
 - A saved note is the model's word for it. Nothing checks a note before it goes in front of a later
   prompt beyond the warning that it may be stale, and the file holds the notes in plain text.
 - The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.
 - Subagent prompts have no timeout, and the stream watchdog pauses while a tool runs. The HTTP
-  clients are bounded: the tools' shared one stops at thirty seconds, a download that sends nothing
+  clients are bounded: the tools' two stop at thirty seconds, a download that sends nothing
   for a minute is tried again, and the cloud image call stops at three minutes.
 - The Refinery verifies by running the workspace's own `cargo test`. It cannot verify a non-Cargo
   repository, and scope checks are off by default.

@@ -1,10 +1,17 @@
-//! Bounded HTTP for the tools: one client, one timeout, one cap on what is read.
+//! Bounded HTTP for the tools: one timeout, one cap on what is read, and one rule on where a
+//! request may go.
 //!
 //! Every tool that talks to a source goes through here, so that a request cannot hang past
 //! [`TOTAL_TIMEOUT`], cannot read more than it says, and says the same thing about what it is.
+//!
+//! There are two clients. The shared one goes wherever a source is configured to be. The guarded
+//! one is for a URL whose host the model named — `web_fetch`, `feed_read`, `watch` — and reaches
+//! the public internet only: see [`guarded`].
 
 use std::{
 	collections::HashMap,
+	error::Error as StdError,
+	net::{IpAddr, SocketAddr},
 	pin::Pin,
 	sync::{Arc, LazyLock, Mutex},
 	time::{Duration, Instant},
@@ -14,7 +21,8 @@ use futures::StreamExt;
 use reqwest::{Client, ClientBuilder, redirect::Policy};
 use rig::tool::ToolExecutionError;
 use serde_json::Value;
-use url::Url;
+use tokio::net::lookup_host;
+use url::{Host, Url};
 
 /// What the tools say they are.
 pub const USER_AGENT: &str = "refinery/1 (+https://github.com/)";
@@ -22,12 +30,33 @@ pub const USER_AGENT: &str = "refinery/1 (+https://github.com/)";
 pub const TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
 /// The most one answer is read to, unless a tool says more.
 pub const CAP: usize = 4 * 1024 * 1024;
+/// The most redirects a request follows.
+const MAX_HOPS: usize = 5;
+/// How long a name gets to resolve before the request is given up on.
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Whether this build's guarded client is guarded. A test of these tools binds a source on
+/// loopback and asks a tool for it, so the guard is left out of that build; a test that wants the
+/// guard builds its own client with [`guarded`].
+const GUARDED: bool = !cfg!(test);
 
 /// The one client, built the first time a tool asks.
 static CLIENT: LazyLock<Result<Client, String>> = LazyLock::new(|| {
 	builder()
 		.map_err(|e| e.to_string())?
-		.redirect(Policy::limited(5))
+		.redirect(Policy::limited(MAX_HOPS))
+		.build()
+		.map_err(|e| format!("HTTP client setup failed: {e}"))
+});
+
+/// The client for a URL whose host the model named, built the first time one is asked for.
+static PUBLIC_CLIENT: LazyLock<Result<Client, String>> = LazyLock::new(|| {
+	let builder = builder().map_err(|e| e.to_string())?;
+	let builder = if GUARDED {
+		guarded(builder)
+	} else {
+		builder.redirect(Policy::limited(MAX_HOPS))
+	};
+	builder
 		.build()
 		.map_err(|e| format!("HTTP client setup failed: {e}"))
 });
@@ -49,6 +78,138 @@ pub fn client() -> Result<&'static Client, ToolExecutionError> {
 	CLIENT
 		.as_ref()
 		.map_err(|error| ToolExecutionError::other(error.clone()))
+}
+
+/// The client for a URL whose host the model named. It reaches the public internet only, and uses
+/// no proxy: see [`guarded`].
+pub fn public_client() -> Result<&'static Client, ToolExecutionError> {
+	PUBLIC_CLIENT
+		.as_ref()
+		.map_err(|error| ToolExecutionError::other(error.clone()))
+}
+
+/// Make a client one that may only reach the public internet.
+///
+/// A name is resolved here, and refused whole when any address it answers with would reach this
+/// machine or a network behind it; the connection is then made to exactly those addresses, so a
+/// name cannot be pointed inward between the check and the connect. A redirect to an address
+/// written that way is refused. And no proxy stands between this and the name: with one, the
+/// destination is resolved on the proxy's side, where it cannot be vetted.
+pub fn guarded(builder: ClientBuilder) -> ClientBuilder {
+	builder
+		.redirect(redirects())
+		.dns_resolver(Arc::new(PublicOnly))
+		.no_proxy()
+}
+
+/// Redirects for a guarded client: at most [`MAX_HOPS`], as the shared client follows, and never to
+/// a host written as an address that would reach this machine or a network behind it. The name of
+/// a hop is the resolver's to refuse.
+fn redirects() -> Policy {
+	let limited = Policy::limited(MAX_HOPS);
+	Policy::custom(move |attempt| match refuse_private_literal(attempt.url()) {
+		Ok(()) => limited.redirect(attempt),
+		Err(refusal) => attempt.error(refusal),
+	})
+}
+
+/// Answers a name with its public addresses and nothing else, so the connection is made to the
+/// addresses that were vetted.
+#[derive(Debug, Default)]
+struct PublicOnly;
+
+impl reqwest::dns::Resolve for PublicOnly {
+	fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+		let host = name.as_str().to_string();
+		Box::pin(async move {
+			// Port 0: the request's own port replaces it, as it does for reqwest's resolver.
+			let resolved =
+				tokio::time::timeout(RESOLVE_TIMEOUT, lookup_host((host.as_str(), 0))).await;
+			let addresses = match resolved {
+				Ok(Ok(addresses)) => addresses.collect(),
+				Ok(Err(error)) => {
+					return Err(format!("'{host}' did not resolve: {error}").into());
+				}
+				Err(_) => {
+					return Err(
+						format!("'{host}' did not resolve in {RESOLVE_TIMEOUT:?}").into()
+					);
+				}
+			};
+			match vetted(&host, addresses) {
+				Ok(addresses) => Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs),
+				Err(refusal) => Err(refusal.into()),
+			}
+		})
+	}
+}
+
+/// The addresses a name may be answered with, or why it is refused: a name with any address that
+/// would reach this machine or a network behind it is refused whole.
+fn vetted(host: &str, addresses: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, String> {
+	if addresses.is_empty() {
+		return Err(format!("'{host}' has no address"));
+	}
+	if let Some(refused) = addresses.iter().find(|address| !is_public(address.ip())) {
+		return Err(format!(
+			"refused: '{host}' resolves to {}, which is a loopback, private, link-local or reserved address; this tool only reaches the public internet",
+			refused.ip()
+		));
+	}
+	Ok(addresses)
+}
+
+/// Why a URL written with this host is not one a guarded client opens: the host is an address that
+/// would reach this machine or a network behind it. A name is not judged here — the resolver is,
+/// on the addresses it answers with.
+pub(crate) fn refuse_private_literal(url: &Url) -> Result<(), String> {
+	let ip = match url.host() {
+		Some(Host::Ipv4(ip)) => IpAddr::V4(ip),
+		Some(Host::Ipv6(ip)) => IpAddr::V6(ip),
+		Some(Host::Domain(_)) | None => return Ok(()),
+	};
+	if is_public(ip) {
+		return Ok(());
+	}
+	Err(format!(
+		"refused: {url} is a loopback, private, link-local or reserved address; this tool only reaches the public internet"
+	))
+}
+
+/// Whether an address can only be somewhere on the public internet.
+pub(crate) fn is_public(ip: IpAddr) -> bool {
+	match ip.to_canonical() {
+		IpAddr::V4(v4) => {
+			let [a, b, _, _] = v4.octets();
+			let shared = a == 100 && (64..=127).contains(&b);
+			let benchmark = a == 198 && (18..=19).contains(&b);
+			!(v4.is_loopback()
+				|| v4.is_private()
+				|| v4.is_link_local()
+				|| v4.is_unspecified()
+				|| v4.is_multicast()
+				|| v4.is_broadcast()
+				|| v4.is_documentation()
+				|| a == 0
+				|| shared
+				|| benchmark)
+		}
+		IpAddr::V6(v6) => {
+			// Site-local (fec0::/10) is deprecated, but still routed on some networks.
+			let octets = v6.octets();
+			let site_local = (octets[0] == 0xfe) && (octets[1] & 0xc0) == 0xc0;
+			// 2001:db8::/32 and 3fff::/20 are for documentation.
+			let documented = (octets[..4] == [0x20, 0x01, 0x0d, 0xb8])
+				|| (octets[..2] == [0x3f, 0xff] && (octets[2] & 0xf0) == 0xf0);
+			!(v6.is_loopback()
+				|| v6.is_unspecified()
+				|| v6.is_multicast()
+				|| v6.is_unique_local()
+				|| v6.is_unicast_link_local()
+				|| documented
+				|| site_local)
+		}
+	}
 }
 
 /// What came back from a request.
@@ -92,7 +253,8 @@ pub async fn send(
 		// An address can hold a key, so the error's words are read through the keys.
 		.map_err(|e| {
 			ToolExecutionError::other(refinery_base::keys::redacted(&format!(
-				"request failed: {e}"
+				"request failed: {}",
+				because(&e)
 			)))
 		})?;
 	let final_url = response.url().to_string();
@@ -172,6 +334,51 @@ pub async fn counted(
 	let sent = send(request, accept).await?;
 	let remaining = sent.remaining.clone();
 	Ok((read(sent, CAP).await?, remaining))
+}
+
+/// One GET of a URL whose host the model named, read up to [`CAP`]: the guarded client, and an
+/// address this machine or a network behind it answers refused before anything is sent.
+pub async fn public_get(
+	url: &Url,
+	accept: &str,
+	headers: &[(&str, &str)],
+) -> Result<Answer, ToolExecutionError> {
+	let mut request = public_client()?.get(url.as_str());
+	for (name, value) in headers {
+		request = request.header(*name, *value);
+	}
+	read(public_send(url, request, accept).await?, CAP).await
+}
+
+/// One request of a URL whose host the model named, its body not read yet.
+pub async fn public_send(
+	url: &Url,
+	request: reqwest::RequestBuilder,
+	accept: &str,
+) -> Result<Sent, ToolExecutionError> {
+	if GUARDED && let Err(refusal) = refuse_private_literal(url) {
+		return Err(ToolExecutionError::other(refusal));
+	}
+	send(request, accept).await
+}
+
+/// What went wrong, with what caused it: reqwest's own words name the stage, and the cause is
+/// where a refusal to go somewhere is said.
+fn because(error: &reqwest::Error) -> String {
+	let mut message = error.to_string();
+	let mut cause = error.source();
+	for _ in 0..6 {
+		let Some(next) = cause else {
+			break;
+		};
+		let words = next.to_string();
+		if !words.is_empty() && !message.contains(&words) {
+			message.push_str(": ");
+			message.push_str(&words);
+		}
+		cause = next.source();
+	}
+	message
 }
 
 /// One POST with a JSON body.

@@ -166,7 +166,7 @@ fn parse(xml: &str) -> Result<Feed, String> {
 /// The feed at `address`, fetched and parsed, with nothing kept: `feed_read` keeps its items in
 /// `answer_text`, and `watch` keeps only the ones it has not seen.
 pub(super) async fn parse_feed(address: &Url) -> Result<Feed, ToolExecutionError> {
-	let answer = http::get(
+	let answer = http::public_get(
 		address,
 		"application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, \
 		 */*;q=0.5",

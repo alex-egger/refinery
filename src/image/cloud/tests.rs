@@ -203,7 +203,7 @@ async fn an_address_that_is_not_the_service_s_own_is_not_fetched() {
 		"https://localhost/a.png",
 		"file:///etc/passwd",
 	] {
-		let error = fetched(&local(), url).await.err().unwrap_or_default();
+		let error = fetched(url).await.err().unwrap_or_default();
 		assert!(error.message.contains("will not fetch"), "{url}: {error:?}");
 	}
 }

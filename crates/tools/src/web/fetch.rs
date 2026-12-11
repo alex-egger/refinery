@@ -129,7 +129,8 @@ impl Read {
 
 /// Fetch a URL. A PDF is the one binary that is read, whole.
 pub async fn fetch(url: &Url) -> Result<Fetched, ToolExecutionError> {
-	let sent = http::send(http::client()?.get(url.as_str()), ACCEPT).await?;
+	let sent =
+		http::public_send(url, http::public_client()?.get(url.as_str()), ACCEPT).await?;
 	let final_url = sent.final_url.clone();
 	let status = sent.status;
 	let content_type = sent.content_type.clone();

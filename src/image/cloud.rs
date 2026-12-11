@@ -87,6 +87,20 @@ fn client() -> Result<reqwest::Client, String> {
 		.map_err(|e| format!("HTTP client setup failed: {e}"))
 }
 
+/// A client for an address the service named, not one this session configured: the public
+/// internet only, and no proxy between this and the name, so the address it resolves to is the one
+/// that is vetted. The call to the service itself keeps its own client and its proxy.
+fn guarded_client() -> Result<reqwest::Client, String> {
+	crate::install_tls_provider();
+	crate::tools::http::guarded(
+		reqwest::Client::builder()
+			.connect_timeout(Duration::from_secs(30))
+			.timeout(WAIT),
+	)
+	.build()
+	.map_err(|e| format!("HTTP client setup failed: {e}"))
+}
+
 /// Ask for an image of `prompt` at `size`. A service that will not take the shape is asked for
 /// a square instead, once.
 pub(crate) async fn draw(
@@ -182,7 +196,7 @@ async fn request(
 	let png = if let Some(encoded) = image.b64_json {
 		crate::base64::decode(&encoded).map_err(|message| Refused { status, message })?
 	} else if let Some(url) = image.url {
-		fetched(client, &url).await?
+		fetched(&url).await?
 	} else {
 		return Err(Refused {
 			status,
@@ -204,9 +218,10 @@ async fn request(
 	})
 }
 
-/// An image the service keeps at an address of its own. Only over `https`, and only from a
-/// name: an address on this machine is not the service's to send us to.
-async fn fetched(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, Refused> {
+/// An image the service keeps at an address of its own. Only over `https`, only from a name, and
+/// only where the public internet is: an address on this machine, or a name that resolves to one,
+/// is not the service's to send us to.
+async fn fetched(url: &str) -> Result<Vec<u8>, Refused> {
 	let refuse = |message: String| Refused { status: 0, message };
 	let parsed = reqwest::Url::parse(url)
 		.map_err(|_| refuse("the image model sent a malformed address".to_string()))?;
@@ -218,6 +233,7 @@ async fn fetched(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, Refused
 			"the image model sent an address this will not fetch: {url}"
 		)));
 	}
+	let client = guarded_client().map_err(refuse)?;
 	let mut response = client
 		.get(url)
 		.send()
