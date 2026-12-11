@@ -274,7 +274,7 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
 ```bash
 cargo fmt --all --check
 cargo check --workspace --all-targets --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 cargo test --workspace --locked
 ```
 
@@ -312,7 +312,9 @@ This is an early project and these are real:
 - A saved note is the model's word for it. Nothing checks a note before it goes in front of a later
   prompt beyond the warning that it may be stale, and the file holds the notes in plain text.
 - The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.
-- Subagent prompts and the HTTP client have no timeout, and the stream watchdog pauses while a tool runs.
+- Subagent prompts have no timeout, and the stream watchdog pauses while a tool runs. The HTTP
+  clients are bounded: the tools' shared one stops at thirty seconds, a download that sends nothing
+  for a minute is tried again, and the cloud image call stops at three minutes.
 - The Refinery verifies by running the workspace's own `cargo test`. It cannot verify a non-Cargo
   repository, and scope checks are off by default.
 - The image engine has builds for Linux on x86_64 (glibc 2.38 or newer), Apple silicon, and Windows

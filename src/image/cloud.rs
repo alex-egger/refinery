@@ -80,6 +80,9 @@ fn client() -> Result<reqwest::Client, String> {
 	crate::install_tls_provider();
 	reqwest::Client::builder()
 		.connect_timeout(Duration::from_secs(30))
+		// The whole request, answer included: `request` bounds only the wait for the headers,
+		// and `fetched` bounds nothing at all without this.
+		.timeout(WAIT)
 		.build()
 		.map_err(|e| format!("HTTP client setup failed: {e}"))
 }
