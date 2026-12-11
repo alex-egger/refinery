@@ -13,7 +13,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.2.2"
 rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
-syn = { version = "2", features = ["full", "extra-traits", "visit"] }
+syn = { version = "3", features = ["full", "extra-traits", "visit"] }
 regex = "1.13.2"
 futures = "0.3.34"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "charset", "http2", "json", "multipart", "stream", "system-proxy", "gzip", "brotli", "deflate"] }
