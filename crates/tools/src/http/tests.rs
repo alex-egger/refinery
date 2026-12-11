@@ -40,6 +40,101 @@ async fn a_daily_list_is_read_once_and_a_failed_read_is_not_kept() {
 }
 
 #[test]
+fn a_name_with_any_address_inward_is_refused_whole() {
+	let public: SocketAddr = "8.8.8.8:80".parse().unwrap();
+	let inward: SocketAddr = "127.0.0.1:80".parse().unwrap();
+	assert!(vetted("a.test", vec![public]).is_ok());
+	assert!(vetted("a.test", vec![public, public]).is_ok());
+	let said = vetted("a.test", vec![public, inward]).unwrap_err();
+	assert!(said.contains("refused"), "{said}");
+	assert!(said.contains("127.0.0.1"), "{said}");
+	let said = vetted("a.test", vec![]).unwrap_err();
+	assert!(said.contains("no address"), "{said}");
+}
+
+#[test]
+fn a_url_written_as_an_address_inward_is_refused_and_a_name_is_not_judged() {
+	for raw in [
+		"http://127.0.0.1:8080/admin",
+		"http://10.0.0.1/",
+		"http://192.168.1.1/",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://[::1]/",
+		"http://[::ffff:127.0.0.1]/",
+	] {
+		let said = refuse_private_literal(&Url::parse(raw).unwrap()).unwrap_err();
+		assert!(said.contains("refused"), "{raw}: {said}");
+	}
+	for raw in [
+		"https://example.com/x",
+		"http://8.8.8.8/",
+		"http://[2606:2800::1]/",
+	] {
+		assert!(
+			refuse_private_literal(&Url::parse(raw).unwrap()).is_ok(),
+			"{raw}"
+		);
+	}
+}
+
+#[tokio::test]
+async fn a_redirect_to_an_address_inward_is_refused() {
+	let (base, _seen) = standin::serve(vec![standin::Route {
+		path: "/go",
+		status: 302,
+		content_type: "text/plain",
+		body: String::new(),
+		location: Some("http://127.0.0.1:9/".to_string()),
+		headers: Vec::new(),
+	}]);
+	let client = guarded(builder().unwrap()).build().unwrap();
+	let error = client
+		.get(format!("{base}/go"))
+		.send()
+		.await
+		.expect_err("a refusal");
+	let said = because(&error);
+	assert!(said.contains("refused"), "{said}");
+	assert!(said.contains("127.0.0.1"), "{said}");
+}
+
+#[tokio::test]
+async fn a_name_that_points_inward_is_refused_where_the_shared_client_reads_it() {
+	let (base, _seen) = standin::serve(vec![standin::route("/x", 200, "text/plain", "ok")]);
+	let port = Url::parse(&base).unwrap().port().unwrap();
+	let url = Url::parse(&format!("http://localhost:{port}/x")).unwrap();
+	// What this rests on: this machine resolves `localhost` to the loopback the stand-in is on.
+	let read = get(&url, "text/plain", &[])
+		.await
+		.expect("the shared client reads it");
+	assert_eq!(read.body, b"ok");
+	let client = guarded(builder().unwrap()).build().unwrap();
+	let error = client
+		.get(url.as_str())
+		.send()
+		.await
+		.expect_err("a refusal");
+	let said = because(&error);
+	assert!(said.contains("refused"), "{said}");
+	assert!(said.contains("localhost"), "{said}");
+}
+
+/// Live smoke, run by hand: `cargo test --locked -- --ignored live_guarded_client`. The guard is
+/// left out of this build, so this builds a guarded client of its own and reads a public page with
+/// it: the resolver and the redirect policy are the ones that ship.
+#[tokio::test]
+#[ignore = "makes a real HTTPS request"]
+async fn live_guarded_client_reads_a_public_page() {
+	let client = guarded(builder().unwrap()).build().unwrap();
+	let response = client
+		.get("https://example.com/")
+		.send()
+		.await
+		.expect("a public page");
+	assert!(response.status().is_success(), "{}", response.status());
+}
+
+#[test]
 fn a_type_is_read_without_its_parameters() {
 	assert_eq!(mime("Text/HTML; charset=utf-8"), "text/html");
 	assert_eq!(mime(""), "");

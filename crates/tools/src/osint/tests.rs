@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use super::dns::{DnsLookupArgs, dns_lookup_exec};
 use super::headers::{HttpHeadersArgs, http_headers_exec};
 use super::tls::{TlsCertArgs, tls_cert_exec};
