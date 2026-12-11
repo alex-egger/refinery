@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! The base everything else is built on: paths, model types, build provenance, retries, and
 //! the role table.
 
@@ -46,6 +48,8 @@ pub use roles::{
 	SwarmRunConfig, role_launch, specialists,
 };
 pub mod session;
+pub mod shipped;
+pub use shipped::{BUGS, invariant, shipped_pattern};
 mod tool_class;
 pub use tool_class::{CLASSES, Group, PermissionClass, SHELL, class_of, verb};
 mod tool_impl;

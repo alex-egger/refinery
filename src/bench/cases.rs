@@ -622,10 +622,18 @@ pub(super) fn synthetic_history() -> Vec<Message> {
 		)));
 		messages.push(Message::User {
 			content: vec![UserContent::ToolResult(ToolResult {
-				call: ProviderCallId::new(format!("call_{index}"))
-					.expect("valid call id")
-					.into(),
-				name: ToolName::new("read_file").expect("valid tool name"),
+				call: match ProviderCallId::new(format!("call_{index}")) {
+					Some(id) => id.into(),
+					None => refinery_base::invariant(&format!(
+						"the benchmark's own call id `call_{index}` was refused"
+					)),
+				},
+				name: match ToolName::new("read_file") {
+					Ok(name) => name,
+					Err(error) => refinery_base::invariant(&format!(
+						"the benchmark's own tool name was refused: {error:?}"
+					)),
+				},
 				content: vec![ToolResultContent::text(synthetic_tool_output(
 					index,
 					TOOL_OUTPUT_BYTES,

@@ -58,7 +58,8 @@ async fn docs_search_exec(args: DocsSearchArgs) -> Result<String, ToolExecutionE
 		full_query.push_str(" site:");
 		full_query.push_str(site);
 	}
-	let mut url = Url::parse("https://html.duckduckgo.com/html/").expect("static URL");
+	let mut url =
+		super::shipped_url("https://html.duckduckgo.com/html/", "documentation search");
 	url.query_pairs_mut()
 		.append_pair("q", &full_query)
 		.append_pair("kl", "us-en");
@@ -79,10 +80,12 @@ pub struct SearchResult {
 	pub snippet: String,
 }
 
-static RESULT: LazyLock<Selector> = LazyLock::new(|| Selector::parse("div.result").unwrap());
-static LINK: LazyLock<Selector> = LazyLock::new(|| Selector::parse("a.result__a").unwrap());
+static RESULT: LazyLock<Selector> =
+	LazyLock::new(|| super::shipped_selector("div.result", "search result"));
+static LINK: LazyLock<Selector> =
+	LazyLock::new(|| super::shipped_selector("a.result__a", "search result link"));
 static SNIPPET: LazyLock<Selector> =
-	LazyLock::new(|| Selector::parse(".result__snippet").unwrap());
+	LazyLock::new(|| super::shipped_selector(".result__snippet", "search result snippet"));
 
 pub fn parse_search_results(html: &str, limit: usize) -> Vec<SearchResult> {
 	let document = Html::parse_document(html);

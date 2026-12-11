@@ -72,7 +72,7 @@ pub(super) fn indicator_of(raw: &str) -> Result<Indicator, ToolExecutionError> {
 		));
 	}
 	static CVE: LazyLock<Regex> =
-		LazyLock::new(|| Regex::new(r"(?i)^cve-\d{4}-\d{4,7}$").unwrap());
+		LazyLock::new(|| refinery_base::shipped_pattern(r"(?i)^cve-\d{4}-\d{4,7}$", "CVE id"));
 	if CVE.is_match(raw) {
 		return Ok(Indicator::Cve(raw.to_ascii_uppercase()));
 	}
@@ -214,7 +214,7 @@ struct Patterns {
 }
 
 static PATTERNS: LazyLock<Patterns> = LazyLock::new(|| {
-	let build = |source: &str| Regex::new(source).expect("a pattern of ours compiles");
+	let build = |source: &str| refinery_base::shipped_pattern(source, "indicator");
 	Patterns {
 		ipv4: build(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
 		url: build(r#"(?i)\bhttps?://[^\s<>"'`]+"#),

@@ -132,23 +132,27 @@ impl Scan {
 
 	/// End every pending declaration whose body closes at the current brace depth.
 	fn close_braced(&mut self, line_no: usize) {
-		while let Some(top) = self.pending.last() {
-			if top.opened_brace && top.depth == self.brace_depth {
-				let finished = self.pending.pop().unwrap();
-				self.items[finished.item_idx].end_line = line_no;
-			} else {
+		while self
+			.pending
+			.last()
+			.is_some_and(|top| top.opened_brace && top.depth == self.brace_depth)
+		{
+			// `last()` answered, so `pop()` has one to give.
+			let Some(finished) = self.pending.pop() else {
 				break;
-			}
+			};
+			self.items[finished.item_idx].end_line = line_no;
 		}
 	}
 
 	/// End the pending declaration this semicolon terminates, if one is waiting for it.
 	fn close_semicolon(&mut self, line_no: usize) {
-		if let Some(top) = self.pending.last()
-			&& !top.opened_brace
-			&& top.depth == self.brace_depth
+		if self
+			.pending
+			.last()
+			.is_some_and(|top| !top.opened_brace && top.depth == self.brace_depth)
+			&& let Some(finished) = self.pending.pop()
 		{
-			let finished = self.pending.pop().unwrap();
 			self.items[finished.item_idx].end_line = line_no;
 		}
 	}

@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! Native workspace tool suite and MCP tool registry assembly.
 //!
 //! Submodules:

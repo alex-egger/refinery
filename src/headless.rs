@@ -287,11 +287,24 @@ pub fn run_swarm_cli(args: &[String]) -> ExitCode {
 			let err_val = json!({
 				"error": format!("failed to initialize tokio runtime: {err}")
 			});
-			println!("{}", serde_json::to_string_pretty(&err_val).unwrap());
+			print_json(&err_val);
 			return ExitCode::FAILURE;
 		}
 	};
 	rt.block_on(run_swarm_cli_async(args))
+}
+
+/// Print `value` as JSON on stdout, which is what a caller of this facade reads. A value
+/// that cannot be encoded is a bug in this build; stdout still has to be JSON a caller can
+/// parse, so the failure is reported as an object of its own and the detail goes to stderr.
+fn print_json<T: serde::Serialize>(value: &T) {
+	match serde_json::to_string_pretty(value) {
+		Ok(text) => println!("{text}"),
+		Err(error) => {
+			eprintln!("error: this answer could not be encoded as JSON: {error}");
+			println!("{{\"error\":\"this answer could not be encoded as JSON\"}}");
+		}
+	}
 }
 
 pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
@@ -327,7 +340,7 @@ pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
 		eprintln!(
 			"Usage: refinery swarm --headless '<json-object>' | refinery swarm --headless -"
 		);
-		println!("{}", serde_json::to_string_pretty(&help).unwrap());
+		print_json(&help);
 		return ExitCode::SUCCESS;
 	}
 
@@ -336,7 +349,7 @@ pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
 		Err(err) => {
 			eprintln!("error: {err}");
 			let err_val = json!({ "error": err });
-			println!("{}", serde_json::to_string_pretty(&err_val).unwrap());
+			print_json(&err_val);
 			return ExitCode::FAILURE;
 		}
 	};
@@ -348,7 +361,7 @@ pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
 			let err_val = json!({
 				"error": format!("invalid JSON payload: {err}")
 			});
-			println!("{}", serde_json::to_string_pretty(&err_val).unwrap());
+			print_json(&err_val);
 			return ExitCode::FAILURE;
 		}
 	};
@@ -358,7 +371,7 @@ pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
 		let err_val = json!({
 			"error": "JSON payload must be an object"
 		});
-		println!("{}", serde_json::to_string_pretty(&err_val).unwrap());
+		print_json(&err_val);
 		return ExitCode::FAILURE;
 	}
 
@@ -367,18 +380,18 @@ pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
 		let err_val = json!({
 			"error": format!("convoy persistence initialization failed: {err}")
 		});
-		println!("{}", serde_json::to_string_pretty(&err_val).unwrap());
+		print_json(&err_val);
 		return ExitCode::FAILURE;
 	}
 
 	match SwarmControl::execute_json(value).await {
 		Ok(result) => {
-			println!("{}", serde_json::to_string_pretty(&result).unwrap());
+			print_json(&result);
 			ExitCode::SUCCESS
 		}
 		Err(err) => {
 			eprintln!("diagnostics: action rejected or failed: {}", err.error);
-			println!("{}", serde_json::to_string_pretty(&err).unwrap());
+			print_json(&err);
 			ExitCode::FAILURE
 		}
 	}

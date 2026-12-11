@@ -24,7 +24,7 @@ crates/base/                  # refinery-base: paths, keys, configuration, build
     ├── roles.rs + roles/     # The role table: `specialists.rs` (the one list), `role_launch.rs`, `types.rs`
     ├── build_info.rs + build_info/fingerprint.rs # Build provenance, and the source fingerprint
     ├── workspace.rs          # `WORKSPACE_ROOT`, the root a tool resolves its paths against
-    └── paths.rs / keys.rs / dates.rs / usage.rs / budget.rs + budget/ / mcp.rs + mcp/ / compaction.rs / verbosity.rs / session.rs / autonomy.rs / local.rs / json.rs / base64.rs / zip.rs / cache_dir.rs
+    └── paths.rs / keys.rs / dates.rs / usage.rs / budget.rs + budget/ / mcp.rs + mcp/ / compaction.rs / verbosity.rs / session.rs / autonomy.rs / local.rs / json.rs / base64.rs / zip.rs / cache_dir.rs / shipped.rs
 
 crates/memory/                # refinery-memory: the notes, the ledger, the sources, and the migrations
 ├── migrations/               # The seven SQL files that make the tables

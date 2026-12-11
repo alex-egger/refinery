@@ -129,7 +129,9 @@ fn summarize_trials(trials: &[TrialRecord], planned_trials: usize) -> RunSummary
 	let mut total_retries = 0_u32;
 	let mut total_turns = 0_usize;
 	for trial in &completed {
-		let agent = trial.agent.as_ref().expect("filtered completed trial");
+		let Some(agent) = trial.agent.as_ref() else {
+			continue;
+		};
 		total_tokens = total_tokens.saturating_add(agent.tokens_used);
 		if agent.prompt_tokens.is_some() || agent.completion_tokens.is_some() {
 			token_reported_trials += 1;

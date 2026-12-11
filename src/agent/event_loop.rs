@@ -386,7 +386,11 @@ impl AgentLoop {
 					}
 
 					_ = async {
-						watch_tick.as_mut().expect("guarded").tick().await
+						match watch_tick.as_mut() {
+							Some(tick) => tick.tick().await,
+							// Guarded by `if watch_tick.is_some()`, so this never resolves.
+							None => std::future::pending().await,
+						}
 					}, if watch_tick.is_some() => {
 						inbox::watch_tick(&mut watch_first_tick, &watch_tx);
 					}

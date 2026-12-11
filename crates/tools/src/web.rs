@@ -16,6 +16,27 @@ pub(super) use fetch::{
 	FRESH_FOR, Fetched, Read, decode, fetch, hex, keep, read, source, whole,
 };
 
+/// A CSS selector refinery ships as a literal in its own source. One that does not parse is a bug
+/// in this build, so it stops with a message that says so rather than unwrapping.
+fn shipped_selector(source: &str, what: &str) -> scraper::Selector {
+	match scraper::Selector::parse(source) {
+		Ok(selector) => selector,
+		Err(error) => {
+			refinery_base::invariant(&format!("the {what} selector does not parse: {error:?}"))
+		}
+	}
+}
+
+/// An address refinery ships as a literal in its own source, on the same terms.
+fn shipped_url(source: &str, what: &str) -> Url {
+	match Url::parse(source) {
+		Ok(url) => url,
+		Err(error) => {
+			refinery_base::invariant(&format!("the {what} address does not parse: {error}"))
+		}
+	}
+}
+
 /// An http/https URL a web tool will open: with a host and without credentials.
 pub(super) fn parse_http_url(raw: &str) -> Result<Url, ToolExecutionError> {
 	let url = Url::parse(raw.trim())

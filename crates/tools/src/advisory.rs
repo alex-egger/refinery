@@ -133,7 +133,7 @@ fn unix_now() -> i64 {
 /// A CVE ID as NVD writes it, or why it is not one.
 fn cve_id(raw: &str) -> Result<String, ToolExecutionError> {
 	static CVE: LazyLock<Regex> =
-		LazyLock::new(|| Regex::new(r"(?i)^cve-\d{4}-\d{4,7}$").unwrap());
+		LazyLock::new(|| refinery_base::shipped_pattern(r"(?i)^cve-\d{4}-\d{4,7}$", "CVE id"));
 	let id = raw.trim().to_ascii_uppercase();
 	if CVE.is_match(&id) {
 		Ok(id)

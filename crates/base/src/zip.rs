@@ -249,8 +249,17 @@ pub fn pack(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
 	for (name, contents, executable) in files {
 		let mut encoder =
 			flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-		encoder.write_all(contents).unwrap();
-		let compressed = encoder.finish().unwrap();
+		if let Err(error) = encoder.write_all(contents) {
+			crate::invariant(&format!(
+				"a test archive's entry could not be compressed: {error}"
+			));
+		}
+		let compressed = match encoder.finish() {
+			Ok(compressed) => compressed,
+			Err(error) => crate::invariant(&format!(
+				"a test archive's entry could not be finished: {error}"
+			)),
+		};
 		let mut crc = flate2::Crc::new();
 		crc.update(contents);
 		let data_at = out.len() as u32;

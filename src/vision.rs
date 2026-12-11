@@ -52,9 +52,13 @@ pub(crate) async fn read(
 		let dir = models::vision_dir()?;
 		*serving = Some(LocalServer::start_vision(&dir).await?);
 	}
-	let server = serving
-		.as_ref()
-		.expect("the server is here once it is started");
+	let Some(server) = serving.as_ref() else {
+		return Err(
+			"the vision model did not start, so there is nothing to read the picture with. Run \
+			 `/models` to see what this machine can run, and install the vision model first."
+				.to_string(),
+		);
+	};
 	ask(&vision_base_url(), server.serving(), picture, question).await
 }
 

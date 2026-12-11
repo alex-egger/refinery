@@ -172,10 +172,12 @@ pub(crate) fn find(id: &str) -> Option<&'static Model> {
 
 /// The one model there is of a kind.
 pub(crate) fn by(kind: Kind) -> &'static Model {
-	MODELS
-		.iter()
-		.find(|model| model.kind == kind)
-		.expect("each kind has a model")
+	match MODELS.iter().find(|model| model.kind == kind) {
+		Some(model) => model,
+		None => refinery_base::invariant(
+			"the model table has no entry for one of the kinds it lists",
+		),
+	}
 }
 
 impl Model {

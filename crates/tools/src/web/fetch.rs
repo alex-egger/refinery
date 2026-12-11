@@ -390,11 +390,16 @@ fn head(
 /// The page without its chrome. Script, style, navigation, the header and footer, asides and
 /// forms go first; then the article if there is one, else the main part, else the body.
 fn article(html: &str) -> (String, String) {
-	static TITLE: LazyLock<Selector> = LazyLock::new(|| Selector::parse("title").unwrap());
-	static HEADING: LazyLock<Selector> = LazyLock::new(|| Selector::parse("h1").unwrap());
-	static ARTICLE: LazyLock<Selector> = LazyLock::new(|| Selector::parse("article").unwrap());
-	static MAIN: LazyLock<Selector> = LazyLock::new(|| Selector::parse("main").unwrap());
-	static BODY: LazyLock<Selector> = LazyLock::new(|| Selector::parse("body").unwrap());
+	static TITLE: LazyLock<Selector> =
+		LazyLock::new(|| super::shipped_selector("title", "page title"));
+	static HEADING: LazyLock<Selector> =
+		LazyLock::new(|| super::shipped_selector("h1", "page heading"));
+	static ARTICLE: LazyLock<Selector> =
+		LazyLock::new(|| super::shipped_selector("article", "article"));
+	static MAIN: LazyLock<Selector> =
+		LazyLock::new(|| super::shipped_selector("main", "main content"));
+	static BODY: LazyLock<Selector> =
+		LazyLock::new(|| super::shipped_selector("body", "page body"));
 
 	let mut document = Html::parse_document(html);
 	let words = |node: scraper::ElementRef<'_>| collapse(&node.text().collect::<String>());
