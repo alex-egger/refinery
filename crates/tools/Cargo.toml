@@ -22,7 +22,7 @@ ring = "0.17"
 bytes = "1"
 http = "1"
 html2text = "0.16"
-scraper = "0.25"
+scraper = "0.29"
 url = "2"
 pdf-extract = "0.12.1"
 printpdf = { version = "0.7.0", default-features = false }
