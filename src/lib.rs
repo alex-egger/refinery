@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 #![recursion_limit = "256"]
 //! `refinery` — a coding-agent harness in Rust: a Ratatui terminal UI over a streaming
 //! multi-turn agent, workspace-sandboxed native tools, and git-worktree-native swarms whose

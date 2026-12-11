@@ -6,6 +6,7 @@ use std::{
 	sync::LazyLock,
 };
 
+use refinery_base::shipped_pattern;
 use regex::Regex;
 
 use super::{Source, Store, stamp_before};
@@ -17,10 +18,13 @@ const LEAST_PIECE: usize = 4;
 /// The most sources the answer lists.
 const LISTED: usize = 50;
 
-static CITED: LazyLock<Regex> =
-	LazyLock::new(|| Regex::new(r#"\[(S\d+(?:\s*[,;–-]\s*S?\d+)*)\]"#).unwrap());
-static STRAIGHT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""([^"\n]+)""#).unwrap());
-static CURVED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"“([^”\n]+)”"#).unwrap());
+static CITED: LazyLock<Regex> = LazyLock::new(|| {
+	shipped_pattern(r#"\[(S\d+(?:\s*[,;–-]\s*S?\d+)*)\]"#, "citation marker")
+});
+static STRAIGHT: LazyLock<Regex> =
+	LazyLock::new(|| shipped_pattern(r#""([^"\n]+)""#, "straight quotation"));
+static CURVED: LazyLock<Regex> =
+	LazyLock::new(|| shipped_pattern(r#"“([^”\n]+)”"#, "curved quotation"));
 
 /// What a check found.
 #[derive(Debug, Default, PartialEq, Eq)]

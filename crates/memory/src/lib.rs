@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! Notes the model keeps between sessions, a ledger of what each run cost and did, and the
 //! sources: what a tool fetched, kept so that a report can cite it.
 //!

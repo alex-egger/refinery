@@ -496,7 +496,11 @@ pub(crate) fn specialist_role_for_skill(skill: &str) -> Option<&'static str> {
 
 /// A specialist's preamble: one shape, its own tools and method.
 fn specialist_preamble(role: SwarmRole, depth: usize, max_depth: usize) -> String {
-	let spec = specialist(role).expect("only the specialists reach this preamble");
+	let Some(spec) = specialist(role) else {
+		refinery_base::invariant(
+			"a specialist preamble was asked for by a role that is not a specialist",
+		);
+	};
 	let machine = spec.machine.map_or_else(String::new, |summary| {
 		format!("\n - On this machine: {}", summary())
 	});

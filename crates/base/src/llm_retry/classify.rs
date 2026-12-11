@@ -11,29 +11,37 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::shipped_pattern;
+
 const MAX_RATE_LIMIT_RETRIES: u32 = 6;
 const MAX_TRANSIENT_RETRIES: u32 = 4;
 
 static HTTP_STATUS_RE: LazyLock<Regex> = LazyLock::new(|| {
-	Regex::new(r"(?i)\b(?:http|status|code|error)[:\s]+([45]\d{2})\b")
-		.expect("valid HTTP status regex")
+	shipped_pattern(
+		r"(?i)\b(?:http|status|code|error)[:\s]+([45]\d{2})\b",
+		"HTTP status",
+	)
 });
 
 static RETRY_MS_RE: LazyLock<Regex> = LazyLock::new(|| {
-	Regex::new(r"(?i)(?:retry|try again)[^0-9]{0,20}(\d+(?:\.\d+)?)\s*ms\b")
-		.expect("valid retry ms regex")
+	shipped_pattern(
+		r"(?i)(?:retry|try again)[^0-9]{0,20}(\d+(?:\.\d+)?)\s*ms\b",
+		"retry-after in milliseconds",
+	)
 });
 
 static RETRY_SEC_RE: LazyLock<Regex> = LazyLock::new(|| {
-	Regex::new(
+	shipped_pattern(
 		r#"(?i)(?:"retryDelay"\s*:\s*"|retry\s+(?:in|after)\s+|try\s+again\s+in\s+)(\d+(?:\.\d+)?)\s*(?:s|sec|seconds)?\b"#,
+		"retry-after in seconds",
 	)
-	.expect("valid retry sec regex")
 });
 
 static COMPOUND_MIN_SEC_RE: LazyLock<Regex> = LazyLock::new(|| {
-	Regex::new(r"(?i)^(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?$")
-		.expect("valid compound duration regex")
+	shipped_pattern(
+		r"(?i)^(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?$",
+		"compound duration",
+	)
 });
 
 /// Categorized LLM / provider failure mode determining retry policy and user guidance.

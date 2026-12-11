@@ -101,11 +101,13 @@ pub(crate) fn default_token_cap() -> Option<u64> {
 /// Put a game in its tab, and start the forwarder that turns the machine's events into notices.
 /// Whatever stood in the tab before is replaced.
 pub(crate) fn install(session: u64, game: TabGame) {
-	let mut events = game
-		.handle
-		.subscribe()
-		.expect("one listener reads a game's events");
+	let events = game.handle.subscribe();
 	games().insert(session, game);
+	// Another listener already holds this game's events: the game still plays in its tab, its
+	// notices just do not reach the transcript.
+	let Some(mut events) = events else {
+		return;
+	};
 	tokio::spawn(async move {
 		while let Some(event) = events.recv().await {
 			note_event(session, &event);

@@ -37,8 +37,9 @@ const READ: Spec = Spec {
 
 static KEPT: Kept<Attack> = Kept::new();
 
-static ID: LazyLock<Regex> =
-	LazyLock::new(|| Regex::new(r"^(TA|T|M|G|S|C)\d{4}(\.\d{3})?$").unwrap());
+static ID: LazyLock<Regex> = LazyLock::new(|| {
+	refinery_base::shipped_pattern(r"^(TA|T|M|G|S|C)\d{4}(\.\d{3})?$", "ATT&CK id")
+});
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct AttackLookupArgs {

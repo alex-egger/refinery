@@ -207,8 +207,9 @@ fn hop(value: &str) -> Hop {
 		Some((rest, date)) => (rest, dates::rfc822(date.trim()).unwrap_or_default()),
 		None => (value, String::new()),
 	};
-	static BRACKET: LazyLock<Regex> =
-		LazyLock::new(|| Regex::new(r"\[([0-9A-Fa-f:.]+)\]").unwrap());
+	static BRACKET: LazyLock<Regex> = LazyLock::new(|| {
+		refinery_base::shipped_pattern(r"\[([0-9A-Fa-f:.]+)\]", "received header address")
+	});
 	let mut hop = Hop {
 		date,
 		..Hop::default()
@@ -258,10 +259,10 @@ struct Authentication {
 impl Authentication {
 	fn read(headers: &Headers) -> Self {
 		static RESULT: LazyLock<Regex> = LazyLock::new(|| {
-			Regex::new(
+			refinery_base::shipped_pattern(
 				r"(?i)\b(spf|dkim|dmarc)\s*=\s*(pass|fail|softfail|neutral|none|temperror|permerror|policy)\b",
+				"authentication result",
 			)
-			.unwrap()
 		});
 		let mut read = Self::default();
 		// The first header is the receiver's own; the first word of each result is the one kept.

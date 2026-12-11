@@ -34,8 +34,9 @@ pub(super) fn collect(headers: &Headers, addresses: &Addresses, notes: &mut Vec<
 	}
 
 	// A display name that is itself a name on the web, and not the one the address is at.
-	static NAMED: LazyLock<Regex> =
-		LazyLock::new(|| Regex::new(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+$").unwrap());
+	static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+		refinery_base::shipped_pattern(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+$", "display name")
+	});
 	for display in [&addresses.shown, &addresses.reply_shown] {
 		let named = display
 			.split_whitespace()

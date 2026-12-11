@@ -228,11 +228,16 @@ pub(crate) fn planned(
 	let (width, height) = aspect.size(engine);
 	let (named, price, left_to_fetch) = match engine {
 		Engine::Local => (format!("local {}", local::MODEL), None, left),
-		Engine::Cloud => (
-			cloud.unwrap().named(),
-			cloud.unwrap().estimate((width, height)),
-			0,
-		),
+		Engine::Cloud => {
+			let Some(cloud) = cloud else {
+				return Err(
+					"no image model is configured for this provider. Name one with `image_model` in \
+					 a config file, or draw with engine \"local\""
+						.to_string(),
+				);
+			};
+			(cloud.named(), cloud.estimate((width, height)), 0)
+		}
 	};
 	Ok(Plan {
 		engine,

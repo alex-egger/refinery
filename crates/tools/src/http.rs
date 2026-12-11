@@ -383,8 +383,18 @@ pub mod standin {
 	/// Serve `routes` until the test is over. The first route whose path is asked answers; a
 	/// path that no route names is a 404.
 	pub fn serve(routes: Vec<Route>) -> (String, Seen) {
-		let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-		let base = format!("http://{}", listener.local_addr().unwrap());
+		let listener = match TcpListener::bind("127.0.0.1:0") {
+			Ok(listener) => listener,
+			Err(error) => refinery_base::invariant(&format!(
+				"a test server could not take a local port: {error}"
+			)),
+		};
+		let base = match listener.local_addr() {
+			Ok(address) => format!("http://{address}"),
+			Err(error) => refinery_base::invariant(&format!(
+				"a test server could not name the port it took: {error}"
+			)),
+		};
 		let seen: Seen = Arc::new(Mutex::new(Vec::new()));
 		let log = Arc::clone(&seen);
 		std::thread::spawn(move || {

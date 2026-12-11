@@ -1,0 +1,4 @@
+# The gate refuses `unwrap`/`expect` in what ships: a failure there has to say what broke
+# and what to do about it. Test code may use them freely.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

@@ -149,21 +149,20 @@ fn close(points: &mut Series, held: &[f64], open: &mut Option<(usize, String)>) 
 	points.values.push(mean(held));
 	points.ranges.push(Some(high - low));
 	points.rows.push(row);
-	points
-		.ends
-		.as_mut()
-		.expect("grouped rows end")
-		.push(row + held.len() - 1);
-	points
-		.labels
-		.as_mut()
-		.expect("grouped rows have labels")
-		.push(label);
-	points
-		.sizes
-		.as_mut()
-		.expect("grouped rows have sizes")
-		.push(held.len());
+	match (
+		points.ends.as_mut(),
+		points.labels.as_mut(),
+		points.sizes.as_mut(),
+	) {
+		(Some(ends), Some(labels), Some(sizes)) => {
+			ends.push(row + held.len() - 1);
+			labels.push(label);
+			sizes.push(held.len());
+		}
+		_ => refinery_base::invariant(
+			"a grouped chart's points were collected without their end rows, labels or sizes",
+		),
+	}
 }
 
 /// The column of a file as points, in the file's order. Each row is a point unless `subgroup`
@@ -220,19 +219,19 @@ pub(super) fn series(
 				let label = record.get(group).map_or("", str::trim);
 				// A row that holds nothing numeric, or no subgroup, is left out and closes what
 				// was open.
-				if value.is_none() || label.is_empty() {
+				let Some(value) = value.filter(|_| !label.is_empty()) else {
 					close(&mut points, &held, &mut open);
 					held.clear();
 					points.skipped += 1;
 					continue;
-				}
+				};
 				if open.as_ref().is_none_or(|(_, name)| name.as_str() != label) {
 					// A new run of one value begins.
 					close(&mut points, &held, &mut open);
 					held.clear();
 					open = Some((row, label.chars().take(32).collect()));
 				}
-				held.push(value.expect("a number, as tested above"));
+				held.push(value);
 			}
 			close(&mut points, &held, &mut open);
 		}

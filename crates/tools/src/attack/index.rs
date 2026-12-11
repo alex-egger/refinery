@@ -64,10 +64,13 @@ pub(super) struct Attack {
 	pub(super) by_id: HashMap<String, usize>,
 }
 
-static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]*)\]\([^)]*\)").unwrap());
+static LINK: LazyLock<Regex> = LazyLock::new(|| {
+	refinery_base::shipped_pattern(r"\[([^\]]*)\]\([^)]*\)", "markdown link")
+});
 static CITATION: LazyLock<Regex> =
-	LazyLock::new(|| Regex::new(r"\(Citation:[^)]*\)").unwrap());
-static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"</?[a-zA-Z][^>]{0,40}>").unwrap());
+	LazyLock::new(|| refinery_base::shipped_pattern(r"\(Citation:[^)]*\)", "ATT&CK citation"));
+static TAG: LazyLock<Regex> =
+	LazyLock::new(|| refinery_base::shipped_pattern(r"</?[a-zA-Z][^>]{0,40}>", "markup tag"));
 
 /// A description as a reader wants it: links keep their label, citations go, and the rest is
 /// cut at a sentence's end.

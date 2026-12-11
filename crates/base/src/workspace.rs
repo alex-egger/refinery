@@ -10,9 +10,14 @@ use crate::paths::CanonicalizeExt;
 /// Canonical root directory of the active workspace, captured on first tool access.
 pub static WORKSPACE_ROOT: LazyLock<PathBuf> = LazyLock::new(|| {
 	root_of_a_crate_test().unwrap_or_else(|| {
-		env::current_dir()
-			.and_then(|p| p.canonicalize_plain())
-			.expect("failed to resolve canonical workspace root")
+		match env::current_dir().and_then(|p| p.canonicalize_plain()) {
+			Ok(root) => root,
+			Err(error) => panic!(
+				"refinery could not work out which folder it is running in: {error}. This \
+				 usually means the folder was renamed or deleted while refinery was running. \
+				 Change into a folder that exists (`cd ~`) and start refinery again."
+			),
+		}
 	})
 });
 

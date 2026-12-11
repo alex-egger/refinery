@@ -32,10 +32,13 @@ fn optional_string(value: Option<&str>) -> String {
 fn main() {
 	// This script lives in the base crate and runs with the base crate's manifest; the package
 	// it fingerprints and watches is the application, two levels above.
-	let package_root = PathBuf::from(
-		env::var_os("CARGO_MANIFEST_DIR").expect("Cargo always supplies CARGO_MANIFEST_DIR"),
-	)
-	.join("../..");
+	let Some(manifest_dir) = env::var_os("CARGO_MANIFEST_DIR") else {
+		panic!(
+			"cargo did not tell this build script where the package is (CARGO_MANIFEST_DIR is \
+			 unset). Build refinery with cargo rather than by calling rustc on it directly."
+		);
+	};
+	let package_root = PathBuf::from(manifest_dir).join("../..");
 	let mut rerun_paths = BTreeSet::from([
 		package_root.join("Cargo.toml"),
 		package_root.join("Cargo.lock"),
@@ -74,8 +77,18 @@ fn main() {
 		optional_string(source_fingerprint.as_deref()),
 		input_count.map_or_else(|| "None".to_string(), |count| format!("Some({count})")),
 	);
-	let out_dir =
-		PathBuf::from(env::var_os("OUT_DIR").expect("Cargo always supplies OUT_DIR"));
-	fs::write(out_dir.join("build_provenance.rs"), generated)
-		.expect("write generated build provenance constants");
+	let Some(out_dir) = env::var_os("OUT_DIR") else {
+		panic!(
+			"cargo did not tell this build script where to write its output (OUT_DIR is unset). \
+			 Build refinery with cargo rather than by calling rustc on it directly."
+		);
+	};
+	let out_dir = PathBuf::from(out_dir);
+	if let Err(error) = fs::write(out_dir.join("build_provenance.rs"), generated) {
+		panic!(
+			"the build script could not write its provenance constants to {}: {error}. Check \
+			 that the target directory is writable and has room, then build again.",
+			out_dir.display()
+		);
+	}
 }

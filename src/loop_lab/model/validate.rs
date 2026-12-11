@@ -80,7 +80,9 @@ pub(crate) fn validate_safe_token(
 	max_chars: usize,
 ) -> Result<(), String> {
 	validate_nonempty(field, value, max_chars, false)?;
-	let first = value.chars().next().expect("nonempty value");
+	let Some(first) = value.chars().next() else {
+		return Err(format!("{field} must not be empty"));
+	};
 	if !first.is_ascii_alphanumeric() && first != '_' {
 		return Err(format!(
 			"{field} must start with an ASCII letter, digit, or `_`"
