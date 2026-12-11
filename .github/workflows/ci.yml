@@ -1,5 +1,6 @@
 # The same gate as `just verify`, on Linux, plus a build and test on macOS and Windows: the
-# TUI is meant to run on all three.
+# TUI is meant to run on all three. The Linux gate is one job a check, so the four run side by
+# side and a slow test no longer holds up the format check.
 name: CI
 
 on:
@@ -15,10 +16,10 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  linux:
-    name: fmt, check, clippy, test (ubuntu)
+  fmt:
+    name: fmt (ubuntu)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -31,14 +32,74 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+  check:
+    name: check (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
       - name: Check
         run: cargo check --workspace --all-targets --locked
 
+  clippy:
+    name: clippy (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # `unwrap`/`expect` are refused in what ships: a failure there has to say what broke and
+      # what to do about it. `clippy.toml` lets test code use them.
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+
+  test:
+    name: test (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
 
       - name: Test
         run: cargo test --workspace --locked
+
+  audit:
+    name: audit (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: audit
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      # RUSTSEC-2026-0187 is lopdf 0.31.0, reached only through printpdf 0.7, which refinery uses
+      # to write PDFs it has generated itself. The reader of untrusted PDFs is pdf-extract, on
+      # lopdf 0.42. printpdf has no compatible upgrade: 0.13 is a rewrite that pulls in
+      # rust-fontconfig, a C library, which would break the "only ring and SQLite are C" build.
+      - name: Audit
+        run: cargo audit --ignore RUSTSEC-2026-0187
 
   desktop:
     name: check, test (${{ matrix.os }})
