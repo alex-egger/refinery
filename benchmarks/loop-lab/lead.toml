@@ -1,0 +1,12 @@
+schema_version = 2
+name = "lead-default"
+# The swarm's configured lead model (`SwarmConfig::default().lead_model`, `z-ai/glm-5.3`).
+# Every other field matches cheap.toml, so the only difference between the two candidates is
+# the model: the same turns, the same token ceiling, the same prompt suffix, the same suite.
+model = "glm"
+max_turns = 20
+max_tokens = 40000
+# A slightly higher dollar ceiling than the cheap arm's $0.20, because the lead's tokens cost
+# more; ten trials at this ceiling stay under the suite's $2.50 total.
+max_cost_usd = 0.24
+prompt_suffix = "This is an isolated benchmark fixture. Make the smallest correct change, do not edit tests or files outside the allowed paths."
