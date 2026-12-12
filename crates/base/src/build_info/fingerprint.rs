@@ -319,7 +319,10 @@ pub fn fingerprint_package(
 ) -> Result<FingerprintReport, FingerprintError> {
 	let mut inputs = Vec::new();
 	add_required(&mut inputs, package_root, "Cargo.toml");
-	add_required(&mut inputs, package_root, "crates/base/build.rs");
+	// The base crate's build script is a build input whenever it exists. A package with no member
+	// crate must still have a computable source identity: without one, a worker in that package
+	// can never present current full-verification evidence, and its output is rejected outright.
+	add_optional(&mut inputs, package_root, "crates/base/build.rs")?;
 	add_optional(&mut inputs, package_root, "Cargo.lock")?;
 	walk_source(package_root, Path::new("src"), &mut inputs)?;
 	let member_srcs = workspace_member_srcs(package_root);

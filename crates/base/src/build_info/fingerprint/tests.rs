@@ -256,3 +256,40 @@ fn symlinked_source_is_an_explicit_error_not_a_match() {
 	assert!(error.to_string().contains("src/linked.rs"));
 	assert!(error.to_string().contains("symbolic links"));
 }
+
+#[test]
+fn a_package_without_a_member_build_script_is_still_fingerprintable() {
+	let id = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
+	let root = std::env::temp_dir().join(format!(
+		"refinery-fingerprint-plain-{}-{id}",
+		std::process::id()
+	));
+	let package = root.join("package");
+	fs::create_dir_all(package.join("src")).expect("fixture src");
+	fs::write(
+		package.join("Cargo.toml"),
+		"[package]\nname = \"plain\"\nversion = \"0.1.0\"\n",
+	)
+	.expect("package manifest");
+	fs::write(
+		package.join("src/lib.rs"),
+		"pub fn add_one(value: i32) -> i32 { value + 1 }\n",
+	)
+	.expect("Rust source");
+
+	// A single-crate package has no `crates/base/build.rs`. Its source identity must still be
+	// computable, or a worker in such a package can never present full verification evidence.
+	let plain = fingerprint_package(&package)
+		.expect("a package with no member build script must still fingerprint");
+	assert!(plain.relative_inputs.contains(&"Cargo.toml".to_string()));
+	assert!(plain.relative_inputs.contains(&"src/lib.rs".to_string()));
+
+	// The build script stays covered whenever it exists: adding one changes the identity.
+	fs::create_dir_all(package.join("crates/base")).expect("member dir");
+	fs::write(package.join("crates/base/build.rs"), "fn main() {}\n").expect("build script");
+	let with_script = fingerprint_package(&package).expect("fingerprint with build script");
+	assert_ne!(plain.fingerprint, with_script.fingerprint);
+	assert_eq!(with_script.input_count, plain.input_count + 1);
+
+	let _ = fs::remove_dir_all(&root);
+}
