@@ -27,10 +27,11 @@ const COMPACT_MIN_HEIGHT: u16 = 10;
 /// The heading, in bright text.
 const HEADING: &str = "No API key, and no model yet.";
 /// Why the offers are here, one hard-wrapped row each.
-const PARAGRAPH: [&str; 3] = [
+const PARAGRAPH: [&str; 4] = [
 	"refinery can answer through a small model served here, or through an API key.",
-	"Each model is downloaded once, checked against a pinned checksum, and /models",
-	"adds or removes one later.",
+	"One chat model is fetched, and it answers; tick another to fetch that one",
+	"instead. Each is downloaded once, checked against a pinned checksum, and",
+	"/models adds, removes or switches one later.",
 ];
 /// The keys, as the user reads them.
 const KEYS: [&str; 2] = [
@@ -47,11 +48,11 @@ pub(crate) struct Offer {
 	pub title: String,
 	pub bytes: u64,
 	pub blurb: String,
-	/// The one the agent cannot run without: it cannot be unticked.
-	pub required: bool,
-	/// Whether it starts ticked: the one that is needed, and the one that reads pictures beside
-	/// it. Asked about a picture with no vision model, the model on this machine draws a new one
-	/// and tells the user that is the picture.
+	/// One of a kind, of which exactly one is fetched: ticking this unticks the others of its
+	/// kind, and it cannot be unticked. The chat models are one such kind, and the ticked one is
+	/// the one that answers.
+	pub exclusive: bool,
+	/// Whether it starts ticked: the first chat model, and the one that reads pictures beside it.
 	pub ticked: bool,
 }
 
@@ -77,8 +78,8 @@ enum View {
 #[derive(Debug)]
 pub(crate) struct FirstRun {
 	offers: Vec<Offer>,
-	/// One tick per offer, in offer order: the ones asked for to begin with, and the one that is
-	/// needed stays ticked.
+	/// One tick per offer, in offer order: the ones asked for to begin with, and one of a kind
+	/// stays ticked.
 	ticked: Vec<bool>,
 	cursor: usize,
 	view: View,
@@ -128,9 +129,7 @@ impl FirstRun {
 				None
 			}
 			KeyCode::Char(' ') if has_offers => {
-				if !self.offers[self.cursor].required {
-					self.ticked[self.cursor] = !self.ticked[self.cursor];
-				}
+				self.tick(self.cursor);
 				None
 			}
 			KeyCode::Char('a') => {
@@ -144,6 +143,26 @@ impl FirstRun {
 			KeyCode::Char('c') if ctrl => Some(FirstRunAnswer::NotNow),
 			_ => None,
 		}
+	}
+
+	/// Space on an offer. One of a kind cannot be unticked, and ticking it unticks the others of
+	/// its kind: one chat model is always the one that answers.
+	fn tick(&mut self, index: usize) {
+		let exclusive = self.offers[index].exclusive;
+		if self.ticked[index] {
+			if !exclusive {
+				self.ticked[index] = false;
+			}
+			return;
+		}
+		if exclusive {
+			for (other, ticked) in self.offers.iter().zip(&mut self.ticked) {
+				if other.exclusive {
+					*ticked = false;
+				}
+			}
+		}
+		self.ticked[index] = true;
 	}
 
 	/// A paste, which is text for the key screen and nothing anywhere else.

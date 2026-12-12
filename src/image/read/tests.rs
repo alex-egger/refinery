@@ -7,6 +7,7 @@ use crate::tools::{
 	http::standin,
 	workspace::{SwarmTaskContext, with_task_workspace},
 };
+use crate::vision;
 
 pub(super) const FAKE_KEY: &str = "FAKEVISIONKEY0123456789";
 pub(super) const MODEL: &str = "provider-model";
@@ -137,22 +138,29 @@ async fn a_picture_heavier_than_twelve_megabytes_is_refused_unread() {
 	assert!(said.contains("more than the 12 MB"), "{said}");
 }
 
-#[tokio::test]
-async fn with_no_provider_the_local_answer_says_so_and_names_the_file() {
-	let scratch = Scratch::new("local");
-	scratch.write("frame.jpg", &truncated_jpeg());
-	let said = in_workspace(&scratch, async {
-		image_read_in(&asked("frame.jpg"), None).await
-	})
-	.await
-	.unwrap_or_else(|error| panic!("{error}"));
+#[test]
+fn the_local_answer_names_the_file_and_says_whose_reading_it_is() {
+	// The local path fetches the vision model and starts its server, so what is said of a
+	// reading is kept apart from them and told here.
+	let picture = ClipboardImage::from_bytes(truncated_jpeg()).expect("a picture");
+	let reading = vision::Reading {
+		text: "A grey connector on a green board.".to_string(),
+		prompt_tokens: 1200,
+		completion_tokens: 34,
+	};
+	let said = local_answer("frame.jpg", &picture, 17, &reading);
 	let lines: Vec<&str> = said.lines().collect();
-	assert_eq!(lines[0], "image_read: frame.jpg · 640×480 jpg · 17 B");
+	assert_eq!(
+		lines[0],
+		"image_read: frame.jpg · 640×480 jpg · 17 B · asked lfm2.5-vl-450m on this \
+		 machine · 1200 tokens in and 34 out"
+	);
 	assert_eq!(
 		lines[1],
-		"The model on this machine has no vision model beside it; /models install \
-			 lfm2.5-vl-450m puts one here (902 MB, once), and nothing was asked of a provider."
+		"This is a model's reading of the picture, and a model can be wrong, a small one more \
+		 than most."
 	);
+	assert_eq!(lines[2], "A grey connector on a green board.");
 }
 
 #[tokio::test]

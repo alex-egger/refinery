@@ -65,7 +65,8 @@ impl AgentLoop {
 			// that wraps is cut in two by the mascot, which sits where the live area begins.
 			let mut lines = vec![
 				Line::from(format!(
-					"Liquid LFM2.5-1.2B-Instruct on mistral.rs, {server}"
+					"{} on mistral.rs, {server}",
+					models::answering().title
 				)),
 				Line::from(format!("{tools} · a prompt takes a few seconds")),
 			];
@@ -75,9 +76,9 @@ impl AgentLoop {
 				));
 			} else {
 				lines.push(Line::from(
-					"it reads no pictures: /models install lfm2.5-vl-450m adds a vision model",
+					"it reads no pictures yet: the first one it is asked to read fetches",
 				));
-				lines.push(Line::from("beside it (902 MB, once)"));
+				lines.push(Line::from("LFM2.5-VL-450M beside it (902 MB, once)"));
 			}
 			tui.commit_system_note("local model", lines)?;
 		}

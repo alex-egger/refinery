@@ -54,6 +54,35 @@ fn policy_for(env: &Env, allow_shell: &[String]) -> UnattendedPolicy {
 
 async fn run(args: SwarmRunArgs) -> Result<RunReport, String> {
 	let env = Env::new().map_err(|error| format!("env error: {error}"))?;
+	// An unattended run fetches nothing. Where it answers through the model on this machine,
+	// that model and the engine that serves it must be here already.
+	if env.provider == crate::dotenv::Provider::Local {
+		let engine_here = crate::local::engine_path().is_some_and(|path| path.is_file());
+		if !engine_here && !crate::local::engine_buildable() {
+			return Err(
+				"this run answers through the model on this machine, and mistral.rs has no build \
+				 for this platform, so nothing here can serve a model: an API key is the only way \
+				 to answer"
+					.to_string(),
+			);
+		}
+		let chat = crate::models::answering();
+		let model_here = crate::models::installed(chat);
+		if !model_here || !engine_here {
+			let what = if !model_here && !engine_here {
+				format!("{} and the engine that serves it are not here", chat.title)
+			} else if !model_here {
+				format!("{} is not here", chat.title)
+			} else {
+				"the engine that serves it is not here".to_string()
+			};
+			return Err(format!(
+				"this run answers through the model on this machine, and {what}: an unattended \
+				 run fetches nothing. Run `refinery doctor --fetch` first, or start refinery to \
+				 choose a model."
+			));
+		}
+	}
 	// Before any worker can launch: a corrupt snapshot or a repo another harness holds is fatal.
 	AgentLoop::initialize_from_workspace().map_err(|error| error.to_string())?;
 	install_unattended_policy(policy_for(&env, &args.allow_shell));

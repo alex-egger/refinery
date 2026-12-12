@@ -1,13 +1,14 @@
 //! The models this machine can run, and which of them are here.
 //!
-//! Three, each a set of files pinned to what its release says of them, how long each one is and
+//! Six, each a set of files pinned to what its release says of them, how long each one is and
 //! what it hashes to. A download is kept only when it is the file it says it is, and one that was
 //! cut short is gone on with:
 //!
-//! - `lfm2.5-1.2b-instruct`, the chat model: what answers when there is no API key, served by
-//!   mistral.rs ([`crate::local`]).
+//! - four chat models, one of which answers when there is no API key, served by mistral.rs
+//!   ([`crate::local`]): `lfm2.5-1.2b-instruct`, `qwen3-1.7b`, `llama-3.2-3b-instruct` and
+//!   `qwen3-4b`. Which one answers is the user's to say, and is kept with the choice below.
 //! - `lfm2.5-vl-450m`, the vision model: what reads a picture for the chat model
-//!   ([`crate::vision`]).
+//!   ([`crate::vision`]). It is fetched on the first picture read.
 //! - `sd-turbo`, what `image_gen` draws with ([`crate::image`]).
 //!
 //! Which ones were chosen is kept in a small file, so that the question is asked on the first run
@@ -16,7 +17,7 @@
 use std::{
 	path::{Path, PathBuf},
 	sync::{
-		Mutex,
+		Mutex, OnceLock,
 		atomic::{AtomicBool, Ordering},
 	},
 };
@@ -63,11 +64,39 @@ pub(crate) struct Model {
 }
 
 /// Liquid's chat model, as one file quantised to Q4_K_M, at the one commit its checksum is of.
+/// It is under Liquid's own licence.
 const CHAT_FILE: File = File {
 	at: "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
 	url: "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/8ed288026e23958ad9dfa92d53ed773a8eee7125/LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
 	bytes: 730_895_168,
 	sha256: "b1b3de114215d9507409a662a501a631095a479a419584e8a2ded6304b19b4f5",
+};
+
+/// Qwen3-1.7B, as one file quantised to Q4_K_M, at the one commit its checksum is of. Apache-2.0.
+const QWEN3_1_7B_FILE: File = File {
+	at: "Qwen3-1.7B-Q4_K_M.gguf",
+	url: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf",
+	bytes: 1_107_409_472,
+	sha256: "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
+};
+
+/// Meta's Llama 3.2 3B Instruct, as one file quantised to Q4_K_M, at the one commit its checksum
+/// is of. It is under the Llama 3.2 Community Licence, which is not an open-source licence: it
+/// carries Meta's acceptable-use policy and asks that the model be attributed. See
+/// <https://www.llama.com/llama3_2/license/>.
+const LLAMA_3_2_3B_FILE: File = File {
+	at: "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+	url: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/5ab33fa94d1d04e903623ae72c95d1696f09f9e8/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+	bytes: 2_019_377_696,
+	sha256: "6c1a2b41161032677be168d354123594c0e6e67d2b9227c84f296ad037c728ff",
+};
+
+/// Qwen3-4B, as one file quantised to Q4_K_M, at the one commit its checksum is of. Apache-2.0.
+const QWEN3_4B_FILE: File = File {
+	at: "Qwen3-4B-Q4_K_M.gguf",
+	url: "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf",
+	bytes: 2_497_280_256,
+	sha256: "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
 };
 
 /// Liquid's vision model, at the one commit its checksums are of: the files the engine reads.
@@ -140,14 +169,36 @@ const DRAW_FILES: [File; 3] = [
 	},
 ];
 
-/// Every model, in the order the first run offers them.
+/// Every model, in the order the first run offers them: the chat models smallest first, then
+/// the one that reads pictures, then the one that draws them.
 pub(crate) const MODELS: &[Model] = &[
 	Model {
 		id: "lfm2.5-1.2b-instruct",
 		kind: Kind::Chat,
 		title: "LFM2.5-1.2B-Instruct",
-		blurb: "answers with no key",
+		blurb: "1.2B · answers with no key",
 		files: &[CHAT_FILE],
+	},
+	Model {
+		id: "qwen3-1.7b",
+		kind: Kind::Chat,
+		title: "Qwen3-1.7B",
+		blurb: "1.7B · answers with no key",
+		files: &[QWEN3_1_7B_FILE],
+	},
+	Model {
+		id: "llama-3.2-3b-instruct",
+		kind: Kind::Chat,
+		title: "Llama-3.2-3B-Instruct",
+		blurb: "3B · answers with no key",
+		files: &[LLAMA_3_2_3B_FILE],
+	},
+	Model {
+		id: "qwen3-4b",
+		kind: Kind::Chat,
+		title: "Qwen3-4B",
+		blurb: "4B · answers with no key",
+		files: &[QWEN3_4B_FILE],
 	},
 	Model {
 		id: "lfm2.5-vl-450m",
@@ -170,14 +221,64 @@ pub(crate) fn find(id: &str) -> Option<&'static Model> {
 	MODELS.iter().find(|model| model.id == id)
 }
 
-/// The one model there is of a kind.
-pub(crate) fn by(kind: Kind) -> &'static Model {
-	match MODELS.iter().find(|model| model.kind == kind) {
-		Some(model) => model,
-		None => refinery_base::invariant(
-			"the model table has no entry for one of the kinds it lists",
+/// The chat model with this id, where the catalog has one by that name.
+pub(crate) fn find_chat(id: &str) -> Option<&'static Model> {
+	find(id).filter(|model| model.kind == Kind::Chat)
+}
+
+/// The chat models, in catalog order: the smallest first.
+pub(crate) fn chats() -> impl Iterator<Item = &'static Model> + Clone {
+	MODELS.iter().filter(|model| model.kind == Kind::Chat)
+}
+
+/// The one model there is of a kind that has exactly one.
+fn only_of(kind: Kind) -> &'static Model {
+	let mut of = MODELS.iter().filter(|model| model.kind == kind);
+	match (of.next(), of.next()) {
+		(Some(model), None) => model,
+		_ => refinery_base::invariant(
+			"a kind of model that has exactly one does not have exactly one",
 		),
 	}
+}
+
+/// The model that reads a picture for the chat model.
+pub(crate) fn vision() -> &'static Model {
+	only_of(Kind::Vision)
+}
+
+/// The model `image_gen` draws with.
+pub(crate) fn draw() -> &'static Model {
+	only_of(Kind::Draw)
+}
+
+/// The chat model that answers where nothing was named and none is here: the first in the
+/// catalog, which is the smallest.
+pub(crate) fn first_chat() -> &'static Model {
+	match chats().next() {
+		Some(model) => model,
+		None => refinery_base::invariant("the model table has no chat model"),
+	}
+}
+
+/// The chat model that answers, from `choice` and what is `here`: the one that was named, where
+/// it is a chat model of the catalog; otherwise the first chat model that is here; otherwise the
+/// first in the catalog. A named model is the one that answers whether or not it is here yet: it
+/// is fetched, and a start that finds it missing says so rather than answering with another.
+pub(crate) fn answering_in(
+	choice: &Choice,
+	here: impl Fn(&'static Model) -> bool,
+) -> &'static Model {
+	choice
+		.answering()
+		.and_then(find_chat)
+		.or_else(|| chats().find(|model| here(model)))
+		.unwrap_or_else(first_chat)
+}
+
+/// The chat model that answers on this machine.
+pub(crate) fn answering() -> &'static Model {
+	answering_in(&choice(), installed)
 }
 
 impl Model {
@@ -204,15 +305,19 @@ fn no_home() -> String {
 	"no home directory: the models live in ~/.cache/refinery".to_string()
 }
 
-/// The chat model's file, where the engine is pointed at it. It is one file.
+/// The file of the chat model that answers, where the engine is pointed at it. It is one file.
 pub(crate) fn chat_file() -> Result<PathBuf, String> {
-	let model = by(Kind::Chat);
-	Ok(dir(model).ok_or_else(no_home)?.join(model.files[0].at))
+	file_of(answering()).ok_or_else(no_home)
+}
+
+/// The one file of a chat model on this machine.
+pub(crate) fn file_of(model: &Model) -> Option<PathBuf> {
+	dir(model).map(|dir| dir.join(model.files[0].at))
 }
 
 /// The vision model's directory, where the engine is pointed at it.
 pub(crate) fn vision_dir() -> Result<PathBuf, String> {
-	dir(by(Kind::Vision)).ok_or_else(no_home)
+	dir(vision()).ok_or_else(no_home)
 }
 
 /// Whether every file of the model is in `dir`, whole.
@@ -460,13 +565,18 @@ pub(crate) struct Choice {
 	version: u32,
 	/// The models chosen to be on this machine, in the order they were chosen.
 	wanted: Vec<String>,
+	/// The chat model that answers, where one was named. A file written before there was a
+	/// choice to make says nothing of it, and reads as though none was.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	answer: Option<String>,
 }
 
 impl Default for Choice {
 	fn default() -> Self {
 		Self {
-			version: 1,
+			version: 2,
 			wanted: Vec::new(),
+			answer: None,
 		}
 	}
 }
@@ -503,12 +613,27 @@ impl Choice {
 		self.wanted.iter().any(|id| id == model.id)
 	}
 
-	/// Choose the model, or unchoose it.
+	/// Choose the model, or unchoose it. A chat model taken off this machine is no longer the
+	/// one that answers.
 	pub fn choose(&mut self, model: &Model, wanted: bool) {
 		self.wanted.retain(|id| id != model.id);
 		if wanted {
 			self.wanted.push(model.id.to_string());
+		} else if self.answer.as_deref() == Some(model.id) {
+			self.answer = None;
 		}
+	}
+
+	/// The id of the chat model that answers, where one was named.
+	pub fn answering(&self) -> Option<&str> {
+		self.answer.as_deref()
+	}
+
+	/// Name the chat model that answers, and choose it to be on this machine: a model that
+	/// answers is one that is kept.
+	pub fn answer_with(&mut self, model: &Model) {
+		self.choose(model, true);
+		self.answer = Some(model.id.to_string());
 	}
 }
 
@@ -535,6 +660,13 @@ pub(crate) fn want(model: &Model, wanted: bool) -> Result<(), String> {
 	keep(&choice)
 }
 
+/// Name the chat model that answers on this machine, and keep the choice.
+pub(crate) fn answer_with(model: &Model) -> Result<(), String> {
+	let mut choice = choice();
+	choice.answer_with(model);
+	keep(&choice)
+}
+
 /// Whether the vision model is on this machine. Read at the start of a session and whenever a
 /// model is put on or taken off, so that the tools are not looked over for each request.
 static VISION_HERE: AtomicBool = AtomicBool::new(false);
@@ -542,12 +674,43 @@ static VISION_HERE: AtomicBool = AtomicBool::new(false);
 /// Read which models are on this machine. Called as a session starts, and after one is put on or
 /// taken off.
 pub(crate) fn refresh() {
-	VISION_HERE.store(installed(by(Kind::Vision)), Ordering::Relaxed);
+	VISION_HERE.store(installed(vision()), Ordering::Relaxed);
 }
 
 /// Whether a picture can be read on this machine.
 pub(crate) fn vision_here() -> bool {
 	VISION_HERE.load(Ordering::Relaxed)
+}
+
+/// The chat model this session's server was started with, so that it is not taken off under the
+/// session.
+static SERVING: OnceLock<&'static Model> = OnceLock::new();
+
+/// Remember the chat model this session's server was started with.
+pub(crate) fn serving(model: &'static Model) {
+	let _ = SERVING.set(model);
+}
+
+/// The chat model this session's server was started with, where the session runs on this machine.
+pub(crate) fn served() -> Option<&'static Model> {
+	SERVING.get().copied()
+}
+
+/// The vision model put on this machine if it is not here yet, said on screen before it starts:
+/// the first picture read fetches it, the way the first picture drawn fetches what draws it. It
+/// is chosen before it is fetched, so that a fetch cut short is tried again without asking.
+pub(crate) async fn fetch_vision() -> Result<String, String> {
+	let model = vision();
+	if installed(model) {
+		return Ok(format!("{} is here already", model.title));
+	}
+	want(model, true)?;
+	crate::image::note(format!(
+		"fetching the vision model: {} ({}, once)",
+		model.title,
+		size(model.bytes())
+	));
+	fetch(model).await
 }
 
 #[cfg(test)]

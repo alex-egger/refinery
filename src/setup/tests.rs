@@ -13,7 +13,7 @@ fn the_flags_that_mean_nothing_without_a_key_are_refused() {
 }
 
 #[test]
-fn local_fetches_the_chat_model_and_all_fetches_the_three() {
+fn local_fetches_the_chat_model_that_answers_and_all_fetches_every_model() {
 	let local = wanted_for(false);
 	assert_eq!(local.len(), 1);
 	assert_eq!(local[0].kind, models::Kind::Chat);

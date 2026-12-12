@@ -48,12 +48,14 @@ pub(crate) fn save(
 	Ok(())
 }
 
-/// Which models a `--local` run fetches: the chat model, and with `--all` the other two.
+/// Which models a `--local` run fetches: the chat model that answers, and with `--all` every
+/// model there is.
 pub(crate) fn wanted_for(all: bool) -> Vec<&'static Model> {
-	models::MODELS
-		.iter()
-		.filter(|model| all || model.kind == models::Kind::Chat)
-		.collect()
+	if all {
+		models::MODELS.iter().collect()
+	} else {
+		vec![models::answering()]
+	}
 }
 
 /// The flags that only mean something beside a key.
@@ -70,40 +72,47 @@ pub(crate) fn beside_a_key(
 	Ok(())
 }
 
-/// Fetch each of `wanted`, telling how far each file has come down.
-pub(crate) fn fetch(wanted: &[&'static Model]) -> Result<(), String> {
+/// The engine that serves the models on this machine, and each of `wanted` after it, telling how
+/// far each file has come down: what `--local` and `doctor --fetch` bring, so that the next
+/// start answers with nothing left to download.
+pub(crate) fn fetch_with_engine(wanted: &[&'static Model]) -> Result<(), String> {
 	let runtime = tokio::runtime::Runtime::new()
 		.map_err(|e| format!("could not start the runtime: {e}"))?;
 	crate::install_tls_provider();
 	runtime.block_on(async {
-		for model in wanted {
-			if models::installed(model) {
-				println!("{} is here already.", model.title);
-				continue;
-			}
-			println!(
-				"Fetching {} ({}).",
-				model.title,
-				models::size(model.bytes())
-			);
-			// Chosen before it is fetched, so that a start cut short fetches it again without asking.
-			models::want(model, true)?;
-			let mut last = u8::MAX;
-			models::install(model, |progress| {
-				let percent =
-					(progress.done.saturating_mul(100) / progress.total.max(1)) as u8;
-				if percent != last {
-					last = percent;
-					eprint!("\r  {percent:>3}%  {}", progress.file.at);
-					let _ = std::io::stderr().flush();
-				}
-			})
-			.await?;
-			eprintln!();
-			println!("{} is here.", model.title);
-		}
-		Ok(())
+		crate::local::fetch_engine().await?;
+		fetch_each(wanted).await
 	})
+}
+
+/// Each of `wanted` that is not here yet, fetched.
+async fn fetch_each(wanted: &[&'static Model]) -> Result<(), String> {
+	for model in wanted {
+		if models::installed(model) {
+			println!("{} is here already.", model.title);
+			continue;
+		}
+		println!(
+			"Fetching {} ({}).",
+			model.title,
+			models::size(model.bytes())
+		);
+		// Chosen before it is fetched, so that a start cut short fetches it again without asking.
+		models::want(model, true)?;
+		let mut last = u8::MAX;
+		models::install(model, |progress| {
+			let percent = (progress.done.saturating_mul(100) / progress.total.max(1)) as u8;
+			if percent != last {
+				last = percent;
+				eprint!("\r  {percent:>3}%  {}", progress.file.at);
+				let _ = std::io::stderr().flush();
+			}
+		})
+		.await?;
+		eprintln!();
+		println!("{} is here.", model.title);
+	}
+	Ok(())
 }
 
 /// Do what the flags ask for, or ask when there are none.
@@ -129,7 +138,7 @@ pub fn run_setup(args: &SetupArgs) -> ExitCode {
 		};
 	}
 	if args.local {
-		return match fetch(&wanted_for(args.all)) {
+		return match fetch_with_engine(&wanted_for(args.all)) {
 			Ok(()) => {
 				println!("Start refinery to use it.");
 				ExitCode::SUCCESS
@@ -187,30 +196,29 @@ fn ask() -> ExitCode {
 		};
 	}
 
-	let mut wanted: Vec<&'static Model> = Vec::new();
-	for model in models::MODELS {
+	// Which chat model answers is the user's to say; the other two are asked for by name.
+	let chat = ask_which_chat();
+	if let Err(error) = models::answer_with(chat) {
+		eprintln!("refinery setup: {error}");
+		return ExitCode::FAILURE;
+	}
+	let mut wanted: Vec<&'static Model> = vec![chat];
+	for model in [models::vision(), models::draw()] {
 		if models::installed(model) {
 			println!("{} is here already.", model.title);
 			continue;
 		}
-		// The chat model is what answers with no key, so it is the one that starts ticked.
-		let required = model.kind == models::Kind::Chat;
 		let question = format!(
-			"Fetch {} ({}, {})? [{}] ",
+			"Fetch {} ({}, {})? [y/N] ",
 			model.title,
 			models::size(model.bytes()),
-			model.blurb,
-			if required { "Y/n" } else { "y/N" }
+			model.blurb
 		);
-		if ask_yes_no(&question, required) {
+		if ask_yes_no(&question, false) {
 			wanted.push(model);
 		}
 	}
-	if wanted.is_empty() {
-		println!("Nothing was fetched, so there is still nothing here to answer with.");
-		return ExitCode::FAILURE;
-	}
-	match fetch(&wanted) {
+	match fetch_with_engine(&wanted) {
 		Ok(()) => {
 			println!("Start refinery to use it.");
 			ExitCode::SUCCESS
@@ -220,6 +228,42 @@ fn ask() -> ExitCode {
 			ExitCode::FAILURE
 		}
 	}
+}
+
+/// Which chat model answers, asked on a terminal: a number names one, and anything else keeps
+/// the one that answers now.
+fn ask_which_chat() -> &'static Model {
+	let answering = models::answering();
+	println!(
+		"Which model should answer? Enter keeps {}.",
+		answering.title
+	);
+	for (index, model) in models::chats().enumerate() {
+		let here = if models::installed(model) {
+			" · here"
+		} else {
+			""
+		};
+		println!(
+			"  {} {:<20} {:>8}{here}",
+			index + 1,
+			model.title,
+			models::size(model.bytes())
+		);
+	}
+	print!("Model [1-{}]: ", models::chats().count());
+	let _ = std::io::stdout().flush();
+	let mut answer = String::new();
+	if stdin().read_line(&mut answer).is_err() {
+		return answering;
+	}
+	answer
+		.trim()
+		.parse::<usize>()
+		.ok()
+		.and_then(|number| number.checked_sub(1))
+		.and_then(|index| models::chats().nth(index))
+		.unwrap_or(answering)
 }
 
 /// A yes-or-no question, answered with a line; anything but yes or no is the default.

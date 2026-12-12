@@ -153,19 +153,11 @@ const MINIMAL: &[&str] = pack![
 	"image_gen",
 ];
 
-/// The model on this machine. Seven tools whose schemas it can hold at once: it reads, searches,
-/// writes and patches, runs a command behind the approval prompt, and draws an image.
-const LOCAL: &[&str] = pack![
-	FILESYSTEM,
-	"grep",
-	"write_file",
-	"patch_lines",
-	"shell",
-	"image_gen",
-];
-
-/// The same with a vision model beside it, which reads a picture for it.
-pub(super) const LOCAL_SEEING: &[&str] = pack![
+/// The model on this machine. Eight tools whose schemas it can hold at once: it reads, searches,
+/// writes and patches, runs a command behind the approval prompt, draws an image, and has a
+/// picture read for it. The vision model that reads the picture is fetched on the first call, so
+/// the tool is offered whether or not it is here yet.
+pub(super) const LOCAL: &[&str] = pack![
 	FILESYSTEM,
 	"grep",
 	"write_file",
@@ -185,34 +177,19 @@ const LOCAL_ORCHESTRATING: &[&str] = pack![
 	"patch_lines",
 	"shell",
 	"image_gen",
-	"delegate_task",
-	"swarm_orchestrate",
-	"escalate_blocker",
-];
-
-/// The same, with a vision model beside it.
-const LOCAL_SEEING_ORCHESTRATING: &[&str] = pack![
-	FILESYSTEM,
-	"grep",
-	"write_file",
-	"patch_lines",
-	"shell",
-	"image_gen",
 	"image_read",
 	"delegate_task",
 	"swarm_orchestrate",
 	"escalate_blocker",
 ];
 
-/// The tools the model on this machine is offered. A picture is read only where a vision
-/// model is on this machine to read it; the swarm tools are offered only where the operator
+/// The tools the model on this machine is offered: the swarm tools only where the operator
 /// turned `swarm.local_orchestration` on.
-fn local_ceiling(vision_here: bool, orchestrate: bool) -> &'static [&'static str] {
-	match (vision_here, orchestrate) {
-		(false, false) => LOCAL,
-		(true, false) => LOCAL_SEEING,
-		(false, true) => LOCAL_ORCHESTRATING,
-		(true, true) => LOCAL_SEEING_ORCHESTRATING,
+fn local_ceiling(orchestrate: bool) -> &'static [&'static str] {
+	if orchestrate {
+		LOCAL_ORCHESTRATING
+	} else {
+		LOCAL
 	}
 }
 
@@ -221,10 +198,7 @@ pub(crate) fn model_tool_ceiling(model: &ModelSpec) -> &'static [&'static str] {
 		ModelSpec::Cheap | ModelSpec::Hy4 => MINIMAL,
 		ModelSpec::Custom(_) => COMPACT,
 		ModelSpec::Glm | ModelSpec::Kimi => FULL,
-		ModelSpec::Local => local_ceiling(
-			crate::models::vision_here(),
-			crate::swarm::local_orchestration_enabled(),
-		),
+		ModelSpec::Local => local_ceiling(crate::swarm::local_orchestration_enabled()),
 	}
 }
 

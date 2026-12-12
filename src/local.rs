@@ -5,7 +5,8 @@
 //! refinery finds the engine, fetching it once from its release if it is not there, starts the
 //! server, waits for it to answer, and stops it with the session. A server already listening on
 //! the port is used as it is and left running. The model is a file of its own, put on this machine
-//! by [`crate::models`] before this; the engine is asked for nothing over the network.
+//! by [`crate::models`] before this: one of four chat models, whichever the user said answers.
+//! The engine is asked for nothing over the network.
 //!
 //! The vision model ([`crate::vision`]) is served the same way, by a second server on
 //! the port above, started the first time a picture is read.
@@ -60,7 +61,7 @@ const ENGINE: Option<(&str, &str)> = if cfg!(all(target_arch = "x86_64", target_
 	None
 };
 const RELEASE: &str = "https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5";
-const BINARY: &str = if cfg!(windows) {
+pub(crate) const BINARY: &str = if cfg!(windows) {
 	"mistralrs.exe"
 } else {
 	"mistralrs"
@@ -105,7 +106,7 @@ pub(crate) fn engine_buildable() -> bool {
 }
 
 /// The model a server at `base` serves, or `None` when nothing answers there.
-async fn probe(base: &str) -> Option<String> {
+pub(crate) async fn probe(base: &str) -> Option<String> {
 	crate::install_tls_provider();
 	// A proxy in the environment is for the internet, not for this machine.
 	let client = reqwest::Client::builder()
@@ -126,6 +127,11 @@ async fn probe(base: &str) -> Option<String> {
 	(!id.is_empty()).then(|| id.to_string())
 }
 
+/// Whether a server already answers at `base`, whatever it serves.
+pub(crate) async fn answering_at(base: &str) -> bool {
+	probe(base).await.is_some()
+}
+
 static MODEL_ID: OnceLock<String> = OnceLock::new();
 
 /// What goes in a request's `model` field: whatever the server in use says it serves.
@@ -134,9 +140,11 @@ pub(crate) fn wire_model_id() -> &'static str {
 }
 
 /// An HTTP client for the server on this machine: the usual one, with the system prompt put back
-/// into the shape the server takes.
+/// into the shape the server takes, and thinking turned off.
 pub(crate) fn http_client() -> DynHttpClient {
-	DynHttpClient::new(ReqwestClient::default()).with_middleware(PlainSystemPrompt)
+	DynHttpClient::new(ReqwestClient::default())
+		.with_middleware(PlainSystemPrompt)
+		.with_middleware(NoThinking)
 }
 
 /// The server takes a `system` message whose content is a list for an image message and refuses
@@ -163,6 +171,51 @@ impl HttpMiddleware for PlainSystemPrompt {
 				Err(_) => Ok(body),
 			}
 		})
+	}
+}
+
+/// The engine passes `chat_template_kwargs` to the model's chat template. Qwen3 thinks before it
+/// answers unless it is told not to: the same tool call took 150 tokens and ten seconds with
+/// thinking on, and 22 tokens and under three with it off. A template that says nothing of
+/// `enable_thinking` ignores it, so it is sent with every chat request. What a caller set beside
+/// it is kept.
+#[derive(Clone, Copy, Default)]
+struct NoThinking;
+
+impl HttpMiddleware for NoThinking {
+	fn before_request_body<'a>(
+		&'a self,
+		_exchange: Exchange<'a>,
+		_headers: &'a HeaderMap,
+		body: Bytes,
+	) -> WasmBoxedFuture<'a, HttpResult<Bytes>> {
+		Box::pin(async move {
+			let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(&body) else {
+				return Ok(body);
+			};
+			no_thinking(&mut json);
+			match serde_json::to_vec(&json) {
+				Ok(flat) => Ok(Bytes::from(flat)),
+				// It parsed, so this does not happen; the request goes out as it was regardless.
+				Err(_) => Ok(body),
+			}
+		})
+	}
+}
+
+/// A request that carries messages is a chat request, and gets `enable_thinking: false` in its
+/// chat template's kwargs. Anything else is left alone.
+fn no_thinking(json: &mut serde_json::Value) {
+	if json.get("messages").is_none() {
+		return;
+	}
+	match json.get_mut("chat_template_kwargs") {
+		Some(serde_json::Value::Object(kwargs)) => {
+			kwargs.insert("enable_thinking".to_string(), false.into());
+		}
+		_ => {
+			json["chat_template_kwargs"] = serde_json::json!({"enable_thinking": false});
+		}
 	}
 }
 
@@ -262,11 +315,11 @@ impl LocalServer {
 		let model = served.path();
 		if !model.exists() {
 			return Err(format!(
-				"there is no model at {}: /models install <id> puts one there",
+				"there is no model at {}: `refinery doctor --fetch` brings the one that answers, and /models install <id> puts any of them there",
 				model.display()
 			));
 		}
-		let engine = ensure_engine().await?;
+		let engine = fetch_engine().await?;
 		let cache = cache_dir().ok_or_else(no_home)?;
 		Self::start_engine(base, &engine, cache.join("logs").join(log), port, served).await
 	}
@@ -440,7 +493,7 @@ fn plain(line: &str) -> String {
 }
 
 /// Put the engine at its place, downloading it from the release if it is not there yet.
-async fn ensure_engine() -> Result<PathBuf, String> {
+pub(crate) async fn fetch_engine() -> Result<PathBuf, String> {
 	let dir = engine_dir().ok_or_else(no_home)?;
 	let path = dir.join(BINARY);
 	if path.is_file() {

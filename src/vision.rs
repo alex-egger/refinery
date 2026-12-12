@@ -1,10 +1,11 @@
 //! The vision model on this machine, and what it says of a picture.
 //!
-//! [`crate::models`] puts a small LFM2.5-VL on this machine, and [`crate::local`]
-//! serves it the way it serves the chat model: mistral.rs on the port above the chat model's,
-//! started the first time a picture is read, found as it is where one answers there already, and
-//! stopped with the session. It is a small model, and what it says of a picture can be wrong, a
-//! small one more than most; wherever its reading is passed on, that word goes with it.
+//! [`crate::models`] puts a small LFM2.5-VL on this machine, fetching it the first time a
+//! picture is read, and [`crate::local`] serves it the way it serves the chat model: mistral.rs
+//! on the port above the chat model's, started the first time a picture is read, found as it is
+//! where one answers there already, and stopped with the session. It is a small model, and what it
+//! says of a picture can be wrong, a small one more than most; wherever its reading is passed on,
+//! that word goes with it.
 
 use std::time::Duration;
 
@@ -41,14 +42,24 @@ pub(crate) struct Reading {
 }
 
 /// Ask the vision model on this machine what is in `picture`: `question` when there is one, and
-/// otherwise what is in the picture. The model is assumed to be on this machine; the caller has
-/// looked. The server is started the first time, and kept for the session.
+/// otherwise what is in the picture. The model is fetched if it is not here yet, the way the
+/// model that draws is fetched on the first draw. The server is started the first time, and kept
+/// for the session.
 pub(crate) async fn read(
 	picture: &ClipboardImage,
 	question: Option<&str>,
 ) -> Result<Reading, String> {
 	let mut serving = SERVER.lock().await;
 	if serving.is_none() {
+		// The first picture read brings the vision model here. Nothing is fetched where a server
+		// is already answering with a model of its own, or where the engine has no build for this
+		// platform: there would be nothing to read the picture with.
+		if !models::vision_here() && !crate::local::answering_at(&vision_base_url()).await {
+			if !crate::local::engine_buildable() {
+				return Err(no_engine());
+			}
+			models::fetch_vision().await?;
+		}
 		let dir = models::vision_dir()?;
 		*serving = Some(LocalServer::start_vision(&dir).await?);
 	}
@@ -60,6 +71,19 @@ pub(crate) async fn read(
 		);
 	};
 	ask(&vision_base_url(), server.serving(), picture, question).await
+}
+
+/// Why no picture can be read on this machine: the engine that would read it has no build here.
+fn no_engine() -> String {
+	let place = crate::local::engine_path().map_or_else(
+		|| "its place under the cache".to_string(),
+		|path| path.display().to_string(),
+	);
+	format!(
+		"mistral.rs has no build for this platform, so nothing here can read a picture. Put a `{}` binary at {place} yourself, or answer through an API key. {}",
+		crate::local::BINARY,
+		crate::dotenv::key_lookup_message()
+	)
 }
 
 /// Stop the server this session started. One that was already running is left as it was. A

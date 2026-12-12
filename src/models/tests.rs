@@ -92,8 +92,9 @@ fn put(dir: &Path, file: &File, body: &[u8]) {
 	std::fs::write(path, body).unwrap();
 }
 
+/// The chat model that answers where nothing was named and none is here.
 fn chat() -> &'static Model {
-	by(Kind::Chat)
+	first_chat()
 }
 
 #[test]
@@ -121,21 +122,50 @@ fn every_model_is_pinned_file_by_file() {
 			);
 		}
 	}
-	assert_eq!(ids, ["lfm2.5-1.2b-instruct", "lfm2.5-vl-450m", "sd-turbo"]);
+	assert_eq!(
+		ids,
+		[
+			"lfm2.5-1.2b-instruct",
+			"qwen3-1.7b",
+			"llama-3.2-3b-instruct",
+			"qwen3-4b",
+			"lfm2.5-vl-450m",
+			"sd-turbo"
+		]
+	);
 	assert_eq!(chat().bytes(), 730_895_168);
-	assert_eq!(by(Kind::Vision).bytes(), 902_225_610);
-	assert_eq!(by(Kind::Draw).bytes(), 2_580_060_470);
-	assert_eq!(find("sd-turbo"), Some(by(Kind::Draw)));
+	assert_eq!(find("qwen3-1.7b").map(Model::bytes), Some(1_107_409_472));
+	assert_eq!(
+		find("llama-3.2-3b-instruct").map(Model::bytes),
+		Some(2_019_377_696)
+	);
+	assert_eq!(find("qwen3-4b").map(Model::bytes), Some(2_497_280_256));
+	assert_eq!(vision().bytes(), 902_225_610);
+	assert_eq!(draw().bytes(), 2_580_060_470);
+	assert_eq!(find("sd-turbo"), Some(draw()));
 	assert_eq!(find("SD-Turbo"), None);
 	assert_eq!(find("nope"), None);
+	// Four chat models, smallest first, each of them the one file the engine is pointed at.
+	assert_eq!(
+		chats().map(|model| model.id).collect::<Vec<_>>(),
+		[
+			"lfm2.5-1.2b-instruct",
+			"qwen3-1.7b",
+			"llama-3.2-3b-instruct",
+			"qwen3-4b"
+		]
+	);
+	assert!(chats().all(|model| model.files.len() == 1));
+	assert_eq!(find_chat("qwen3-4b"), find("qwen3-4b"));
+	assert_eq!(find_chat("sd-turbo"), None);
 	// The chat and vision files go where the release has them. The drawing model goes where
 	// its engine looks, which names a file differently from its release.
-	for model in [chat(), by(Kind::Vision)] {
+	for model in [chat(), vision()] {
 		for file in model.files {
 			assert_eq!(file.at, file.url.rsplit('/').next().unwrap());
 		}
 	}
-	let places: Vec<&str> = by(Kind::Draw)
+	let places: Vec<&str> = draw()
 		.files
 		.iter()
 		.map(|file| file.at.split('/').next().unwrap())
@@ -297,8 +327,12 @@ fn the_model_is_kept_where_the_engine_looks_for_it() {
 		PathBuf::from("/cache/models/lfm2.5-1.2b-instruct")
 	);
 	assert_eq!(
-		dir_in(cache, by(Kind::Draw)),
+		dir_in(cache, draw()),
 		PathBuf::from("/cache/image/models/sd-turbo")
+	);
+	assert_eq!(
+		dir_in(cache, find("qwen3-4b").unwrap()),
+		PathBuf::from("/cache/models/qwen3-4b")
 	);
 }
 
@@ -326,14 +360,14 @@ fn a_choice_is_kept_in_a_file_and_read_back() {
 
 	let mut choice = Choice::default();
 	choice.choose(chat(), true);
-	choice.choose(by(Kind::Vision), true);
-	assert!(choice.wants(chat()) && choice.wants(by(Kind::Vision)));
+	choice.choose(vision(), true);
+	assert!(choice.wants(chat()) && choice.wants(vision()));
 	choice.write(&path).unwrap();
 	assert_eq!(Choice::read(&path), choice);
 	let text = std::fs::read_to_string(&path).unwrap();
 	assert_eq!(
 		text,
-		"version = 1\nwanted = [\n    \"lfm2.5-1.2b-instruct\",\n    \"lfm2.5-vl-450m\",\n]\n"
+		"version = 2\nwanted = [\n    \"lfm2.5-1.2b-instruct\",\n    \"lfm2.5-vl-450m\",\n]\n"
 	);
 	// Chosen again, a model is named once.
 	choice.choose(chat(), true);
@@ -345,10 +379,34 @@ fn a_choice_is_kept_in_a_file_and_read_back() {
 		]
 	);
 	// Unchosen, it is not wanted.
-	choice.choose(by(Kind::Vision), false);
-	assert!(!choice.wants(by(Kind::Vision)));
+	choice.choose(vision(), false);
+	assert!(!choice.wants(vision()));
 	choice.write(&path).unwrap();
 	assert_eq!(Choice::read(&path), choice);
+
+	// A chat model named as the one that answers is kept with the choice, and is wanted.
+	let qwen = find("qwen3-1.7b").unwrap();
+	choice.answer_with(qwen);
+	assert!(choice.wants(qwen));
+	assert_eq!(choice.answering(), Some("qwen3-1.7b"));
+	choice.write(&path).unwrap();
+	assert_eq!(Choice::read(&path), choice);
+	assert!(
+		std::fs::read_to_string(&path)
+			.unwrap()
+			.contains("answer = \"qwen3-1.7b\"")
+	);
+	// Taken off, it is no longer the one that answers.
+	choice.choose(qwen, false);
+	assert_eq!(choice.answering(), None);
+	choice.write(&path).unwrap();
+	assert_eq!(Choice::read(&path), choice);
+
+	// A file written before there was an answer to name reads as though none was named.
+	std::fs::write(&path, "version = 1\nwanted = [\"qwen3-4b\"]\n").unwrap();
+	let old = Choice::read(&path);
+	assert_eq!(old.answering(), None);
+	assert!(old.wants(find("qwen3-4b").unwrap()));
 
 	// A file that says nothing of the models, or nothing at all, chooses nothing.
 	std::fs::write(&path, "version = 1\n").unwrap();
@@ -359,6 +417,40 @@ fn a_choice_is_kept_in_a_file_and_read_back() {
 		!path.with_extension("toml.new").exists(),
 		"the file beside it is gone"
 	);
+}
+
+#[test]
+fn the_chat_model_that_answers_is_the_one_named_or_the_first_one_here() {
+	let nothing = Choice::default();
+	// Nothing named and nothing here: the smallest.
+	assert_eq!(answering_in(&nothing, |_| false).id, "lfm2.5-1.2b-instruct");
+	// Nothing named: the first one that is here, in catalog order.
+	assert_eq!(
+		answering_in(&nothing, |model| model.id == "qwen3-4b").id,
+		"qwen3-4b"
+	);
+	assert_eq!(
+		answering_in(&nothing, |model| model.id == "qwen3-4b"
+			|| model.id == "qwen3-1.7b")
+		.id,
+		"qwen3-1.7b"
+	);
+	// Named: it answers whether or not it is here yet.
+	let mut named = Choice::default();
+	named.answer_with(find("qwen3-4b").unwrap());
+	assert_eq!(answering_in(&named, |_| false).id, "qwen3-4b");
+	assert_eq!(
+		answering_in(&named, |model| model.id == "lfm2.5-1.2b-instruct").id,
+		"qwen3-4b"
+	);
+	// A name that is not a chat model is not one that answers.
+	named.answer = Some("sd-turbo".to_string());
+	assert_eq!(answering_in(&named, |_| false).id, "lfm2.5-1.2b-instruct");
+	// Taken off, it is no longer the one that answers.
+	named.answer_with(find("qwen3-4b").unwrap());
+	named.choose(find("qwen3-4b").unwrap(), false);
+	assert_eq!(named.answering(), None);
+	assert!(!named.wants(find("qwen3-4b").unwrap()));
 }
 
 #[tokio::test]

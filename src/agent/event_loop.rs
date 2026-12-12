@@ -56,18 +56,33 @@ enum ModelEvent {
 	Here(&'static str),
 }
 
-/// The models offered on the first run: those not on this machine, in the catalog's order.
+/// The models offered on the first run: those not on this machine, in the catalog's order. The
+/// chat models are one choice, of which the first is ticked: it is fetched, and it is the one that
+/// answers. The one that reads pictures starts ticked beside it, and the one that draws waits to
+/// be asked for.
 fn offers_of(here: impl Fn(&'static Model) -> bool) -> Vec<Offer> {
+	let mut first_chat = true;
 	models::MODELS
 		.iter()
 		.filter(|model| !here(model))
-		.map(|model| Offer {
-			id: model.id.to_string(),
-			title: model.title.to_string(),
-			bytes: model.bytes(),
-			blurb: model.blurb.to_string(),
-			required: model.kind == Kind::Chat,
-			ticked: matches!(model.kind, Kind::Chat | Kind::Vision),
+		.map(|model| {
+			let ticked = match model.kind {
+				Kind::Chat => {
+					let ticked = first_chat;
+					first_chat = false;
+					ticked
+				}
+				Kind::Vision => true,
+				Kind::Draw => false,
+			};
+			Offer {
+				id: model.id.to_string(),
+				title: model.title.to_string(),
+				bytes: model.bytes(),
+				blurb: model.blurb.to_string(),
+				exclusive: model.kind == Kind::Chat,
+				ticked,
+			}
 		})
 		.collect()
 }
@@ -142,12 +157,12 @@ impl AgentLoop {
 			let mut tui = InlineTui::new()?;
 			let mut term_rx = tui.spawn_event_reader();
 
-			// The session answers through the model on this machine, and that model is neither
-			// here nor chosen to be: ask which models to fetch, and keep the answer.
-			let chat = models::by(Kind::Chat);
+			// The session answers through the model on this machine, and no chat model is here or
+			// chosen to be: ask which models to fetch, and keep the answer.
+			let chosen = models::choice();
 			if env.provider == Provider::Local
-				&& !models::installed(chat)
-				&& !models::choice().wants(chat)
+				&& !models::chats().any(models::installed)
+				&& !models::chats().any(|model| chosen.wants(model))
 			{
 				match ask_which_models(&mut tui, &mut term_rx).await? {
 					FirstRunAnswer::Fetch(ids) => {
@@ -156,6 +171,12 @@ impl AgentLoop {
 							.filter(|model| ids.contains(&model.id.to_string()))
 						{
 							models::want(model, true)?;
+						}
+						// The chat model that was ticked is the one that answers.
+						if let Some(chat) =
+							models::chats().find(|model| ids.iter().any(|id| id == model.id))
+						{
+							models::answer_with(chat)?;
 						}
 					}
 					FirstRunAnswer::Key(_) => {

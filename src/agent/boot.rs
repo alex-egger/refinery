@@ -69,7 +69,12 @@ impl AgentLoop {
 		// With no provider key the model on this machine serves the session. Starting it can take
 		// a while the first time, so it happens under the splash.
 		let local_server = match env.provider {
-			Provider::Local => Some(LocalServer::start_chat(&models::chat_file()?).await?),
+			Provider::Local => {
+				// Which chat model answers is the user's to say. This session runs on it from
+				// here, and `/models remove` keeps it while it does.
+				models::serving(models::answering());
+				Some(LocalServer::start_chat(&models::chat_file()?).await?)
+			}
 			_ => None,
 		};
 		// Fail before any worker can launch if the snapshot is corrupt or the repo is locked by

@@ -98,7 +98,8 @@ pub enum Command {
 	/// its key came from, every place a key is looked for, the models and the engine on this
 	/// machine, and the one thing to do next. It calls no provider, so a key that is here and
 	/// wrong looks the same as one that works. It exits non-zero when nothing could answer.
-	Doctor,
+	/// `--fetch` brings what is missing for a session on this machine.
+	Doctor(DoctorArgs),
 	/// Get this machine from nothing to answering: save an API key, or fetch the model on it.
 	///
 	/// With no flags and a terminal it asks which. `--key` or `--key-stdin` saves a key in your
@@ -336,6 +337,18 @@ pub struct SetupArgs {
 	pub all: bool,
 }
 
+/// `refinery doctor`: the report, and under `--fetch` what it says is missing.
+#[derive(Debug, Args)]
+pub struct DoctorArgs {
+	/// Fetch what a session needs to answer on this machine: the engine, and the chat model
+	/// that answers.
+	#[arg(long)]
+	pub fetch: bool,
+	/// With `--fetch`, fetch every model there is as well.
+	#[arg(long, requires = "fetch")]
+	pub all: bool,
+}
+
 /// `refinery completions <shell>`.
 #[derive(Debug, Args)]
 pub struct CompletionArgs {
@@ -544,7 +557,7 @@ impl Command {
 			Self::Bench(args) => ExitCode::from(crate::bench::run_bench_cli(&args.args) as u8),
 			Self::Lab(args) => ExitCode::from(AgentLoop::run_lab_cli(&args.args) as u8),
 			Self::LabAgent => ExitCode::from(AgentLoop::run_lab_agent_cli() as u8),
-			Self::Doctor => crate::doctor::run_doctor(),
+			Self::Doctor(args) => crate::doctor::run_doctor(&args),
 			Self::Setup(args) => crate::setup::run_setup(&args),
 			Self::Completions(args) => {
 				match std::io::stdout().write_all(&completion_script(args.shell)) {
@@ -1048,9 +1061,28 @@ mod tests {
 	}
 
 	#[test]
-	fn doctor_takes_nothing() {
-		assert!(matches!(parse(&["refinery", "doctor"]), Command::Doctor));
+	fn doctor_reports_by_default_and_fetches_under_a_flag() {
+		let plain = parse(&["refinery", "doctor"]);
+		let Command::Doctor(args) = &plain else {
+			panic!("not doctor: {plain:?}");
+		};
+		assert!(!args.fetch && !args.all);
+
+		let fetching = parse(&["refinery", "doctor", "--fetch"]);
+		let Command::Doctor(args) = &fetching else {
+			panic!("not doctor: {fetching:?}");
+		};
+		assert!(args.fetch && !args.all);
+
+		let everything = parse(&["refinery", "doctor", "--fetch", "--all"]);
+		let Command::Doctor(args) = &everything else {
+			panic!("not doctor: {everything:?}");
+		};
+		assert!(args.fetch && args.all);
+
+		// Nothing else is taken, and `--all` means nothing without `--fetch`.
 		assert!(Cli::try_parse_from(["refinery", "doctor", "--verbose"]).is_err());
+		assert!(Cli::try_parse_from(["refinery", "doctor", "--all"]).is_err());
 	}
 
 	#[test]
