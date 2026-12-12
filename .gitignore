@@ -30,3 +30,7 @@ target/
 # Author's prompt notes. Narrow on purpose -- a bare `*.txt` would also hide
 # test fixtures from a fresh clone.
 /prompt*.txt
+
+# The project's direction and its internal agent handoff: local only, never published.
+/NORTH_STAR.md
+/docs/RSI_HANDOFF.md

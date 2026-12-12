@@ -26,9 +26,10 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## Quick start
 
-**There is no release to download yet.** The repository has no tags, so the release workflow has never
-run and [the releases page](https://github.com/alex-egger/refinery/releases) is empty. Build from source,
-below. The table is what a tagged release publishes, not what you can fetch today:
+**Binaries ship with a tagged release.** A `v*` tag is what publishes them: the workflow builds every
+target below, smoke-tests the ones its runner can execute, and publishes one release holding the
+archives and a `SHA256SUMS` file. Check [the releases page](https://github.com/alex-egger/refinery/releases) —
+if it is empty, no tag has been pushed yet and the way in is to build from source, below:
 
 | System | File |
 |---|---|
@@ -414,7 +415,7 @@ This is an early project and these are real:
 
 Deep dives: [Swarm Operator Runbook](docs/SWARM_RUNBOOK.md) ·
 [One Swarm foundation](docs/ONE_SWARM_FOUNDATION.md) · [ProofPatch](docs/PROOFPATCH.md) ·
-[Loop Lab](docs/LOOP_LAB.md) · [RSI handoff](docs/RSI_HANDOFF.md) ·
+[Loop Lab](docs/LOOP_LAB.md) ·
 [Local swarm](docs/LOCAL_SWARM.md) · [Local swarm concurrency](docs/LOCAL_SWARM_CONCURRENCY.md)
 
 ## License
