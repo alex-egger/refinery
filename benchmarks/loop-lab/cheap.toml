@@ -1,7 +1,10 @@
 schema_version = 2
 name = "cheap-default"
 model = "cheap"
-max_turns = 20
-max_tokens = 40000
-max_cost_usd = 0.20
+# Sized from a measured trial rather than guessed: one add-one trial on this model used 12 turns
+# and 68k tokens, so the earlier 20-turn/40k ceiling cut it off before it reported. Both arms
+# carry this same ceiling, so the only difference between them is the model.
+max_turns = 40
+max_tokens = 250000
+max_cost_usd = 0.12
 prompt_suffix = "This is an isolated benchmark fixture. Make the smallest correct change, do not edit tests or files outside the allowed paths."
