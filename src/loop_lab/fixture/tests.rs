@@ -52,3 +52,55 @@ fn deterministic_base_and_independent_scope_include_untracked_and_deleted() {
 
 	let _ = fs::remove_dir_all(suite);
 }
+
+#[test]
+fn a_prepared_fixture_is_its_own_workspace_root() {
+	let suite = root();
+	write(
+		&suite,
+		"fixtures/tiny/Cargo.toml",
+		"[package]\nname = \"tiny\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+	);
+	write(
+		&suite,
+		"fixtures/tiny/src/lib.rs",
+		"pub fn value() -> u8 { 0 }\n",
+	);
+	// The parent a run has when its output directory sits inside a repository.
+	write(&suite, "Cargo.toml", "[workspace]\nmembers = []\n");
+
+	let first = suite.join("out/first/repo");
+	let prepared = prepare_fixture(&suite, "fixtures/tiny", &first).unwrap();
+	let manifest = fs::read_to_string(first.join("Cargo.toml")).unwrap();
+	assert!(manifest.starts_with("[package]"));
+	assert!(manifest.contains("[workspace]"));
+
+	// The digest covers the prepared fixture, so two runs of one suite still agree.
+	let second = suite.join("out/second/repo");
+	let other = prepare_fixture(&suite, "fixtures/tiny", &second).unwrap();
+	assert_eq!(prepared.digest, other.digest);
+
+	let _ = fs::remove_dir_all(suite);
+}
+
+#[test]
+fn a_fixture_that_declares_a_workspace_is_left_alone() {
+	let suite = root();
+	write(
+		&suite,
+		"fixtures/tiny/Cargo.toml",
+		"[workspace]\nmembers = []\n\n[package]\nname = \"tiny\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+	);
+	write(
+		&suite,
+		"fixtures/tiny/src/lib.rs",
+		"pub fn value() -> u8 { 0 }\n",
+	);
+
+	let destination = suite.join("out/trial/repo");
+	prepare_fixture(&suite, "fixtures/tiny", &destination).unwrap();
+	let manifest = fs::read_to_string(destination.join("Cargo.toml")).unwrap();
+	assert_eq!(manifest.matches("[workspace]").count(), 1);
+
+	let _ = fs::remove_dir_all(suite);
+}

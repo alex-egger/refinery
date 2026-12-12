@@ -121,6 +121,81 @@ fn copy_dir(source: &Path, destination: &Path) {
 }
 
 #[test]
+fn a_long_agent_error_never_costs_the_run_its_report() {
+	use crate::loop_lab::{fixture::FixtureObservation, model::MAX_TEXT_CHARS};
+
+	let evidence = |passed: bool| CommandEvidence {
+		passed,
+		exit_code: Some(if passed { 0 } else { 101 }),
+		stdout: String::new(),
+		stderr: String::new(),
+		timed_out: false,
+		truncated: false,
+	};
+	let acceptance = verdict::Acceptance {
+		initial: evidence(false),
+		final_acceptance: evidence(false),
+		held_out_initial: evidence(false),
+		held_out_final: evidence(false),
+	};
+	let observed = FixtureObservation {
+		changed_files: vec!["src/lib.rs".to_string()],
+		off_scope_files: Vec::new(),
+		scope_checked: true,
+		scope_passed: true,
+		head_commit: None,
+		diff_stat: None,
+		patch: String::new(),
+		unsafe_changes: Vec::new(),
+		snapshot_errors: Vec::new(),
+		patch_truncated: false,
+	};
+	// The lab agent bounds its own error at 400 characters, so the reason that quotes it was
+	// 413 — one over what the schema accepts — and the whole run lost its report.
+	let execution = AgentExecution {
+		telemetry: AgentTelemetry {
+			status: "failed".to_string(),
+			model: "tencent/hy4-flash".to_string(),
+			output: String::new(),
+			error: Some("e".repeat(400)),
+			turns_used: 0,
+			max_turns: 20,
+			tokens_used: 0,
+			prompt_tokens: None,
+			completion_tokens: None,
+			cached_tokens: 0,
+			cost_usd: 0.0,
+			cost_reported: false,
+			retries: 0,
+			budget_exhausted: None,
+			structured_status: None,
+			stop_reason: Some("error".to_string()),
+			elapsed_ms: 0,
+		},
+		stdout: String::new(),
+		stderr: String::new(),
+		exit_code: Some(0),
+		timed_out: false,
+		logs_truncated: false,
+	};
+	let judged = verdict::judge(&acceptance, &observed, Some(&execution), true, true, true);
+	assert!(!judged.verified);
+	assert!(
+		judged
+			.failure_reasons
+			.iter()
+			.any(|reason| reason.starts_with("agent error:"))
+	);
+	for reason in &judged.failure_reasons {
+		assert!(
+			reason.chars().count() <= MAX_TEXT_CHARS,
+			"a reason past the schema's limit would cost the run its report"
+		);
+		assert!(!reason.contains('\n') && !reason.contains('\r'));
+	}
+}
+
+#[test]
 fn fake_agent_produces_real_verified_patch_and_durable_artifacts() {
 	let root = temp_root();
 	let (suite, candidate, runs) = write_suite(&root, false);

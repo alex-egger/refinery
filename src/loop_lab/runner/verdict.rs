@@ -2,7 +2,10 @@
 //! names the failure.
 
 use super::{AgentExecution, CommandEvidence};
-use crate::loop_lab::fixture::FixtureObservation;
+use crate::loop_lab::{
+	fixture::FixtureObservation,
+	model::{MAX_TEXT_CHARS, bounded_text},
+};
 
 /// The acceptance evidence a trial is judged from: the test the agent was shown and the one it
 /// was not, each before the patch and after it.
@@ -107,6 +110,14 @@ pub(super) fn judge(
 	if observed.patch_truncated {
 		failure_reasons.push("patch artifact was truncated".to_string());
 	}
+
+	// A reason is bounded evidence, not a reason to lose the run: a long agent error or a long
+	// path list is cut to what the report schema accepts, so every other trial's evidence
+	// survives it.
+	let failure_reasons: Vec<String> = failure_reasons
+		.into_iter()
+		.map(|reason| bounded_text(&reason, MAX_TEXT_CHARS, false))
+		.collect();
 
 	let fixture_was_broken = initial_observed
 		&& !acceptance.initial.passed

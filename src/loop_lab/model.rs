@@ -22,7 +22,7 @@ pub(crate) use report::{
 };
 pub(crate) use suite::{CandidateConfig, LabCase, LabSuite};
 pub(crate) use trial::{AcceptanceRecord, AgentTelemetry, FixtureEvidence, TrialRecord};
-pub(crate) use validate::validate_safe_token;
+pub(crate) use validate::{bounded_text, validate_safe_token};
 
 /// Only Loop Lab schema version understood by this crate.
 ///
@@ -46,10 +46,10 @@ const MAX_GOAL_CHARS: usize = 4_000;
 const MAX_TEMPLATE_CHARS: usize = 240;
 const MAX_FILTER_CHARS: usize = 200;
 const MAX_SUFFIX_CHARS: usize = 2_000;
-const MAX_TEXT_CHARS: usize = 400;
-const MAX_ARTIFACT_PATH_CHARS: usize = 512;
+pub(crate) const MAX_TEXT_CHARS: usize = 400;
+pub(crate) const MAX_ARTIFACT_PATH_CHARS: usize = 512;
 const MAX_COMMAND_CHARS: usize = 4_096;
-const MAX_LOG_CHARS: usize = 64_000;
+pub(crate) const MAX_LOG_CHARS: usize = 64_000;
 const MAX_LIST_ITEMS: usize = 1_024;
 const MAX_RETRIES: u32 = 1_000;
 const MAX_DURATION_MS: u64 = 24 * 60 * 60 * 1_000;

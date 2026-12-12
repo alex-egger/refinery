@@ -64,6 +64,36 @@ pub(super) fn validate_optional_text(
 	validate_text(field, value, max_chars, multiline, true)
 }
 
+/// Clamp `value` to what [`validate_text`] accepts for a bounded field: characters the field
+/// may not hold are replaced, and anything past `max_chars` is cut with a marker that says so.
+///
+/// Bounded evidence is truncated, never fatal. A trial that produced a long error, a long
+/// status or a long path list still records what it saw; losing the whole run to one long
+/// string would throw away every other trial's evidence with it.
+pub(crate) fn bounded_text(value: &str, max_chars: usize, multiline: bool) -> String {
+	const MARKER: &str = " …[truncated]";
+	let mut out = String::with_capacity(value.len().min(max_chars));
+	for ch in value.chars() {
+		let safe = match ch {
+			'\0' => '\u{FFFD}',
+			'\n' | '\r' if !multiline => ' ',
+			c if c.is_control() && !matches!(c, '\n' | '\r' | '\t') => '\u{FFFD}',
+			c => c,
+		};
+		out.push(safe);
+	}
+	if out.chars().count() <= max_chars {
+		return out;
+	}
+	let marker_chars = MARKER.chars().count();
+	if max_chars <= marker_chars {
+		return out.chars().take(max_chars).collect();
+	}
+	let mut cut: String = out.chars().take(max_chars - marker_chars).collect();
+	cut.push_str(MARKER);
+	cut
+}
+
 pub(super) fn validate_artifact_path(
 	field: &str,
 	value: &str,
@@ -144,3 +174,37 @@ pub(super) fn normalize_allowed_paths(paths: &[String]) -> Result<Vec<String>, S
 // ---------------------------------------------------------------------------
 // Input contracts
 // ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+	use super::super::{MAX_LOG_CHARS, MAX_TEXT_CHARS};
+
+	use super::*;
+
+	#[test]
+	fn bounded_text_cuts_what_a_field_may_not_hold() {
+		let long = "x".repeat(1_000);
+		let bounded = bounded_text(&long, MAX_TEXT_CHARS, false);
+		assert!(bounded.chars().count() <= MAX_TEXT_CHARS);
+		assert!(bounded.ends_with("[truncated]"));
+		assert!(validate_nonempty("reason", &bounded, MAX_TEXT_CHARS, false).is_ok());
+	}
+
+	#[test]
+	fn bounded_text_flattens_what_a_single_line_field_may_not_hold() {
+		let raw = "line one\nline two\r\u{0}bell\u{7}";
+		let bounded = bounded_text(raw, MAX_TEXT_CHARS, false);
+		assert!(!bounded.contains('\n') && !bounded.contains('\r'));
+		assert!(validate_nonempty("reason", &bounded, MAX_TEXT_CHARS, false).is_ok());
+	}
+
+	#[test]
+	fn bounded_text_keeps_newlines_in_a_multiline_field() {
+		assert_eq!(bounded_text("one\ntwo", MAX_LOG_CHARS, true), "one\ntwo");
+	}
+
+	#[test]
+	fn bounded_text_leaves_a_short_value_alone() {
+		assert_eq!(bounded_text("short", MAX_TEXT_CHARS, false), "short");
+	}
+}

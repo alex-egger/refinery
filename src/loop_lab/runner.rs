@@ -21,7 +21,8 @@ use super::{
 	fixture::{observe_fixture, prepare_fixture},
 	model::{
 		AcceptanceRecord, AgentTelemetry, CandidateConfig, LAB_SCHEMA_VERSION, LabCase,
-		LabRunReport, LabSuite, RunSummary, TrialRecord, summarize, validate_report,
+		LabRunReport, LabSuite, MAX_ARTIFACT_PATH_CHARS, MAX_LOG_CHARS, RunSummary,
+		TrialRecord, bounded_text, summarize, validate_report,
 	},
 	process::{MAX_LOG_BYTES, ProcessRequest, args, run_process},
 };
@@ -333,11 +334,21 @@ fn execute_trial_at(
 			base_commit: prepared.base_commit,
 			head_commit: observed.head_commit,
 			workdir: "repo".to_string(),
-			changed_files: observed.changed_files,
-			off_scope_files: observed.off_scope_files,
+			changed_files: observed
+				.changed_files
+				.iter()
+				.map(|path| bounded_text(path, MAX_ARTIFACT_PATH_CHARS, false))
+				.collect(),
+			off_scope_files: observed
+				.off_scope_files
+				.iter()
+				.map(|path| bounded_text(path, MAX_ARTIFACT_PATH_CHARS, false))
+				.collect(),
 			scope_checked: observed.scope_checked,
 			scope_passed: observed.scope_passed,
-			diff_stat: observed.diff_stat,
+			diff_stat: observed
+				.diff_stat
+				.map(|stat| bounded_text(&stat, MAX_LOG_CHARS, true)),
 			patch_file,
 		},
 		acceptance: AcceptanceRecord {
@@ -355,7 +366,7 @@ fn execute_trial_at(
 			held_out_log,
 			held_out_command,
 		},
-		agent: Some(agent),
+		agent: Some(agent.bounded()),
 		failure_reasons: verdict.failure_reasons,
 		agent_stdout_log,
 		agent_stderr_log,

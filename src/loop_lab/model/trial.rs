@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::validate::{
-	validate_artifact_path, validate_cost, validate_nonempty, validate_optional_text,
-	validate_safe_token,
+	bounded_text, validate_artifact_path, validate_cost, validate_nonempty,
+	validate_optional_text, validate_safe_token,
 };
 use super::{
 	MAX_ARTIFACT_PATH_CHARS, MAX_COMMAND_CHARS, MAX_DURATION_MS, MAX_ID_CHARS, MAX_LIST_ITEMS,
@@ -44,6 +44,28 @@ pub(crate) struct AgentTelemetry {
 }
 
 impl AgentTelemetry {
+	/// Clamp every string to what [`Self::validate`] accepts. The lab agent bounds its own
+	/// strings, but a report must not be lost to one that did not: evidence is truncated,
+	/// never fatal.
+	pub(crate) fn bounded(mut self) -> Self {
+		self.status = bounded_text(&self.status, MAX_NAME_CHARS, false);
+		self.model = bounded_text(&self.model, MAX_TOKEN_CHARS, false);
+		self.output = bounded_text(&self.output, MAX_LOG_CHARS, true);
+		self.error = self
+			.error
+			.map(|error| bounded_text(&error, MAX_TEXT_CHARS, true));
+		self.budget_exhausted = self
+			.budget_exhausted
+			.map(|exhausted| bounded_text(&exhausted, MAX_TEXT_CHARS, true));
+		self.structured_status = self
+			.structured_status
+			.map(|status| bounded_text(&status, MAX_NAME_CHARS, false));
+		self.stop_reason = self
+			.stop_reason
+			.map(|reason| bounded_text(&reason, MAX_NAME_CHARS, false));
+		self
+	}
+
 	fn validate(&self) -> Result<(), String> {
 		validate_nonempty("agent.status", &self.status, MAX_NAME_CHARS, false)?;
 		validate_nonempty("agent.model", &self.model, MAX_TOKEN_CHARS, false)?;

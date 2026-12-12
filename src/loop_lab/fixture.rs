@@ -341,6 +341,35 @@ fn copy_template(template: &Path, destination: &Path) -> Result<(), String> {
 	Ok(())
 }
 
+/// Make a prepared fixture its own Cargo workspace root.
+///
+/// A fixture copied under a parent workspace — a run whose output directory sits inside the
+/// repository it measures, which is where the default output directory is — is refused by
+/// cargo with "current package believes it's in a workspace when it's not", and every
+/// acceptance test of every trial then fails for a reason that has nothing to do with the
+/// candidate. A manifest that already declares a workspace is left exactly as it is.
+fn ensure_standalone_workspace(root: &Path) -> Result<(), String> {
+	let manifest = root.join("Cargo.toml");
+	let Ok(text) = fs::read_to_string(&manifest) else {
+		return Ok(());
+	};
+	if text
+		.lines()
+		.any(|line| line.trim_start().starts_with("[workspace"))
+	{
+		return Ok(());
+	}
+	let mut appended = text;
+	if !appended.ends_with('\n') {
+		appended.push('\n');
+	}
+	appended.push_str(
+		"\n# Added by Loop Lab: a prepared fixture is its own workspace root.\n[workspace]\n",
+	);
+	fs::write(&manifest, appended)
+		.map_err(|error| format!("failed to make the fixture manifest standalone: {error}"))
+}
+
 pub(crate) fn prepare_fixture(
 	suite_root: &Path,
 	template: &str,
@@ -372,6 +401,7 @@ pub(crate) fn prepare_fixture(
 	}
 	fs::create_dir_all(destination).map_err(|error| error.to_string())?;
 	copy_template(&template, destination)?;
+	ensure_standalone_workspace(destination)?;
 	let snapshot = snapshot(destination);
 	if !snapshot.complete {
 		return Err(format!(
