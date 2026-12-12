@@ -11,11 +11,11 @@ matched pairs say so.
 Under that sits a Ratatui terminal UI over a streaming multi-turn agent, seventy-six
 workspace-sandboxed native tools, and git-worktree-native swarms whose work lands on your branch
 only after passing a verified merge queue. An API key is optional. With none, the model runs on
-your hardware and nothing leaves the machine.
+your hardware and nothing the model sends leaves the machine.
 
-160k lines of Rust across four crates and 1,401 tests. It starts in 5 ms, peaks at 13.2 MiB of
-memory and ships as a 46 MB binary. Every figure here was measured on one laptop; the method and
-a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+160k lines of Rust across four crates and 1,406 tests. It starts in 5 ms, peaks at 13.2 MiB of
+memory and ships as a 48.9 MB release binary (46.6 MiB). Every figure here was measured on one
+laptop; the method and a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
 
@@ -26,7 +26,9 @@ one table, and a `shell` call that waits for a `y` before it runs. [The same cut
 
 ## Quick start
 
-Download the binary for your machine from [the latest release](https://github.com/alex-egger/refinery/releases/latest), unpack it and run it. There is nothing to install and no toolchain to bring:
+**There is no release to download yet.** The repository has no tags, so the release workflow has never
+run and [the releases page](https://github.com/alex-egger/refinery/releases) is empty. Build from source,
+below. The table is what a tagged release publishes, not what you can fetch today:
 
 | System | File |
 |---|---|
@@ -40,7 +42,7 @@ Each archive holds the binary, this README and the licence, and `SHA256SUMS` on 
 every file: `sha256sum -c SHA256SUMS` checks them all at once. The Linux builds are static, so one
 binary runs on any distribution.
 
-Two warnings come with the others, and neither is a fault in the binary:
+When a release exists, two warnings come with it, and neither is a fault in the binary:
 
 - **macOS** builds are not notarized, so a copy downloaded in a browser is refused the first time.
   Fetch it with `curl`, or clear the flag once: `xattr -d com.apple.quarantine refinery`.
@@ -49,7 +51,7 @@ Two warnings come with the others, and neither is a fault in the binary:
 The model that runs on your own hardware has no build for an Intel Mac, and the one that draws
 pictures has none for an Intel Mac or for Linux on Arm, so on those machines bring an API key.
 
-To build from source instead, you need a Rust toolchain that supports edition 2024. The only C in
+To build from source you need a Rust toolchain that supports edition 2024. The only C in
 the build is `ring` and the SQLite that sqlx brings, both built by the compiler a standard Rust
 install already comes with, so there is nothing else to install on Linux, macOS, or Windows.
 
@@ -77,6 +79,16 @@ answer with, and what is missing) and `setup` (save a key, or fetch the model on
 ## What is different here
 
 Most of this category is a loop, a set of tools and a terminal. These are the parts that are not.
+
+Three complaints show up again and again in tools of this kind: parallel agents breaking each
+other's work at merge time, agents deleting files nobody asked them to, and MCP tool schemas
+eating the context window. The merge queue below answers the first, the approval gate the
+second, and per-role tool exposure the third.
+
+**A merge queue that verifies, and bisects what fails.** Agents work in separate git worktrees. A
+finished task branch is merged into a staging worktree, verified with `fmt`/`check`/`test`, bisected
+to the branch that broke it, journaled, and fast-forwarded onto your branch only from a clean host.
+Nothing reaches your branch because a model said it was done.
 
 **ProofPatch** turns a versioned contract (a goal, allowed paths, a turn limit) into an isolated
 task, then projects durable state into an evidence report saying what landed and what was
@@ -123,11 +135,11 @@ approval gate's blind spot under a subagent.
   resumes where it stopped. A second small model, LFM2.5-VL-450M (902 MB), lets the agent read a
   picture of the workspace with `image_read`, on the same machine and the same way; the first
   picture it is asked to read fetches it.
-- **Nothing leaves the machine.** With no key, the prompt and the files the model reads go to a
-  server on `127.0.0.1`, and the picture goes to an engine in a process of its own. The model has
-  eight tools, and the only one of them that could reach the network is `shell`, which asks every
-  time. `@` will not put a credential file into a prompt, and the file tools cannot leave the
-  workspace.
+- **With no key, nothing the model sends leaves the machine.** The prompt and the files the model
+  reads go to a server on `127.0.0.1`, and the picture goes to an engine in a process of its own.
+  The model has eight tools, and the only one of them that could reach the network is `shell`,
+  which asks every time. `@` will not put a credential file into a prompt, and the file tools
+  cannot leave the workspace.
 - **A key when you want one.** OpenAI, Anthropic, or any endpoint that speaks the OpenAI API. With
   one, `image_gen` can draw with the provider's image model instead (1024 px, about a cent an
   image). Whichever engine draws, the call asks first and says which one, and what it costs, before
@@ -148,12 +160,14 @@ approval gate's blind spot under a subagent.
   prompt from a list of the workspace's paths. `$ ` runs a command of your own with nothing to
   approve, and the model reads what it printed. `/paste` sends the image in the clipboard with the
   next prompt.
-- **Every tool asks first.** A read, a write, a build, a subagent: the call waits above the input box
-  until you answer. `y` allows it once, `a` allows that tool for the rest of the run, `n` or `Esc`
-  refuses it, and the model is told that you did. A `shell` command asks every time, runs in its own
-  process group, and is killed on timeout. `/permissions` answers up front for one tool or a whole
-  class: `/permissions allow reads` stops the asking for every read. An answer lasts for the run and
-  is never written to disk.
+- **Every tool asks first, in a session you are talking to.** A read, a write, a build, a subagent:
+  the call waits above the input box until you answer. `y` allows it once, `a` allows that tool for
+  the rest of the run, `n` or `Esc` refuses it, and the model is told that you did. A `shell`
+  command asks every time, runs in its own process group, and is killed on timeout. `/permissions`
+  answers up front for one tool or a whole class: `/permissions allow reads` stops the asking for
+  every read. An answer lasts for the run and is never written to disk. A subagent's own calls and
+  an unattended run are the exception, and [Known gaps](#known-gaps) says exactly what the gate
+  does not cover.
 - **MCP servers start off.** Nothing is spawned at launch. `/mcp on` connects the configured servers
   at the next turn boundary, and `/mcp off` stops them again.
 
@@ -186,9 +200,12 @@ approval gate's blind spot under a subagent.
   radar's range equation, plus `budget-walk` for a justification book, `matrix-game` for
   arguing a move in a wargame, `white-cell` for ruling one, `cyber-tabletop` for arguing a move
   in a cyber tabletop and `red-team` for attacking a plan of yours — and a folder in
-  `~/.config/refinery/skills/` or `.refinery/skills/` in a project adds your own. The prompt
-  carries only their names and a line each; `skill load` puts the whole method into the
-  instructions, and a delegated task names the skills it starts with.
+  `~/.config/refinery/skills/` or `.refinery/skills/` in a project adds your own. Twenty-one of
+  the forty-five are defence and intelligence methods and four more are adjacent to them
+  (collection, geopolitics, logistics, infrastructure); the other twenty are general — code review,
+  data, legal, finance, hardware, OSINT, red-teaming and wargaming. The prompt carries only their
+  names and a line each; `skill load` puts the whole method into the instructions, and a delegated
+  task names the skills it starts with.
   [docs/SKILLS.md](docs/SKILLS.md)
 - **Notes that come back.** `remember` keeps a decision, a how-to, a fact or a preference in one
   SQLite file in your data directory, and `recall` finds it by its words. In a later session the
@@ -282,8 +299,9 @@ Measured on one laptop: AMD Ryzen AI 9 HX 370, 12 cores / 24 threads, Linux, and
 every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a recorded run.
 
 - **5 ms to start, 14 MB of memory.** `refinery swarm --headless '{"action":"health"}'` starts, reads its state and exits
-  in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The static Linux
-  binary is 46 MB.
+  in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The release binary on
+  Linux x86_64 is 48.9 MB (46.6 MiB), measured with `just release`; the static builds a tagged
+  release publishes are not measured here.
 - **The harness stays out of a tool call's way.** Mounting the tool registry took 184 µs in the recorded bench run,
   reading the largest file 0.29 ms, a grep at its cap of 200 matches 0.7 ms, pruning a 400-message
   history 0.55 ms, a search over a thousand saved notes 0.55 ms, and a search over a thousand

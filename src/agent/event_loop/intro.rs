@@ -95,7 +95,7 @@ impl AgentLoop {
 			"permissions",
 			vec![
 				Line::from(
-					"every tool asks before it runs: a read, a write, a command, another agent",
+					"in this tab every tool asks before it runs: a read, a write, a command, another agent",
 				),
 				Line::from(
 					"y allows it once · a allows that tool for the rest of this run · n or esc refuses it",
