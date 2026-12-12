@@ -172,6 +172,9 @@ fn read_stays_inside_the_skill_folder() {
 	);
 	workspace.write(".refinery/skills/release-checklist/.env", "SECRET=1\n");
 	let outside = workspace.write("secret.txt", "outside\n");
+	// The escape out of the folder is a symlink, which only Unix has.
+	#[cfg(not(unix))]
+	let _ = outside;
 	#[cfg(unix)]
 	std::os::unix::fs::symlink(
 		&outside,

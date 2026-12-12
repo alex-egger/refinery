@@ -355,6 +355,7 @@ async fn lazy_mcp_defers_spawn_and_discovers_failures_on_demand() {
 }
 
 /// The smallest stdio MCP server: one tool, newline-delimited JSON-RPC, no notifications.
+#[cfg(unix)]
 const ECHO_MCP: &str = r#"import json, sys
 for line in sys.stdin:
     msg = json.loads(line)
