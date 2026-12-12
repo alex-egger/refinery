@@ -77,29 +77,36 @@ workspace sandbox blocks tool access to real credential files. See
 ## The model on this machine
 
 With no key found anywhere, or with `provider = "local"` in a file, or `REFINERY_PROVIDER=local`,
-the agent talks to Liquid's LFM2.5-1.2B-Instruct served by [mistral.rs](https://github.com/EricLBuehler/mistral.rs)
+the agent talks to a small chat model served by [mistral.rs](https://github.com/EricLBuehler/mistral.rs)
 on `127.0.0.1:18421`. refinery looks for the engine in `~/.cache/refinery/engine/<platform>/mistralrs`,
 downloads it once from its release (36 MB, checked against the checksum GitHub reports for it), and
-starts it. The model is one GGUF file (731 MB) in `~/.cache/refinery/models/lfm2.5-1.2b-instruct/`,
-pinned to its length and its SHA-256, and the engine serves it from there without asking anything
-of the network. The engine's log is `~/.cache/refinery/logs/mistralrs.log`. A server already
+starts it. The model is one GGUF file in `~/.cache/refinery/models/<id>/` — LFM2.5-1.2B-Instruct
+(731 MB) unless another was named — pinned to its length and its SHA-256, and the engine serves it
+from there without asking anything of the network. The engine's log is `~/.cache/refinery/logs/mistralrs.log`. A server already
 listening on the port is used as it is and left running when the session ends; one that a session
 started is stopped with it.
 
-The first run with no model on the machine asks which to fetch. The chat model and the vision model
-are ticked to begin with, 1.6 GB together, and the drawing model waits to be ticked. The answer is
-kept in `models.toml` under the data directory, so it is asked once; a model that was chosen and
-goes missing is fetched again without asking. `/models` puts one on or takes one off at any time.
-There are three:
+The first run with no chat model on the machine asks which to fetch. One chat model is ticked — the
+smallest — and the vision model beside it, 1.6 GB together, and the drawing model waits to be
+ticked. The answer is kept in `models.toml` under the data directory, so it is asked once; a model
+that was chosen and goes missing is fetched again without asking. `/models` puts one on or takes
+one off at any time, and `/models use <id>` names the chat model that answers; the switch takes
+effect at the next start. `refinery doctor --fetch` brings the engine and the model that answers
+without opening the UI. There are six:
 
 | Model | Size | What it is for |
 |---|---|---|
-| `lfm2.5-1.2b-instruct` | 731 MB | The chat model: what answers with no key |
-| `lfm2.5-vl-450m` | 902 MB | Reads a picture of the workspace for the chat model, through `image_read`, on the port above |
+| `lfm2.5-1.2b-instruct` | 731 MB | A chat model: what answers with no key, unless another is named |
+| `qwen3-1.7b` | 1.1 GB | A chat model: a larger one that answers with no key |
+| `llama-3.2-3b-instruct` | 2.0 GB | A chat model: a larger one that answers with no key, under Meta's community licence |
+| `qwen3-4b` | 2.5 GB | A chat model: the largest one that answers with no key |
+| `lfm2.5-vl-450m` | 902 MB | Reads a picture of the workspace for the chat model, through `image_read`, on the port above; fetched on the first picture read |
 | `sd-turbo` | 2.6 GB | What `image_gen` draws with |
 
 Each file is fetched from one commit of its repository and kept only when it is the length and
-the checksum that commit reports. A chat model that an earlier version had the engine fetch into
+the checksum that commit reports. Llama 3.2 3B Instruct is under the Llama 3.2 Community Licence,
+which is not an open-source licence: it carries Meta's acceptable-use policy and asks that the
+model be attributed — <https://www.llama.com/llama3_2/license/>. A chat model that an earlier version had the engine fetch into
 `~/.cache/refinery/hf` is linked into place rather than fetched again. `REFINERY_LOCAL_PORT` moves
 the chat server; the vision model is served on the port above it.
 
@@ -110,7 +117,7 @@ It is a small model, and the session is set up for one unless the config says ot
 | `max_turns` | 300 | 8 |
 | `compaction` | `balanced` | `ultra`, so the history is pruned early |
 | Sampling | the provider's | temperature 0 |
-| Tools | by model ceiling | seven: `read_directory`, `read_file`, `grep`, `write_file`, `patch_lines`, `shell`, `image_gen`, and `image_read` as an eighth while the vision model is on the machine |
+| Tools | by model ceiling | eight: `read_directory`, `read_file`, `grep`, `write_file`, `patch_lines`, `shell`, `image_gen`, `image_read` — the vision model `image_read` needs is fetched on its first call |
 
 A `max_turns` or a compaction setting in a file is respected as written. To try the model with a
 key in place: `REFINERY_PROVIDER=local cargo run --release --locked`.

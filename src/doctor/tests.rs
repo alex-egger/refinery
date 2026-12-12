@@ -54,8 +54,13 @@ fn with_a_key() -> Facts {
 		forced_local: None,
 		config: Some("/cfg/refinery/config.toml".to_string()),
 		config_here: false,
-		chat_here: true,
-		chat_bytes: 730_895_168,
+		chat: ModelFact {
+			id: "lfm2.5-1.2b-instruct",
+			title: "LFM2.5-1.2B-Instruct",
+			bytes: 730_895_168,
+			here: true,
+			outstanding: 0,
+		},
 		models: vec![
 			ModelFact {
 				id: "lfm2.5-1.2b-instruct",
@@ -158,12 +163,13 @@ fn a_key_that_loses_to_an_earlier_one_is_said() {
 #[test]
 fn no_key_and_no_model_is_not_ready_and_says_what_to_run() {
 	let mut facts = on_this_machine();
-	facts.chat_here = false;
+	facts.chat.here = false;
+	facts.chat.outstanding = facts.chat.bytes;
 	facts.models[0].here = false;
 	facts.models[0].outstanding = facts.models[0].bytes;
 	assert!(!ready(&facts));
 	let shown = text(&facts);
-	assert!(shown.contains("refinery setup --local"), "{shown}");
+	assert!(shown.contains("refinery doctor --fetch"), "{shown}");
 	assert!(shown.contains("nothing can answer yet"), "{shown}");
 	assert!(shown.contains("731 MB"), "{shown}");
 }
@@ -208,6 +214,14 @@ fn a_key_found_beside_a_forced_local_model_is_said() {
 		"{said:?}"
 	);
 	assert!(text(&facts).contains("asked for by REFINERY_PROVIDER=local"));
+}
+
+#[test]
+fn the_report_marks_the_one_chat_model_that_answers() {
+	let facts = on_this_machine();
+	let shown = text(&facts);
+	assert_eq!(shown.matches("· answers").count(), 1, "{shown}");
+	assert!(shown.contains("here · answers"), "{shown}");
 }
 
 #[test]

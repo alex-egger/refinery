@@ -62,28 +62,30 @@ for at least 2.2 seconds so it can be read, any key skips it once the agent is r
 card reports how long the agent actually took, which model is in use, and where its key came from.
 The key is found on its own; the order is in [CONFIGURATION.md](CONFIGURATION.md).
 
-With no key anywhere and no model on the machine yet, the first thing on the screen is a question:
-which models to fetch. The chat model is ticked to begin with and cannot be unticked, as it is what
-answers, and the vision model is ticked beside it: asked about a picture with none on the machine,
-this small model draws a new one and tells you that is the picture. The drawing model can be ticked
-as well. `↑` and `↓` move, `space` ticks, `↵` fetches what is ticked, and `esc` leaves without
-fetching anything. The answer is kept, so it is asked once, and how far each download has got is a
-row on the splash while it comes down.
+With no key anywhere and no chat model on the machine yet, the first thing on the screen is a
+question: which models to fetch. The four chat models are one choice, of which the smallest is
+ticked and cannot be unticked, as it is what answers; ticking another fetches that one instead. The
+vision model is ticked beside it, and the drawing model can be ticked as well. `↑` and `↓` move,
+`space` ticks, `↵` fetches what is ticked, and `esc` leaves without fetching anything. The answer is
+kept, so it is asked once, and how far each download has got is a row on the splash while it comes
+down.
 
 The card's provider line then reads `local · no API key found`: the session runs on the model on
 this machine, and a note under the card says so. The card's tool line counts what the session's
 model can actually call, not everything that is mounted. That model reads text only, so `/paste`
 keeps nothing with a prompt on it; a picture saved in the workspace is read with `image_read`
-instead, where the vision model is on the machine.
+instead, which fetches the vision model on its first call.
 
-`/models` lists the three models this machine can run — the chat model, the vision model that reads
-pictures for it, and the one `image_gen` draws with — a line each, lit when the model is here and
-saying how much came down when it is half fetched. `/models install <id>` puts one on: the download
-runs in the background, and the deck over the input box says how far it has got. A model is kept
-only when every file of it is what its release pinned it to, and one that was cut short goes on
-again from where it stopped. `/models remove <id>` takes one off. The chat model stays while the
-session runs on it — start refinery with a key to take it off — and a model that was chosen comes
-back without asking if it ever goes missing.
+`/models` lists the six models this machine can run — the four chat models, the vision model that
+reads pictures for them, and the one `image_gen` draws with — a line each, lit when the model is
+here, saying how much came down when it is half fetched, and marking the chat model that answers.
+`/models install <id>` puts one on: the download runs in the background, and the deck over the input
+box says how far it has got. A model is kept only when every file of it is what its release pinned
+it to, and one that was cut short goes on again from where it stopped. `/models use <id>` names the
+chat model that answers; this session's server was started with the one it runs on, so the switch
+takes effect at the next start. `/models remove <id>` takes one off. The chat model the session
+runs on stays — start refinery with a key to take it off — and a model that was chosen comes back
+without asking if it ever goes missing.
 
 Outside a git repository, a note says that convoys, worktrees and the Refinery are off. The
 `/convoy`, `/refinery`, `/worktrees`, `/swarm`, `/escalations` and `/proofpatch` commands answer that
@@ -280,7 +282,7 @@ the analyst's own already in session; [docs/CLI.md](CLI.md) has the flags.
 | :--- | :--- | :--- |
 | `/help` (`/h`, `/?`) | `:h`, `:help` | Show commands and Vim/Readline keybindings |
 | `/model [<id>]` | `:m`, `:model` | List the models this key can reach (`kimi`, `glm`, `cheap` on a compatible endpoint), or switch live |
-| `/models [install\|remove <id>]` | — | The models this machine can run: which are here, putting one on, taking one off |
+| `/models [install\|use\|remove <id>]` | — | The models this machine can run: which are here, putting one on, naming the one that answers, taking one off |
 | `/v [verbose\|full\|compact]` | `:v` | Cycle or set reasoning & tool output verbosity |
 | `/tools` | `:tools`, `:ls` | List connected MCP servers (with counts) and all registered tools |
 | `/permissions [allow\|ask\|block] [tool\|reads\|writes\|runs\|network\|all]`, `/permissions reset` | — | Which tools ask before they run, by class; answer up front for one tool or a whole class, for the rest of the run |

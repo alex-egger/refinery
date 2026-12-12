@@ -12,7 +12,7 @@ fn the_engine_and_the_model_have_their_places_under_the_cache() {
 		cache.join("image").join("models").join(MODEL)
 	);
 	// The model is the catalog's drawing model, as it is published: 2.6 GB in three files.
-	let draw = models::by(models::Kind::Draw);
+	let draw = models::draw();
 	assert_eq!(MODEL, draw.id);
 	assert_eq!(draw.files.len(), 3);
 	assert_eq!(draw.bytes(), 2_580_060_470);

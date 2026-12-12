@@ -46,7 +46,7 @@ fn the_standard_root_list_offers_ach_decide_and_watch_to_the_ceilings_that_hold_
 /// `image_read` sat mounted and in the ceilings without being offered.
 #[test]
 fn every_tool_the_model_on_this_machine_may_be_offered_is_on_the_root_list() {
-	for name in profiles::LOCAL_SEEING {
+	for name in profiles::LOCAL {
 		assert!(
 			ROOT_STANDARD_TOOL_NAMES.contains(name),
 			"{name} is in a ceiling and not on the root's list, so it is never offered"

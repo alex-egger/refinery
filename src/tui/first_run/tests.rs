@@ -4,22 +4,48 @@ fn key(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
 	KeyEvent::new(code, modifiers)
 }
 
+/// The offers as a first run makes them: four chat models, one choice of which the first is
+/// ticked, then the model that reads pictures and the one that draws.
 fn offers() -> Vec<Offer> {
 	vec![
 		Offer {
 			id: "lfm2.5-1.2b-instruct".to_string(),
 			title: "LFM2.5-1.2B-Instruct".to_string(),
 			bytes: 730_895_168,
-			blurb: "answers with no key".to_string(),
-			required: true,
+			blurb: "1.2B · answers with no key".to_string(),
+			exclusive: true,
 			ticked: true,
+		},
+		Offer {
+			id: "qwen3-1.7b".to_string(),
+			title: "Qwen3-1.7B".to_string(),
+			bytes: 1_107_409_472,
+			blurb: "1.7B · answers with no key".to_string(),
+			exclusive: true,
+			ticked: false,
+		},
+		Offer {
+			id: "llama-3.2-3b-instruct".to_string(),
+			title: "Llama-3.2-3B-Instruct".to_string(),
+			bytes: 2_019_377_696,
+			blurb: "3B · answers with no key".to_string(),
+			exclusive: true,
+			ticked: false,
+		},
+		Offer {
+			id: "qwen3-4b".to_string(),
+			title: "Qwen3-4B".to_string(),
+			bytes: 2_497_280_256,
+			blurb: "4B · answers with no key".to_string(),
+			exclusive: true,
+			ticked: false,
 		},
 		Offer {
 			id: "lfm2.5-vl-450m".to_string(),
 			title: "LFM2.5-VL-450M".to_string(),
 			bytes: 902_225_610,
 			blurb: "reads pictures".to_string(),
-			required: false,
+			exclusive: false,
 			ticked: true,
 		},
 		Offer {
@@ -27,7 +53,7 @@ fn offers() -> Vec<Offer> {
 			title: "SD-Turbo".to_string(),
 			bytes: 2_580_060_470,
 			blurb: "draws pictures".to_string(),
-			required: false,
+			exclusive: false,
 			ticked: false,
 		},
 	]
@@ -52,15 +78,17 @@ fn typing(text: &str) -> FirstRun {
 }
 
 #[test]
-fn the_chat_model_and_the_vision_model_start_ticked_and_drawing_does_not() {
+fn one_chat_model_and_the_vision_model_start_ticked_and_drawing_does_not() {
 	let first = screen();
-	assert_eq!(first.ticked, vec![true, true, false]);
+	assert_eq!(first.ticked, vec![true, false, false, false, true, false]);
 
 	let lines = drawn(&first.render_lines(80, 24));
 	assert!(lines.iter().any(|l| l.contains("● LFM2.5-1.2B-Instruct")));
+	assert!(lines.iter().any(|l| l.contains("○ Qwen3-1.7B")));
+	assert!(lines.iter().any(|l| l.contains("○ Llama-3.2-3B-Instruct")));
+	assert!(lines.iter().any(|l| l.contains("○ Qwen3-4B")));
 	assert!(lines.iter().any(|l| l.contains("● LFM2.5-VL-450M")));
 	assert!(lines.iter().any(|l| l.contains("○ SD-Turbo")));
-	assert!(lines.iter().all(|l| !l.contains("○ LFM2.5-1.2B")));
 }
 
 #[test]
@@ -71,33 +99,66 @@ fn the_cursor_moves_and_wraps() {
 	first.key(key(KeyCode::Char('j'), KeyModifiers::NONE));
 	assert_eq!(first.cursor, 2);
 	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	assert_eq!(first.cursor, 3);
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	assert_eq!(first.cursor, 4);
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	assert_eq!(first.cursor, 5);
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
 	assert_eq!(first.cursor, 0);
 	first.key(key(KeyCode::Up, KeyModifiers::NONE));
-	assert_eq!(first.cursor, 2);
+	assert_eq!(first.cursor, 5);
 	first.key(key(KeyCode::Char('k'), KeyModifiers::NONE));
-	assert_eq!(first.cursor, 1);
+	assert_eq!(first.cursor, 4);
 }
 
 #[test]
 fn space_ticks_and_unticks_the_offer_under_the_cursor() {
 	let mut first = screen();
+	// The model that reads pictures can leave and come back.
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
 	first.key(key(KeyCode::Down, KeyModifiers::NONE));
 	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-	assert_eq!(first.ticked, vec![true, false, false]);
+	assert_eq!(first.ticked, vec![true, false, false, false, false, false]);
 	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-	assert_eq!(first.ticked, vec![true, true, false]);
+	assert_eq!(first.ticked, vec![true, false, false, false, true, false]);
+	// And the one that draws can join them.
 	first.key(key(KeyCode::Down, KeyModifiers::NONE));
 	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-	assert_eq!(first.ticked, vec![true, true, true]);
+	assert_eq!(first.ticked, vec![true, false, false, false, true, true]);
+}
+
+#[test]
+fn one_chat_model_is_always_ticked_and_ticking_another_switches_to_it() {
+	let mut first = screen();
+	// The chat model that answers cannot be unticked.
+	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+	assert_eq!(first.ticked, vec![true, false, false, false, true, false]);
+	// Ticking another chat model fetches that one instead, and it is the one that answers.
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+	assert_eq!(first.ticked, vec![false, true, false, false, true, false]);
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+	assert_eq!(first.ticked, vec![false, false, true, false, true, false]);
+	// The one that is ticked now cannot be unticked either.
+	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+	assert_eq!(first.ticked, vec![false, false, true, false, true, false]);
 }
 
 #[test]
 fn enter_returns_the_ticked_ids_in_offer_order() {
 	let mut first = screen();
+	// The model that reads pictures leaves; the one that draws joins the chat model.
 	first.key(key(KeyCode::Down, KeyModifiers::NONE));
-	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE)); // the second leaves
 	first.key(key(KeyCode::Down, KeyModifiers::NONE));
-	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE)); // the third joins the first
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
+	first.key(key(KeyCode::Down, KeyModifiers::NONE));
+	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
 	assert_eq!(
 		first.key(key(KeyCode::Enter, KeyModifiers::NONE)),
 		Some(FirstRunAnswer::Fetch(vec![
@@ -108,27 +169,11 @@ fn enter_returns_the_ticked_ids_in_offer_order() {
 }
 
 #[test]
-fn the_model_that_is_needed_stays_ticked() {
-	let mut first = screen();
-	// The agent cannot run without the first one, so space does not untick it.
-	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-	assert_eq!(first.ticked, vec![true, true, false]);
-	// And the one beside it can leave.
-	first.key(key(KeyCode::Down, KeyModifiers::NONE));
-	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
-	assert_eq!(
-		first.key(key(KeyCode::Enter, KeyModifiers::NONE)),
-		Some(FirstRunAnswer::Fetch(vec![
-			"lfm2.5-1.2b-instruct".to_string()
-		]))
-	);
-}
-
-#[test]
 fn enter_with_nothing_ticked_and_escape_are_not_now() {
-	let mut nothing = FirstRun::new(vec![offers()[1].clone(), offers()[2].clone()]);
+	// No chat model among them, so nothing stays ticked.
+	let mut nothing = FirstRun::new(vec![offers()[4].clone(), offers()[5].clone()]);
 	assert_eq!(
-		nothing.key(key(KeyCode::Char(' '), KeyModifiers::NONE)), // untick the first of these
+		nothing.key(key(KeyCode::Char(' '), KeyModifiers::NONE)), // the first of these leaves
 		None
 	);
 	assert_eq!(
@@ -159,7 +204,7 @@ fn a_release_and_a_stray_key_are_ignored() {
 		KeyEvent::new_with_kind(KeyCode::Enter, KeyModifiers::NONE, KeyEventKind::Release);
 	assert_eq!(first.key(release), None);
 	assert_eq!(first.key(key(KeyCode::Char('x'), KeyModifiers::NONE)), None);
-	assert_eq!(first.ticked, vec![true, true, false]);
+	assert_eq!(first.ticked, vec![true, false, false, false, true, false]);
 	assert_eq!(first.cursor, 0);
 }
 
@@ -189,7 +234,7 @@ fn the_key_screen_never_shows_the_key_and_no_key_ticks_an_offer() {
 	// Space and the arrows belong to the offers, and are not the key's while it is being typed.
 	first.key(key(KeyCode::Char(' '), KeyModifiers::NONE));
 	first.key(key(KeyCode::Down, KeyModifiers::NONE));
-	assert_eq!(first.ticked, vec![true, true, false]);
+	assert_eq!(first.ticked, vec![true, false, false, false, true, false]);
 	assert_eq!(first.cursor, 0);
 	let lines = drawn(&first.render_lines(80, 24));
 	assert!(lines.iter().all(|l| !l.contains("sk-abc")), "{lines:?}");
@@ -268,6 +313,7 @@ fn the_wide_text_is_shown_at_80_columns_and_the_compact_one_at_40() {
 	assert!(heading.starts_with(' '), "{heading:?}");
 	assert!(!heading.starts_with("  ") || heading.len() > 2);
 	assert!(wide.iter().any(|l| l.contains("through an API key")));
+	assert!(wide.iter().any(|l| l.contains("One chat model is fetched")));
 	assert!(wide.iter().any(|l| l.contains("731 MB")));
 	assert!(wide.iter().any(|l| l.contains("answers with no key")));
 	assert!(wide.iter().any(|l| l.contains("a add an API key")));

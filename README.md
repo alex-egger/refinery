@@ -105,24 +105,28 @@ approval gate's blind spot under a subagent.
 
 - **No key, no problem.** refinery looks for an API key on its own: the environment, a `.env`, the
   project's `.env.toml`, your config file. If there is none anywhere, it carries on. The first
-  run asks which models to put on the machine, the chat model and the one that reads pictures
-  ticked to begin with, shows how far each download has got under the splash, and remembers the
-  answer.
-  [mistral.rs](https://github.com/EricLBuehler/mistral.rs) (36 MB) serves Liquid's
-  LFM2.5-1.2B-Instruct (731 MB), every file checked against a pinned checksum. After the first
+  run asks which models to put on the machine — one of four chat models, the smallest ticked to
+  begin with, and the one that reads pictures beside it — shows how far each download has got
+  under the splash, and remembers the answer.
+  [mistral.rs](https://github.com/EricLBuehler/mistral.rs) (36 MB) serves the chat model that
+  answers: Liquid's LFM2.5-1.2B-Instruct (731 MB) unless you name Qwen3-1.7B (1.1 GB),
+  Llama-3.2-3B-Instruct (2.0 GB, under Meta's community licence) or Qwen3-4B (2.5 GB) instead,
+  every file checked against a pinned checksum. After the first
   time it is ready in about a second, and it stops with the session. `provider = "local"` in a
   config file, or `REFINERY_PROVIDER=local`, picks it even when a key is set. `/models` lists the
-  models this machine can run and puts one on or takes one off.
+  models this machine can run, puts one on or takes one off, and names the one that answers;
+  `refinery doctor --fetch` brings what is missing for a session here.
 - **Pictures on your own CPU.** Ask for a picture and `image_gen` draws it with SD-Turbo through
   [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp): 512 px in about thirteen
   seconds, nothing to pay, nothing leaves the machine. The engine (25 MB) and the model (2.6 GB) are
   fetched once, each file checked against a SHA-256 pinned in the source, and an interrupted download
   resumes where it stopped. A second small model, LFM2.5-VL-450M (902 MB), lets the agent read a
-  picture of the workspace with `image_read`, on the same machine and the same way.
+  picture of the workspace with `image_read`, on the same machine and the same way; the first
+  picture it is asked to read fetches it.
 - **Nothing leaves the machine.** With no key, the prompt and the files the model reads go to a
   server on `127.0.0.1`, and the picture goes to an engine in a process of its own. The model has
-  seven tools, eight with the vision model beside it, and the only one of them that could reach the
-  network is `shell`, which asks every time. `@` will not put a credential file into a prompt, and the file tools cannot leave the
+  eight tools, and the only one of them that could reach the network is `shell`, which asks every
+  time. `@` will not put a credential file into a prompt, and the file tools cannot leave the
   workspace.
 - **A key when you want one.** OpenAI, Anthropic, or any endpoint that speaks the OpenAI API. With
   one, `image_gen` can draw with the provider's image model instead (1024 px, about a cent an
@@ -266,7 +270,7 @@ approval gate's blind spot under a subagent.
   holds the other eight, each beside what it drives (the swarm's own four, the decision tool, the
   two image tools, the skill tool), and the agent, the terminal, the swarms and the command lines.
   Edition 2024, on tokio, 160k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,401 tests, and CI runs the gate on Linux,
+  `ring` and the copy of SQLite that comes with sqlx. 1,406 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's

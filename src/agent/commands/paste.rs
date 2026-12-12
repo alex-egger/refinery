@@ -37,16 +37,14 @@ fn plan(arg: &str, provider: Provider) -> Plan {
 			};
 		}
 	}
-	// The model on this machine reads text only, so there is nothing an image could go to.
+	// The model on this machine reads text only, so there is nothing an image could go to. Saved
+	// in the workspace instead, `image_read` reads it, and fetches the vision model on its first
+	// call.
 	match provider {
 		Provider::Local => Plan::Note {
 			title: "no image",
-			text: if crate::models::vision_here() {
-				"the model on this machine reads text only, so an image cannot go with a prompt; save the picture in the workspace and ask for image_read"
-			} else {
-				"the model on this machine reads text only, so an image cannot go with a prompt"
-			}
-			.to_string(),
+			text: "the model on this machine reads text only, so an image cannot go with a prompt; save the picture in the workspace and ask for image_read"
+				.to_string(),
 			error: false,
 		},
 		_ => Plan::Read,

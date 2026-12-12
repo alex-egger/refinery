@@ -141,8 +141,8 @@ and [Tool calling](https://docs.mistralrs.dev/guides/agents/tool-calling-basics/
 ### Not the engine refinery starts
 
 `provider = "local"` is a different thing: refinery starts a mistral.rs of its own (release v0.9.5)
-on `127.0.0.1:18421` — `REFINERY_LOCAL_PORT` moves it — serving one small model,
-LFM2.5-1.2B-Instruct, and `/model` refuses anything else on that provider. A game wants a server
+on `127.0.0.1:18421` — `REFINERY_LOCAL_PORT` moves it — serving the chat model that answers,
+LFM2.5-1.2B-Instruct unless another was named, and `/model` refuses anything else on that provider. A game wants a server
 you started, reached as `compatible`, so that a scenario's per-side `model` can pick a model off it.
 
 ## Point refinery at it

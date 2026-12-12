@@ -290,8 +290,11 @@ The script is built in memory and written once, so piping it into `head` is safe
 Prints what this machine is set up to answer with, and what is missing: the provider and where its
 key came from, every place a key is looked for in the order a session reads them, the models and
 the engine on this machine, and the one thing to do next. It calls no provider, so a key that is
-here and wrong looks exactly like one that works, and the report says so. It takes no arguments, and
-it exits `1` when nothing could answer.
+here and wrong looks exactly like one that works, and the report says so. It exits `1` when nothing
+could answer. `--fetch` brings what is missing for a session on this machine — the engine that
+serves the models, and the chat model that answers — and `--fetch --all` every model there is; each
+file is checked against the checksum pinned for it, and what to do next is said again once they
+are here.
 
 ### `refinery setup`
 
@@ -299,7 +302,8 @@ Gets this machine from nothing to answering. With no flags and a terminal it ask
 API key, or fetch the model that answers when there is no key. `--key <KEY>` and `--key-stdin` save
 a key in your configuration file, where only you can read it — `--key-stdin` keeps it out of your
 shell history and out of `ps`; `--base-url <URL>` and `--provider <openai|anthropic|compatible>`
-go with a key; `--local` fetches the chat model, and `--all` the vision and drawing models with it.
+go with a key; `--local` fetches the engine and the chat model that answers, and `--all` every model
+there is.
 A key typed in a session with `/setup` is saved the same way, and answers from the next start.
 
 ## Help

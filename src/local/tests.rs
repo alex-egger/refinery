@@ -165,6 +165,30 @@ fn a_system_prompt_goes_out_as_the_text_it_holds() {
 }
 
 #[test]
+fn a_chat_request_goes_out_with_thinking_turned_off() {
+	let mut json = serde_json::json!({"model": "default", "messages": [{"role": "user", "content": "hi"}]});
+	no_thinking(&mut json);
+	assert_eq!(
+		json["chat_template_kwargs"],
+		serde_json::json!({"enable_thinking": false})
+	);
+	// What a caller set beside it is kept, and the flag is still turned off.
+	let mut with_kwargs = serde_json::json!({
+		"messages": [{"role": "user", "content": "hi"}],
+		"chat_template_kwargs": {"enable_thinking": true, "tools_in_user_message": false}
+	});
+	no_thinking(&mut with_kwargs);
+	assert_eq!(
+		with_kwargs["chat_template_kwargs"],
+		serde_json::json!({"enable_thinking": false, "tools_in_user_message": false})
+	);
+	// Anything that carries no messages is left alone.
+	let mut other = serde_json::json!({"input": "x"});
+	no_thinking(&mut other);
+	assert!(other.get("chat_template_kwargs").is_none());
+}
+
+#[test]
 fn a_log_line_loses_its_colour() {
 	assert_eq!(
 		plain("\u{1b}[2m2026-12-03\u{1b}[0m INFO started"),

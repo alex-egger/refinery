@@ -45,7 +45,7 @@ fn outside_a_git_repository_nothing_that_needs_git_is_offered() {
 		assert_eq!(with_git.len() - without.len(), needed.len());
 		assert!(without.iter().any(|tool| tool == "read_file"));
 	}
-	// The model on this machine has its seven tools either way.
+	// The model on this machine has its eight tools either way.
 	let local = root_tools(
 		OrchestratorMode::Standard,
 		&swarm,
@@ -54,7 +54,7 @@ fn outside_a_git_repository_nothing_that_needs_git_is_offered() {
 		true,
 		true,
 	);
-	assert_eq!(local.len(), 7);
+	assert_eq!(local.len(), 8);
 	assert_eq!(
 		local,
 		root_tools(
@@ -66,7 +66,7 @@ fn outside_a_git_repository_nothing_that_needs_git_is_offered() {
 			true
 		)
 	);
-	// On a machine with no build of the image engine and no cloud model, six: the tool
+	// On a machine with no build of the image engine and no cloud model, seven: the tool
 	// would only fail, so it is not offered.
 	let none = root_tools(
 		OrchestratorMode::Standard,
@@ -76,7 +76,7 @@ fn outside_a_git_repository_nothing_that_needs_git_is_offered() {
 		true,
 		false,
 	);
-	assert_eq!(none.len(), 6);
+	assert_eq!(none.len(), 7);
 	assert!(!none.iter().any(|tool| tool == "image_gen"));
 }
 

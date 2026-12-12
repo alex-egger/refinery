@@ -4,20 +4,16 @@ fn the_model_on_this_machine_is_told_of_pictures_the_way_its_tools_are() {
 	let (tools, rest) = LOCAL_SYSTEM_PROMPT
 		.split_once(after)
 		.expect("the prompt's shape");
-	// With a vision model beside it, the tool that reads a picture goes with the other tools.
+	// The tool that reads a picture goes with the other tools: the vision model it needs is
+	// fetched on the first call, so the line does not depend on what is on this machine.
 	assert_eq!(
-		local_prompt_for(true),
+		local_prompt(),
 		format!("{tools}\n{LOCAL_SEEING}{after}{rest}")
-	);
-	// Without one, a line goes in the same place that says it cannot see a picture.
-	assert_eq!(
-		local_prompt_for(false),
-		format!("{tools}\n{LOCAL_BLIND}{after}{rest}")
 	);
 }
 use super::{
-	LOCAL_BLIND, LOCAL_SEEING, LOCAL_SYSTEM_PROMPT, NO_GIT_SECTION, SYSTEM_PROMPT,
-	compose_orchestrator_prompt, local_prompt_for, session_prompt_for,
+	LOCAL_SEEING, LOCAL_SYSTEM_PROMPT, NO_GIT_SECTION, SYSTEM_PROMPT,
+	compose_orchestrator_prompt, local_prompt, session_prompt_for,
 };
 use crate::{
 	catalog::native_count,
@@ -29,8 +25,8 @@ use crate::{
 fn the_model_on_this_machine_gets_the_short_prompt_and_no_git_gets_a_note() {
 	let local = Env::from_toml_str("provider = \"local\"").unwrap();
 	// The short contract, with its line about pictures; no git note on this one.
-	assert_eq!(session_prompt_for(&local, true), local_prompt_for(false));
-	assert_eq!(session_prompt_for(&local, false), local_prompt_for(false));
+	assert_eq!(session_prompt_for(&local, true), local_prompt());
+	assert_eq!(session_prompt_for(&local, false), local_prompt());
 
 	let cloud = Env::from_toml_str("personal = \"sk-ok\"").unwrap();
 	let with_git = session_prompt_for(&cloud, true);

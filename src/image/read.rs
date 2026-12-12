@@ -6,8 +6,8 @@
 //! the session's model in one call, and the answer is what the model says it sees, under the
 //! word that a model's reading can be wrong, with the file's path and size and what the call
 //! spent. With no provider, the picture goes to the small vision model beside the model on
-//! this machine ([`crate::vision`]), whose reading is said the same way; where no
-//! vision model is installed, the tool says so, and what puts one here.
+//! this machine ([`crate::vision`]), whose reading is said the same way; the first call fetches
+//! that model, the way the first picture drawn fetches what draws it.
 //!
 //! One concern a file, under this one: `provider`, the one call of the session's model with
 //! the picture; the tool, and the local answer, are here.
@@ -47,7 +47,7 @@ tool_impl! {
 	ImageRead {
 		name: "image_read",
 		args: ImageReadArgs,
-		description: "What is in an image file of the workspace: a photo, a screenshot, a scan, a diagram. On a provider it makes one call of the session's model with the picture and the question, and a call is spent; its answer is what the model says it sees, which can be wrong. With the model on this machine a small vision model beside it reads the picture, and where none is installed the tool says so.",
+		description: "What is in an image file of the workspace: a photo, a screenshot, a scan, a diagram. On a provider it makes one call of the session's model with the picture and the question, and a call is spent; its answer is what the model says it sees, which can be wrong. With the model on this machine a small vision model beside it reads the picture, fetched on the first call.",
 		parameters: json!({"type":"object","required":["file"],"properties":{
 					"file":{"type":"string","description":"An image in the workspace"},
 					"question":{"type":"string","description":"What to look at, when the question is a narrow one"}
@@ -117,37 +117,38 @@ fn not_a_picture(file: &str, why: String) -> ToolExecutionError {
 }
 
 /// The local answer: what the small vision model beside the model on this machine says of the
-/// picture, under the word that it is a model's reading; where none is installed, the way to
-/// put one here. Nothing is asked of a provider, and nothing leaves this machine.
+/// picture, under the word that it is a model's reading. The first picture read fetches that
+/// model. Nothing is asked of a provider, and nothing leaves this machine.
 async fn local_read(
 	picture: &ClipboardImage,
 	question: Option<&str>,
 	file: &str,
 	bytes: u64,
 ) -> Result<String, ToolExecutionError> {
-	if !models::vision_here() {
-		return Ok(format!(
-			"image_read: {file} · {} · {}\nThe model on this machine has no vision model beside \
-			 it; /models install lfm2.5-vl-450m puts one here (902 MB, once), and nothing was \
-			 asked of a provider.\n",
-			picture.describe(),
-			weighed_up(bytes),
-		));
-	}
 	let reading = vision::read(picture, question)
 		.await
 		.map_err(ToolExecutionError::other)?;
-	Ok(format!(
+	Ok(local_answer(file, picture, bytes, &reading))
+}
+
+/// The local answer's words, from what the vision model said of the picture.
+fn local_answer(
+	file: &str,
+	picture: &ClipboardImage,
+	bytes: u64,
+	reading: &vision::Reading,
+) -> String {
+	format!(
 		"image_read: {file} · {} · {} · asked {} on this machine · {} tokens in and {} out\n\
 		 This is a model's reading of the picture, and a model can be wrong, a small one more \
 		 than most.\n{}\n",
 		picture.describe(),
 		weighed_up(bytes),
-		models::by(models::Kind::Vision).id,
+		models::vision().id,
 		reading.prompt_tokens,
 		reading.completion_tokens,
 		reading.text,
-	))
+	)
 }
 
 /// A weight as a person reads it: bytes under a kibibyte, kilobytes under a mebibyte,

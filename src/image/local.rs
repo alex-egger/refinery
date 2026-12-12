@@ -94,7 +94,7 @@ fn engine_dir() -> Option<PathBuf> {
 }
 
 fn model_dir() -> Option<PathBuf> {
-	models::dir(models::by(models::Kind::Draw))
+	models::dir(models::draw())
 }
 
 fn no_home() -> String {
@@ -108,7 +108,7 @@ pub(crate) fn outstanding() -> u64 {
 		(Some((_, bytes, _)), Some(dir)) if !dir.join(BINARY).is_file() => bytes,
 		_ => 0,
 	};
-	let draw = models::by(models::Kind::Draw);
+	let draw = models::draw();
 	let weights =
 		model_dir().map_or_else(|| draw.bytes(), |dir| models::outstanding_in(&dir, draw));
 	engine + weights
@@ -153,7 +153,7 @@ pub(crate) async fn ensure() -> Result<PathBuf, String> {
 		}
 	}
 	let model_dir = model_dir().ok_or_else(no_home)?;
-	for file in models::by(models::Kind::Draw).files {
+	for file in models::draw().files {
 		let dest = model_dir.join(file.at);
 		if fetch::whole(&dest, file.bytes) {
 			continue;

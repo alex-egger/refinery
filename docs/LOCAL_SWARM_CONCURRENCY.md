@@ -136,7 +136,7 @@ owns the permit count.
 ## The blocker that is not about capacity
 
 Throughput was never what stops a local swarm. By default `ModelSpec::Local` is capped at
-seven tools in `src/catalog/profiles.rs` and none of them are `delegate_task`,
+eight tools in `src/catalog/profiles.rs` and none of them are `delegate_task`,
 `swarm_orchestrate` or `escalate_blocker`, so a local-model root is never offered the tools
 that start a swarm and a worker can never report a blocker.
 

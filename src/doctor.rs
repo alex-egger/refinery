@@ -2,11 +2,14 @@
 //!
 //! It reads the same places a session reads and prints what it found, in the order a session
 //! reads them. It calls no provider, so a key that is here and wrong looks exactly like one
-//! that works, and the report says so rather than pretending otherwise.
+//! that works, and the report says so rather than pretending otherwise. With `--fetch` it brings
+//! what the report says is missing for a session on this machine: the engine, and the chat model
+//! that answers, and with `--all` every other model there is.
 
 use std::{io::Write, process::ExitCode};
 
 use crate::{
+	cli::DoctorArgs,
 	dotenv::{Env, KeyPlace, Provider},
 	models::{self, Model},
 };
@@ -48,8 +51,8 @@ pub(crate) struct Facts {
 	pub forced_local: Option<String>,
 	pub config: Option<String>,
 	pub config_here: bool,
-	pub chat_here: bool,
-	pub chat_bytes: u64,
+	/// The chat model that answers on this machine.
+	pub chat: ModelFact,
 	pub models: Vec<ModelFact>,
 	pub engine: EngineFact,
 }
@@ -68,7 +71,6 @@ pub(crate) fn gather() -> Facts {
 		),
 	};
 	let config = crate::dotenv::user_config_dir().map(|dir| dir.join("config.toml"));
-	let chat = models::by(models::Kind::Chat);
 	let engine = crate::local::engine_path();
 	Facts {
 		provider,
@@ -80,8 +82,7 @@ pub(crate) fn gather() -> Facts {
 		forced_local: probe.forced_local,
 		config_here: config.as_ref().is_some_and(|path| path.is_file()),
 		config: config.map(|path| path.display().to_string()),
-		chat_here: models::installed(chat),
-		chat_bytes: chat.bytes(),
+		chat: model_fact(models::answering()),
 		models: models::MODELS.iter().map(model_fact).collect(),
 		engine: EngineFact {
 			here: engine.as_ref().is_some_and(|path| path.is_file()),
@@ -139,11 +140,16 @@ pub(crate) fn report(facts: &Facts) -> Vec<String> {
 	lines.push("models on this machine:".to_string());
 	for model in &facts.models {
 		lines.push(format!(
-			"  {} {:<22} {:>8}   {}",
+			"  {} {:<22} {:>8}   {}{}",
 			if model.here { "●" } else { "○" },
 			model.title,
 			models::size(model.bytes),
-			stands(model)
+			stands(model),
+			if model.id == facts.chat.id {
+				" · answers"
+			} else {
+				""
+			}
 		));
 	}
 	lines.push(field("engine", &engine_line(facts)));
@@ -221,10 +227,11 @@ pub(crate) fn warnings(facts: &Facts) -> Vec<String> {
 			"a key was found, and {why} asks for the model on this machine anyway"
 		));
 	}
-	if facts.provider == Provider::Local && !facts.chat_here {
+	if facts.provider == Provider::Local && !facts.chat.here {
 		out.push(format!(
-			"the model that answers with no key is not on this machine: `refinery setup --local` fetches it, {}",
-			models::size(facts.chat_bytes)
+			"the model that answers with no key ({}) is not on this machine: `refinery doctor --fetch` fetches it, {}",
+			facts.chat.title,
+			models::size(facts.chat.bytes)
 		));
 	}
 	if facts.provider == Provider::Local && !facts.engine.here && !facts.engine.buildable {
@@ -241,7 +248,7 @@ fn next(facts: &Facts) -> String {
 	if ready(facts) {
 		"nothing to do: a session can answer as this is".to_string()
 	} else {
-		"nothing can answer yet: run `refinery setup` to paste an API key or fetch the model"
+		"nothing can answer yet: run `refinery setup` to paste an API key, or `refinery doctor --fetch` to bring the model that answers"
 			.to_string()
 	}
 }
@@ -250,7 +257,7 @@ fn next(facts: &Facts) -> String {
 pub(crate) fn ready(facts: &Facts) -> bool {
 	facts.config_error.is_none()
 		&& (facts.provider != Provider::Local
-			|| (facts.chat_here && (facts.engine.here || facts.engine.buildable)))
+			|| (facts.chat.here && (facts.engine.here || facts.engine.buildable)))
 }
 
 /// The one line `refinery setup` opens with.
@@ -271,26 +278,58 @@ fn render(facts: &Facts) -> String {
 	out
 }
 
-/// Print the report, and exit with what it found: success when a session could answer.
-pub fn run_doctor() -> ExitCode {
+/// Print the report, and exit with what it found: success when a session could answer. With
+/// `--fetch`, what a session needs to answer here is fetched after the report, and what to do
+/// next is said again from the machine as it is then.
+pub fn run_doctor(args: &DoctorArgs) -> ExitCode {
 	let facts = gather();
-	// One write, and a reader that has gone away (`refinery doctor | head`) is not a failure:
-	// the exit code still says whether a session could answer here.
-	let mut out = std::io::stdout().lock();
-	let written = out
-		.write_all(render(&facts).as_bytes())
-		.and_then(|()| out.flush());
-	if let Err(error) = written
-		&& error.kind() != std::io::ErrorKind::BrokenPipe
-	{
-		eprintln!("refinery doctor: {error}");
+	if !print_report(&facts) {
 		return ExitCode::FAILURE;
 	}
-	if ready(&facts) {
+	let after = if args.fetch {
+		match fetch(args.all) {
+			Ok(()) => gather(),
+			Err(error) => {
+				eprintln!("refinery doctor: {error}");
+				return ExitCode::FAILURE;
+			}
+		}
+	} else {
+		facts
+	};
+	if args.fetch {
+		let mut out = std::io::stdout().lock();
+		let _ = writeln!(out, "{}", field("next", &next(&after)));
+	}
+	if ready(&after) {
 		ExitCode::SUCCESS
 	} else {
 		ExitCode::FAILURE
 	}
+}
+
+/// The report in one write. `false` when it could not be written and the reader is still there;
+/// a reader that has gone away (`refinery doctor | head`) is not a failure, and the exit code
+/// still says whether a session could answer here.
+fn print_report(facts: &Facts) -> bool {
+	let mut out = std::io::stdout().lock();
+	let written = out
+		.write_all(render(facts).as_bytes())
+		.and_then(|()| out.flush());
+	match written {
+		Ok(()) => true,
+		Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => true,
+		Err(error) => {
+			eprintln!("refinery doctor: {error}");
+			false
+		}
+	}
+}
+
+/// What `--fetch` brings: the engine that serves the models, the chat model that answers, and
+/// with `--all` every model there is.
+fn fetch(all: bool) -> Result<(), String> {
+	crate::setup::fetch_with_engine(&crate::setup::wanted_for(all))
 }
 
 #[cfg(test)]
