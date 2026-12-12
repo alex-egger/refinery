@@ -1,6 +1,6 @@
 # The same gate as `just verify`, on Linux, plus a build and test on macOS and Windows: the
 # TUI is meant to run on all three. The Linux gate is one job a check, so the four run side by
-# side and a slow test no longer holds up the format check. The last job checks the two targets
+# side and a slow test no longer holds up the format check. The last job checks the three targets
 # the release builds and nothing else here touches, so one that stopped compiling fails on the
 # push rather than on the tag.
 name: CI
@@ -127,9 +127,11 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
-  # The two targets the release builds that no job above touches: Linux on musl, and macOS on
-  # Apple silicon. `check` still compiles the C in `ring` and SQLite for the target, so each
-  # needs that target's C compiler, and the musl one is fetched the way the release fetches it.
+  # The three targets the release builds that no job above touches: Linux on musl for x86_64 and
+  # arm64, and macOS on Apple silicon. `check` still compiles the C in `ring` and SQLite for the
+  # target, so each needs that target's C compiler. musl.cc's cross toolchains are not reachable
+  # from GitHub's runners, so x86_64 takes the distribution's and arm64 takes `cross`, which
+  # builds in a container that carries it.
   cross:
     name: check (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -140,7 +142,10 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
-            toolchain: x86_64-linux-musl
+            musl: true
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            cross: true
           - os: macos-15-intel
             target: aarch64-apple-darwin
     steps:
@@ -154,21 +159,19 @@ jobs:
         with:
           key: cross-${{ matrix.target }}
 
-      - name: Fetch the musl toolchain
-        if: matrix.toolchain
+      # The runner's own `cc` cannot link against musl, and the C in `ring` and SQLite would be
+      # compiled for glibc: both the compiler and the linker are named for the target.
+      - name: Install the musl compiler
+        if: matrix.musl
         run: |
-          curl -fsSL -o musl-cross.tgz "https://musl.cc/${{ matrix.toolchain }}-cross.tgz"
-          tar -xzf musl-cross.tgz
-          echo "$PWD/${{ matrix.toolchain }}-cross/bin" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y musl-tools musl-dev
+          echo "CC_x86_64_unknown_linux_musl=musl-gcc" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc" >> "$GITHUB_ENV"
 
-      - name: Point the build at the musl toolchain
-        if: matrix.toolchain
-        run: |
-          set -euo pipefail
-          cc="${{ matrix.toolchain }}-gcc"
-          echo "CC_$(printf '%s' "${{ matrix.target }}" | tr '-' '_')=$cc" >> "$GITHUB_ENV"
-          upper=$(printf '%s' "${{ matrix.target }}" | tr 'a-z' 'A-Z' | tr '-' '_')
-          echo "CARGO_TARGET_${upper}_LINKER=$cc" >> "$GITHUB_ENV"
+      - name: Install cross
+        if: matrix.cross
+        run: cargo install cross --locked
 
       - name: Check
-        run: cargo check --workspace --all-targets --locked --target ${{ matrix.target }}
+        run: ${{ matrix.cross && 'cross' || 'cargo' }} check --workspace --all-targets --locked --target ${{ matrix.target }}
