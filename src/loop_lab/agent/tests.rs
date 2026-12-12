@@ -57,3 +57,85 @@ fn rejects_invalid_request_before_provider_initialization() {
 	assert_eq!(telemetry.status, "failed");
 	assert!(telemetry.error.unwrap().contains("max_turns"));
 }
+
+#[test]
+fn a_rejected_worker_still_reports_what_it_spent() {
+	let record = SubagentRecord {
+		id: 42,
+		role: "engineer".to_string(),
+		model: "tencent/hy4-flash".to_string(),
+		prompt: "fix the fixture".to_string(),
+		status: "failed".to_string(),
+		elapsed_ms: 20_637,
+		turns_used: 6,
+		max_turns: 40,
+		tokens_used: 43_000,
+		prompt_tokens: Some(40_000),
+		completion_tokens: Some(3_000),
+		cached_tokens: 1_200,
+		cost_usd: 0.0123,
+		cost_reported: true,
+		retries: 1,
+		error: Some(
+			"unverified worker output: current full cargo_verify evidence is TargetedOnly"
+				.to_string(),
+		),
+		..SubagentRecord::default()
+	};
+	let telemetry = telemetry_from_record(
+		&request(),
+		&record,
+		"unverified worker output: current full cargo_verify evidence is TargetedOnly"
+			.to_string(),
+	);
+
+	// The worker was rejected, so the trial fails; it is the numbers that must survive.
+	assert_eq!(telemetry.status, "failed");
+	assert_eq!(telemetry.turns_used, 6);
+	assert_eq!(telemetry.tokens_used, 43_000);
+	assert_eq!(telemetry.prompt_tokens, Some(40_000));
+	assert_eq!(telemetry.completion_tokens, Some(3_000));
+	assert_eq!(telemetry.cached_tokens, 1_200);
+	assert_eq!(telemetry.cost_usd, 0.0123);
+	assert!(telemetry.cost_reported);
+	assert_eq!(telemetry.retries, 1);
+	assert_eq!(telemetry.elapsed_ms, 20_637);
+	assert_eq!(telemetry.stop_reason.as_deref(), Some("failed"));
+	assert!(
+		telemetry
+			.error
+			.unwrap()
+			.contains("unverified worker output")
+	);
+}
+
+#[test]
+fn only_a_record_this_call_created_is_recovered() {
+	let known = BTreeSet::from([7usize]);
+	let earlier = SubagentRecord {
+		id: 7,
+		status: "completed".to_string(),
+		..SubagentRecord::default()
+	};
+	let created = SubagentRecord {
+		id: 9,
+		status: "failed".to_string(),
+		..SubagentRecord::default()
+	};
+
+	assert!(newest_unseen_record(vec![earlier.clone()], &known).is_none());
+	assert!(newest_unseen_record(Vec::new(), &known).is_none());
+	let recovered = newest_unseen_record(vec![earlier, created], &known)
+		.expect("the record this call created");
+	assert_eq!(recovered.id, 9);
+}
+
+#[test]
+fn a_call_that_registered_nothing_reports_no_spend() {
+	let telemetry = failed_telemetry(&request(), "provider unreachable".to_string());
+	assert_eq!(telemetry.status, "failed");
+	assert_eq!(telemetry.turns_used, 0);
+	assert_eq!(telemetry.tokens_used, 0);
+	assert!(!telemetry.cost_reported);
+	assert_eq!(telemetry.stop_reason.as_deref(), Some("error"));
+}

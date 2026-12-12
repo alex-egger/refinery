@@ -1,6 +1,6 @@
 //! Internal provider-backed agent bridge. Runs in a fresh fixture-rooted subprocess.
 
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 use rig::tool::{Tool, ToolContext};
 use serde::{Deserialize, Serialize};
@@ -9,7 +9,10 @@ use serde_json::Value;
 use super::model::AgentTelemetry;
 use crate::{
 	agent::AgentLoop,
-	swarm::delegate::{DelegateTask, DelegateTaskArgs},
+	swarm::delegate::{
+		DelegateTask, DelegateTaskArgs, SubagentManifest, SubagentRecord,
+		list_subagent_records,
+	},
 	swarm::tool_exposure::TaskToolPolicy,
 };
 
@@ -82,6 +85,11 @@ pub(crate) async fn execute_agent_request(request: AgentRequest) -> AgentTelemet
 		}),
 		..DelegateTaskArgs::default()
 	};
+	// A rejected worker still spent turns, tokens and money. The delegate tool turns a failed
+	// outcome into a bare error, so note which records existed before the call and recover the
+	// one this call created, rather than reporting a run that looks as if it never happened.
+	let known_ids: BTreeSet<usize> =
+		list_subagent_records().into_iter().map(|r| r.id).collect();
 	match DelegateTask.call(&mut ToolContext::new(), args).await {
 		Ok(raw) => {
 			// DelegateTool.call returns the raw JSON String; parse it directly.
@@ -92,8 +100,37 @@ pub(crate) async fn execute_agent_request(request: AgentRequest) -> AgentTelemet
 				}
 			}
 		}
-		Err(error) => failed_telemetry(&request, error.to_string()),
+		Err(error) => match newest_unseen_record(list_subagent_records(), &known_ids) {
+			Some(record) => telemetry_from_record(&request, &record, error.to_string()),
+			None => failed_telemetry(&request, error.to_string()),
+		},
 	}
+}
+
+/// The record a call created, ignoring everything already registered. A lab agent runs exactly
+/// one worker, so the newest unseen record is that worker.
+fn newest_unseen_record(
+	records: Vec<SubagentRecord>,
+	known_ids: &BTreeSet<usize>,
+) -> Option<SubagentRecord> {
+	records
+		.into_iter()
+		.filter(|record| !known_ids.contains(&record.id))
+		.max_by_key(|record| record.id)
+}
+
+/// Telemetry for a worker whose outcome the tool rejected: the record's own numbers, reported
+/// under the error the call returned.
+fn telemetry_from_record(
+	request: &AgentRequest,
+	record: &SubagentRecord,
+	error: String,
+) -> AgentTelemetry {
+	let manifest = serde_json::to_value(SubagentManifest::from_record(record))
+		.unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
+	let mut telemetry = telemetry_from_manifest(request, &manifest);
+	telemetry.error = Some(error.chars().take(400).collect());
+	telemetry
 }
 
 pub(crate) fn failed_telemetry(request: &AgentRequest, error: String) -> AgentTelemetry {
