@@ -11,7 +11,7 @@ use rig::tool::{RegisteredTool, ToolContext};
 
 use crate::{
 	budget::SubagentRunLimits,
-	dotenv::Env,
+	dotenv::{Env, Provider},
 	model::ModelSpec,
 	swarm::delegate::{Brief, run_briefed},
 	wargame::{briefing::SIDE_TOOLS, text::first_line_cut, tools::move_call_in_text},
@@ -132,12 +132,44 @@ pub(crate) trait SideRunner: Send + Sync + 'static {
 	fn run_side(&self, run: SideRun) -> impl Future<Output = SideOutcome> + Send;
 }
 
+/// The tools that send a request off this machine. A leaf of a game answered by the model on
+/// this machine is mounted without them: what a side is handed carries the scenario and its own
+/// private brief, and a search or a fetch would carry both to whoever answers it.
+const NETWORK_TOOLS: &[&str] = &["web_search", "web_fetch"];
+
 /// The model a leaf of a game runs on: the one the scenario named for it, or else the one this
-/// environment is configured for. A leaf never falls back to the swarm's lead model: a game
-/// played on a server of your own would reach for a hosted model no leaf of it named, and the
-/// server would refuse a model it does not serve.
-pub(crate) fn leaf_model(named: Option<ModelSpec>, env: &Env) -> Option<ModelSpec> {
-	named.or_else(|| Some(env.model.clone()))
+/// game was configured for. A leaf never falls back to the swarm's lead model: a game played
+/// on a server of your own would reach for a hosted model no leaf of it named, and the server
+/// would refuse a model it does not serve.
+///
+/// A game answered by the model on this machine refuses a leaf that names anything else. That
+/// server answers with the one model it serves whatever a leaf asks for, so a side that believed
+/// it argued on a hosted model would be arguing on this machine's.
+pub(crate) fn leaf_model(
+	named: Option<ModelSpec>,
+	env: &Env,
+) -> Result<Option<ModelSpec>, String> {
+	match named {
+		Some(spec) if env.provider == Provider::Local && spec != ModelSpec::Local => {
+			Err(format!(
+				"this game runs on the model on this machine and a leaf named `{spec}`: a game \
+			 that must not leave this machine cannot reach a hosted model"
+			))
+		}
+		named => Ok(named.or_else(|| Some(env.model.clone()))),
+	}
+}
+
+/// The tools a leaf of this game may call. A game answered by the model on this machine runs
+/// without the tools that fetch from the network.
+pub(crate) fn tools_for(env: &Env, tools: Vec<Cow<'static, str>>) -> Vec<Cow<'static, str>> {
+	if env.provider != Provider::Local {
+		return tools;
+	}
+	tools
+		.into_iter()
+		.filter(|name| !NETWORK_TOOLS.contains(&name.as_ref()))
+		.collect()
 }
 
 /// File the move a run wrote as text instead of calling the tool, and say whether one was
@@ -162,6 +194,17 @@ pub(crate) struct RealRunner {
 
 impl SideRunner for RealRunner {
 	async fn run_side(&self, run: SideRun) -> SideOutcome {
+		// A leaf that names a model this game cannot reach is refused here, before anything is
+		// sent: the refusal is the outcome, and no request is made.
+		let model = match leaf_model(run.model, &self.env) {
+			Ok(model) => model,
+			Err(why) => {
+				return SideOutcome {
+					note: first_line_cut(&why, NOTE_MAX),
+					..SideOutcome::default()
+				};
+			}
+		};
 		// The ending tool is kept beside the run, so a call the model wrote as text can still be
 		// filed through the tool the run was given.
 		let end_tool = run.end_tool.clone();
@@ -169,13 +212,13 @@ impl SideRunner for RealRunner {
 			label: run.label,
 			instructions: run.instructions,
 			prompt: run.prompt,
-			tools: run.tools,
+			tools: tools_for(&self.env, run.tools),
 			extra_tools: match run.end_tool {
 				EndTool::Move { tool }
 				| EndTool::Analysis { tool }
 				| EndTool::Rule { tool } => vec![tool],
 			},
-			model: leaf_model(run.model, &self.env),
+			model,
 			limits: run.limits,
 		};
 		let report = run_briefed(brief, &self.env).await;

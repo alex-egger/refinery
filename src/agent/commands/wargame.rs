@@ -11,6 +11,7 @@ use ratatui::text::Line;
 use crate::tui::cards::{body, body_bold, muted, warn};
 use crate::{
 	Result,
+	dotenv::{Env, Provider},
 	memory::{Opened, open, take_notice},
 	session::SessionScope,
 	tools::workspace::{
@@ -20,6 +21,7 @@ use crate::{
 	tui::InlineTui,
 	wargame::{
 		engine::{Ledger, RealRunner, probe_models, spawn_game},
+		game_model,
 		scenario::{self, MAX_TURNS, Scenario},
 		tabs,
 	},
@@ -37,20 +39,20 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 			 `/game log` shows the moves so far",
 		);
 	}
-	let (name, turns) = match split_turns(arg.trim()) {
+	let asked = match split_args(arg.trim()) {
 		Ok(found) => found,
 		Err(sentence) => return tui.commit_error(&sentence),
 	};
-	if name.is_empty() {
+	if asked.name.is_empty() {
 		return usage(tui);
 	}
-	let (mut scenario, slug) = match read_scenario(name) {
+	let (mut scenario, slug) = match read_scenario(&asked.name) {
 		Ok(found) => found,
 		Err(sentence) => return tui.commit_error(&sentence),
 	};
 	// A turn count asked for on the command line stands in for the scenario's own: the
 	// game, its log and its card all read the one the tab will play.
-	if let Some(turns) = turns {
+	if let Some(turns) = asked.turns {
 		scenario.turns = turns;
 	}
 	let store = match open().await {
@@ -63,12 +65,23 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 			));
 		}
 	};
-	let Some(env) = tabs::env() else {
+	let Some(session_env) = tabs::env() else {
 		return tui.commit_error(
 			"the game cannot start: the configuration this session loaded is not on hand, so \
 			 the sides have no model to run on",
 		);
 	};
+	// The model a whole game runs on is chosen once, here: it decides where every leaf of the
+	// game is answered — a side, the white cell, the after-action — and whether anything a
+	// leaf writes may leave this machine. A side's own model still wins over it, so a scenario
+	// that names a model this game cannot reach is refused rather than played on another one.
+	let env = match game_model::game_env(asked.model.as_deref(), &session_env) {
+		Ok(env) => env,
+		Err(sentence) => return tui.commit_error(&sentence),
+	};
+	if let Err(sentence) = game_model::check_scenario(&scenario, &env) {
+		return tui.commit_error(&sentence);
+	}
 	let cap = scenario.max_cost_usd.unwrap_or_else(tabs::default_cap);
 	let token_cap = scenario.max_tokens.or_else(tabs::default_token_cap);
 	// The game checks its models before its first turn: a model that files no move would leave
@@ -95,7 +108,7 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 		watch_minutes: env.watch.interval_minutes,
 	};
 	let scope = SessionScope::capture();
-	let (handle, join) = spawn_game(seed, Some(store), env, Some(scope));
+	let (handle, join) = spawn_game(seed, Some(store), env.clone(), Some(scope));
 	tabs::install(
 		tab,
 		tabs::TabGame {
@@ -105,6 +118,7 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 			game_id: None,
 			cap,
 			token_cap,
+			env,
 			auto: false,
 			awaiting: false,
 			unruled: 0,
@@ -113,7 +127,7 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 	);
 	// The scenario was cloned into the seed; draw the card from what the tab now holds.
 	let card = tabs::with_game(tab, |game| {
-		started_note(&game.scenario, game.cap, game.token_cap)
+		started_note(&game.scenario, game.cap, game.token_cap, &game.env)
 	})
 	.unwrap_or_default();
 	tui.commit_system_note("wargame", card)
@@ -125,6 +139,7 @@ pub(crate) fn started_note(
 	scenario: &Scenario,
 	cap: f64,
 	token_cap: Option<u64>,
+	env: &Env,
 ) -> Vec<Line<'static>> {
 	let sides = scenario
 		.sides
@@ -155,6 +170,17 @@ pub(crate) fn started_note(
 				 are out or they reach ${cap:.2}"
 			),
 		})),
+		// What answers the leaves, and for a game on this machine what that keeps here.
+		Line::from(muted(match env.provider {
+			Provider::Local => "every leaf of this game is answered by the model on this \
+			 machine, and the tools that fetch from the network are not mounted: nothing a \
+			 side writes leaves it"
+				.to_string(),
+			_ => format!(
+				"every leaf that names no model of its own runs on `{}`",
+				env.model
+			),
+		})),
 	]
 }
 
@@ -177,40 +203,85 @@ fn usage(tui: &mut InlineTui) -> Result<()> {
 			Line::from(muted(format!(
 				"`--turns <n>` after the scenario plays n turns instead of its own (1 to {MAX_TURNS})"
 			))),
+			Line::from(muted(
+				"`--model <name>` runs the whole game on that model: `local` answers every \
+				   leaf from the server on this machine, and mounts no tool that fetches",
+			)),
 		],
 	)
 }
 
-/// A trailing `--turns <n>` or `--turns=<n>`: the turns to play, and the scenario that is
-/// left. A stem that merely ends in the word (`berlin--turns`) is a stem; a flag with nothing
-/// after it, or with something that is not a count, is refused in words.
-fn split_turns(arg: &str) -> std::result::Result<(&str, Option<usize>), String> {
-	let Some((head, tail)) = arg.rsplit_once("--turns") else {
-		return Ok((arg, None));
-	};
-	let tail = tail.trim_start_matches('=').trim();
-	if tail.is_empty() {
-		if head.is_empty() || head.ends_with(char::is_whitespace) {
-			return Err(format!(
-				"`--turns` takes a number of turns, 1 to {MAX_TURNS}"
-			));
+/// What `/wargame` was asked for: the scenario, the turns to play, and the model the game
+/// runs on.
+#[derive(Debug)]
+struct Asked {
+	name: String,
+	turns: Option<usize>,
+	model: Option<String>,
+}
+
+/// The flags that stand after the scenario — `--turns <n>` and `--model <spec>`, as two words
+/// or as one with `=` — read from the end. What is left is the scenario: a stem, or a path that
+/// may hold spaces. A stem that merely ends in a flag's word (`berlin--turns`) is a stem, and
+/// a flag with nothing after it is refused in words.
+fn split_args(arg: &str) -> std::result::Result<Asked, String> {
+	let mut words: Vec<&str> = arg.split_whitespace().collect();
+	let mut turns = None;
+	let mut model = None;
+	while words.len() >= 2 {
+		let last = words[words.len() - 1];
+		let before = words[words.len() - 2];
+		if before == "--turns" {
+			turns = Some(parse_turns(last)?);
+			words.truncate(words.len() - 2);
+			continue;
 		}
-		return Ok((arg, None));
+		if before == "--model" {
+			model = Some(last.to_string());
+			words.truncate(words.len() - 2);
+			continue;
+		}
+		if let Some(value) = last.strip_prefix("--turns=") {
+			turns = Some(parse_turns(value)?);
+			words.pop();
+			continue;
+		}
+		if let Some(value) = last.strip_prefix("--model=") {
+			model = Some(value.to_string());
+			words.pop();
+			continue;
+		}
+		break;
 	}
-	if !tail.chars().all(|c| c.is_ascii_digit()) {
+	if let Some(last) = words.last()
+		&& matches!(*last, "--turns" | "--model")
+	{
+		return Err(format!("`{last}` takes a value after it"));
+	}
+	Ok(Asked {
+		name: words.join(" "),
+		turns,
+		model,
+	})
+}
+
+/// A turn count: a whole number of turns a game can run.
+fn parse_turns(raw: &str) -> std::result::Result<usize, String> {
+	let raw = raw.trim();
+	if raw.is_empty() || !raw.chars().all(|c| c.is_ascii_digit()) {
 		return Err(format!(
-			"`--turns {tail}` is not a whole number of turns, 1 to {MAX_TURNS}"
+			"`--turns {raw}` is not a whole number of turns, 1 to {MAX_TURNS}"
 		));
 	}
-	let turns: usize = tail
+	let turns: usize = raw
 		.parse()
-		.map_err(|_| format!("`--turns {tail}` is not a whole number of turns"))?;
+		.map_err(|_| format!("`--turns {raw}` is not a whole number of turns"))?;
 	if !(1..=MAX_TURNS).contains(&turns) {
 		return Err(format!(
 			"`--turns {turns}`: a game runs 1 to {MAX_TURNS} turns"
 		));
 	}
-	Ok((head.trim(), Some(turns)))
+	Ok(turns)
 }
 
 /// Read the scenario the argument names: a stem under `wargames/`, or a path in the workspace.

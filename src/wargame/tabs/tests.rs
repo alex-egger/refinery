@@ -44,6 +44,11 @@ fn idle_game() -> TabGame {
 		game_id: None,
 		cap: 1.0,
 		token_cap: None,
+		env: Env::from_toml_str(
+			"personal = \"sk-test\"\nprovider = \"compatible\"\n\
+			 or_url = \"https://gateway.example/v1\"\nmodel = \"kimi\"\n",
+		)
+		.expect("a configuration for the game"),
 		auto: false,
 		awaiting: false,
 		unruled: 0,

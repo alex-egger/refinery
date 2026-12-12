@@ -38,6 +38,10 @@ pub(crate) struct TabGame {
 	pub(crate) cap: f64,
 	/// The cap the game was started under, in tokens, when it has one.
 	pub(crate) token_cap: Option<u64>,
+	/// The configuration the game runs under: what answers every leaf of it, and where. A game
+	/// asked to run on the model on this machine carries that here, so the white cell rules on
+	/// the same side of the wall as the sides do.
+	pub(crate) env: Env,
 	/// Whether the white cell rules each table from here on.
 	pub(crate) auto: bool,
 	/// Whether the game stands at a table that still wants a ruling.
@@ -215,7 +219,7 @@ pub(crate) fn spawn_auto(session: u64) -> bool {
 	.flatten() else {
 		return false;
 	};
-	let Some(env) = env() else {
+	let Some(session_env) = env() else {
 		auto_off(
 			session,
 			"the white cell cannot run: the configuration this session started with is gone"
@@ -223,6 +227,8 @@ pub(crate) fn spawn_auto(session: u64) -> bool {
 		);
 		return true;
 	};
+	// The white cell is a leaf of the game: it is answered where the game is answered.
+	let env = with_game(session, |game| game.env.clone()).unwrap_or(session_env);
 	let game_id = with_game(session, |game| game.game_id).flatten();
 	tokio::spawn(async move {
 		let Some(store) = open_store() else {

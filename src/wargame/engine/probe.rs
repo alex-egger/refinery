@@ -52,23 +52,24 @@ fn probe_run(scenario: &Scenario, side: &Side, model: ModelSpec) -> (MoveSlot, S
 /// The models a game will run on, each with the side whose leaf stands for it: every side's own
 /// model, and the environment's model for the leaves that name none — the white cell and the
 /// after-action. A model two sides share is asked once.
-fn models_to_probe(scenario: &Scenario, env: &Env) -> Vec<(ModelSpec, usize)> {
+fn models_to_probe(scenario: &Scenario, env: &Env) -> Result<Vec<(ModelSpec, usize)>, String> {
 	let mut probes: Vec<(ModelSpec, usize)> = Vec::new();
 	for (index, side) in scenario.sides.iter().enumerate() {
 		let named = side.model.as_deref().and_then(|name| name.parse().ok());
-		// A leaf always has a model: its own, or the environment's.
-		let Some(model) = leaf_model(named, env) else {
+		// A leaf always has a model: its own, or the game's. A leaf this game cannot reach
+		// refuses the probe, and the game with it.
+		let Some(model) = leaf_model(named, env)? else {
 			continue;
 		};
 		if !probes.iter().any(|(known, _)| *known == model) {
 			probes.push((model, index));
 		}
 	}
-	// The leaves that name no model run on the environment's own; the first side's leaf asks.
+	// The leaves that name no model run on the game's own; the first side's leaf asks.
 	if !probes.iter().any(|(known, _)| *known == env.model) && !scenario.sides.is_empty() {
 		probes.push((env.model.clone(), 0));
 	}
-	probes
+	Ok(probes)
 }
 
 /// Probe every model a game will run on, and refuse the game unless each of them files a move.
@@ -83,7 +84,7 @@ pub(crate) async fn probe_models<R: SideRunner>(
 	runner: &R,
 	ledger: &Ledger,
 ) -> Result<(), String> {
-	let probes: Vec<(ModelSpec, MoveSlot, SideRun)> = models_to_probe(scenario, env)
+	let probes: Vec<(ModelSpec, MoveSlot, SideRun)> = models_to_probe(scenario, env)?
 		.into_iter()
 		.map(|(model, index)| {
 			let (slot, run) = probe_run(scenario, &scenario.sides[index], model.clone());

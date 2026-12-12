@@ -12,11 +12,16 @@ fn the_started_card_says_what_the_game_is_and_what_it_may_cost() {
 		 cannot = \"No mines.\"\nprivate = \"Red's.\"\n",
 	)
 	.expect("a valid scenario");
-	let lines: Vec<String> = started_note(&scenario, 0.5, None)
+	let env = Env::from_toml_str(
+		"personal = \"sk-test\"\nprovider = \"compatible\"\nor_url = \"https://gateway.example/v1\"\n\
+		 model = \"kimi\"\n",
+	)
+	.expect("a hosted configuration");
+	let lines: Vec<String> = started_note(&scenario, 0.5, None, &env)
 		.iter()
 		.map(|line| line.to_string())
 		.collect();
-	assert_eq!(lines.len(), 3, "{lines:?}");
+	assert_eq!(lines.len(), 4, "{lines:?}");
 	assert!(
 		lines[0].contains(
 			"\"The Test Strait\" — Bluefleet vs Redmar · 2 turns · you are the referee"
@@ -38,11 +43,28 @@ fn the_started_card_says_what_the_game_is_and_what_it_may_cost() {
 	);
 	// A game capped in tokens says so beside the dollars: the cap that stops a game on a
 	// model that prices nothing.
-	let capped: Vec<String> = started_note(&scenario, 0.5, Some(250_000))
+	let capped: Vec<String> = started_note(&scenario, 0.5, Some(250_000), &env)
 		.iter()
 		.map(|line| line.to_string())
 		.collect();
 	assert!(capped[2].contains("250000 tokens"), "{}", capped[2]);
+	// The card names what answers the leaves the scenario names no model for, and a game on the
+	// model on this machine says what that keeps here.
+	assert!(
+		lines[3].contains(&format!("runs on `{}`", env.model)),
+		"{}",
+		lines[3]
+	);
+	let local = game_model::game_env(Some("local"), &env).expect("a local game");
+	let air_gapped: Vec<String> = started_note(&scenario, 0.5, None, &local)
+		.iter()
+		.map(|line| line.to_string())
+		.collect();
+	assert!(
+		air_gapped[3].contains("model on this machine") && air_gapped[3].contains("leaves it"),
+		"{}",
+		air_gapped[3]
+	);
 }
 
 #[test]
@@ -60,22 +82,50 @@ fn a_stem_reads_its_file_and_a_path_reads_itself() {
 	);
 }
 
-/// A turn count asked for after the scenario is read, and the scenario is what is left.
+/// The flags asked for after the scenario are read, and the scenario is what is left.
 #[test]
-fn a_trailing_turns_flag_is_read_and_the_scenario_is_left() {
-	assert_eq!(split_turns("strait"), Ok(("strait", None)));
-	assert_eq!(split_turns("strait --turns 3"), Ok(("strait", Some(3))));
-	assert_eq!(split_turns("strait --turns=3"), Ok(("strait", Some(3))));
+fn the_flags_after_a_scenario_are_read_and_the_scenario_is_left() {
+	let asked = split_args("strait").expect("a stem");
+	assert_eq!(asked.name, "strait");
+	assert_eq!(asked.turns, None);
+	assert_eq!(asked.model, None);
+
+	let asked = split_args("strait --turns 3").expect("a turn count");
+	assert_eq!((asked.name.as_str(), asked.turns), ("strait", Some(3)));
+	let asked = split_args("strait --turns=3").expect("a turn count");
+	assert_eq!((asked.name.as_str(), asked.turns), ("strait", Some(3)));
+
+	// A path that holds spaces is left whole.
+	let asked = split_args("scenarios/my game.toml --turns 12").expect("a path");
 	assert_eq!(
-		split_turns("scenarios/my game.toml --turns 12"),
-		Ok(("scenarios/my game.toml", Some(12)))
+		(asked.name.as_str(), asked.turns),
+		("scenarios/my game.toml", Some(12))
 	);
-	assert_eq!(split_turns("--turns 3"), Ok(("", Some(3))));
-	// A stem that merely ends in the word is a stem.
-	assert_eq!(split_turns("berlin--turns"), Ok(("berlin--turns", None)));
-	let refused = split_turns("strait --turns 0").expect_err("no turns is no game");
+
+	// The model the game runs on, in either shape, and beside a turn count.
+	let asked = split_args("strait --model local").expect("a model");
+	assert_eq!(
+		(asked.name.as_str(), asked.model.as_deref()),
+		("strait", Some("local"))
+	);
+	let asked = split_args("strait --model=glm --turns 2").expect("a model and turns");
+	assert_eq!(
+		(asked.name.as_str(), asked.turns, asked.model.as_deref()),
+		("strait", Some(2), Some("glm"))
+	);
+
+	// A flag with no scenario is no game.
+	assert_eq!(split_args("--turns 3").expect("no scenario").name, "");
+	// A stem that merely ends in a flag's word is a stem.
+	assert_eq!(
+		split_args("berlin--turns").expect("a stem").name,
+		"berlin--turns"
+	);
+
+	let refused = split_args("strait --turns 0").expect_err("no turns is no game");
 	assert!(refused.contains("1 to 30"), "{refused}");
-	assert!(split_turns("strait --turns 31").is_err());
-	assert!(split_turns("strait --turns many").is_err());
-	assert!(split_turns("strait --turns").is_err());
+	assert!(split_args("strait --turns 31").is_err());
+	assert!(split_args("strait --turns many").is_err());
+	assert!(split_args("strait --turns").is_err());
+	assert!(split_args("strait --model").is_err());
 }

@@ -236,6 +236,7 @@ fn a_long_table(turns: usize) -> String {
 	moves_table(&moves)
 }
 
+mod air_gap;
 mod machine;
 mod ruling;
 mod store;

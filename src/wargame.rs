@@ -14,6 +14,7 @@ pub(crate) mod log;
 // the loop awaits the machine's events through it, and `/game` rules, ends, logs and exports.
 pub(crate) mod briefing;
 pub(crate) mod engine;
+pub(crate) mod game_model;
 pub(crate) mod scenario;
 pub(crate) mod tabs;
 pub(crate) mod text;

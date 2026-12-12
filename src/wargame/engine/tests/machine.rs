@@ -568,11 +568,14 @@ fn a_leaf_that_names_no_model_runs_on_the_model_the_environment_names() {
 	)
 	.expect("a configuration for the server");
 	assert_eq!(
-		leaf_model(None, &env),
+		leaf_model(None, &env).expect("the game's own model"),
 		Some(ModelSpec::Custom("qwen2.5-3b-instruct-q4_k_m".into()))
 	);
 	// A side the scenario named keeps the model it named.
-	assert_eq!(leaf_model(Some(ModelSpec::Glm), &env), Some(ModelSpec::Glm));
+	assert_eq!(
+		leaf_model(Some(ModelSpec::Glm), &env).expect("a named model"),
+		Some(ModelSpec::Glm)
+	);
 }
 
 /// A model on a server of your own must file a move before a game plays on it. A side ends its

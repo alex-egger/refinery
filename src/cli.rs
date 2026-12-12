@@ -4,8 +4,11 @@
 //! a state is a short list of slash commands the session pre-runs once the UI is up, which is
 //! what `/swarm`, `/wargame`, `/build` and `/design` do when they are typed. The two chain
 //! states — `refinery kill-chain` and `refinery build-chain` — open a tab of the analyst's own
-//! and put it in session there. Every state takes the same two utilities — `--model <id>` switches the session's model as it opens, and
-//! `--dry-run` prints what would be pre-run and exits — and the flags of its own.
+//! and put it in session there. Every state takes the same two utilities — `--model <id>`
+//! switches the session's model as it opens, and `--dry-run` prints what would be pre-run and
+//! exits — and the flags of its own. The wargame state is the one exception: its `--model` names
+//! the model the whole game runs on, a choice the game makes rather than the session, because
+//! `local` switches where a game's leaves are answered and the session's own `/model` cannot.
 //!
 //! The two commands that used to sit where the states now are keep their work under flags:
 //! `refinery swarm --headless '<json>'` (or `refinery headless '<json>'`) is the JSON control
@@ -187,8 +190,9 @@ pub struct SwarmArgs {
 #[derive(Debug, Args)]
 #[command(group(ArgGroup::new("wargame-action").multiple(false)))]
 pub struct WargameArgs {
-	#[command(flatten)]
-	pub common: Common,
+	/// Print the slash commands this state would pre-run, and exit without opening the UI.
+	#[arg(long)]
+	pub dry_run: bool,
 	/// The scenario to play: a stem under `wargames/`, or a file in the workspace.
 	#[arg(long, value_name = "SCENARIO", group = "wargame-action")]
 	pub scenario: Option<String>,
@@ -198,6 +202,11 @@ pub struct WargameArgs {
 	/// Hand the table to a white cell as the game starts, as `/game auto` does.
 	#[arg(long, requires = "scenario")]
 	pub auto: bool,
+	/// The model the whole game runs on: `local` for the server on this machine, or a model on
+	/// the session's provider. Without it the game runs as the session does. It is the game's
+	/// choice, not the session's: the session is left answering through what it started with.
+	#[arg(long, value_name = "MODEL", requires = "scenario")]
+	pub model: Option<String>,
 	/// The games in this workspace's memory file, latest first.
 	#[arg(long, group = "wargame-action")]
 	pub list: bool,
@@ -439,22 +448,23 @@ impl SwarmArgs {
 }
 
 impl WargameArgs {
-	/// The slash commands this state pre-runs, in order.
+	/// The slash commands this state pre-runs, in order. The model is the game's own: it rides
+	/// on `/wargame`, so the session is left answering through what it started with.
 	pub fn pre_run(&self) -> Vec<String> {
-		let mut commands = self.common.head();
-		match &self.scenario {
+		let Some(scenario) = &self.scenario else {
 			// Without a scenario there is nothing to start: `/wargame` alone says what it takes.
-			None => commands.push("/wargame".to_string()),
-			Some(scenario) => {
-				let mut command = format!("/wargame {scenario}");
-				if let Some(turns) = self.turns {
-					command.push_str(&format!(" --turns {turns}"));
-				}
-				commands.push(command);
-				if self.auto {
-					commands.push("/game auto".to_string());
-				}
-			}
+			return vec!["/wargame".to_string()];
+		};
+		let mut command = format!("/wargame {scenario}");
+		if let Some(turns) = self.turns {
+			command.push_str(&format!(" --turns {turns}"));
+		}
+		if let Some(model) = &self.model {
+			command.push_str(&format!(" --model {model}"));
+		}
+		let mut commands = vec![command];
+		if self.auto {
+			commands.push("/game auto".to_string());
 		}
 		commands
 	}
@@ -545,7 +555,7 @@ impl Command {
 			}
 			Self::Wargame(args) => match args.listing() {
 				Some(listing) => crate::run_wargame_cli(&listing),
-				None => open_or_print(args.common.dry_run, args.pre_run()),
+				None => open_or_print(args.dry_run, args.pre_run()),
 			},
 			Self::Build(args) => open_or_print(args.common.dry_run, args.pre_run()),
 			Self::Design(args) => open_or_print(args.common.dry_run, args.pre_run()),
@@ -752,19 +762,6 @@ mod tests {
 				.pre_run(),
 			["/model kimi", "/build add clap"]
 		);
-		assert_eq!(
-			parse(&[
-				"refinery",
-				"wargame",
-				"--model",
-				"local",
-				"--scenario",
-				"strait"
-			])
-			.as_wargame()
-			.pre_run(),
-			["/model local", "/wargame strait"]
-		);
 	}
 
 	#[test]
@@ -821,7 +818,7 @@ mod tests {
 	}
 
 	#[test]
-	fn a_game_takes_its_scenario_its_turns_and_a_white_cell() {
+	fn a_game_takes_its_scenario_its_turns_its_model_and_a_white_cell() {
 		assert_eq!(
 			parse(&[
 				"refinery",
@@ -835,6 +832,21 @@ mod tests {
 			.as_wargame()
 			.pre_run(),
 			["/wargame strait --turns 3", "/game auto"]
+		);
+		// The model is the game's own choice: it rides on the command, and the session is left
+		// answering through what it started with.
+		assert_eq!(
+			parse(&[
+				"refinery",
+				"wargame",
+				"--scenario",
+				"strait",
+				"--model",
+				"local"
+			])
+			.as_wargame()
+			.pre_run(),
+			["/wargame strait --model local"]
 		);
 		// The turns a scenario may ask for are the turns a flag may ask for.
 		assert!(
@@ -859,8 +871,9 @@ mod tests {
 			])
 			.is_err()
 		);
-		// Turns and a white cell mean nothing without a game to play.
+		// Turns, a model and a white cell mean nothing without a game to play.
 		assert!(Cli::try_parse_from(["refinery", "wargame", "--turns", "3"]).is_err());
+		assert!(Cli::try_parse_from(["refinery", "wargame", "--model", "local"]).is_err());
 		assert!(Cli::try_parse_from(["refinery", "wargame", "--auto"]).is_err());
 	}
 
