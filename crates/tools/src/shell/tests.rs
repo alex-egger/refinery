@@ -59,7 +59,10 @@ async fn approved_command_executes_once() {
 		}
 	};
 	resolve_approval(session_id, request.id, ApprovalDecision::Approved).unwrap();
-	let output = task.await.unwrap().unwrap();
+	let output = task
+		.await
+		.unwrap()
+		.unwrap_or_else(|error| panic!("the approved command did not run: {error}"));
 	assert!(output.contains("hitl-ok"), "{output}");
 	assert!(output.contains("exit status: 0"), "{output}");
 }
@@ -116,7 +119,7 @@ async fn an_unattended_grant_runs_a_command_nobody_was_asked_about() {
 		timeout_secs: Some(5),
 	})
 	.await
-	.unwrap();
+	.unwrap_or_else(|error| panic!("an unattended grant did not run its command: {error}"));
 	assert!(output.contains("unattended-ok"), "{output}");
 	assert!(output.contains("exit status: 0"), "{output}");
 	// Nobody was asked, so nothing is left waiting for an answer.
@@ -163,7 +166,7 @@ async fn a_grant_named_for_a_role_reaches_only_that_role() {
 		}),
 	)
 	.await
-	.unwrap();
+	.unwrap_or_else(|error| panic!("a grant for the role did not run its command: {error}"));
 	assert!(output.contains("role-ok"), "{output}");
 
 	let other = SwarmTaskContext::new_root(1, 4).with_role("research");
