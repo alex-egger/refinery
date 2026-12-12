@@ -14,6 +14,9 @@ use tokio::process::{Child, Command};
 pub fn isolate(command: &mut Command) {
 	#[cfg(unix)]
 	command.process_group(0);
+	// Windows has no process group to put it in: the tree is walked from the child instead.
+	#[cfg(not(unix))]
+	let _ = command;
 }
 
 /// Kills the tree of the process it was made for when dropped, unless disarmed first.

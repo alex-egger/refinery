@@ -7,11 +7,12 @@ use std::{
 
 use super::recovery::requeue_running_tasks;
 use super::{
-	ConvoyStore, SNAPSHOT_VERSION, initialize,
-	lock::{LOCK_FILE_NAME, acquire_repo_lock},
-	reset_for_tests,
+	ConvoyStore, SNAPSHOT_VERSION, initialize, reset_for_tests,
 	schema::{SNAPSHOT_FILE_NAME, SnapshotFile, write_snapshot_atomic},
 };
+// Only the Unix harness takes the repo lock, so the names it needs are imported there.
+#[cfg(unix)]
+use super::lock::{LOCK_FILE_NAME, acquire_repo_lock};
 use crate::swarm::{
 	convoy::{
 		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, EscalationInput, TaskFeedbackKind,
@@ -43,6 +44,7 @@ impl TestRepo {
 		self.common_dir.join("loop").join(SNAPSHOT_FILE_NAME)
 	}
 
+	#[cfg(unix)]
 	fn lock_path(&self) -> PathBuf {
 		self.common_dir.join("loop").join(LOCK_FILE_NAME)
 	}

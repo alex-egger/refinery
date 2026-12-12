@@ -4,17 +4,22 @@
 use super::*;
 
 use std::fs;
+// The fixture directory is made for the symlink test, which is Unix's to run.
+#[cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::super::config::normalize_table;
 use super::parse::parse_dotenv;
 use crate::verbosity::Verbosity;
 
+#[cfg(unix)]
 static TEMP_DIR_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Isolated fixture directory removed on drop, even if an assertion fails.
+#[cfg(unix)]
 struct ScopedTempDir(PathBuf);
 
+#[cfg(unix)]
 impl ScopedTempDir {
 	fn new(tag: &str) -> Self {
 		let path = std::env::temp_dir().join(format!(
@@ -31,6 +36,7 @@ impl ScopedTempDir {
 	}
 }
 
+#[cfg(unix)]
 impl Drop for ScopedTempDir {
 	fn drop(&mut self) {
 		let _ = fs::remove_dir_all(&self.0);
