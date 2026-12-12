@@ -328,7 +328,8 @@ cargo clippy --workspace --all-targets --locked -- -D warnings -D clippy::unwrap
 cargo test --workspace --locked
 ```
 
-CI runs these on every push. Together they are `just verify`.
+CI runs these on every push and every pull request. Together they are `just verify`. CI also runs
+`cargo audit`; the one advisory it ignores, and why, is written down in [SECURITY.md](SECURITY.md).
 
 ## What's next
 
@@ -412,6 +413,7 @@ This is an early project and these are real:
 - [Memory: saved notes, the ledger, and `refinery memory`](docs/MEMORY.md)
 - [Development and the verification gate](docs/DEVELOPMENT.md)
 - [Benchmarks: what is timed, and a recorded run](docs/BENCHMARKS.md)
+- [Security: how to report a vulnerability, and what is a documented limitation](SECURITY.md)
 
 Deep dives: [Swarm Operator Runbook](docs/SWARM_RUNBOOK.md) ·
 [One Swarm foundation](docs/ONE_SWARM_FOUNDATION.md) · [ProofPatch](docs/PROOFPATCH.md) ·

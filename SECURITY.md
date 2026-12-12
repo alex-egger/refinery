@@ -1,0 +1,52 @@
+# Security
+
+refinery runs commands on your machine, holds API keys, fetches URLs and writes files. If you find
+a way to make it do something its user did not agree to, please report it privately rather than in
+a public issue.
+
+## Reporting
+
+Use GitHub's private vulnerability reporting (Repository → Security → Report a vulnerability) if it
+is enabled here. If it is not, email the maintainer at the address in this repository's commit
+metadata.
+
+A useful report says what you did, what you expected, what happened instead, the commit or version,
+and the platform. A proof of concept that runs against a clean checkout is worth far more than a
+description.
+
+No response time is promised. This is a one-person project: an acknowledgement is likely, a fix
+date is not something that can be committed to in advance.
+
+## What is most interesting here
+
+- **Path confinement.** Every filesystem tool resolves through the canonical workspace root. A way
+  to read or write outside it — through symlinks, not-yet-created targets, or a path the resolver
+  mishandles — is in scope.
+- **Secret handling.** Keys are read from the environment, `.env`, the project's `.env.toml` and
+  the user config. A path that prints one, sends one somewhere it did not belong, or lets a tool
+  read a credential file is in scope.
+- **The approval gate.** A tool call that runs without the answer it was supposed to wait for is in
+  scope.
+- **Outbound fetches.** `web_fetch`, `feed_read`, `watch` and the lookups refuse loopback, private,
+  link-local and reserved addresses on the first hop and on every redirect. A way through that is
+  in scope.
+- **Anything that reaches the network without being asked.**
+
+## Documented limitations, not vulnerabilities
+
+These are published in the README's [Known gaps](README.md#known-gaps) and are known:
+
+- A subagent's own tool calls do not ask; they run under the launch you approved. In a run with no
+  interactive session, every tool but `shell` proceeds without asking.
+- Workspace confinement is path canonicalization and policy checks, not an OS sandbox. `shell` runs
+  with your own privileges.
+- The USD budget cap is skipped when the provider reports no cost.
+
+## Accepted advisories
+
+`cargo audit` runs in CI with one advisory ignored: **RUSTSEC-2026-0187**, lopdf 0.31.0, reached
+only through printpdf 0.7, which refinery uses to *write* PDFs it has generated itself. The reader
+of untrusted PDFs is pdf-extract, on lopdf 0.42. printpdf has no compatible upgrade: 0.13 is a
+rewrite that pulls in `rust-fontconfig`, a C library, which would break the "only `ring` and
+SQLite are C" build. The ignore is revisited when printpdf ships an upgrade that keeps that
+property.
