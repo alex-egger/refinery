@@ -8,10 +8,10 @@ contract that stops at a branch waiting for my approval, a report's citations ve
 model in the loop, and an eval layer that will not call a difference an improvement unless the
 matched pairs say so.
 
-Under that sits a Ratatui terminal UI over a streaming multi-turn agent, seventy-six
-workspace-sandboxed native tools, and git-worktree-native swarms whose work lands on your branch
-only after passing a verified merge queue. An API key is optional. With none, the model runs on
-your hardware and nothing the model sends leaves the machine.
+Under that sits a Ratatui terminal UI over a streaming multi-turn agent, seventy-six native tools
+whose file access stays inside the workspace, and git-worktree-native swarms whose work lands on
+your branch only after passing a verified merge queue. An API key is optional. With none, the model
+runs on your hardware and nothing the model sends leaves the machine.
 
 160k lines of Rust across four crates and 1,406 tests. It starts in 5 ms, peaks at 13.2 MiB of
 memory and ships as a 48.9 MB release binary (46.6 MiB). Every figure here was measured on one
@@ -162,12 +162,12 @@ approval gate's blind spot under a subagent.
   next prompt.
 - **Every tool asks first, in a session you are talking to.** A read, a write, a build, a subagent:
   the call waits above the input box until you answer. `y` allows it once, `a` allows that tool for
-  the rest of the run, `n` or `Esc` refuses it, and the model is told that you did. A `shell`
-  command asks every time, runs in its own process group, and is killed on timeout. `/permissions`
-  answers up front for one tool or a whole class: `/permissions allow reads` stops the asking for
-  every read. An answer lasts for the run and is never written to disk. A subagent's own calls and
-  an unattended run are the exception, and [Known gaps](#known-gaps) says exactly what the gate
-  does not cover.
+  the rest of the run, `n` or `Esc` refuses it, and the model is told that you did. `shell` asks
+  every time, inside the tool, with the command on screen — under a subagent too — and runs in its
+  own process group, killed on timeout. `/permissions` answers up front for one tool or a whole
+  class: `/permissions allow reads` stops the asking for every read. An answer lasts for the run and
+  is never written to disk. The rule stops at the session: inside a delegated worker, and in a run
+  with no interactive session, every tool but `shell` goes through without asking.
 - **MCP servers start off.** Nothing is spawned at launch. `/mcp on` connects the configured servers
   at the next turn boundary, and `/mcp off` stops them again.
 
@@ -279,7 +279,8 @@ approval gate's blind spot under a subagent.
   worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery.** Finished task branches are merged into a staging worktree, verified with
   `fmt`/`check`/`test`, bisected on failure, journaled, and fast-forwarded only from a clean host.
-- **A workspace of four crates, each depending only on the ones below it, with no `unsafe`.**
+- **A workspace of four crates, each depending only on the ones below it, with no `unsafe`.** Every
+  crate root carries `#![forbid(unsafe_code)]`, so the compiler refuses it, not a convention.
   The base holds what every crate needs: paths, keys, configuration, retries, the model presets,
   the roles, the class of a tool. The memory crate holds the SQLite file, the notes, the ledger
   and the sources, and the seven tools the model works them with. The tools crate holds
@@ -353,6 +354,11 @@ This is an early project and these are real:
   session calls asks first. A subagent's own calls do not: they run under the launch you approved
   when it was delegated, inside its worktree and tool policy. A run with no one to ask, such as the
   headless swarm CLI, goes as it did before.
+- **The workspace confinement is not an OS sandbox.** File tools resolve every path through the
+  canonical workspace root and refuse to leave it, and a secret-path policy keeps credential files
+  out of reach — but that is path canonicalization and policy checks, not landlock, seccomp or
+  namespaces. `shell` is not confined at all: it runs a command with your own privileges, which is
+  why it asks every time.
 - **What refinery fetches for a model cannot reach this machine.** `web_fetch`, `feed_read`,
   `watch` and the pages behind `docs_search`, `wayback_fetch` and `datasheet_lookup` refuse a host
   that is, or resolves to, a loopback, private, link-local or reserved address, on the first hop

@@ -1,8 +1,9 @@
 #![forbid(unsafe_code)]
 #![recursion_limit = "256"]
 //! `refinery` — a coding-agent harness in Rust: a Ratatui terminal UI over a streaming
-//! multi-turn agent, workspace-sandboxed native tools, and git-worktree-native swarms whose
-//! work lands on the host branch only through a verified merge queue.
+//! multi-turn agent, native tools whose file access stays inside the workspace, and
+//! git-worktree-native swarms whose work lands on the host branch only through a verified
+//! merge queue.
 //!
 //! # Library architecture
 //!
@@ -31,7 +32,7 @@
 //! - models: The models this machine can run, pinned file by file, and which of them are here.
 //! - [`vision`]: The small vision model on this machine, asked what a picture holds.
 //! - mentions: `@path` in a prompt (the composer's completion and what the model reads) and the `$` shell line.
-//! - [`tools`]: Workspace-sandboxed filesystem, structural outline, regex search, and Cargo tools.
+//! - [`tools`]: Workspace-confined filesystem, structural outline, regex search, and Cargo tools.
 //! - tui: Inline Ratatui terminal interface, multiline composer, and scrollback renderer.
 //! - loop_lab: Pure Loop Lab schema, fingerprints, summaries, and baseline comparator (no executor).
 
