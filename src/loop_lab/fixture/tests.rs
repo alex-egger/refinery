@@ -84,6 +84,53 @@ fn a_prepared_fixture_is_its_own_workspace_root() {
 }
 
 #[test]
+fn a_prepared_fixture_lock_is_settled_before_the_baseline() {
+	let suite = root();
+	write(
+		&suite,
+		"fixtures/tiny/Cargo.toml",
+		"[package]\nname = \"tiny\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+	);
+	write(
+		&suite,
+		"fixtures/tiny/Cargo.lock",
+		"version = 4\n\n[[package]]\nname = \"tiny\"\nversion = \"0.1.0\"\n",
+	);
+	write(
+		&suite,
+		"fixtures/tiny/src/lib.rs",
+		"pub fn value() -> u8 { 0 }\n",
+	);
+
+	let destination = suite.join("out/trial/repo");
+	prepare_fixture(&suite, "fixtures/tiny", &destination).unwrap();
+	let lock = fs::read_to_string(destination.join("Cargo.lock")).unwrap();
+	assert!(
+		lock.contains("@generated"),
+		"a prepared fixture's lock is in cargo's own form"
+	);
+
+	// The agent's verification runs cargo without `--locked`; that must change nothing, or a
+	// correct patch is judged a scope violation for a file the agent never touched.
+	let before = fs::read(destination.join("Cargo.lock")).unwrap();
+	let status = std::process::Command::new("cargo")
+		.args(["metadata", "--offline", "--format-version", "1"])
+		.current_dir(&destination)
+		.stdout(std::process::Stdio::null())
+		.stderr(std::process::Stdio::null())
+		.status()
+		.unwrap();
+	assert!(status.success());
+	assert_eq!(
+		before,
+		fs::read(destination.join("Cargo.lock")).unwrap(),
+		"an unlocked cargo run must leave a prepared fixture alone"
+	);
+
+	let _ = fs::remove_dir_all(suite);
+}
+
+#[test]
 fn a_fixture_that_declares_a_workspace_is_left_alone() {
 	let suite = root();
 	write(

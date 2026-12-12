@@ -370,6 +370,30 @@ fn ensure_standalone_workspace(root: &Path) -> Result<(), String> {
 		.map_err(|error| format!("failed to make the fixture manifest standalone: {error}"))
 }
 
+/// Settle the fixture's lock file the way cargo leaves it, before the baseline is taken.
+///
+/// A fixture whose `Cargo.lock` is not in cargo's own form is rewritten by the first cargo run
+/// that is not `--locked` — the agent's own verification is one — and that rewrite is a change
+/// outside the case's allowed paths, so a correct patch is judged a scope violation. Settling
+/// the lock here keeps the baseline honest. `metadata` reads the lock it is given rather than
+/// resolving afresh, so pinned versions stay pinned. It is best effort: a fixture whose
+/// dependencies are not cached offline keeps the lock it shipped with.
+fn settle_lock_file(root: &Path) {
+	if !root.join("Cargo.toml").is_file() {
+		return;
+	}
+	let command = args(&["metadata", "--offline", "--format-version", "1"]);
+	let _ = run_process(ProcessRequest {
+		program: Path::new("cargo"),
+		args: &command,
+		cwd: root,
+		stdin: None,
+		env: vec![("CARGO_TERM_COLOR".into(), "never".into())],
+		timeout: Duration::from_secs(60),
+		output_limit: 64 * 1024,
+	});
+}
+
 pub(crate) fn prepare_fixture(
 	suite_root: &Path,
 	template: &str,
@@ -402,6 +426,7 @@ pub(crate) fn prepare_fixture(
 	fs::create_dir_all(destination).map_err(|error| error.to_string())?;
 	copy_template(&template, destination)?;
 	ensure_standalone_workspace(destination)?;
+	settle_lock_file(destination);
 	let snapshot = snapshot(destination);
 	if !snapshot.complete {
 		return Err(format!(
