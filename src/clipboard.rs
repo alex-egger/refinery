@@ -9,7 +9,9 @@ use crate::base64::encode;
 /// The most an image from the clipboard may weigh, before it is encoded for the model.
 const MAX_BYTES: usize = 12 * 1024 * 1024;
 
-/// The kinds of image asked of the clipboard first, best known first.
+/// The kinds of image asked of the clipboard first, best known first. Only the Linux
+/// clipboard is asked for kinds; the others hand over a PNG.
+#[cfg(target_os = "linux")]
 const PREFERRED: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
 /// An image read from the system clipboard.

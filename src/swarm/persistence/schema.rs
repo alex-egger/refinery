@@ -1,11 +1,15 @@
 //! Versioned snapshot schema, validation, loading, and atomic writes.
 
 use std::{
-	fs::{self, File, OpenOptions},
+	fs::{self, OpenOptions},
 	io::{self, Write},
 	path::Path,
 	sync::atomic::{AtomicU64, Ordering},
 };
+
+// Opening the parent directory to sync it is a Unix way of making a rename durable.
+#[cfg(unix)]
+use std::fs::File;
 
 use serde::{Deserialize, Serialize};
 

@@ -52,6 +52,10 @@ struct GroupGuard {
 
 impl GroupGuard {
 	fn new(id: Option<u32>) -> Self {
+		// The id names a process group, which only Unix has: there is nothing to keep it in
+		// elsewhere.
+		#[cfg(not(unix))]
+		let _ = id;
 		Self {
 			#[cfg(unix)]
 			id,
