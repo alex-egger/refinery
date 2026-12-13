@@ -22,7 +22,8 @@ pub const ABOVE_TOOL_NAMES: &[&str] = &[
 
 /// Every native tool built in a crate below this one, by type, in the name list's order, each
 /// with where it is mounted, as in the registry's own list. `root_only` marks a tool no pack
-/// names, which gets no arm in [`mount_tool`].
+/// names: the root server mounts it through [`mount_tool`] like any other, and nothing else
+/// asks for it.
 macro_rules! native_tools {
 	($mac:ident, $recv:tt, $cmp:tt) => {
 		$mac!(
@@ -115,21 +116,19 @@ macro_rules! typed_names {
 }
 
 /// `server` with the native tool called `name` mounted on it, when a crate below builds it.
-/// The `root_only` tools get no arm, exactly as in the registry's own mount: no pack names
-/// them, and a name that reaches the `unreachable!` is a fault of the pack that asked.
+/// The registry mounts every such tool here, the root server's chain and a pack's server
+/// alike, so that each one is built in this crate alone. A name no tool here has is a fault of
+/// the list the name came from, and the mount says so itself.
 pub fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
-	macro_rules! pack_mount {
-		($recv:tt, $cmp:tt, [ $($ifs:tt)* ] root_only($t:path) , $($rest:tt)*) => {
-			pack_mount!($recv, $cmp, [ $($ifs)* ] $($rest)*)
-		};
+	macro_rules! by_name {
 		($recv:tt, $cmp:tt, [ $($ifs:tt)* ] $scope:ident($t:path) , $($rest:tt)*) => {
-			pack_mount!($recv, $cmp, [ $($ifs)* if $cmp == <$t as rig::tool::Tool>::NAME { $recv.tool($t) } else ] $($rest)*)
+			by_name!($recv, $cmp, [ $($ifs)* if $cmp == <$t as rig::tool::Tool>::NAME { $recv.tool($t) } else ] $($rest)*)
 		};
 		($recv:tt, $cmp:tt, [ $($ifs:tt)* ]) => {
 			$($ifs)* { unreachable!("unmapped native tool name: {}", $cmp) }
 		};
 	}
-	native_tools!(pack_mount, server, name)
+	native_tools!(by_name, server, name)
 }
 
 #[cfg(test)]

@@ -458,8 +458,8 @@ fn servers_on_and_off_are_listed_apart() {
 
 /// The new shape: the counts and every native tool on the list have a schema size and a
 /// mount. The list's markers say where each tool mounts: `escalate_blocker` is mounted at
-/// the root and in the packs since the mayor's prompt began naming it, the four `root_only`
-/// ones have no mount arm, and nothing is pack-only, exactly as at base.
+/// the root and in the packs since the mayor's prompt began naming it, the four a pack never
+/// names are mounted at the root alone, and nothing is pack-only, exactly as at base.
 #[test]
 fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
 	assert_eq!(NATIVE_TOOL_COUNT, 76);
@@ -538,10 +538,7 @@ fn an_answer_for_everything_leaves_the_shell_alone() {
 /// what holds the two together.
 #[test]
 fn the_names_the_packs_are_written_from_are_the_tools_the_root_mounts() {
-	assert_eq!(
-		native_tools!(typed_names, _, _),
-		refinery_toolpack::ROOT_NATIVE_TOOL_NAMES
-	);
+	assert_eq!(ROOT_MOUNT_ORDER, refinery_toolpack::ROOT_NATIVE_TOOL_NAMES);
 }
 
 use refinery_base::SwarmRole;

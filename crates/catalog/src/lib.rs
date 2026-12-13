@@ -28,16 +28,22 @@ use refinery_toolpack::mounting::ToolMounting;
 /// by name, which the packs and the ceilings are written from, is `refinery_toolpack`'s, and
 /// a test here holds the two to the same names in the same order.
 ///
-/// `root` marks a tool in the root lists that a child sandbox's pack can also name;
-/// `root_only` marks the four that a pack never names —
-/// [`commit_host_patch`](refinery_swarm) because its doc says an explicit user
-/// request lands the host workspace itself, never a scoped subagent's worktree,
+/// `root` marks a tool in the root lists that a child sandbox's pack can also name, and
+/// `root_only` one that a pack never names —
 /// [`image_gen`](refinery_image) because it is offered only when something can draw with it
 /// and the pack compiler reads only the request, and `recall` and `remember` for no written
-/// reason: it is how the base had them; `child_only` marks a tool a child sandbox mounts that
-/// the root never offers — no tool is pack-only today, so it holds no entry and is kept for
-/// the first one. A `macro_rules!` is in scope only from its definition on, in the crate's
-/// module order, so the list lives here, in `catalog.rs`, before the `mod` declarations of
+/// reason: it is how the base had them. The same two, `above` and `above_only`, mark the six
+/// built in the crates above the toolpack, which cannot name their types; the one of them a
+/// pack never names is [`commit_host_patch`](refinery_swarm), because its doc says an
+/// explicit user request lands the host workspace itself, never a scoped subagent's worktree.
+/// `child_only` marks a tool a child sandbox mounts that the root never offers — no tool is
+/// pack-only today, so it holds no entry and is kept for the first one.
+///
+/// A tool built below is mounted by the toolpack from its own list, so that the compiler
+/// builds the tool's server side once. The root's mount chain goes to that mounting by name,
+/// and so does the per-name mount for everything but the six above, which are mounted here by
+/// type. A `macro_rules!` is in scope only from its definition on, in the crate's module
+/// order, so the list lives here, in `catalog.rs`, before the `mod` declarations of
 /// [`tool_registry`] and the tests, the modules that expand it.
 macro_rules! native_tools {
 	($mac:ident, $recv:tt, $cmp:tt) => {
@@ -61,15 +67,15 @@ macro_rules! native_tools {
 				root(refinery_tools::ast_query::AstQuery),
 				root(refinery_tools::checkpoint::CheckpointWorkspace),
 				root(refinery_tools::find_symbol::FindSymbol),
-				root(refinery_swarm::delegate::DelegateTask),
-				root(refinery_swarm::orchestrate::SwarmOrchestrate),
-				root(refinery_swarm::EscalateBlocker),
+				above(refinery_swarm::delegate::DelegateTask),
+				above(refinery_swarm::orchestrate::SwarmOrchestrate),
+				above(refinery_swarm::EscalateBlocker),
 				root(refinery_tools::cargo::CargoCheck),
 				root(refinery_tools::cargo::CargoFmt),
 				root(refinery_tools::cargo::CargoTest),
 				root(refinery_tools::cargo::CargoVerify),
 				root(refinery_tools::diff::WorkspaceDiff),
-				root_only(refinery_swarm::host_patch::CommitHostPatch),
+				above_only(refinery_swarm::host_patch::CommitHostPatch),
 				root(refinery_tools::web::WebFetch),
 				root(refinery_tools::web::DocsSearch),
 				root(refinery_tools::data::CsvProfile),
@@ -97,13 +103,13 @@ macro_rules! native_tools {
 				root(refinery_tools::feeds::FlightTrack),
 				root(refinery_tools::feeds::ShipTrack),
 				root(refinery_tools::sam::SamLookup),
-				root(refinery_skills::SkillTool),
+				above(refinery_skills::SkillTool),
 				root_only(refinery_memory::Recall),
 				root_only(refinery_memory::Remember),
 				root(refinery_memory::SourceSearch),
 				root(refinery_memory::SourceOpen),
 				root(refinery_tools::ach::Ach),
-				root(refinery_decide::tool::Decide),
+				above(refinery_decide::tool::Decide),
 				root(refinery_memory::DossierAdd),
 				root(refinery_memory::DossierLink),
 				root(refinery_memory::DossierQuery),
@@ -151,12 +157,14 @@ pub(crate) fn native_tool_schema_bytes(name: &str) -> Option<usize> {
 	NATIVE_TOOL_SCHEMA_BYTES.get(name).copied()
 }
 
-/// The `NAME` of every native tool the per-name mount has an arm for: the pack-mountable
-/// roots and any child-only ones (none today). The `root_only` four get no arm and reach the
-/// mount's `unreachable!`, exactly as they did before the list existed. For the tests.
+/// The `NAME` of every native tool a pack can name: the mountable roots, and any child-only
+/// ones (none today). The four mounted at the root alone are left out. For the tests.
 #[cfg(test)]
 macro_rules! pack_names {
 	($recv:tt, $cmp:tt, [ $($names:tt)* ] root_only($t:path) , $($rest:tt)*) => {
+		pack_names!($recv, $cmp, [ $($names)* ] $($rest)*)
+	};
+	($recv:tt, $cmp:tt, [ $($names:tt)* ] above_only($t:path) , $($rest:tt)*) => {
 		pack_names!($recv, $cmp, [ $($names)* ] $($rest)*)
 	};
 	($recv:tt, $cmp:tt, [ $($names:tt)* ] $scope:ident($t:path) , $($rest:tt)*) => {
@@ -167,32 +175,22 @@ macro_rules! pack_names {
 	};
 }
 
-/// The `NAME` of every tool on the list, the `root_only` four included. For the test that
-/// holds this list to the toolpack's, which is the same tools by name.
-#[cfg(test)]
-macro_rules! typed_names {
+/// The `NAME` of every tool on the list in its order, the `root_only` four and the six from
+/// above included.
+macro_rules! root_names {
+	($recv:tt, $cmp:tt, [ $($names:tt)* ] child_only($t:path) , $($rest:tt)*) => {
+		root_names!($recv, $cmp, [ $($names)* ] $($rest)*)
+	};
 	($recv:tt, $cmp:tt, [ $($names:tt)* ] $scope:ident($t:path) , $($rest:tt)*) => {
-		typed_names!($recv, $cmp, [ $($names)* <$t as rig::tool::Tool>::NAME, ] $($rest)*)
+		root_names!($recv, $cmp, [ $($names)* <$t as rig::tool::Tool>::NAME, ] $($rest)*)
 	};
 	($recv:tt, $cmp:tt, [ $($names:tt)* ]) => {
 		&[$($names)*]
 	};
 }
 
-/// The mount chain of the root server: the dynamic MCP tools first, then every root tool
-/// (`root` and `root_only` alike) in mounting order. Any `child_only` one is skipped (none
-/// today).
-macro_rules! mount_root {
-	($recv:tt, $cmp:tt, [ $($calls:tt)* ] child_only($t:path) , $($rest:tt)*) => {
-		mount_root!($recv, $cmp, [ $($calls)* ] $($rest)*)
-	};
-	($recv:tt, $cmp:tt, [ $($calls:tt)* ] $scope:ident($t:path) , $($rest:tt)*) => {
-		mount_root!($recv, $cmp, [ $($calls)* .tool($t) ] $($rest)*)
-	};
-	($recv:tt, $cmp:tt, [ $($calls:tt)* ]) => {
-		$recv$($calls)*.run()
-	};
-}
+/// The native tools the root server mounts, in mounting order.
+const ROOT_MOUNT_ORDER: &[&str] = native_tools!(root_names, _, _);
 
 // The children are declared here, after the last `macro_rules!` above: a `macro_rules!` is
 // in scope only from its definition on, in the module's textual order, and the registry and
@@ -286,29 +284,35 @@ pub(crate) fn estimate_cost_over(
 	}
 }
 
-/// ToolServer accepts typed tools, not names: map each compiled static name
-/// back to its native tool type without unsafe casts or borrowed registrations.
+/// ToolServer accepts typed tools, not names: map each compiled static name back to the
+/// native tool it stands for, without unsafe casts or borrowed registrations. The six built
+/// above the toolpack are mounted here, by their types, which nothing below can name. Every
+/// other tool is the toolpack's to mount, from its own list, so that a tool's server side is
+/// compiled in one crate.
 pub(crate) fn mount_tool(server: ToolServer, name: &str) -> ToolServer {
-	// The list in `registry` mounts each native tool by comparing its `NAME`, so a tool
-	// is added there and nowhere else. The `root_only` four get no arm, exactly as at
-	// base: they fall through to the `unreachable!` below.
-	macro_rules! pack_mount {
+	macro_rules! above_mount {
+		($recv:tt, $cmp:tt, [ $($ifs:tt)* ] root($t:path) , $($rest:tt)*) => {
+			above_mount!($recv, $cmp, [ $($ifs)* ] $($rest)*)
+		};
 		($recv:tt, $cmp:tt, [ $($ifs:tt)* ] root_only($t:path) , $($rest:tt)*) => {
-			pack_mount!($recv, $cmp, [ $($ifs)* ] $($rest)*)
+			above_mount!($recv, $cmp, [ $($ifs)* ] $($rest)*)
+		};
+		($recv:tt, $cmp:tt, [ $($ifs:tt)* ] child_only($t:path) , $($rest:tt)*) => {
+			above_mount!($recv, $cmp, [ $($ifs)* ] $($rest)*)
 		};
 		($recv:tt, $cmp:tt, [ $($ifs:tt)* ] $scope:ident($t:path) , $($rest:tt)*) => {
-			pack_mount!($recv, $cmp, [ $($ifs)* if $cmp == <$t as rig::tool::Tool>::NAME { $recv.tool($t) } else ] $($rest)*)
+			above_mount!($recv, $cmp, [ $($ifs)* if $cmp == <$t as rig::tool::Tool>::NAME { $recv.tool($t) } else ] $($rest)*)
 		};
 		($recv:tt, $cmp:tt, [ $($ifs:tt)* ]) => {
-			$($ifs)* { unreachable!("unmapped native tool name: {}", $cmp) }
+			$($ifs)* { refinery_toolpack::mounting::builtin::mount_tool($recv, $cmp) }
 		};
 	}
-	native_tools!(pack_mount, server, name)
+	native_tools!(above_mount, server, name)
 }
 
-/// The registry's own way with a name: the native tool it stands for, by its type. Given to
-/// the toolpack's mounting as the registry is built, so that a server assembled from names,
-/// a subagent's chiefly, is mounted by the one place that knows every tool.
+/// The registry's own way with a name: the native tool it stands for. Given to the toolpack's
+/// mounting as the registry is built, so that a server assembled from names, a subagent's
+/// chiefly, is mounted by the one place that knows every tool.
 struct Native;
 
 impl ToolMounting for Native {
@@ -325,9 +329,12 @@ pub fn arm_mounting() {
 }
 
 /// Mount the native tools on the root server: the dynamic MCP tools first, then every root
-/// tool in mounting order.
+/// tool by its name, in mounting order, as a pack's server mounts them.
 pub(crate) fn root_tool_server(tools: Vec<DynamicTool>) -> ToolServerHandle {
 	arm_mounting();
-	let server = ToolServer::new().dynamic_tools(tools);
-	native_tools!(mount_root, server, _)
+	ROOT_MOUNT_ORDER
+		.iter()
+		.copied()
+		.fold(ToolServer::new().dynamic_tools(tools), mount_tool)
+		.run()
 }
