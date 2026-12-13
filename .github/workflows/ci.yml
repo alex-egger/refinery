@@ -1,8 +1,9 @@
-# The same gate as `just verify`, on Linux, plus a build and test on macOS and Windows: the
-# TUI is meant to run on all three. The Linux gate is one job a check, so the four run side by
-# side and a slow test no longer holds up the format check. The last job checks the three targets
+# The same gate as `just verify`, on Linux, plus the tests on macOS and Windows: the TUI is
+# meant to run on all three. The Linux gate is one job a check, so the four run side by side
+# and a slow test no longer holds up the format check. The last job checks the two Linux targets
 # the release builds and nothing else here touches, so one that stopped compiling fails on the
-# push rather than on the tag.
+# push rather than on the tag; the Mac job checks Apple silicon on the runner it already has. A
+# run that a newer push to the same ref has superseded is cancelled, not left to finish.
 name: CI
 
 on:
@@ -12,6 +13,12 @@ on:
 
 permissions:
   contents: read
+
+# A push that supersedes a run still in flight cancels it: the older commit's answer is worth
+# nothing by the time it arrives, and a Mac minute is the dearest thing here to spend twice.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -104,34 +111,46 @@ jobs:
         run: cargo audit --ignore RUSTSEC-2026-0187
 
   desktop:
-    name: check, test (${{ matrix.os }})
+    name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # `macos-latest` is an arm64 image, and GitHub was not scheduling it for this repo at
-        # all: twice the job ended with "not acquired by Runner of type hosted". The Intel image
-        # is a separate pool.
-        os: [macos-15-intel, windows-latest]
+        include:
+          # `macos-latest` is an arm64 image, and GitHub was not scheduling it for this repo at
+          # all: twice the job ended with "not acquired by Runner of type hosted". The Intel image
+          # is a separate pool, and clang with the SDK builds the arm64 target from it: a second
+          # Mac runner for that one check was the dearest minute this workflow asked for.
+          - os: macos-15-intel
+            target: aarch64-apple-darwin
+          - os: windows-latest
     steps:
       - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Check
-        run: cargo check --workspace --all-targets --locked
+      # Apple silicon, on the runner that is already here, and first: it is the cheaper way for a
+      # broken commit to fail.
+      - name: Check Apple silicon
+        if: matrix.target
+        run: cargo check --workspace --all-targets --locked --target ${{ matrix.target }}
 
+      # `cargo test` compiles the workspace's libraries, binaries and tests, so it is the compile
+      # check on these two as well: a separate `check` spent a minute or two on ground already
+      # covered. There are no benches and no examples, so `--all-targets` would add nothing to it.
       - name: Test
         run: cargo test --workspace --locked
 
-  # The three targets the release builds that no job above touches: Linux on musl for x86_64 and
-  # arm64, and macOS on Apple silicon. `check` still compiles the C in `ring` and SQLite for the
-  # target, so each needs that target's C compiler. musl.cc's cross toolchains are not reachable
-  # from GitHub's runners, so x86_64 takes the distribution's and arm64 takes `cross`, which
-  # builds in a container that carries it.
+  # The two Linux targets the release builds that no job above touches: musl for x86_64 and
+  # arm64. `check` still compiles the C in `ring` and SQLite for the target, so each needs that
+  # target's C compiler. musl.cc's cross toolchains are not reachable from GitHub's runners, so
+  # x86_64 takes the distribution's and arm64 takes `cross`, which builds in a container that
+  # carries it.
   cross:
     name: check (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -146,8 +165,6 @@ jobs:
           - os: ubuntu-latest
             target: aarch64-unknown-linux-musl
             cross: true
-          - os: macos-15-intel
-            target: aarch64-apple-darwin
     steps:
       - uses: actions/checkout@v7
 
@@ -169,9 +186,15 @@ jobs:
           echo "CC_x86_64_unknown_linux_musl=musl-gcc" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc" >> "$GITHUB_ENV"
 
+      # The published binary, checked against its checksum: `cargo install cross --locked` spent
+      # 36 seconds compiling what a download has ready. `fallback: none` keeps a gap in the
+      # action's manifest a failure here rather than a quiet fall back to compiling it.
       - name: Install cross
         if: matrix.cross
-        run: cargo install cross --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross@0.2.5
+          fallback: none
 
       - name: Check
         run: ${{ matrix.cross && 'cross' || 'cargo' }} check --workspace --all-targets --locked --target ${{ matrix.target }}
