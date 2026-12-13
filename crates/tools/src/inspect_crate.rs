@@ -107,9 +107,11 @@ impl rig::tool::Tool for InspectCrate {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		inspect_crate_sync(args)
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(InspectCrate, |self, args| inspect_crate_sync(args));
 
 pub(super) fn inspect_crate_sync(
 	args: InspectCrateArgs,

@@ -92,9 +92,11 @@ impl rig::tool::Tool for FindSymbol {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		find_symbol_exec(args)
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(FindSymbol, |self, args| find_symbol_exec(args));
 
 pub(super) fn find_symbol_exec(args: FindSymbolArgs) -> Result<String, ToolExecutionError> {
 	let q = args.query.trim();

@@ -306,34 +306,38 @@ impl rig::tool::Tool for ReadFile {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		let (targets, requested) = collect_read_targets(&args)?;
-
-		let mut outputs = Vec::with_capacity(targets.len());
-		for target in &targets {
-			let resolved = resolve_workspace_path(target)?;
-			if resolved.is_dir() {
-				return Err(ToolExecutionError::other(format!(
-					"'{}' is a directory; use read_directory instead",
-					display_relative(&resolved)
-				)));
-			}
-			let raw = read_bounded_utf8(&resolved, MAX_TOOL_FILE_BYTES)
-				.map_err(|e| ToolExecutionError::other(format!("{target}: {e}")))?;
-			let is_md = is_markdown_path(&resolved);
-			outputs.push(format_read_file_response(
-				&display_relative(&resolved),
-				&raw,
-				is_md,
-				&args,
-			)?);
-		}
-		Ok(format!(
-			"{}{}",
-			outputs.join("\n\n"),
-			read_files_truncation_hint(requested)
-		))
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(ReadFile, |self, args| {
+	let (targets, requested) = collect_read_targets(&args)?;
+
+	let mut outputs = Vec::with_capacity(targets.len());
+	for target in &targets {
+		let resolved = resolve_workspace_path(target)?;
+		if resolved.is_dir() {
+			return Err(ToolExecutionError::other(format!(
+				"'{}' is a directory; use read_directory instead",
+				display_relative(&resolved)
+			)));
+		}
+		let raw = read_bounded_utf8(&resolved, MAX_TOOL_FILE_BYTES)
+			.map_err(|e| ToolExecutionError::other(format!("{target}: {e}")))?;
+		let is_md = is_markdown_path(&resolved);
+		outputs.push(format_read_file_response(
+			&display_relative(&resolved),
+			&raw,
+			is_md,
+			&args,
+		)?);
+	}
+	Ok(format!(
+		"{}{}",
+		outputs.join("\n\n"),
+		read_files_truncation_hint(requested)
+	))
+});
 
 /// Build the deduplicated, first-seen-ordered target list and cap it at [`MAX_READ_FILES`].
 /// Returns the kept targets plus the originally requested count (for the truncation hint).

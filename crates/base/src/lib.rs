@@ -7,6 +7,13 @@
 pub type AnyError = Box<dyn std::error::Error + Send + Sync>;
 /// Crate-wide result type.
 pub type Result<T> = std::result::Result<T, AnyError>;
+/// A future behind a trait object, for an async body that other crates await.
+///
+/// The compiler compiles an async body again in every crate that awaits it. A crate that hands
+/// the body out through this type, from a function that is not itself `async`, keeps the only
+/// copy of it: its callers hold a trait object and compile nothing.
+pub type BoxedFuture<'a, T> =
+	std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 
 /// Make `ring` the process-wide rustls cryptography provider. The crate builds its TLS on
 /// `ring` (see `Cargo.toml`), and every HTTP client, rig's included, needs the provider

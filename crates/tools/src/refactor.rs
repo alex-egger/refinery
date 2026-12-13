@@ -112,9 +112,12 @@ impl rig::tool::Tool for RefactorRename {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		refactor_rename_exec(args).await
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(RefactorRename, |self, args| refactor_rename_exec(args)
+	.await);
 
 pub(super) async fn refactor_rename_exec(
 	args: RefactorRenameArgs,

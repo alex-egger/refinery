@@ -118,9 +118,11 @@ impl rig::tool::Tool for PatchLines {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		patch_lines_exec(args).await
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(PatchLines, |self, args| patch_lines_exec(args).await);
 
 /// Identity wording for a rolled-back pre-flight edit: only the restored rev is live.
 pub(super) fn preflight_rollback_identity(old_rev: &str, new_rev: &str) -> String {

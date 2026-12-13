@@ -69,9 +69,11 @@ impl rig::tool::Tool for CheckpointWorkspace {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		checkpoint_exec(args)
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(CheckpointWorkspace, |self, args| checkpoint_exec(args));
 
 pub(super) fn checkpoint_exec(args: CheckpointArgs) -> Result<String, ToolExecutionError> {
 	match args.action.as_str() {

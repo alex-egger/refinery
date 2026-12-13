@@ -75,9 +75,11 @@ impl rig::tool::Tool for AstQuery {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		ast_query_exec(args)
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(AstQuery, |self, args| ast_query_exec(args));
 
 pub(super) fn ast_query_exec(args: AstQueryArgs) -> Result<String, ToolExecutionError> {
 	let (source_text, label) = if let Some(code) = args.code {

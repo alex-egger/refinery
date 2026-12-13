@@ -81,9 +81,11 @@ impl rig::tool::Tool for WorkspaceDiff {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		workspace_diff_exec(args).await
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(WorkspaceDiff, |self, args| workspace_diff_exec(args).await);
 
 fn should_fall_back_to_checkpoint(target: &str, git_output: &str) -> bool {
 	target.is_empty() && git_output.trim().is_empty()

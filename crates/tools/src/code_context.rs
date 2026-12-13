@@ -125,9 +125,11 @@ impl rig::tool::Tool for CodeContext {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		code_context_exec(args)
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(CodeContext, |self, args| code_context_exec(args));
 
 pub(super) fn code_context_exec(args: CodeContextArgs) -> Result<String, ToolExecutionError> {
 	let query = normalize_query(&args)?;

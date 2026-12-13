@@ -245,16 +245,20 @@ impl rig::tool::Tool for DelegateTask {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		let is_control_action = matches!(
-			args.action.as_deref(),
-			Some("cancel" | "steer" | "result" | "status" | "list" | "land")
-		);
-		if !is_control_action {
-			enforce_orchestration_depth()?;
-		}
-		delegate_task_exec(with_lifecycle_read_defaults(args)).await
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(DelegateTask, |self, args| {
+	let is_control_action = matches!(
+		args.action.as_deref(),
+		Some("cancel" | "steer" | "result" | "status" | "list" | "land")
+	);
+	if !is_control_action {
+		enforce_orchestration_depth()?;
+	}
+	delegate_task_exec(with_lifecycle_read_defaults(args)).await
+});
 
 /// The native tool applies the concise default to status/list reads at the tool boundary.
 /// Result reads remain full by default. Explicit `summary_only` values are always preserved.

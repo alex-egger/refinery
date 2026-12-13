@@ -98,9 +98,11 @@ impl rig::tool::Tool for FileOutline {
 		_ctx: &mut rig::tool::ToolContext,
 		args: Self::Args,
 	) -> Result<Self::Output, Self::Error> {
-		file_outline_exec(args)
+		self.call_chain(args).await
 	}
 }
+
+refinery_base::tool_chain!(FileOutline, |self, args| file_outline_exec(args));
 
 #[cfg(test)]
 pub(super) fn file_outline(
