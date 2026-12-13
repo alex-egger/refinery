@@ -1,5 +1,6 @@
 //! `/game`: the verbs over the game this tab is playing — hand its tables to the white cell,
-//! end it where it stands, see the moves so far, and export the log once it has ended.
+//! end it where it stands, see the moves so far, and export the log once it has ended, as
+//! Markdown or, to a `.json` file, as the same log structured.
 
 use ratatui::text::Line;
 
@@ -339,7 +340,8 @@ fn usage(tui: &mut InlineTui) -> Result<()> {
 				"`/game log` — the moves so far, or the log's file once it has ended",
 			)),
 			Line::from(muted(
-				"`/game export <file>` — the rendered log, written to a workspace path",
+				"`/game export <file>` — the rendered log, written to a workspace path; a \
+			 `.json` file gets the JSON",
 			)),
 		],
 	)

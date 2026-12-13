@@ -158,6 +158,23 @@ async fn a_whole_game_on_the_store_runs_the_after_action_makes_watches_and_write
 		.expect("there");
 	assert_eq!(row.stop_reason, "played out");
 	assert!(row.analysis.contains("Decision points"), "{}", row.analysis);
+	// The same log as JSON, rendered from the store, carries the game, its sides and its moves.
+	let json = crate::wargame::log::render_game_json(&store, &row)
+		.await
+		.expect("the JSON log");
+	let value: serde_json::Value = serde_json::from_str(&json).expect("JSON that parses");
+	assert_eq!(value["format"], "refinery.wargame.log");
+	assert_eq!(value["game"]["id"], game_id);
+	assert_eq!(value["game"]["status"], "finished");
+	assert_eq!(
+		value["sides"].as_array().map(Vec::len),
+		Some(scenario().sides.len())
+	);
+	assert_eq!(
+		value["moves"].as_array().map(Vec::len),
+		Some(store.game_moves(game_id).await.expect("read").len())
+	);
+	assert_eq!(value["moves"][0]["outcome"], "ok");
 	let for_watch = store.indicators_for_watch(game_id).await.expect("read");
 	assert_eq!(for_watch.len(), 1);
 	let named = store

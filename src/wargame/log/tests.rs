@@ -132,3 +132,61 @@ fn the_analysis_lands_at_the_end_when_it_is_there() {
 	assert!(text.contains("## After action"), "{text}");
 	assert!(text.ends_with("- One.\n"), "{text}");
 }
+
+#[test]
+fn the_json_log_carries_the_game_its_sides_and_every_move() {
+	let value = json_value(
+		&game(),
+		&[side("nordmark", "Nordmark"), side("suthland", "Suthland")],
+		&[
+			play(
+				1,
+				1,
+				"nordmark",
+				"Find the convoy early.",
+				"ok",
+				"stands on the givens",
+			),
+			play(2, 1, "suthland", "Launch the flight early.", "", ""),
+		],
+	);
+	assert_eq!(value["format"], "refinery.wargame.log");
+	assert_eq!(value["version"], 1);
+	assert_eq!(value["game"]["id"], 3);
+	assert_eq!(value["game"]["slug"], "strait");
+	assert_eq!(value["game"]["status"], "finished");
+	assert_eq!(value["game"]["stop_reason"], "played out");
+	assert_eq!(value["game"]["cost_usd"], 0.41);
+	assert_eq!(value["sides"][0]["id"], "nordmark");
+	assert_eq!(value["sides"][1]["name"], "Suthland");
+	assert_eq!(value["moves"][0]["side_id"], "nordmark");
+	assert_eq!(value["moves"][0]["intent"], "Find the convoy early.");
+	assert_eq!(value["moves"][0]["outcome"], "ok");
+	assert_eq!(value["moves"][0]["ruling"], "stands on the givens");
+	// A move that wants a ruling reads as one: its word and its reason are both empty.
+	assert_eq!(value["moves"][1]["outcome"], "");
+	assert_eq!(value["moves"][1]["ruling"], "");
+	// A game's JSON log carries no private note and no ground truth, as its Markdown does not.
+	assert!(value["moves"][0].get("private_note").is_none());
+	assert!(value["game"].get("ground_truth").is_none());
+}
+
+#[test]
+fn a_game_in_play_and_a_cost_that_is_not_a_number_read_plainly() {
+	let mut open = game();
+	open.finished_at = String::new();
+	open.cost_usd = f64::NAN;
+	let value = json_value(&open, &[], &[]);
+	assert_eq!(value["game"]["status"], "in_play");
+	assert!(value["game"]["cost_usd"].is_null());
+	// One figure JSON cannot carry does not cost the export.
+	assert!(serde_json::to_string(&value).is_ok());
+}
+
+#[test]
+fn a_json_path_is_a_json_export_and_any_other_is_markdown() {
+	assert!(is_json_path(Path::new("wargames/strait-2026-12-05-3.json")));
+	assert!(is_json_path(Path::new("GAME.JSON")));
+	assert!(!is_json_path(Path::new("wargames/strait-2026-12-05-3.md")));
+	assert!(!is_json_path(Path::new("strait")));
+}

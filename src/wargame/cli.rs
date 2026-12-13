@@ -1,8 +1,9 @@
 //! `refinery wargame`: the games in the memory file, from a shell.
 //!
 //! It opens the same file a run does, for the workspace it is called from. `list` names the
-//! games, `show` prints one as the Markdown log it is, and `export` writes that log to a file.
-//! Starting a game is the TUI's; a game a shell can see has already been played.
+//! games, `show` prints one as the Markdown log it is or, with `--json`, as the same log
+//! structured, and `export` writes that log to a file — the structured one when the file is
+//! named `.json`. Starting a game is the TUI's; a game a shell can see has already been played.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -17,8 +18,8 @@ use crate::{
 
 const HELP: &str = "refinery wargame: the games that have been played\n  \
 	refinery wargame list                the games in the file, latest first\n  \
-	refinery wargame show <id|slug>      one game's log, as Markdown\n  \
-	refinery wargame export <id|slug> <file>   the same log, written to a file\n\n\
+	refinery wargame show <id|slug> [--json]   one game's log, as Markdown or as JSON\n  \
+	refinery wargame export <id|slug> <file>   the same log, written to a file; a `.json` file gets the JSON\n\n\
 	The file is the one a run keeps for this workspace, the current directory.";
 
 /// The most `list` shows.
@@ -37,7 +38,7 @@ pub fn run(args: &[String]) -> ExitCode {
 	// The arguments are checked before the file is opened, so a mistyped command costs nothing.
 	match action {
 		"list" => {}
-		"show" if args.len() == 2 => {}
+		"show" if args.len() == 2 || (args.len() == 3 && args[2] == "--json") => {}
 		"export" if args.len() == 3 => {}
 		_ => {
 			eprintln!("{HELP}");
@@ -96,7 +97,14 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 			let Some(game) = find_game(&store, &args[1]).await? else {
 				return Ok(ExitCode::FAILURE);
 			};
-			crate::out::print(&log::render_game(&store, &game).await);
+			if wants_json(args) {
+				let text = log::render_game_json(&store, &game)
+					.await
+					.map_err(|error| format!("cannot render game #{}: {error}", game.id))?;
+				crate::out::print(&format!("{text}\n"));
+			} else {
+				crate::out::print(&log::render_game(&store, &game).await);
+			}
 		}
 		"export" => {
 			let Some(game) = find_game(&store, &args[1]).await? else {
@@ -105,14 +113,24 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 			log::export_game_file(&store, &game, Path::new(&args[2]))
 				.await
 				.map_err(|error| format!("cannot write '{}': {error}", args[2]))?;
+			let kind = if log::is_json_path(Path::new(&args[2])) {
+				"JSON"
+			} else {
+				"Markdown"
+			};
 			crate::out::print(&format!(
-				"wrote {} (game #{}, {})\n",
+				"wrote {} as {kind} (game #{}, {})\n",
 				args[2], game.id, game.title
 			));
 		}
 		_ => unreachable!("the arguments were checked before the file was opened"),
 	}
 	Ok(ExitCode::SUCCESS)
+}
+
+/// Whether `show` was asked for the JSON log, as `show <id|slug> --json`.
+fn wants_json(args: &[String]) -> bool {
+	args.get(2).is_some_and(|flag| flag == "--json")
 }
 
 /// The game a name or a number names: a number is a game's number, a word its slug's latest.

@@ -213,6 +213,9 @@ pub struct WargameArgs {
 	/// One game's log, as Markdown.
 	#[arg(long, value_name = "ID|SLUG", group = "wargame-action")]
 	pub show: Option<String>,
+	/// With `--show`, print the game's log as JSON instead of Markdown.
+	#[arg(long, requires = "show", conflicts_with_all = ["list", "export", "scenario"])]
+	pub json: bool,
 	/// Write one game's log to a file.
 	#[arg(long, num_args = 2, value_names = ["ID|SLUG", "FILE"], group = "wargame-action")]
 	pub export: Option<Vec<String>>,
@@ -475,7 +478,11 @@ impl WargameArgs {
 			return Some(vec!["list".to_string()]);
 		}
 		if let Some(game) = &self.show {
-			return Some(vec!["show".to_string(), game.clone()]);
+			let mut args = vec!["show".to_string(), game.clone()];
+			if self.json {
+				args.push("--json".to_string());
+			}
+			return Some(args);
 		}
 		self.export.as_ref().map(|export| {
 			let mut args = vec!["export".to_string()];
@@ -911,6 +918,32 @@ mod tests {
 				.as_wargame()
 				.listing(),
 			None
+		);
+	}
+
+	#[test]
+	fn a_game_is_shown_as_json_when_it_is_asked_for() {
+		assert_eq!(
+			parse(&["refinery", "wargame", "--show", "strait", "--json"])
+				.as_wargame()
+				.listing(),
+			Some(vec![
+				"show".to_string(),
+				"strait".to_string(),
+				"--json".to_string()
+			])
+		);
+		// JSON is a way of showing a game: it means nothing without one, and nothing beside
+		// another way of reading the file or playing a game either.
+		assert!(Cli::try_parse_from(["refinery", "wargame", "--json"]).is_err());
+		assert!(Cli::try_parse_from(["refinery", "wargame", "--list", "--json"]).is_err());
+		assert!(
+			Cli::try_parse_from(["refinery", "wargame", "--export", "3", "f.md", "--json"])
+				.is_err()
+		);
+		assert!(
+			Cli::try_parse_from(["refinery", "wargame", "--scenario", "strait", "--json"])
+				.is_err()
 		);
 	}
 
