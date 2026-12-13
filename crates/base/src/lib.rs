@@ -41,11 +41,13 @@ pub use model_spec::{
 };
 pub mod mcp;
 pub use mcp::spec;
+pub mod out;
 pub mod paths;
 mod roles;
 pub use roles::{
 	MAX_SWARM_DEPTH_CEILING, OrchestratorMode, ShellGrant, SwarmConfig, SwarmRole,
-	SwarmRunConfig, role_launch, specialists,
+	SwarmRunConfig, local_orchestration_enabled, role_launch, specialist_role_for_skill,
+	specialists, swarm_config_snapshot, update_swarm_config,
 };
 pub mod session;
 pub mod shipped;
@@ -56,6 +58,7 @@ mod tool_impl;
 mod usage;
 pub use usage::TurnUsageSummary;
 pub mod verbosity;
+pub mod witness;
 pub mod workspace;
 pub use workspace::WORKSPACE_ROOT;
 pub mod zip;

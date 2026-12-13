@@ -5,9 +5,9 @@
 //! block comments, and string/raw-string/char literals), with optional inline `cargo check`.
 //!
 //! Submodules:
-//! - [`options`]: the arguments, checked and defaulted.
-//! - [`scope`]: which roots to search, and the files under them.
-//! - [`plan`]: what each file would become, and writing it out.
+//! - `options`: the arguments, checked and defaulted.
+//! - `scope`: which roots to search, and the files under them.
+//! - `plan`: what each file would become, and writing it out.
 
 use core::result::Result;
 use refinery_base::paths::CanonicalizeExt;

@@ -1,8 +1,8 @@
 use sqlx::SqlitePool;
 
 use super::*;
-use crate::memory::{Kind, NewSource, Origin, Scope, Unit, date_of, now};
-use crate::model::TurnUsageSummary;
+use refinery_base::TurnUsageSummary;
+use refinery_memory::{Kind, NewSource, Origin, Scope, Unit, date_of, now};
 
 fn app(pool: SqlitePool) -> Store {
 	Store::on(pool, "/work/app")

@@ -19,7 +19,8 @@ use std::{io::Write, process::ExitCode};
 
 use clap::{ArgGroup, Args, CommandFactory, Parser, Subcommand};
 
-use crate::{AgentLoop, wargame::scenario::MAX_TURNS};
+use crate::AgentLoop;
+use refinery_wargame::scenario::MAX_TURNS;
 
 /// The command line: what `refinery` is asked to do when it starts.
 #[derive(Debug, Parser)]
@@ -530,6 +531,8 @@ impl DesignArgs {
 
 /// Parse the command line and run what it asks for.
 pub fn run() -> ExitCode {
+	// A subagent's server is mounted by name, and the registry is what knows the tools.
+	refinery_catalog::arm_mounting();
 	match Cli::parse().command {
 		None => open_tui(Vec::new()),
 		Some(command) => command.run(),
@@ -570,10 +573,16 @@ impl Command {
 			Self::BuildChain(args) => open_or_print(args.common.dry_run, args.pre_run()),
 			Self::Headless(args) => crate::headless::run_swarm_cli(&args.args),
 			Self::Memory(args) => crate::run_memory_cli(&args.args),
-			Self::Proofpatch(args) => crate::proofpatch::run_proofpatch_cli(&args.args),
-			Self::Bench(args) => ExitCode::from(crate::bench::run_bench_cli(&args.args) as u8),
-			Self::Lab(args) => ExitCode::from(AgentLoop::run_lab_cli(&args.args) as u8),
-			Self::LabAgent => ExitCode::from(AgentLoop::run_lab_agent_cli() as u8),
+			Self::Proofpatch(args) => refinery_lab::proofpatch::run_proofpatch_cli(&args.args),
+			Self::Bench(args) => {
+				ExitCode::from(refinery_lab::bench::run_bench_cli(&args.args) as u8)
+			}
+			Self::Lab(args) => {
+				ExitCode::from(refinery_lab::loop_lab::run_lab_cli(&args.args) as u8)
+			}
+			Self::LabAgent => {
+				ExitCode::from(refinery_lab::loop_lab::run_lab_agent_cli() as u8)
+			}
 			Self::Doctor(args) => crate::doctor::run_doctor(&args),
 			Self::Setup(args) => crate::setup::run_setup(&args),
 			Self::Completions(args) => {
@@ -624,7 +633,7 @@ fn open_or_print(dry_run: bool, commands: Vec<String>) -> ExitCode {
 		text.push_str(command);
 		text.push('\n');
 	}
-	crate::out::print(&text);
+	refinery_base::out::print(&text);
 	ExitCode::SUCCESS
 }
 

@@ -279,7 +279,7 @@ macro_rules! pack_kind_enum {
 		/// The mutually exclusive sandboxes used by child subagents: three by tier, and one for each
 		/// specialist.
 		#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-		pub(crate) enum ToolPackKind {
+		pub enum ToolPackKind {
 			$($core)*
 			$( $variant, )*
 		}
@@ -320,6 +320,14 @@ pub use skill_owner_roles;
 
 /// Each specialist's method, and the canonical name of the role that carries it.
 pub const SKILL_OWNERS: &[(&str, &str)] = for_each_specialist!(skill_owner_roles);
+
+/// The canonical role whose built-in method is `skill`, when a specialist carries it.
+pub fn specialist_role_for_skill(skill: &str) -> Option<&'static str> {
+	SKILL_OWNERS
+		.iter()
+		.find(|(carried, _)| *carried == skill)
+		.map(|(_, role)| *role)
+}
 
 /// The role list the two `delegate_task` schemas carry, generated from the list: the site passes the five names before the specialists, `engineer` among them.
 macro_rules! delegate_schema_roles {

@@ -12,9 +12,9 @@ use std::{
 use crate::{
 	cli::SetupArgs,
 	doctor::{self, USER_CONFIG_PLACE},
-	dotenv,
-	models::{self, Model},
 };
+use refinery_base::dotenv;
+use refinery_models::models::{self, Model};
 
 /// Save a key, and say what the next start will do with it.
 pub(crate) fn save(
@@ -78,9 +78,9 @@ pub(crate) fn beside_a_key(
 pub(crate) fn fetch_with_engine(wanted: &[&'static Model]) -> Result<(), String> {
 	let runtime = tokio::runtime::Runtime::new()
 		.map_err(|e| format!("could not start the runtime: {e}"))?;
-	crate::install_tls_provider();
+	refinery_base::install_tls_provider();
 	runtime.block_on(async {
-		crate::local::fetch_engine().await?;
+		refinery_models::local::fetch_engine().await?;
 		fetch_each(wanted).await
 	})
 }

@@ -1,0 +1,28 @@
+[package]
+name = "refinery-wargame"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+futures = "0.3.34"
+rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["full"] }
+toml = "1.2.2"
+# The lines a game's transcript is drawn as, for the terminal to show.
+ratatui = "0.30.2"
+refinery-base = { path = "../base" }
+refinery-budget = { path = "../budget" }
+refinery-memory = { path = "../memory" }
+refinery-models = { path = "../models" }
+refinery-skills = { path = "../skills" }
+refinery-swarm = { path = "../swarm" }
+refinery-tools = { path = "../tools" }
+refinery-tui = { path = "../tui" }
+
+[dev-dependencies]
+refinery-base = { path = "../base", features = ["test-support"] }
+# A test that reads or writes games gets a memory file of its own, with the real schema in it.
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-none", "sqlite-bundled", "macros", "migrate"] }

@@ -829,31 +829,31 @@ class Recorder:
 
 # ── What the demo does ───────────────────────────────────────────────────────
 
-MAP_TABLE = """The crate in four layers, and the one file every call to a model goes out through.
+MAP_TABLE = """The harness in four layers, and the one file every call to a model goes out through.
 
 | Layer | Owns | Entry point |
 | :--- | :--- | :--- |
-| agent | the turn loop, retries, budgets | src/agent.rs |
+| agent | the turn loop, retries, budgets | crates/agent/src/lib.rs |
 | tools | workspace I/O, patches, approvals | crates/tools |
-| swarm | task DAGs in git worktrees, merges | src/swarm.rs |
-| tui | rendering, key routing, the factory | src/tui.rs |
+| swarm | task DAGs in git worktrees, merges | crates/swarm/src/lib.rs |
+| tui | rendering, key routing, the factory | crates/tui/src/lib.rs |
 
-Nothing reaches a model except through src/model.rs."""
+Nothing reaches a model except through crates/models/src/model.rs."""
 
-FAN_TABLE = """The crate in three layers, one reader each.
+FAN_TABLE = """The harness in three layers, one reader each.
 
 | Layer | Entry point | In one line |
 | :--- | :--- | :--- |
-| tui | src/tui.rs | draws the transcript, the deck and the factory |
-| agent | src/agent.rs | runs a turn: stream, tool calls, retries |
-| swarm | src/swarm.rs | DAGs in worktrees, merged through a queue |
+| tui | crates/tui/src/lib.rs | draws the transcript, the deck and the factory |
+| agent | crates/agent/src/lib.rs | runs a turn: stream, tool calls, retries |
+| swarm | crates/swarm/src/lib.rs | DAGs in worktrees, merged through a queue |
 
 Three readers, one table, and nothing written to the tree."""
 
 TASKS = [
-    ("src/tui", "src/tui.rs", "draws the transcript, the deck and the factory, and routes every key"),
-    ("src/agent", "src/agent.rs", "runs a turn: streams the model, runs tool calls, retries and backs off"),
-    ("src/swarm", "src/swarm.rs", "runs task DAGs in git worktrees and lands them through a merge queue"),
+    ("crates/tui", "crates/tui/src/lib.rs", "draws the transcript, the deck and the factory, and routes every key"),
+    ("crates/agent", "crates/agent/src/lib.rs", "runs a turn: streams the model, runs tool calls, retries and backs off"),
+    ("crates/swarm", "crates/swarm/src/lib.rs", "runs task DAGs in git worktrees and lands them through a merge queue"),
 ]
 
 

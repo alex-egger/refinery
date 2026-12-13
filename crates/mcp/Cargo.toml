@@ -1,0 +1,13 @@
+[package]
+name = "refinery-mcp"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+tokio = { version = "1.54.1", features = ["full"] }
+# A client of servers over a child process and over streamable HTTP, and a server of the tools
+# it holds. The features are asked for here, where the connections are made, and nowhere else.
+rmcp = { version = "3.11.0", features = ["client", "server", "transport-child-process", "transport-streamable-http-client-reqwest"] }
+rig = { version = "0.47.0", default-features = false, features = ["rmcp"] }
+refinery-base = { path = "../base" }

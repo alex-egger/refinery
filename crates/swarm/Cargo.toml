@@ -1,0 +1,26 @@
+[package]
+name = "refinery-swarm"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+futures = "0.3.34"
+rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = "1.2.2"
+tokio = { version = "1.54.1", features = ["full"] }
+refinery-base = { path = "../base" }
+refinery-budget = { path = "../budget" }
+refinery-mcp = { path = "../mcp" }
+refinery-models = { path = "../models" }
+refinery-skills = { path = "../skills" }
+refinery-toolpack = { path = "../toolpack" }
+refinery-tools = { path = "../tools" }
+
+[dev-dependencies]
+refinery-base = { path = "../base", features = ["test-support"] }
+refinery-toolpack = { path = "../toolpack", features = ["test-support"] }
+refinery-skills = { path = "../skills", features = ["test-support"] }
+refinery-tools = { path = "../tools", features = ["test-support"] }

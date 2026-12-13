@@ -1,0 +1,16 @@
+[package]
+name = "refinery-redteam"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+futures = "0.3.34"
+refinery-base = { path = "../base" }
+refinery-budget = { path = "../budget" }
+refinery-skills = { path = "../skills" }
+refinery-swarm = { path = "../swarm" }
+refinery-tools = { path = "../tools" }
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["full"] }

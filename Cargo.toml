@@ -4,26 +4,49 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
-# Standalone package: never attach to a workspace found higher up the tree.
+# Standalone package: never attach to a workspace found higher up the tree. The members are the
+# harness's crates, lowest first as far as the dependencies make one line of them; what each is
+# for is in docs/ARCHITECTURE.md. This package is the application alone: the command line, and
+# what it starts.
 [workspace]
-members = ["crates/base", "crates/memory", "crates/tools"]
+members = [
+	"crates/base",
+	"crates/memory",
+	"crates/tools",
+	"crates/compaction",
+	"crates/mcp",
+	"crates/models",
+	"crates/image",
+	"crates/tui",
+	"crates/toolpack",
+	"crates/budget",
+	"crates/skills",
+	"crates/swarm",
+	"crates/decide",
+	"crates/redteam",
+	"crates/wargame",
+	"crates/catalog",
+	"crates/agent",
+	"crates/lab",
+]
 
 # Versions inlined verbatim from the former parent workspace's
 # [workspace.dependencies], so the committed Cargo.lock resolves identically.
 [dependencies]
 refinery-base = { path = "crates/base" }
+refinery-mcp = { path = "crates/mcp" }
 refinery-memory = { path = "crates/memory" }
+refinery-models = { path = "crates/models" }
 refinery-tools = { path = "crates/tools" }
+refinery-tui = { path = "crates/tui" }
+refinery-swarm = { path = "crates/swarm" }
+refinery-wargame = { path = "crates/wargame" }
+refinery-catalog = { path = "crates/catalog" }
+refinery-agent = { path = "crates/agent" }
+refinery-lab = { path = "crates/lab" }
 tokio = { version = "1.54.1", features = ["full"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-toml = "1.2.2"
-rmcp = { version = "3.11.0", features = ["client", "server", "transport-child-process", "transport-streamable-http-client-reqwest"] }
-# Without rig's default `rustls` feature, which would build TLS on aws-lc.
-# The defaults would add rig's `rustls` feature (TLS on aws-lc) and its CLI.
-rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
-
-regex = "1.13.2"
 
 # The command line: which state the TUI opens in, every flag on it, and the help and shell
 # completions that describe them. `derive` builds the parser from the types in `src/cli.rs`;
@@ -31,34 +54,16 @@ regex = "1.13.2"
 clap = { version = "4.6.10", features = ["derive", "wrap_help"] }
 clap_complete = "4.6.12"
 
-futures = "0.3.34"
-
-ratatui = "0.30.2"
-# `scrolling-regions` on the two crates that implement it, so rows that leave the window scroll
-# the terminal above it in place. Without it, every spill clears the window and it stays blank
-# until the next draw. The facade's feature of that name would also pull in termion.
-ratatui-core = { version = "0.1.2", features = ["scrolling-regions"] }
-ratatui-crossterm = { version = "0.1.2", features = ["scrolling-regions"] }
 crossterm = "0.29.0"
-tui-markdown = "0.3.13"
-# HTTP for the web tools, shared with rig and rmcp. TLS is rustls on `ring`, chosen here so
-# the build needs nothing beyond a C compiler (for `ring`): no cmake, NASM, or libclang.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "charset", "http2", "json", "multipart", "stream", "system-proxy", "gzip", "brotli", "deflate"] }
-# SHA-256 for the checksum of the local engine download. Already built for TLS on `ring`.
-ring = "0.17"
-# The body and header types of the HTTP middleware that shapes requests for the local model.
-bytes = "1"
-http = "1"
-url = "2"
-# Notes the model keeps, and a ledger of what a run cost, in one SQLite file. The database is
-# bundled, so it needs the C compiler `ring` already needs, and the macros check every query
-# against the real schema at compile time. No TLS is built: nothing here leaves the machine.
+
+# The memory file the `refinery memory` command reads and keeps: one SQLite file, bundled, so it
+# needs the C compiler `ring` already needs. No TLS is built: nothing here leaves the machine.
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-none", "sqlite-bundled", "macros", "migrate"] }
 
+# What the integration tests under `tests/` read: the web guard's request types and URLs.
 [dev-dependencies]
-refinery-base = { path = "crates/base", features = ["test-support"] }
-refinery-memory = { path = "crates/memory", features = ["test-support"] }
-refinery-tools = { path = "crates/tools", features = ["test-support"] }
+http = "1"
+url = "2"
 
 # What people download. Debug symbols are 13 MiB of the binary and nothing reads them at run
 # time, so they are left out; `just release` and the release workflow both build this profile.
@@ -69,4 +74,3 @@ strip = true
 # time; the measured figures are in docs/BENCHMARKS.md.
 lto = true
 codegen-units = 1
-

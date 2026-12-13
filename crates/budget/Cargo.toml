@@ -1,0 +1,16 @@
+[package]
+name = "refinery-budget"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+tokio = { version = "1.54.1", features = ["full"] }
+rig = { version = "0.47.0", default-features = false }
+refinery-base = { path = "../base" }
+refinery-compaction = { path = "../compaction" }
+refinery-mcp = { path = "../mcp" }
+refinery-toolpack = { path = "../toolpack" }
+
+[dev-dependencies]
+refinery-tools = { path = "../tools", features = ["test-support"] }

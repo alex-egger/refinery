@@ -1,0 +1,24 @@
+[package]
+name = "refinery-tui"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+tokio = { version = "1.54.1", features = ["full"] }
+serde_json = "1.0.154"
+rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
+ratatui = "0.30.2"
+# `scrolling-regions` on the two crates that implement it, so rows that leave the window scroll
+# the terminal above it in place. Without it, every spill clears the window and it stays blank
+# until the next draw. The facade's feature of that name would also pull in termion.
+ratatui-core = { version = "0.1.2", features = ["scrolling-regions"] }
+ratatui-crossterm = { version = "0.1.2", features = ["scrolling-regions"] }
+crossterm = "0.29.0"
+tui-markdown = "0.3.13"
+refinery-base = { path = "../base" }
+refinery-tools = { path = "../tools" }
+refinery-compaction = { path = "../compaction" }
+refinery-mcp = { path = "../mcp" }
+refinery-models = { path = "../models" }
+refinery-image = { path = "../image" }

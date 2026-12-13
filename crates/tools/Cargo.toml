@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT"
 
 [features]
-test-support = []
+test-support = ["refinery-base/test-support"]
 
 [dependencies]
 tokio = { version = "1.54.1", features = ["full"] }

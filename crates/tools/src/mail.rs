@@ -6,8 +6,8 @@
 //! mail is genuine or forged.
 //!
 //! Submodules:
-//! - [`report`]: the sections of the report: the addresses, the authentication, the hops.
-//! - [`notes`]: what stands out from the headers alone.
+//! - `report`: the sections of the report: the addresses, the authentication, the hops.
+//! - `notes`: what stands out from the headers alone.
 
 use refinery_base::tool_impl;
 use std::sync::LazyLock;

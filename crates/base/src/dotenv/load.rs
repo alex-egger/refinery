@@ -298,7 +298,7 @@ pub struct KeyProbe {
 }
 
 /// Look in every place a key is read from, without assembling a configuration. What this says
-/// is what [`load`] would do with the same files.
+/// is what `load` would do with the same files.
 pub fn probe() -> KeyProbe {
 	let cwd = env::current_dir()
 		.ok()

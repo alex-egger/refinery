@@ -13,7 +13,7 @@ whose file access stays inside the workspace, and git-worktree-native swarms who
 your branch only after passing a verified merge queue. An API key is optional. With none, the model
 runs on your hardware and nothing the model sends leaves the machine.
 
-160k lines of Rust across four crates and 1,406 tests. It starts in 5 ms, peaks at 13.2 MiB of
+163k lines of Rust across eighteen crates and 1,452 tests. It starts in 5 ms, peaks at 13.2 MiB of
 memory and ships as a 48.9 MB release binary (46.6 MiB). Every figure here was measured on one
 laptop; the method and a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
@@ -280,16 +280,18 @@ approval gate's blind spot under a subagent.
   worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery.** Finished task branches are merged into a staging worktree, verified with
   `fmt`/`check`/`test`, bisected on failure, journaled, and fast-forwarded only from a clean host.
-- **A workspace of four crates, each depending only on the ones below it, with no `unsafe`.** Every
-  crate root carries `#![forbid(unsafe_code)]`, so the compiler refuses it, not a convention.
-  The base holds what every crate needs: paths, keys, configuration, retries, the model presets,
-  the roles, the class of a tool. The memory crate holds the SQLite file, the notes, the ledger
-  and the sources, and the seven tools the model works them with. The tools crate holds
-  sixty-one of the seventy-six native tools and the approval broker. The application at the root
-  holds the other eight, each beside what it drives (the swarm's own four, the decision tool, the
-  two image tools, the skill tool), and the agent, the terminal, the swarms and the command lines.
-  Edition 2024, on tokio, 160k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,406 tests, and CI runs the gate on Linux,
+- **A workspace of eighteen crates, each depending only on the ones below it, with no `unsafe`.**
+  Every crate root carries `#![forbid(unsafe_code)]`, so the compiler refuses it, not a
+  convention. The base holds what every crate needs: paths, keys, configuration, retries, the
+  model presets, the roles, the class of a tool. The memory crate holds the SQLite file, the
+  notes, the ledger and the sources, and the seven tools the model works them with. The tools
+  crate holds sixty-one of the seventy-six native tools and the approval broker. The other
+  fifteen are each in the crate that drives them: the two image tools, the skill tool, the
+  swarm's own four and the decision tool, in the crates above. Over them stand the tool lists and
+  the registry, the terminal, the agent and the lab, and the application at the root is the
+  command line alone, which starts them; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the
+  map. Edition 2024, on tokio, 163k lines. The only C in the build is
+  `ring` and the copy of SQLite that comes with sqlx. 1,452 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's

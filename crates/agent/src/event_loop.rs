@@ -1,0 +1,509 @@
+//! The event loop: the boot screen, the TUI select loop, and the shutdown path.
+//!
+//! Submodules:
+//! - intro: the cards a session opens with.
+//! - setup: everything the loop builds once, before its first iteration.
+//! - rebuild: what is rebuilt between turns, while no turn borrows the agent.
+//! - term: terminal events, the workbench's keys, and the composer's.
+//! - inbox: what the loop does when each message it waits for arrives.
+//! - tick: everything that happens on the frame clock.
+//! - shutdown: the way out, and what the session cost.
+//! - state: the mutable state the loop carries from one iteration to the next.
+
+use std::time::Duration;
+
+use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use ratatui::text::Line;
+use tokio::{runtime::Runtime, sync::mpsc, time};
+
+use refinery_base::{
+	Result,
+	dotenv::{Env, Provider},
+};
+use refinery_catalog::workspace_display_name;
+use refinery_mcp::McpBootEvent;
+use refinery_models::models::{self, Kind, Model};
+use refinery_tui::cards::err;
+use refinery_tui::{BootState, FRAME, FirstRun, FirstRunAnswer, InlineTui, Offer};
+
+use super::{
+	AgentLoop, build_with_live_prompt,
+	dispatch::{CommandDispatch, dispatch_command},
+	draw::draw_active_session,
+	poll::{handle_turn_poll, poll_session_turns},
+	session,
+	submit::start_queued_turns,
+	turns::SessionTurn,
+	workbench_sync::sync_tab_metadata,
+};
+
+mod inbox;
+mod intro;
+mod rebuild;
+mod setup;
+mod shutdown;
+mod state;
+mod term;
+mod tick;
+
+use self::{term::handle_term_event, tick::on_frame_tick};
+
+/// What is happening with a model being fetched under the splash.
+enum ModelEvent {
+	/// How far the download has got.
+	Far(models::Progress),
+	/// The model is here.
+	Here(&'static str),
+}
+
+/// The models offered on the first run: those not on this machine, in the catalog's order. The
+/// chat models are one choice, of which the first is ticked: it is fetched, and it is the one that
+/// answers. The one that reads pictures starts ticked beside it, and the one that draws waits to
+/// be asked for.
+fn offers_of(here: impl Fn(&'static Model) -> bool) -> Vec<Offer> {
+	let mut first_chat = true;
+	models::MODELS
+		.iter()
+		.filter(|model| !here(model))
+		.map(|model| {
+			let ticked = match model.kind {
+				Kind::Chat => {
+					let ticked = first_chat;
+					first_chat = false;
+					ticked
+				}
+				Kind::Vision => true,
+				Kind::Draw => false,
+			};
+			Offer {
+				id: model.id.to_string(),
+				title: model.title.to_string(),
+				bytes: model.bytes(),
+				blurb: model.blurb.to_string(),
+				exclusive: model.kind == Kind::Chat,
+				ticked,
+			}
+		})
+		.collect()
+}
+
+/// The screen that asks which models to fetch, or for a key instead, shown until it is answered.
+async fn ask_which_models(
+	tui: &mut InlineTui,
+	term_rx: &mut mpsc::UnboundedReceiver<Event>,
+) -> Result<FirstRunAnswer> {
+	let mut ask = FirstRun::new(offers_of(models::installed));
+	loop {
+		tui.draw_first_run(&ask)?;
+		let Some(event) = term_rx.recv().await else {
+			return Ok(FirstRunAnswer::NotNow);
+		};
+		match event {
+			Event::Resize(_, _) => tui.handle_resize(),
+			Event::Paste(pasted) => ask.paste(&pasted),
+			Event::Key(key) if key.kind != KeyEventKind::Release => match ask.key(key) {
+				Some(FirstRunAnswer::Key(key)) => match save_key(&key) {
+					Ok(()) => return Ok(FirstRunAnswer::Key(key)),
+					Err(message) => ask.fail(message),
+				},
+				Some(answer) => return Ok(answer),
+				None => {}
+			},
+			_ => {}
+		}
+	}
+}
+
+/// Save a key typed on the first run, and say so when the start that follows would not use it.
+fn save_key(key: &str) -> std::result::Result<(), String> {
+	let saved = refinery_base::dotenv::save_api_key(key, None, None)?;
+	let env = Env::new().map_err(|error| {
+		format!(
+			"the key is saved in {}, but the configuration did not read back: {error}",
+			saved.path.display()
+		)
+	})?;
+	if env.provider == Provider::Local {
+		return Err(format!(
+			"the key is saved in {}, but {} still asks for the model on this machine, so it \
+			 would not be used",
+			saved.path.display(),
+			env.source
+		));
+	}
+	Ok(())
+}
+
+impl AgentLoop {
+	/// Launch the Tokio runtime, ask on the first run which models to fetch, animate the live
+	/// subsystem boot screen, and run the interactive TUI.
+	pub fn run() -> Result<()> {
+		Self::run_with(Vec::new())
+	}
+
+	/// The same, with slash commands the session pre-runs once the UI is up: what
+	/// `refinery <state>` opens in. They run in the main tab, in order, and whatever they start
+	/// is polled like any other turn.
+	pub fn run_with(init: Vec<String>) -> Result<()> {
+		let rt = Runtime::new()?;
+		rt.block_on(async {
+			// Validate the configuration before entering raw mode so config errors exit cleanly.
+			// It is read again when a key is pasted on the first run, so that start uses it.
+			let mut env = Env::new()?;
+			// A game's default cap and its white cell read what this run booted with.
+			refinery_wargame::tabs::install_env(env.clone());
+			// Which models are on this machine, read once: the tools the model is offered follow it.
+			models::refresh();
+			let mut tui = InlineTui::new()?;
+			let mut term_rx = tui.spawn_event_reader();
+
+			// The session answers through the model on this machine, and no chat model is here or
+			// chosen to be: ask which models to fetch, and keep the answer.
+			let chosen = models::choice();
+			if env.provider == Provider::Local
+				&& !models::chats().any(models::installed)
+				&& !models::chats().any(|model| chosen.wants(model))
+			{
+				match ask_which_models(&mut tui, &mut term_rx).await? {
+					FirstRunAnswer::Fetch(ids) => {
+						for model in models::MODELS
+							.iter()
+							.filter(|model| ids.contains(&model.id.to_string()))
+						{
+							models::want(model, true)?;
+						}
+						// The chat model that was ticked is the one that answers.
+						if let Some(chat) =
+							models::chats().find(|model| ids.iter().any(|id| id == model.id))
+						{
+							models::answer_with(chat)?;
+						}
+					}
+					FirstRunAnswer::Key(_) => {
+						// The key is in the file now, so what this run answers through is read
+						// again: nothing is fetched, and the session is built on the key.
+						env = Env::new()?;
+						refinery_wargame::tabs::install_env(env.clone());
+					}
+					FirstRunAnswer::NotNow => {
+						// The screen is let go first, so this is said to a terminal in its own state.
+						drop(term_rx);
+						drop(tui);
+						println!(
+							"No model was chosen, so there is nothing here to answer with.\n\
+							 Run `refinery setup` to paste an API key or fetch a model, and \
+							 `refinery doctor` to see what this machine is set up for.\n\n{}",
+							refinery_base::dotenv::key_lookup_message()
+						);
+						return Ok(());
+					}
+				}
+			}
+			// A model chosen and not here yet is fetched without asking.
+			let choice = models::choice();
+			let wanted: Vec<&'static Model> = models::MODELS
+				.iter()
+				.filter(|model| choice.wants(model))
+				.collect();
+
+			let workspace_name = workspace_display_name();
+			let mut boot_state = BootState::new(
+				env.model.to_string(),
+				env.provider_line(),
+				workspace_name.clone(),
+				if env.mcp.lazy {
+					&[]
+				} else {
+					env.effective_mcp_servers()
+				},
+			);
+			let (mcp_tx, mut mcp_rx) = mpsc::unbounded_channel();
+			let (model_tx, mut model_rx) = mpsc::unbounded_channel();
+
+			let boot_start = std::time::Instant::now();
+			let mut boot_tick = time::interval(FRAME);
+			boot_tick.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+
+			let init_fut = Self::fetching_then_built(env, wanted, model_tx, mcp_tx);
+			tokio::pin!(init_fut);
+			let mut initialized: Option<Self> = None;
+
+			while !boot_state.is_complete() {
+				tui.draw_boot(&boot_state, boot_start.elapsed())?;
+
+				tokio::select! {
+					res = &mut init_fut, if initialized.is_none() => {
+						initialized = Some(res?);
+						boot_state.mark_agent_ready();
+					}
+					Some(mcp_ev) = mcp_rx.recv() => {
+						boot_state.apply_event(mcp_ev);
+					}
+					Some(model_ev) = model_rx.recv() => {
+						match model_ev {
+							ModelEvent::Far(far) => boot_state.fetching(
+								far.model.id,
+								far.file.at,
+								far.done,
+								far.total,
+							),
+							ModelEvent::Here(id) => boot_state.fetched(id),
+						}
+					}
+					maybe_ev = term_rx.recv() => {
+						let Some(ev) = maybe_ev else {
+							return Ok(());
+						};
+						match ev {
+							Event::Resize(_, _) => tui.handle_resize(),
+							Event::Key(key) if key.kind != KeyEventKind::Release => {
+								if key.code == KeyCode::Char('c')
+									&& key.modifiers.contains(KeyModifiers::CONTROL)
+								{
+									return Ok(());
+								}
+								if initialized.is_some() {
+									break;
+								}
+							}
+							_ => {}
+						}
+					}
+					_ = boot_tick.tick() => {
+						tui.step_tick();
+						boot_state.step();
+					}
+				}
+			}
+
+			let Some(agent_loop) = initialized else {
+				return Ok(());
+			};
+			// The splash holds the screen for its own minimum; the card reports the real wait.
+			let ready_in = boot_state
+				.ready_in()
+				.unwrap_or_else(|| boot_start.elapsed());
+			agent_loop
+				.run_tui(tui, term_rx, &workspace_name, ready_in, init)
+				.await
+		})
+	}
+
+	/// Whether a vision model came to this machine or left it since the agent was built, and, if
+	/// so, the agent built again with the tools that follow: a picture is read only where there is
+	/// a vision model to read it, and a server that was started for one is stopped.
+	async fn models_moved(&mut self, seeing: &mut bool) -> bool {
+		let now = models::vision_here();
+		if now == *seeing {
+			return false;
+		}
+		if !now {
+			refinery_image::vision::stop().await;
+		}
+		*seeing = now;
+		self.agent = build_with_live_prompt(&self.env, &self.active_model, &self.registry);
+		true
+	}
+
+	/// Each model of `wanted` that is not here fetched, with how far it has got sent to `fetches`,
+	/// and then the loop built.
+	async fn fetching_then_built(
+		env: Env,
+		wanted: Vec<&'static Model>,
+		fetches: mpsc::UnboundedSender<ModelEvent>,
+		mcp_tx: mpsc::UnboundedSender<McpBootEvent>,
+	) -> Result<Self> {
+		for model in wanted {
+			if models::installed(model) {
+				continue;
+			}
+			models::install(model, |progress| {
+				let _ = fetches.send(ModelEvent::Far(progress));
+			})
+			.await?;
+			let _ = fetches.send(ModelEvent::Here(model.id));
+		}
+		Self::from_env(env, Some(mcp_tx)).await
+	}
+
+	async fn run_tui(
+		mut self,
+		mut tui: InlineTui,
+		mut term_rx: mpsc::UnboundedReceiver<Event>,
+		workspace_name: &str,
+		boot_elapsed: Duration,
+		init: Vec<String>,
+	) -> Result<()> {
+		let setup::Setup {
+			swarm_session,
+			mut sessions,
+			mut state,
+			mut frame_timer,
+			mut subagent_events,
+			mut approval_rx,
+			mut swarm_job_rx,
+			mut watch_tick,
+			mut watch_first_tick,
+			watch_tx,
+			mut watch_rx,
+			mut game_rx,
+		} = setup::build(&mut self, &mut tui, workspace_name, boot_elapsed)?;
+		let mut init: std::collections::VecDeque<String> = init.into();
+
+		'session: loop {
+			self.apply_pending_rebuilds(&mut tui, &mut state).await?;
+
+			let mut active_turns: Vec<SessionTurn<'_>> = Vec::new();
+
+			// The state this run opened in. Its commands run once, in the main tab, and what
+			// they start is polled like any other turn. A command that asks for a model or an
+			// MCP change stops the list here: the change is applied first, and the commands
+			// after it run under the new one.
+			while let Some(command) = init.pop_front() {
+				if state.pending_model_switch.is_some() || state.pending_mcp.is_some() {
+					init.push_front(command);
+					break;
+				}
+				if dispatch_command(CommandDispatch {
+					raw: &command,
+					agent: &self.agent,
+					tui: &mut tui,
+					sessions: &mut sessions,
+					turns: &mut active_turns,
+					current_model: &self.active_model,
+					provider: self.env.provider,
+					tool_names: &state.tool_names,
+					mcp_connected: &self.registry.mcp_connected,
+					mcp_stopped: &self.registry.mcp_stopped(),
+					pending_model_switch: &mut state.pending_model_switch,
+					pending_mcp: &mut state.pending_mcp,
+					pending_secret: &mut state.pending_secret,
+				})
+				.await?
+					== session::SessionAction::Quit
+				{
+					break 'session;
+				}
+				state.dirty = true;
+			}
+
+			loop {
+				// A model is global. Stop starting work under the old model and wait for every
+				// tab, not merely the visible one, before rebuilding the agent.
+				if (state.pending_model_switch.is_some()
+					|| state.pending_mcp.is_some()
+					|| refinery_skills::rebuild_requested())
+					&& active_turns.is_empty()
+				{
+					break;
+				}
+
+				start_queued_turns(
+					&self.agent,
+					&mut tui,
+					&mut sessions,
+					&mut active_turns,
+					state.pending_model_switch.is_some() || state.pending_mcp.is_some(),
+				)?;
+				sync_tab_metadata(&mut tui, &sessions, &active_turns);
+
+				// Memory stopped recording during a turn. It says so once, when it happens.
+				if let Some(reason) = refinery_memory::take_notice() {
+					tui.commit_system_note("memory", vec![Line::from(err(reason))])?;
+					state.dirty = true;
+				}
+
+				if state.dirty {
+					// A key being typed has the whole viewport: the session is behind it, and
+					// nothing typed may be drawn into the transcript.
+					if let Some(prompt) = &state.pending_secret {
+						tui.draw_secret(prompt)?;
+					} else {
+						draw_active_session(
+							&mut tui,
+							&sessions,
+							&active_turns,
+							workspace_name,
+							self.active_model.as_str(),
+							state.tool_names.len(),
+						)?;
+					}
+					state.dirty = false;
+				}
+
+				tokio::select! {
+					biased;
+					maybe_sub = subagent_events.recv(), if state.subagent_stream_open => {
+						inbox::subagent(maybe_sub, &mut tui, &mut sessions, &mut state)?;
+					}
+
+					maybe_approval = approval_rx.recv(), if state.approvals_open => {
+						inbox::approval(maybe_approval, &mut tui, &mut state);
+					}
+
+					Some(job) = swarm_job_rx.recv() => {
+						inbox::swarm_job(job, swarm_session, &mut tui, &mut sessions, &mut state)?;
+					}
+
+					_ = async {
+						match watch_tick.as_mut() {
+							Some(tick) => tick.tick().await,
+							// Guarded by `if watch_tick.is_some()`, so this never resolves.
+							None => std::future::pending().await,
+						}
+					}, if watch_tick.is_some() => {
+						inbox::watch_tick(&mut watch_first_tick, &watch_tx);
+					}
+
+					Some(card) = watch_rx.recv() => {
+						inbox::watch_card(card, &mut tui)?;
+						state.dirty = true;
+					}
+
+					Some(notice) = game_rx.recv() => {
+						inbox::game_notice(&mut tui, notice)?;
+						state.dirty = true;
+					}
+
+					maybe_ev = term_rx.recv() => {
+						let Some(ev) = maybe_ev else {
+							break 'session;
+						};
+						if handle_term_event(
+							&self,
+							ev,
+							&mut tui,
+							&mut sessions,
+							&mut active_turns,
+							&mut state,
+						)
+						.await?
+						{
+							break 'session;
+						}
+					}
+
+					(turn_index, _, turn_ev) = poll_session_turns(&mut active_turns), if !active_turns.is_empty() => {
+						handle_turn_poll(
+							turn_index,
+							turn_ev,
+							&mut tui,
+							&mut sessions,
+							&mut active_turns,
+							&mut state.dirty,
+							&mut state.stream_dirty,
+						)?;
+					}
+
+					_ = frame_timer.tick() => {
+						on_frame_tick(&mut tui, &mut sessions, &mut active_turns, &mut state)?;
+					}
+				}
+			}
+		}
+
+		self.finish_session(&mut tui, &sessions).await
+	}
+}
+#[cfg(test)]
+mod tests;

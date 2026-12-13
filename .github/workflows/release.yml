@@ -42,7 +42,7 @@ jobs:
           version=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ "$(grep -h '^version = ' Cargo.toml crates/*/Cargo.toml | sort -u | wc -l | tr -d ' ')" != 1 ]; then
-            echo "::error::the four crates do not carry the same version"
+            echo "::error::the crates do not carry the same version"
             grep -H '^version = ' Cargo.toml crates/*/Cargo.toml
             exit 1
           fi

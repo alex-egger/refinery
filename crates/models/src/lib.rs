@@ -1,0 +1,14 @@
+#![forbid(unsafe_code)]
+
+//! The chat models: the clients of the hosted ones, the servers on this machine, and the files
+//! a model on this machine arrives by.
+//!
+//! - [`local`]: the servers, served by mistral.rs and started the first time one is needed.
+//! - [`models`]: which models this machine can run, pinned file by file, and which are here.
+//! - [`model`]: a client for a model, and an agent under construction on it.
+//! - [`fetch`]: a file as its release publishes it, downloaded, resumed and checked.
+
+pub mod fetch;
+pub mod local;
+pub mod model;
+pub mod models;

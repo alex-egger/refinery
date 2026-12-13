@@ -9,13 +9,11 @@ use std::{process::ExitCode, time::Duration};
 
 use serde_json::json;
 
-use crate::{
-	AgentLoop,
-	catalog::ToolRegistry,
-	dotenv::Env,
-	swarm::runtime::{DEFAULT_RUN_TIMEOUT_SECS, RunOptions, RunReport, run_convoy},
-	tools::unattended::{ShellGrant, UnattendedPolicy, install_unattended_policy},
-};
+use crate::AgentLoop;
+use refinery_base::dotenv::Env;
+use refinery_catalog::ToolRegistry;
+use refinery_swarm::runtime::{DEFAULT_RUN_TIMEOUT_SECS, RunOptions, RunReport, run_convoy};
+use refinery_tools::unattended::{ShellGrant, UnattendedPolicy, install_unattended_policy};
 
 /// What one `--run` invocation was asked for.
 #[derive(Debug, Clone, Default)]
@@ -56,9 +54,10 @@ async fn run(args: SwarmRunArgs) -> Result<RunReport, String> {
 	let env = Env::new().map_err(|error| format!("env error: {error}"))?;
 	// An unattended run fetches nothing. Where it answers through the model on this machine,
 	// that model and the engine that serves it must be here already.
-	if env.provider == crate::dotenv::Provider::Local {
-		let engine_here = crate::local::engine_path().is_some_and(|path| path.is_file());
-		if !engine_here && !crate::local::engine_buildable() {
+	if env.provider == refinery_base::dotenv::Provider::Local {
+		let engine_here =
+			refinery_models::local::engine_path().is_some_and(|path| path.is_file());
+		if !engine_here && !refinery_models::local::engine_buildable() {
 			return Err(
 				"this run answers through the model on this machine, and mistral.rs has no build \
 				 for this platform, so nothing here can serve a model: an API key is the only way \
@@ -66,8 +65,8 @@ async fn run(args: SwarmRunArgs) -> Result<RunReport, String> {
 					.to_string(),
 			);
 		}
-		let chat = crate::models::answering();
-		let model_here = crate::models::installed(chat);
+		let chat = refinery_models::models::answering();
+		let model_here = refinery_models::models::installed(chat);
 		if !model_here || !engine_here {
 			let what = if !model_here && !engine_here {
 				format!("{} and the engine that serves it are not here", chat.title)
@@ -94,10 +93,10 @@ async fn run(args: SwarmRunArgs) -> Result<RunReport, String> {
 	} else {
 		let root_mcp = &env.swarm.root_mcp_exposure;
 		if !root_mcp.is_empty() {
-			crate::mcp::validate_root_mcp_selectors(root_mcp)
+			refinery_mcp::validate_root_mcp_selectors(root_mcp)
 				.map_err(|error| error.to_string())?;
 		}
-		crate::mcp::set_root_mcp_exposure(root_mcp.clone());
+		refinery_mcp::set_root_mcp_exposure(root_mcp.clone());
 		Some(
 			ToolRegistry::new_with_progress(env.effective_mcp_servers(), None)
 				.await
@@ -119,6 +118,7 @@ async fn run(args: SwarmRunArgs) -> Result<RunReport, String> {
 /// a failure, an escalation, a branch waiting on an operator, a task that never ran, a run that
 /// ran out of time — says so in the report and exits non-zero.
 pub fn run_swarm_run_cli(args: SwarmRunArgs) -> ExitCode {
+	refinery_catalog::arm_mounting();
 	let runtime = match runtime() {
 		Ok(runtime) => runtime,
 		Err(error) => {
@@ -129,7 +129,7 @@ pub fn run_swarm_run_cli(args: SwarmRunArgs) -> ExitCode {
 	match runtime.block_on(run(args)) {
 		Ok(report) => {
 			let completed = report.status == "completed";
-			crate::out::print(&format!(
+			refinery_base::out::print(&format!(
 				"{}\n",
 				serde_json::to_string_pretty(&report).unwrap_or_default()
 			));
@@ -141,7 +141,7 @@ pub fn run_swarm_run_cli(args: SwarmRunArgs) -> ExitCode {
 		}
 		Err(error) => {
 			eprintln!("error: {error}");
-			crate::out::print(&format!(
+			refinery_base::out::print(&format!(
 				"{}\n",
 				serde_json::to_string_pretty(&json!({ "error": error })).unwrap_or_default()
 			));

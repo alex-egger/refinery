@@ -8,11 +8,9 @@
 
 use std::{io::Write, process::ExitCode};
 
-use crate::{
-	cli::DoctorArgs,
-	dotenv::{Env, KeyPlace, Provider},
-	models::{self, Model},
-};
+use crate::cli::DoctorArgs;
+use refinery_base::dotenv::{Env, KeyPlace, Provider};
+use refinery_models::models::{self, Model};
 
 /// Which of the places a key is read from is the user's own configuration file. The probe's
 /// order is fixed, and this is the fourth of the five.
@@ -60,7 +58,7 @@ pub(crate) struct Facts {
 /// Read the machine: the configuration, the places a key is looked for, the models and the
 /// engine.
 pub(crate) fn gather() -> Facts {
-	let probe = crate::dotenv::probe();
+	let probe = refinery_base::dotenv::probe();
 	let (provider, source, model, config_error) = match Env::new() {
 		Ok(env) => (env.provider, env.source, env.model.to_string(), None),
 		Err(error) => (
@@ -70,8 +68,8 @@ pub(crate) fn gather() -> Facts {
 			Some(error.to_string()),
 		),
 	};
-	let config = crate::dotenv::user_config_dir().map(|dir| dir.join("config.toml"));
-	let engine = crate::local::engine_path();
+	let config = refinery_base::dotenv::user_config_dir().map(|dir| dir.join("config.toml"));
+	let engine = refinery_models::local::engine_path();
 	Facts {
 		provider,
 		source,
@@ -87,7 +85,7 @@ pub(crate) fn gather() -> Facts {
 		engine: EngineFact {
 			here: engine.as_ref().is_some_and(|path| path.is_file()),
 			path: engine.map(|path| path.display().to_string()),
-			buildable: crate::local::engine_buildable(),
+			buildable: refinery_models::local::engine_buildable(),
 		},
 	}
 }

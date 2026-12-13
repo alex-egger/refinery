@@ -1,0 +1,38 @@
+[package]
+name = "refinery-agent"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
+tokio = { version = "1.54.1", features = ["full"] }
+serde_json = "1.0.154"
+toml = "1.2.2"
+futures = "0.3.34"
+ratatui = "0.30.2"
+crossterm = "0.29.0"
+# A command over the memory file reports what it could not do, in the file's own words.
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-none", "sqlite-bundled", "macros", "migrate"] }
+refinery-base = { path = "../base" }
+refinery-budget = { path = "../budget" }
+refinery-catalog = { path = "../catalog" }
+refinery-compaction = { path = "../compaction" }
+refinery-decide = { path = "../decide" }
+refinery-image = { path = "../image" }
+refinery-mcp = { path = "../mcp" }
+refinery-memory = { path = "../memory" }
+refinery-models = { path = "../models" }
+refinery-redteam = { path = "../redteam" }
+refinery-skills = { path = "../skills" }
+refinery-swarm = { path = "../swarm" }
+refinery-toolpack = { path = "../toolpack" }
+refinery-tools = { path = "../tools" }
+refinery-tui = { path = "../tui" }
+refinery-wargame = { path = "../wargame" }
+
+[dev-dependencies]
+refinery-base = { path = "../base", features = ["test-support"] }
+refinery-memory = { path = "../memory", features = ["test-support"] }
+refinery-skills = { path = "../skills", features = ["test-support"] }
+refinery-tools = { path = "../tools", features = ["test-support"] }
