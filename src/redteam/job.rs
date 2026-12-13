@@ -1,5 +1,6 @@
-//! The five runs: four stances argued in parallel, then the synthesis that ranks what comes
-//! back — and the seam the tests put a fake in place of, as the wargame does for its sides.
+//! The five runs: four stances argued in parallel on the swarm's worker model, then the
+//! synthesis that ranks what comes back on the lead — and the seam the tests put a fake in
+//! place of, as the wargame does for its sides.
 
 use std::{borrow::Cow, future::Future};
 
@@ -8,7 +9,12 @@ use futures::future::join_all;
 use crate::{
 	budget::SubagentRunLimits,
 	dotenv::Env,
-	swarm::delegate::{Brief, run_briefed},
+	model::ModelSpec,
+	swarm::{
+		SwarmConfig,
+		delegate::{Brief, run_briefed},
+		swarm_config_snapshot,
+	},
 };
 
 use super::{
@@ -20,13 +26,24 @@ use super::{
 	target::Target,
 };
 
-/// A run one leaf is asked for: who it is, what it is handed, and what it may spend.
+/// Which model answers a leaf of the red team. A stance is an atomic leaf — one target, one
+/// argument, read-only — and runs on the swarm's worker model, as a `research` worker does.
+/// The synthesis ranks what the stances argued, and stays on the lead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeafModel {
+	Worker,
+	Lead,
+}
+
+/// A run one leaf is asked for: who it is, what it is handed, what it may spend, and which
+/// model answers it.
 pub(crate) struct LeafRun {
 	pub(crate) label: Cow<'static, str>,
 	pub(crate) instructions: String,
 	pub(crate) prompt: String,
 	pub(crate) tools: Vec<Cow<'static, str>>,
 	pub(crate) limits: SubagentRunLimits,
+	pub(crate) model: LeafModel,
 }
 
 /// What a leaf's run came back with: the critique, or the sentence it failed with, and what
@@ -56,7 +73,7 @@ impl LeafRunner for RealLeaves {
 			prompt: run.prompt,
 			extra_tools: Vec::new(),
 			tools: run.tools,
-			model: None,
+			model: brief_model(run.model, &swarm_config_snapshot()),
 			limits: run.limits,
 		};
 		let report = run_briefed(brief, &self.env).await;
@@ -107,7 +124,7 @@ pub(crate) async fn run_redteam<R: LeafRunner>(
 	let name = target.name().to_string();
 	let briefs: Vec<LeafRun> = STANCES
 		.iter()
-		.map(|stance| stance_run(leaf_brief(stance, target)))
+		.map(|stance| leaf_run(leaf_brief(stance, target), LeafModel::Worker))
 		.collect();
 	let outcomes = join_all(briefs.into_iter().map(|run| runner.run_leaf(run))).await;
 	let mut spent_usd = 0.0;
@@ -139,7 +156,10 @@ pub(crate) async fn run_redteam<R: LeafRunner>(
 	}
 
 	let synthesis = runner
-		.run_leaf(stance_run(synthesis_brief(target, &critiques, &failed)))
+		.run_leaf(leaf_run(
+			synthesis_brief(target, &critiques, &failed),
+			LeafModel::Lead,
+		))
 		.await;
 	let spent_with_synthesis = spent_usd + synthesis.cost_usd;
 	let body = synthesis.body.map_err(|error| {
@@ -156,8 +176,9 @@ pub(crate) async fn run_redteam<R: LeafRunner>(
 	Ok(RedteamOutcome { markdown, output })
 }
 
-/// A brief from the stances into a run, with a specialist's limits.
-fn stance_run(brief: super::stance::LeafBrief) -> LeafRun {
+/// A brief from the stances into a run, with a specialist's limits, on the model that leaf
+/// argues on.
+fn leaf_run(brief: super::stance::LeafBrief, model: LeafModel) -> LeafRun {
 	LeafRun {
 		label: brief.label,
 		instructions: brief.instructions,
@@ -168,5 +189,16 @@ fn stance_run(brief: super::stance::LeafBrief) -> LeafRun {
 			max_tokens: Some(LEAF_MAX_TOKENS),
 			max_cost_usd: Some(LEAF_MAX_COST_USD),
 		},
+		model,
+	}
+}
+
+/// The model a leaf's brief names: the swarm's `worker_model` for a stance, and none for the
+/// synthesis, which is the briefed run's own lead model. Pure, so the choice is checked
+/// without a provider.
+pub(super) fn brief_model(model: LeafModel, config: &SwarmConfig) -> Option<ModelSpec> {
+	match model {
+		LeafModel::Worker => Some(config.worker_model.clone()),
+		LeafModel::Lead => None,
 	}
 }

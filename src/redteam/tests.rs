@@ -1,15 +1,18 @@
 //! The briefs and the five runs, on a fake runner: no test here ever reaches a model.
 
 use std::sync::{
-	Arc,
+	Arc, Mutex,
 	atomic::{AtomicUsize, Ordering},
 };
 
 use super::{
-	job::{LeafOutcome, LeafRun, LeafRunner, RedteamOutcome, run_redteam},
+	job::{
+		LeafModel, LeafOutcome, LeafRun, LeafRunner, RedteamOutcome, brief_model, run_redteam,
+	},
 	stance::{LEAF_TOOLS, REDTEAM_RULES, STANCES, leaf_brief, synthesis_brief},
 	target::Target,
 };
+use crate::{model::ModelSpec, swarm::SwarmConfig};
 
 fn text_target() -> Target {
 	Target::Text {
@@ -33,17 +36,24 @@ fn err(error: &str, cost: f64) -> LeafOutcome {
 	}
 }
 
-/// The fake in the seam's place: one answer per call, in the order the job asks.
+/// The fake in the seam's place: one answer per call, in the order the job asks, and what each
+/// call was asked to run on.
 #[derive(Clone)]
 struct FakeLeaves(Arc<FakeShared>);
 
 struct FakeShared {
 	answers: Vec<LeafOutcome>,
 	next: AtomicUsize,
+	asked: Mutex<Vec<(String, LeafModel)>>,
 }
 
 impl LeafRunner for FakeLeaves {
-	async fn run_leaf(&self, _run: LeafRun) -> LeafOutcome {
+	async fn run_leaf(&self, run: LeafRun) -> LeafOutcome {
+		self.0
+			.asked
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.push((run.label.to_string(), run.model));
 		let at = self.0.next.fetch_add(1, Ordering::SeqCst);
 		self.0
 			.answers
@@ -60,6 +70,7 @@ fn leaves(answers: Vec<LeafOutcome>) -> FakeLeaves {
 	FakeLeaves(Arc::new(FakeShared {
 		answers,
 		next: AtomicUsize::new(0),
+		asked: Mutex::new(Vec::new()),
 	}))
 }
 
@@ -305,6 +316,60 @@ fn the_synthesis_brief_hands_it_the_target_the_critiques_and_the_gaps() {
 			.prompt
 			.contains("The title and the last line of the report are written for you.")
 	);
+}
+
+#[tokio::test]
+async fn the_stances_argue_on_the_worker_model_and_the_synthesis_ranks_on_the_lead() {
+	let target = text_target();
+	let runner = leaves(vec![
+		ok("### a.", 0.0),
+		ok("### b.", 0.0),
+		ok("### c.", 0.0),
+		ok("### d.", 0.0),
+		ok(SYNTHESIS_BODY, 0.0),
+	]);
+	run_redteam(&target, runner.clone())
+		.await
+		.expect("four critiques rank");
+	let asked = runner
+		.0
+		.asked
+		.lock()
+		.unwrap_or_else(|error| error.into_inner())
+		.clone();
+	assert_eq!(asked.len(), 5, "{asked:?}");
+	// The four stances run at once, so their order is the scheduler's; each is a stance.
+	let mut stances: Vec<&str> = asked[..4].iter().map(|(label, _)| label.as_str()).collect();
+	stances.sort_unstable();
+	assert_eq!(
+		stances,
+		[
+			"redteam-adversary",
+			"redteam-assumptions",
+			"redteam-effects",
+			"redteam-steelman"
+		]
+	);
+	for (label, model) in &asked[..4] {
+		assert_eq!(*model, LeafModel::Worker, "{label}");
+	}
+	// The synthesis is asked for once, after the stances, and it ranks on the lead.
+	assert_eq!(asked[4], ("redteam-synthesis".to_string(), LeafModel::Lead));
+}
+
+#[test]
+fn a_stance_is_answered_by_the_configured_worker_model_and_the_synthesis_by_the_lead() {
+	let config = SwarmConfig {
+		worker_model: ModelSpec::Custom("acme/worker".to_string()),
+		lead_model: ModelSpec::Hy4,
+		..SwarmConfig::default()
+	};
+	assert_eq!(
+		brief_model(LeafModel::Worker, &config),
+		Some(ModelSpec::Custom("acme/worker".to_string()))
+	);
+	// No model named is the briefed run's lead model, whatever the lead is.
+	assert_eq!(brief_model(LeafModel::Lead, &config), None);
 }
 
 #[test]

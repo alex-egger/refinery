@@ -11,7 +11,12 @@ use crate::{
 	decide::tool::Decide,
 	dotenv::Env,
 	memory::Decision,
-	swarm::delegate::{Brief, run_briefed},
+	model::ModelSpec,
+	swarm::{
+		SwarmConfig,
+		delegate::{Brief, run_briefed},
+		swarm_config_snapshot,
+	},
 };
 
 /// The reading tools a leaf argues with: the workspace, the kept sources, the library and
@@ -48,16 +53,23 @@ pub(crate) struct LeafRun {
 	pub(crate) prompt: String,
 }
 
-/// How a leaf is run. The real runner is a briefed run on the lead model; the tests put a
-/// fake in its place, which writes into the store through the same `decide` actions a real
-/// leaf would call.
+/// How a leaf is run. The real runner is a briefed run on the swarm's worker model; the tests
+/// put a fake in its place, which writes into the store through the same `decide` actions a
+/// real leaf would call.
 pub(crate) trait LeafRunner: Send + Sync + 'static {
 	fn run_leaf(&self, run: LeafRun) -> impl Future<Output = Result<String, String>> + Send;
 }
 
 /// The runner a real decision runs on: each leaf is a briefed run under the caller's session
-/// scope, so a tool that asks still asks.
+/// scope, so a tool that asks still asks. Every leaf of a decision is an atomic leaf, so they
+/// run on the swarm's worker model.
 pub(crate) struct RealLeaves;
+
+/// The model every leaf of a decision runs on: the swarm's `worker_model`, as any atomic
+/// leaf. Pure, so the choice is checked without a provider.
+pub(super) fn leaf_model(config: &SwarmConfig) -> Option<ModelSpec> {
+	Some(config.worker_model.clone())
+}
 
 impl LeafRunner for RealLeaves {
 	async fn run_leaf(&self, run: LeafRun) -> Result<String, String> {
@@ -68,7 +80,7 @@ impl LeafRunner for RealLeaves {
 			prompt: run.prompt,
 			extra_tools: vec![RegisteredTool::from_tool(Decide)],
 			tools: LEAF_TOOLS.iter().map(|name| Cow::Borrowed(*name)).collect(),
-			model: None,
+			model: leaf_model(&swarm_config_snapshot()),
 			limits: LEAF_LIMITS,
 		};
 		let report = run_briefed(brief, &env).await;

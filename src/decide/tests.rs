@@ -9,13 +9,28 @@ use std::{
 	sync::Arc,
 };
 
-use super::leaves::LeafRun;
+use super::leaves::{LeafRun, leaf_model};
 use super::{LeafRunner, run_job};
 use crate::{
 	decide::tool::{DecideArgs, decide_in},
 	memory::{Store, TAKEN, install_for_tests, reset_for_tests},
+	model::ModelSpec,
+	swarm::SwarmConfig,
 	tools::workspace::{SwarmTaskContext, with_task_workspace},
 };
+
+#[test]
+fn every_leaf_of_a_decision_is_answered_by_the_configured_worker_model() {
+	let config = SwarmConfig {
+		worker_model: ModelSpec::Custom("acme/worker".to_string()),
+		lead_model: ModelSpec::Hy4,
+		..SwarmConfig::default()
+	};
+	assert_eq!(
+		leaf_model(&config),
+		Some(ModelSpec::Custom("acme/worker".to_string()))
+	);
+}
 
 /// The question the fake leaves work on.
 const QUESTION: &str = "Build the fixture, or buy one?";
