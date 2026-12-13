@@ -1,0 +1,9 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,5 +1,5 @@
+ pub fn add_one(value: i32) -> i32 {
+-    value
++    value + 1
+ }
+ 
+ #[cfg(test)]
