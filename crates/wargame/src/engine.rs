@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
 
+use refinery_base::Error;
 use refinery_base::dotenv::Env;
 use refinery_memory::Store;
 use refinery_tools::session::{SessionScope, spawn_with_session_scope};
@@ -106,7 +107,7 @@ impl GameHandle {
 	/// Hand in rulings, `<n> ok|part|fail - reason`, one a line. The count accepted comes back,
 	/// or the sentence saying which line was wrong. An unruled move is asked for again: the game
 	/// stays at its table until every move there is ruled.
-	pub fn submit_rulings(&self, lines: &str) -> Result<usize, String> {
+	pub fn submit_rulings(&self, lines: &str) -> Result<usize, Error> {
 		let parsed = parse_rulings(lines)?;
 		let count = parsed.len();
 		for ruling in parsed {
@@ -155,7 +156,7 @@ pub fn spawn_game(
 	store: Option<Arc<Store>>,
 	env: Env,
 	scope: Option<SessionScope>,
-) -> (GameHandle, tokio::task::JoinHandle<Result<(), String>>) {
+) -> (GameHandle, tokio::task::JoinHandle<Result<(), Error>>) {
 	spawn_game_with(seed, store, RealRunner { env }, scope)
 }
 
@@ -166,7 +167,7 @@ pub(crate) fn spawn_game_with<R: SideRunner>(
 	store: Option<Arc<Store>>,
 	runner: R,
 	scope: Option<SessionScope>,
-) -> (GameHandle, tokio::task::JoinHandle<Result<(), String>>) {
+) -> (GameHandle, tokio::task::JoinHandle<Result<(), Error>>) {
 	let (events_tx, events) = mpsc::unbounded_channel();
 	let (rulings_tx, rulings_rx) = mpsc::unbounded_channel();
 	let ledger = seed.ledger.clone();

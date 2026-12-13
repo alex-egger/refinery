@@ -10,6 +10,7 @@ use refinery_swarm::{
 	convoy::{Convoy, ConvoyTask, ConvoyTaskStatus},
 };
 
+use refinery_base::Error;
 use refinery_swarm::change_spec::{Acceptance, ChangeSpec, STANDARD_ACCEPTANCE};
 
 pub(crate) const EVIDENCE_REPORT_SCHEMA_VERSION: u32 = 1;
@@ -122,7 +123,7 @@ fn overall_status(convoy: &Convoy, landed: bool) -> &'static str {
 	}
 }
 
-fn bind_spec(spec: &ChangeSpec, convoy: &Convoy) -> Result<SpecBinding, String> {
+fn bind_spec(spec: &ChangeSpec, convoy: &Convoy) -> Result<SpecBinding, Error> {
 	let mut mismatches = Vec::new();
 	if convoy.title != spec.title {
 		mismatches.push(format!(
@@ -182,7 +183,7 @@ fn bind_spec(spec: &ChangeSpec, convoy: &Convoy) -> Result<SpecBinding, String> 
 pub(crate) fn evidence_report(
 	convoy: &Convoy,
 	spec: Option<&ChangeSpec>,
-) -> Result<EvidenceReport, String> {
+) -> Result<EvidenceReport, Error> {
 	let landed = !convoy.tasks.is_empty()
 		&& convoy.tasks.iter().all(|task| {
 			task.status == ConvoyTaskStatus::Completed && has_matching_landed_receipt(task)

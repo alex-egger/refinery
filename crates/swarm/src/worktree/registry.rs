@@ -1,5 +1,6 @@
 //! Managed worktree registry (listing/removal) and merged-worktree pruning.
 
+use refinery_base::Error;
 use refinery_base::paths::CanonicalizeExt;
 use std::{
 	collections::BTreeSet,
@@ -25,7 +26,7 @@ pub fn remove_task_worktree(
 	wt_git_root: &Path,
 	branch: Option<&str>,
 	delete_branch: bool,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	remove_task_worktree_impl(host_workspace, wt_git_root, branch, delete_branch, false)
 }
 
@@ -35,7 +36,7 @@ fn remove_task_worktree_impl(
 	branch: Option<&str>,
 	delete_branch: bool,
 	force: bool,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let layout = resolve_repo_layout(host_workspace)?;
 	let _guard = GIT_ADMIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -55,7 +56,8 @@ fn remove_task_worktree_impl(
 				"refusing to remove dirty worktree {} (preserved): {}",
 				wt_git_root.display(),
 				summarize_status(&status)
-			));
+			)
+			.into());
 		}
 	}
 
@@ -69,7 +71,8 @@ fn remove_task_worktree_impl(
 		return Err(format!(
 			"refusing to delete unmerged branch `{br}` (worktree {} preserved)",
 			wt_git_root.display()
-		));
+		)
+		.into());
 	}
 
 	if path_exists {
@@ -87,7 +90,8 @@ fn remove_task_worktree_impl(
 				return Err(format!(
 					"failed to remove worktree {}: {e}",
 					wt_git_root.display()
-				));
+				)
+				.into());
 			}
 		};
 		if force && wt_git_root.exists() {
@@ -106,7 +110,8 @@ fn remove_task_worktree_impl(
 			return Err(format!(
 				"worktree {} still exists after removal",
 				wt_git_root.display()
-			));
+			)
+			.into());
 		}
 	}
 
@@ -129,7 +134,7 @@ fn remove_task_worktree_impl(
 	Ok(())
 }
 
-fn branch_exists(git_root: &Path, branch: &str) -> Result<bool, String> {
+fn branch_exists(git_root: &Path, branch: &str) -> Result<bool, Error> {
 	let refname = format!("refs/heads/{branch}");
 	let raw = run_git(
 		git_root,
@@ -138,7 +143,7 @@ fn branch_exists(git_root: &Path, branch: &str) -> Result<bool, String> {
 	Ok(raw.lines().any(|line| line.trim() == branch))
 }
 
-fn branch_is_merged(git_root: &Path, branch: &str) -> Result<bool, String> {
+fn branch_is_merged(git_root: &Path, branch: &str) -> Result<bool, Error> {
 	let raw = run_git(git_root, &["branch", "--merged", "HEAD"])?;
 	Ok(raw
 		.lines()
@@ -149,7 +154,7 @@ fn branch_is_merged(git_root: &Path, branch: &str) -> Result<bool, String> {
 ///
 /// A failed classification is retained as `Err` so callers fall back to `Unknown` (actionable)
 /// instead of assuming a branch is merged. No branch deletion or other Git mutation occurs here.
-fn merged_branch_set(git_root: &Path) -> Result<BTreeSet<String>, String> {
+fn merged_branch_set(git_root: &Path) -> Result<BTreeSet<String>, Error> {
 	let raw = run_git(git_root, &["branch", "--merged", "HEAD"])?;
 	Ok(raw
 		.lines()
@@ -164,7 +169,7 @@ fn merged_branch_set(git_root: &Path) -> Result<BTreeSet<String>, String> {
 }
 
 fn classify_merge_class(
-	merged: &Result<BTreeSet<String>, String>,
+	merged: &Result<BTreeSet<String>, Error>,
 	branch: &str,
 ) -> WorktreeMergeClass {
 	match merged {
@@ -192,7 +197,7 @@ pub(crate) fn worktree_is_actionable(info: &ManagedWorktreeInfo) -> bool {
 /// List all active `.loop-worktrees/*` Git worktrees managed for this repository.
 pub fn list_managed_worktrees(
 	host_workspace: &Path,
-) -> Result<Vec<ManagedWorktreeInfo>, String> {
+) -> Result<Vec<ManagedWorktreeInfo>, Error> {
 	let layout = resolve_repo_layout(host_workspace)?;
 	let raw = run_git(&layout.git_root, &["worktree", "list", "--porcelain"])?;
 	// One ancestry query for every worktree in this registry. If it fails, every entry is
@@ -267,7 +272,7 @@ pub fn list_managed_worktrees(
 pub fn prune_managed_worktrees(
 	host_workspace: &Path,
 	force_all: bool,
-) -> Result<usize, String> {
+) -> Result<usize, Error> {
 	let layout = resolve_repo_layout(host_workspace)?;
 	let entries = list_managed_worktrees(host_workspace)?;
 	let merged_raw =

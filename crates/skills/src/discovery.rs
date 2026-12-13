@@ -9,6 +9,7 @@ use super::file::{Source, parse_skill};
 use super::skill::Skill;
 use super::slashes;
 use super::{MAX_META_BYTES, MAX_SKILLS, SKILL_FILE};
+use refinery_base::error::Context as _;
 
 /// What is installed, and what could not be read as a skill.
 #[derive(Debug, Default)]
@@ -75,12 +76,10 @@ pub fn discover_in(workspace: &Path, user_dir: Option<PathBuf>) -> Discovery {
 			if !path.is_file() {
 				continue;
 			}
-			match read_head(&path, MAX_META_BYTES)
-				.map_err(|error| error.to_string())
-				.and_then(|head| {
-					parse_skill(&head)
-						.map(|file| (file.name.to_string(), file.description.to_string()))
-				}) {
+			match read_head(&path, MAX_META_BYTES).kept().and_then(|head| {
+				parse_skill(&head)
+					.map(|file| (file.name.to_string(), file.description.to_string()))
+			}) {
 				Ok((name, description)) => {
 					by_name.insert(
 						name.clone(),

@@ -63,6 +63,7 @@ use sqlx::{
 	sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
 };
 
+use refinery_base::error::Context as _;
 use refinery_base::{
 	Result,
 	dates::civil_from_days,
@@ -251,8 +252,9 @@ impl Store {
 		let pool = SqlitePoolOptions::new()
 			.max_connections(CONNECTIONS)
 			.connect_with(options)
-			.await?;
-		MIGRATOR.run(&pool).await?;
+			.await
+			.kept()?;
+		MIGRATOR.run(&pool).await.kept()?;
 		Ok(Self::on(pool, workspace))
 	}
 

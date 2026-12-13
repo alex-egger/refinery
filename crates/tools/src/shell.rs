@@ -177,11 +177,11 @@ pub async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionError> {
 			display_relative(&cwd),
 			timeout_secs,
 		)
-		.map_err(ToolExecutionError::permission_denied)?;
+		.map_err(|refusal| ToolExecutionError::permission_denied(refusal.to_string()))?;
 		let approval_wait = timeout.max(APPROVAL_WAIT);
 		let resolution = match tokio::time::timeout(approval_wait, wait.wait()).await {
 			Ok(Ok(resolution)) => resolution,
-			Ok(Err(error)) => return Err(ToolExecutionError::other(error)),
+			Ok(Err(error)) => return Err(error.into()),
 			Err(_) => {
 				return Err(ToolExecutionError::other(format!(
 					"shell approval timed out after {timeout_secs}s; command was not executed"

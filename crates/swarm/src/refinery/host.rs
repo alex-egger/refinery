@@ -9,6 +9,7 @@ use crate::{
 use refinery_tools::workspace::WORKSPACE_VERIFY;
 
 use super::types::RefineryCandidate;
+use refinery_base::Error;
 
 /// Result of the guarded host fast-forward attempt.
 pub(super) struct FastForwardResult {
@@ -20,7 +21,7 @@ pub(super) fn fast_forward_host(
 	layout: &RepoLayout,
 	initial_head: &str,
 	verified_sha: &str,
-) -> Result<FastForwardResult, String> {
+) -> Result<FastForwardResult, Error> {
 	let short_sha = &verified_sha[..verified_sha.len().min(10)];
 	let short = |sha: &str| sha[..sha.len().min(10)].to_string();
 
@@ -49,7 +50,10 @@ pub(super) fn fast_forward_host(
 			}
 			Err(err) => Some(format!(
 				"host fast-forward to `{short_sha}` was refused: {}",
-				err.lines().next().unwrap_or("git merge --ff-only failed")
+				err.to_string()
+					.lines()
+					.next()
+					.unwrap_or("git merge --ff-only failed")
 			)),
 		}
 	};
@@ -77,7 +81,10 @@ pub(super) fn prune_merged_worktrees(
 				"`{}` ({}): {}",
 				cand.branch,
 				wt_root.display(),
-				err.lines().next().unwrap_or("worktree prune failed")
+				err.to_string()
+					.lines()
+					.next()
+					.unwrap_or("worktree prune failed")
 			));
 		}
 	}

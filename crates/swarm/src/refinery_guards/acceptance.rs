@@ -21,7 +21,7 @@ pub(crate) async fn acceptance_gate(
 			continue;
 		}
 		if let Err(error) = verifier(refinery_crate_root, Some(filter)).await {
-			failed_branches.push((candidate.branch.clone(), error));
+			failed_branches.push((candidate.branch.clone(), error.to_string()));
 			return Some(RefineryOutcome {
 				merged_branches: Vec::new(),
 				merged_commit: None,

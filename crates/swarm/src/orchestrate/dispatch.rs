@@ -17,7 +17,9 @@ use crate::{
 	runtime::{dispatch_ready_wave, run_convoy_refinery},
 	worktree::{head_commit_sha, list_managed_worktrees, resolve_repo_layout, run_git},
 };
+use refinery_base::Error;
 use refinery_base::dotenv::Env;
+use refinery_base::error::Context as _;
 use refinery_tools::workspace::WORKSPACE_ROOT;
 
 use super::{
@@ -38,20 +40,20 @@ mod worktrees;
 /// status read after the action; JSON results keep their machine-readable shape.
 pub fn execute_swarm_action_json(
 	value: Value,
-) -> refinery_base::BoxedFuture<'static, Result<String, String>> {
+) -> refinery_base::BoxedFuture<'static, Result<String, Error>> {
 	std::boxed::Box::pin(execute_swarm_action_json_chain(value))
 }
 
-async fn execute_swarm_action_json_chain(value: Value) -> Result<String, String> {
+async fn execute_swarm_action_json_chain(value: Value) -> Result<String, Error> {
 	let args: SwarmOrchestrateArgs =
-		serde_json::from_value(value).map_err(|e| format!("invalid swarm action: {e}"))?;
+		serde_json::from_value(value).context("invalid swarm action")?;
 	handle_swarm_orchestrate(args).await
 }
 
 /// Reject Mayor-only orchestration actions invoked from a delegated child task.
 ///
 /// Root/Mayor calls have no task-local swarm context and retain their existing capabilities.
-pub(super) fn guard_mayor_only_actions(action: &str, prune: bool) -> Result<(), String> {
+pub(super) fn guard_mayor_only_actions(action: &str, prune: bool) -> Result<(), Error> {
 	if refinery_tools::workspace::current_task_context().is_none() {
 		return Ok(());
 	}
@@ -61,12 +63,12 @@ pub(super) fn guard_mayor_only_actions(action: &str, prune: bool) -> Result<(), 
 		"worktrees" if prune => Some("worktree pruning is Mayor-only"),
 		_ => None,
 	};
-	denial.map_or(Ok(()), |reason| Err(reason.to_string()))
+	denial.map_or(Ok(()), |reason| Err(reason.into()))
 }
 
 pub(super) async fn handle_swarm_orchestrate(
 	args: SwarmOrchestrateArgs,
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	handle_with_health(args, persistence::health).await
 }
 
@@ -101,7 +103,7 @@ fn health_rejection(
 	None
 }
 
-fn with_action_error(result: &Result<String, String>, error: String) -> String {
+fn with_action_error(result: &Result<String, Error>, error: String) -> String {
 	match result {
 		Err(action_error) => format!("{action_error}\n{error}"),
 		Ok(_) => error,
@@ -111,7 +113,7 @@ fn with_action_error(result: &Result<String, String>, error: String) -> String {
 pub(super) async fn handle_with_health(
 	args: SwarmOrchestrateArgs,
 	read_health: impl Fn() -> persistence::PersistenceHealth,
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	let action = args.action.trim().to_ascii_lowercase();
 	let json_output = args.json_output.unwrap_or(false);
 	let scheduler_control = action == "scheduler"
@@ -124,7 +126,7 @@ pub(super) async fn handle_with_health(
 
 	// Preflight: reject known-bad durability before `handle_action` can mutate anything.
 	if let Some(error) = health_rejection(&read_health(), json_output, mutating) {
-		return Err(error);
+		return Err(error.into());
 	}
 
 	let result = handle_action(args).await;
@@ -132,7 +134,7 @@ pub(super) async fn handle_with_health(
 	// Postflight: legacy infallible writers may have recorded a failure during the action.
 	let health = read_health();
 	if let Some(error) = health_rejection(&health, json_output, mutating) {
-		return Err(with_action_error(&result, error));
+		return Err(Error::from(with_action_error(&result, error)));
 	}
 	if json_output {
 		// Appending a status line would break machine-readable output.
@@ -147,7 +149,7 @@ pub(super) async fn handle_with_health(
 			output.push_str(&status);
 			Ok(output)
 		}
-		Err(error) => Err(format!("{error}\n{status}")),
+		Err(error) => Err(format!("{error}\n{status}").into()),
 	}
 }
 
@@ -230,10 +232,12 @@ pub(super) fn render_status(
 	facts: HostGitFacts,
 	worktrees: &[crate::worktree::ManagedWorktreeInfo],
 	convoy: ConvoyActionCounts,
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	let view = status_view(&facts, worktrees, convoy, args.summary_only.unwrap_or(true));
 	if args.json_output.unwrap_or(false) {
-		serde_json::to_string_pretty(&view).map_err(|e| e.to_string())
+		serde_json::to_string_pretty(&view)
+			.map_err(|e| e.to_string())
+			.map_err(Error::from)
 	} else {
 		Ok(render_status_human(&view))
 	}
@@ -249,7 +253,7 @@ fn wants_compact(args: &SwarmOrchestrateArgs) -> bool {
 	args.summary_only.unwrap_or(true)
 }
 
-pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, String> {
+pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, Error> {
 	let action = args.action.trim().to_ascii_lowercase();
 	guard_mayor_only_actions(&action, args.prune.unwrap_or(false))?;
 	if action == "scheduler" {
@@ -260,7 +264,9 @@ pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, 
 		"formulas" => convoys::formulas(),
 		"health" => {
 			if wants_json(&args) {
-				serde_json::to_string_pretty(&persistence::health()).map_err(|e| e.to_string())
+				serde_json::to_string_pretty(&persistence::health())
+					.map_err(|e| e.to_string())
+					.map_err(Error::from)
 			} else {
 				// The dispatcher appends the status it read after the action.
 				Ok(String::new())
@@ -270,12 +276,12 @@ pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, 
 		"show" => convoys::show(&args),
 		"dispatch" => {
 			let id = required(args.convoy_id.as_deref(), "convoy_id")?;
-			let env = Env::new().map_err(|e| format!("env error: {e}"))?;
+			let env = Env::new().context("env error")?;
 			dispatch_ready_wave(&env, id).await
 		}
 		"refinery" => {
 			let id = required(args.convoy_id.as_deref(), "convoy_id")?;
-			let env = Env::new().map_err(|e| format!("env error: {e}"))?;
+			let env = Env::new().context("env error")?;
 			let outcome = run_convoy_refinery(&env, id, args.prune.unwrap_or(true)).await?;
 			let mut output = outcome.summary.clone();
 			for (branch, diagnostics) in outcome.failed_branches {
@@ -295,7 +301,7 @@ pub(super) async fn handle_action(args: SwarmOrchestrateArgs) -> Result<String, 
 			let convoy = convoy_action_counts(&convoys);
 			render_status(&args, facts, &worktrees, convoy)
 		}
-		_ => Err(format!("unknown swarm action `{}`", args.action)),
+		_ => Err(format!("unknown swarm action `{}`", args.action).into()),
 	}
 }
 #[cfg(test)]

@@ -14,7 +14,7 @@ fn outcome(fast_forwarded_host: bool) -> RefineryOutcome {
 #[test]
 fn landing_requires_a_real_host_fast_forward() {
 	let error = validate_landing_outcome(&outcome(false)).expect_err("must refuse");
-	assert!(error.contains("did not fast-forward"));
+	assert!(error.to_string().contains("did not fast-forward"));
 }
 
 #[test]

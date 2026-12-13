@@ -4,6 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::types::ConvoyTaskSpec;
 use crate::contract::validate_no_amplification;
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 pub(super) fn normalize_touch_path(path: &str) -> String {
 	crate::worktree::normalize_task_scope_path(path)
@@ -36,34 +38,33 @@ pub fn touch_paths_overlap(a: &[String], b: &[String]) -> bool {
 }
 
 /// Validate unique non-empty task IDs, valid `depends_on` edges, and acyclicity (Kahn's algorithm).
-pub fn validate_convoy_specs(specs: &[ConvoyTaskSpec]) -> Result<(), String> {
+pub fn validate_convoy_specs(specs: &[ConvoyTaskSpec]) -> Result<(), Error> {
 	if specs.is_empty() {
-		return Err("convoy must contain at least 1 task".to_string());
+		return Err("convoy must contain at least 1 task".into());
 	}
 
 	let mut ids = HashSet::with_capacity(specs.len());
 	for spec in specs {
 		let id = spec.id.trim();
 		if id.is_empty() {
-			return Err("every convoy task must have a non-empty `id`".to_string());
+			return Err("every convoy task must have a non-empty `id`".into());
 		}
 		if spec.prompt.trim().is_empty() {
-			return Err(format!("convoy task `{id}` has an empty `prompt`"));
+			return Err(format!("convoy task `{id}` has an empty `prompt`").into());
 		}
 		if let Some(envelope) = &spec.autonomy {
-			validate_no_amplification(None, Some(envelope))
-				.map_err(|e| format!("convoy task `{id}`: {e}"))?;
+			validate_no_amplification(None, Some(envelope)).context("convoy task `{id}`")?;
 		}
 		for path in &spec.touch_paths {
 			if refinery_tools::workspace::is_protected_rel(&normalize_touch_path(path)) {
 				return Err(format!(
 					"convoy task `{id}` claims `{}`, which is part of the harness's own verification apparatus; no task may own it",
 					path.trim()
-				));
+				).into());
 			}
 		}
 		if !ids.insert(id.to_string()) {
-			return Err(format!("duplicate convoy task id `{id}`"));
+			return Err(format!("duplicate convoy task id `{id}`").into());
 		}
 	}
 
@@ -79,12 +80,12 @@ pub fn validate_convoy_specs(specs: &[ConvoyTaskSpec]) -> Result<(), String> {
 		for dep in &spec.depends_on {
 			let dep_id = dep.trim();
 			if dep_id == id {
-				return Err(format!("convoy task `{id}` cannot depend on itself"));
+				return Err(format!("convoy task `{id}` cannot depend on itself").into());
 			}
 			if !ids.contains(dep_id) {
-				return Err(format!(
-					"convoy task `{id}` depends on unknown task `{dep_id}`"
-				));
+				return Err(
+					format!("convoy task `{id}` depends on unknown task `{dep_id}`").into(),
+				);
 			}
 			*indegree.entry(id).or_insert(0) += 1;
 			dependents.entry(dep_id).or_default().push(id);
@@ -111,7 +112,7 @@ pub fn validate_convoy_specs(specs: &[ConvoyTaskSpec]) -> Result<(), String> {
 	}
 
 	if visited != specs.len() {
-		return Err("convoy `depends_on` graph contains a dependency cycle".to_string());
+		return Err("convoy `depends_on` graph contains a dependency cycle".into());
 	}
 	Ok(())
 }

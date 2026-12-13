@@ -123,7 +123,8 @@ fn create_task_worktree_refuses_existing_branch_without_resetting_it() {
 
 	let err = create_task_worktree(&crate_dir, slug).expect_err("must refuse existing branch");
 	assert!(
-		err.contains("refusing to reset existing worker branch"),
+		err.to_string()
+			.contains("refusing to reset existing worker branch"),
 		"{err}"
 	);
 	assert!(
@@ -155,7 +156,8 @@ fn create_task_worktree_refuses_existing_path_without_deleting_it() {
 
 	let err = create_task_worktree(&crate_dir, slug).expect_err("must refuse occupied path");
 	assert!(
-		err.contains("refusing to remove existing worker path"),
+		err.to_string()
+			.contains("refusing to remove existing worker path"),
 		"{err}"
 	);
 	assert_eq!(fs::read_to_string(&sentinel).unwrap(), "do not delete");
@@ -174,7 +176,11 @@ fn remove_task_worktree_preserves_dirty_worktree_and_reports_error() {
 
 	let err = remove_task_worktree(&crate_dir, &wt.worktree_git_root, Some(&wt.branch), true)
 		.expect_err("dirty worktree must be preserved");
-	assert!(err.contains("refusing to remove dirty worktree"), "{err}");
+	assert!(
+		err.to_string()
+			.contains("refusing to remove dirty worktree"),
+		"{err}"
+	);
 	assert_eq!(fs::read_to_string(&sentinel).unwrap(), "do not delete");
 	assert!(wt.worktree_git_root.join(".git").exists());
 	assert!(
@@ -211,7 +217,11 @@ fn remove_task_worktree_preserves_unmerged_branch_and_reports_error() {
 
 	let err = remove_task_worktree(&crate_dir, &wt.worktree_git_root, Some(&wt.branch), true)
 		.expect_err("unmerged branch must be preserved");
-	assert!(err.contains("refusing to delete unmerged branch"), "{err}");
+	assert!(
+		err.to_string()
+			.contains("refusing to delete unmerged branch"),
+		"{err}"
+	);
 	assert!(wt.worktree_git_root.join(".git").exists());
 	assert!(
 		run_git(
@@ -253,7 +263,10 @@ fn remove_task_worktree_reports_git_errors_without_discarding_the_worktree() {
 
 	let err = remove_task_worktree(&crate_dir, &wt.worktree_git_root, None, false)
 		.expect_err("locked worktree removal must report the Git failure");
-	assert!(err.contains("failed to remove worktree"), "{err}");
+	assert!(
+		err.to_string().contains("failed to remove worktree"),
+		"{err}"
+	);
 	assert!(wt.worktree_git_root.join(".git").exists());
 	assert!(
 		list_managed_worktrees(&crate_dir)

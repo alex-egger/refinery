@@ -1,5 +1,6 @@
 //! Compression modes, runtime configuration, and per-pass pruning options.
 
+use crate::Error;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::str::FromStr;
 use std::sync::{LazyLock, RwLock};
@@ -58,10 +59,12 @@ impl std::fmt::Display for CompactionMode {
 }
 
 impl FromStr for CompactionMode {
-	type Err = String;
+	type Err = Error;
 
 	fn from_str(s: &str) -> Result<Self, Self::Err> {
-		Self::parse(s).ok_or_else(|| format!("unknown compaction mode: {s:?}"))
+		Self::parse(s)
+			.ok_or_else(|| format!("unknown compaction mode: {s:?}"))
+			.map_err(Error::from)
 	}
 }
 

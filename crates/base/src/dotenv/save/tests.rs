@@ -166,7 +166,7 @@ fn a_file_that_is_not_valid_toml_is_left_exactly_as_it_was() {
 	let before = "personal = \n[unclosed\n";
 	fs::write(root.file(), before).unwrap();
 	let error = save_in(&root.file(), "sk-new", None, None).unwrap_err();
-	assert!(error.contains("not valid TOML"), "{error}");
+	assert!(error.to_string().contains("not valid TOML"), "{error}");
 	assert_eq!(text(&root.file()), before);
 }
 

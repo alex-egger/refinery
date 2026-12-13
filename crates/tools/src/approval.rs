@@ -15,6 +15,7 @@ use std::{
 use tokio::sync::{broadcast, oneshot};
 
 use super::permissions::PermissionClass;
+use refinery_base::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovalRequest {
@@ -109,7 +110,7 @@ impl Inner {
 		pending: Pending,
 		decision: ApprovalDecision,
 		reason: Option<String>,
-	) -> Result<ApprovalRequest, String> {
+	) -> Result<ApprovalRequest, Error> {
 		pending
 			.tx
 			.send(ApprovalResolution { decision, reason })
@@ -130,7 +131,7 @@ impl Inner {
 		request_id: u64,
 		decision: ApprovalDecision,
 		reason: Option<String>,
-	) -> Result<ApprovalRequest, String> {
+	) -> Result<ApprovalRequest, Error> {
 		let pending = self
 			.lock()
 			.pending
@@ -231,7 +232,7 @@ impl Broker {
 		&self,
 		session_id: u64,
 		subject: ApprovalSubject,
-	) -> Result<ApprovalWait, String> {
+	) -> Result<ApprovalWait, Error> {
 		let (tx, rx) = oneshot::channel();
 		let request = {
 			let mut state = self.inner.lock();
@@ -304,7 +305,7 @@ pub fn resolve_approval(
 	session_id: u64,
 	request_id: u64,
 	decision: ApprovalDecision,
-) -> Result<ApprovalRequest, String> {
+) -> Result<ApprovalRequest, Error> {
 	GLOBAL.inner.resolve(session_id, request_id, decision, None)
 }
 
@@ -323,7 +324,7 @@ pub struct ApprovalWait {
 }
 
 impl ApprovalWait {
-	pub async fn wait(mut self) -> Result<ApprovalResolution, String> {
+	pub async fn wait(mut self) -> Result<ApprovalResolution, Error> {
 		let rx = self
 			.rx
 			.take()
@@ -361,7 +362,7 @@ pub fn request_shell_approval(
 	command: String,
 	cwd: String,
 	timeout_secs: u64,
-) -> Result<ApprovalWait, String> {
+) -> Result<ApprovalWait, Error> {
 	GLOBAL.request(
 		session_id,
 		ApprovalSubject::Shell {
@@ -377,7 +378,7 @@ pub fn request_tool_approval(
 	name: &str,
 	class: PermissionClass,
 	summary: String,
-) -> Result<ApprovalWait, String> {
+) -> Result<ApprovalWait, Error> {
 	GLOBAL.request(
 		session_id,
 		ApprovalSubject::Tool {

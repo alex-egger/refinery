@@ -116,7 +116,7 @@ pub(super) async fn handle_memory_command(tui: &mut InlineTui, arg: &str) -> Res
 		return tui.commit_error("`/memory` lists the notes, or `forget <id>` removes one");
 	}
 	let notes = store.recent(LISTED).await.map_err(|error| {
-		refinery_base::AnyError::from(format!("the notes could not be listed: {error}"))
+		refinery_base::Error::from(format!("the notes could not be listed: {error}"))
 	})?;
 	let mut lines = vec![Line::from(muted(format!(
 		"{} · {} for this workspace and everywhere, {} shown",
@@ -150,10 +150,10 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 		.session(current_interactive_session())
 		.await
 		.map_err(|error| {
-			refinery_base::AnyError::from(format!("the ledger could not be read: {error}"))
+			refinery_base::Error::from(format!("the ledger could not be read: {error}"))
 		})?;
 	let usage = store.usage(session).await.map_err(|error| {
-		refinery_base::AnyError::from(format!("the ledger could not be read: {error}"))
+		refinery_base::Error::from(format!("the ledger could not be read: {error}"))
 	})?;
 	let mut lines: Vec<Line> = Vec::new();
 	if usage.spent.is_empty() && usage.ran.is_empty() {

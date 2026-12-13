@@ -17,6 +17,7 @@ use crate::workspace::{
 	MAX_TOOL_FILE_BYTES, display_relative, is_secret_path, line_hash, read_bounded_utf8,
 	resolve_workspace_path, split_file_lines,
 };
+use refinery_base::Error;
 
 const MAX_SYMBOL_SCAN_DEPTH: usize = 4;
 const MAX_SYMBOL_REF_LINES: usize = 60;
@@ -146,10 +147,10 @@ pub fn find_symbol_spans(
 	lines: &[&str],
 	is_markdown: bool,
 	raw_query: &str,
-) -> Result<Vec<(usize, usize)>, String> {
+) -> Result<Vec<(usize, usize)>, Error> {
 	let query = raw_query.trim();
 	if query.is_empty() {
-		return Err("`symbol` query cannot be empty".to_string());
+		return Err("`symbol` query cannot be empty".into());
 	}
 
 	if is_markdown {
@@ -178,7 +179,8 @@ pub fn find_symbol_spans(
 				} else {
 					available.join(", ")
 				}
-			));
+			)
+			.into());
 		}
 		return Ok(spans);
 	}
@@ -201,7 +203,8 @@ pub fn find_symbol_spans(
 		} else {
 			available.join(", ")
 		}
-	))
+	)
+	.into())
 }
 
 /// Resolve multiple symbol or Markdown heading queries against `lines` in a single pass.
@@ -209,9 +212,9 @@ pub fn find_multi_symbol_spans(
 	lines: &[&str],
 	is_markdown: bool,
 	queries: &[String],
-) -> Result<Vec<(usize, usize)>, String> {
+) -> Result<Vec<(usize, usize)>, Error> {
 	if queries.is_empty() {
-		return Err("`symbol` query cannot be empty".to_string());
+		return Err("`symbol` query cannot be empty".into());
 	}
 	if is_markdown || queries.len() == 1 {
 		let mut all = Vec::new();
@@ -244,7 +247,8 @@ pub fn find_multi_symbol_spans(
 				} else {
 					available.join(", ")
 				}
-			));
+			)
+			.into());
 		}
 		all.extend(matched);
 	}

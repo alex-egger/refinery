@@ -41,7 +41,7 @@ async fn memory_only_create_is_rejected_before_a_convoy_is_added() {
 	})))
 	.await
 	.unwrap_err();
-	assert!(error.contains("MEMORY-ONLY"), "{error}");
+	assert!(error.to_string().contains("MEMORY-ONLY"), "{error}");
 	assert!(
 		!list_convoys().iter().any(|c| c.title == CREATE_TITLE),
 		"create side effect escaped preflight"
@@ -66,7 +66,7 @@ async fn memory_only_config_is_rejected_before_global_config_changes() {
 	})))
 	.await
 	.unwrap_err();
-	assert!(error.contains("MEMORY-ONLY"), "{error}");
+	assert!(error.to_string().contains("MEMORY-ONLY"), "{error}");
 	assert_eq!(
 		swarm_config_snapshot(),
 		before,
@@ -88,7 +88,7 @@ async fn sticky_preflight_error_rejects_config_without_changing_it() {
 	)
 	.await
 	.unwrap_err();
-	assert!(error.contains("snapshot disk full"), "{error}");
+	assert!(error.to_string().contains("snapshot disk full"), "{error}");
 	assert_eq!(
 		swarm_config_snapshot(),
 		before,
@@ -144,8 +144,11 @@ async fn failure_recorded_during_action_is_surfaced_with_action_error() {
 	.unwrap_err();
 
 	assert_eq!(reads.load(Ordering::SeqCst), 2);
-	assert!(error.contains("unknown convoy"), "{error}");
-	assert!(error.contains("snapshot write rejected"), "{error}");
+	assert!(error.to_string().contains("unknown convoy"), "{error}");
+	assert!(
+		error.to_string().contains("snapshot write rejected"),
+		"{error}"
+	);
 }
 
 #[tokio::test]

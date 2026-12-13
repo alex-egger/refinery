@@ -42,7 +42,7 @@ pub(super) async fn remove(
 	};
 	let said = match store.dossier_remove_checked(start.entity.id, number).await {
 		Ok(said) => said,
-		Err(sentence) => return tui.commit_error(&sentence),
+		Err(sentence) => return tui.commit_error(&sentence.to_string()),
 	};
 	let mut lines = Vec::new();
 	for (at, row) in said.lines().enumerate() {

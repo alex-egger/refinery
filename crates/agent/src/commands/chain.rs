@@ -30,6 +30,7 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::SwarmRole;
 use refinery_base::{Result, dotenv::Env};
@@ -323,7 +324,7 @@ trait ChainRunner: Send + Sync + 'static {
 	fn run_chain(
 		&self,
 		job: ChainJob,
-	) -> impl std::future::Future<Output = std::result::Result<String, String>> + Send;
+	) -> impl std::future::Future<Output = std::result::Result<String, Error>> + Send;
 }
 
 /// The runner a real question runs on: a briefed run on the specialist's pack, and the exchange
@@ -333,7 +334,7 @@ struct RealChain {
 }
 
 impl ChainRunner for RealChain {
-	async fn run_chain(&self, job: ChainJob) -> std::result::Result<String, String> {
+	async fn run_chain(&self, job: ChainJob) -> std::result::Result<String, Error> {
 		let report = run_briefed(job.brief(), &self.env).await;
 		let answer = job.answer(&report);
 		// What the chat shows and what the next brief carries are the same words: a session that

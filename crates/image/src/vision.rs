@@ -13,6 +13,7 @@ use rig::message::{DocumentSourceKind, MimeType, UserContent};
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
+use refinery_base::Error;
 use refinery_models::local::{LocalServer, vision_base_url};
 use refinery_models::models;
 
@@ -47,11 +48,11 @@ pub(crate) struct Reading {
 pub(crate) fn read<'a>(
 	picture: &'a UserContent,
 	question: Option<&'a str>,
-) -> refinery_base::BoxedFuture<'a, Result<Reading, String>> {
+) -> refinery_base::BoxedFuture<'a, Result<Reading, Error>> {
 	std::boxed::Box::pin(read_chain(picture, question))
 }
 
-async fn read_chain(picture: &UserContent, question: Option<&str>) -> Result<Reading, String> {
+async fn read_chain(picture: &UserContent, question: Option<&str>) -> Result<Reading, Error> {
 	let mut serving = SERVER.lock().await;
 	if serving.is_none() {
 		// The first picture read brings the vision model here. Nothing is fetched where a server
@@ -61,7 +62,7 @@ async fn read_chain(picture: &UserContent, question: Option<&str>) -> Result<Rea
 			&& !refinery_models::local::answering_at(&vision_base_url()).await
 		{
 			if !refinery_models::local::engine_buildable() {
-				return Err(no_engine());
+				return Err(no_engine().into());
 			}
 			models::fetch_vision(crate::note).await?;
 		}
@@ -72,7 +73,7 @@ async fn read_chain(picture: &UserContent, question: Option<&str>) -> Result<Rea
 		return Err(
 			"the vision model did not start, so there is nothing to read the picture with. Run \
 			 `/models` to see what this machine can run, and install the vision model first."
-				.to_string(),
+				.into(),
 		);
 	};
 	ask(&vision_base_url(), server.serving(), picture, question).await
@@ -117,7 +118,7 @@ pub(crate) async fn ask(
 	serving: &str,
 	picture: &UserContent,
 	question: Option<&str>,
-) -> Result<Reading, String> {
+) -> Result<Reading, Error> {
 	let asked = question
 		.map(str::trim)
 		.filter(|asked| !asked.is_empty())
@@ -149,16 +150,15 @@ pub(crate) async fn ask(
 		.await
 		.map_err(|error| not_answered(base, error))?;
 	if !status.is_success() {
-		return Err(format!(
-			"the vision model answered {status}: {}",
-			first_line(&body)
-		));
+		return Err(
+			format!("the vision model answered {status}: {}", first_line(&body)).into(),
+		);
 	}
 	said(&body)
 }
 
 /// What a model's answer carries, read out of the one shape this engine writes it in.
-fn said(body: &[u8]) -> Result<Reading, String> {
+fn said(body: &[u8]) -> Result<Reading, Error> {
 	let found: Value =
 		serde_json::from_slice(body).map_err(|error| unreadable(&error.to_string(), body))?;
 	let text = found["choices"][0]["message"]["content"]
@@ -167,7 +167,7 @@ fn said(body: &[u8]) -> Result<Reading, String> {
 		.ok_or_else(|| unreadable("no reading in it", body))?
 		.to_string();
 	if text.is_empty() {
-		return Err("the vision model said nothing of the picture".to_string());
+		return Err("the vision model said nothing of the picture".into());
 	}
 	let counted = &found["usage"];
 	let prompt_tokens = counted["prompt_tokens"]
@@ -184,12 +184,12 @@ fn said(body: &[u8]) -> Result<Reading, String> {
 }
 
 /// The picture as the request carries it: base64 of its bytes, and its kind as a MIME string.
-fn encoded(picture: &UserContent) -> Result<(String, &'static str), String> {
+fn encoded(picture: &UserContent) -> Result<(String, &'static str), Error> {
 	let UserContent::Image(part) = picture else {
-		return Err("the picture could not be shaped for the vision model".to_string());
+		return Err("the picture could not be shaped for the vision model".into());
 	};
 	let DocumentSourceKind::Base64(data) = &part.data else {
-		return Err("the picture could not be encoded for the vision model".to_string());
+		return Err("the picture could not be encoded for the vision model".into());
 	};
 	let mime = part
 		.media_type

@@ -1,5 +1,6 @@
 //! The global swarm config: applying the requested overrides, and rendering the result.
 
+use refinery_base::Error;
 use refinery_base::{OrchestratorMode, update_swarm_config};
 
 use super::super::args::SwarmOrchestrateArgs;
@@ -18,7 +19,7 @@ struct CompactConfigView {
 }
 
 /// Apply whatever overrides the args carry, then render the resulting config as JSON.
-pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, String> {
+pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, Error> {
 	let requested_mode = args
 		.mode
 		.as_deref()
@@ -57,7 +58,9 @@ pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 		}
 	});
 	if !wants_compact(args) {
-		return serde_json::to_string_pretty(&config).map_err(|e| e.to_string());
+		return serde_json::to_string_pretty(&config)
+			.map_err(|e| e.to_string())
+			.map_err(Error::from);
 	}
 	let view = CompactConfigView {
 		mode: config.mode.as_str(),
@@ -68,5 +71,7 @@ pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 		witness_enabled: config.witness_enabled,
 		local_orchestration: config.local_orchestration,
 	};
-	serde_json::to_string_pretty(&view).map_err(|e| e.to_string())
+	serde_json::to_string_pretty(&view)
+		.map_err(|e| e.to_string())
+		.map_err(Error::from)
 }

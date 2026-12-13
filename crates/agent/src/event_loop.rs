@@ -16,6 +16,7 @@ use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::text::Line;
 use tokio::{runtime::Runtime, sync::mpsc, time};
 
+use refinery_base::Error;
 use refinery_base::{
 	Result,
 	dotenv::{Env, Provider},
@@ -104,7 +105,7 @@ async fn ask_which_models(
 			Event::Key(key) if key.kind != KeyEventKind::Release => match ask.key(key) {
 				Some(FirstRunAnswer::Key(key)) => match save_key(&key) {
 					Ok(()) => return Ok(FirstRunAnswer::Key(key)),
-					Err(message) => ask.fail(message),
+					Err(message) => ask.fail(message.to_string()),
 				},
 				Some(answer) => return Ok(answer),
 				None => {}
@@ -115,7 +116,7 @@ async fn ask_which_models(
 }
 
 /// Save a key typed on the first run, and say so when the start that follows would not use it.
-fn save_key(key: &str) -> std::result::Result<(), String> {
+fn save_key(key: &str) -> std::result::Result<(), Error> {
 	let saved = refinery_base::dotenv::save_api_key(key, None, None)?;
 	let env = Env::new().map_err(|error| {
 		format!(
@@ -129,7 +130,8 @@ fn save_key(key: &str) -> std::result::Result<(), String> {
 			 would not be used",
 			saved.path.display(),
 			env.source
-		));
+		)
+		.into());
 	}
 	Ok(())
 }

@@ -3,6 +3,7 @@
 //! A feed is how a site says what is new. Reading one keeps its items as they are in it. A
 //! second read within the day finds each item again and does not keep it twice.
 
+use refinery_base::Error;
 use refinery_base::tool_impl;
 use rig::tool::ToolExecutionError;
 use serde::Deserialize;
@@ -68,10 +69,10 @@ pub(super) struct Feed {
 }
 
 /// A feed as RSS 2.0, RSS 1.0 or Atom writes it.
-fn parse(xml: &str) -> Result<Feed, String> {
+fn parse(xml: &str) -> Result<Feed, Error> {
 	let top = xml.trim_start_matches('\u{feff}').trim_start();
 	if !top.starts_with('<') {
-		return Err("this is not a feed: it does not begin with a tag".to_string());
+		return Err("this is not a feed: it does not begin with a tag".into());
 	}
 	let (kind, names, entry): (&str, &[&str], &str) = if top.contains("<rss") {
 		(
@@ -100,7 +101,7 @@ fn parse(xml: &str) -> Result<Feed, String> {
 			"entry",
 		)
 	} else {
-		return Err("this is not a feed: no <rss>, <rdf:RDF> or <feed> in it".to_string());
+		return Err("this is not a feed: no <rss>, <rdf:RDF> or <feed> in it".into());
 	};
 	let channel = xml::children(xml, "channel", &["title"])?
 		.into_iter()

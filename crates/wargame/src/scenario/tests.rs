@@ -105,7 +105,10 @@ fn each_broken_case_is_refused_with_where_it_is_wrong() {
 	];
 	for (text, expected) in cases {
 		let error = parse(text).expect_err("a broken case is refused");
-		assert!(error.contains(expected), "`{error}` should name {expected}");
+		assert!(
+			error.to_string().contains(expected),
+			"`{error}` should name {expected}"
+		);
 	}
 }
 
@@ -126,7 +129,7 @@ fn five_sides_are_one_too_many() {
 		side("e")
 	);
 	let error = parse(&text).expect_err("refused");
-	assert!(error.contains("4 at most"), "{error}");
+	assert!(error.to_string().contains("4 at most"), "{error}");
 }
 
 #[test]
@@ -137,13 +140,17 @@ fn a_side_model_or_skill_that_is_not_a_name_is_refused() {
 	);
 	let error = parse(&text).expect_err("refused");
 	assert!(
-		error.contains("sides.a.model is not a model's name"),
+		error
+			.to_string()
+			.contains("sides.a.model is not a model's name"),
 		"{error}"
 	);
 	let text = text.replace("model = 5", "skill = true");
 	let error = parse(&text).expect_err("refused");
 	assert!(
-		error.contains("sides.a.skill is not a method's name"),
+		error
+			.to_string()
+			.contains("sides.a.skill is not a method's name"),
 		"{error}"
 	);
 }
@@ -151,5 +158,8 @@ fn a_side_model_or_skill_that_is_not_a_name_is_refused() {
 #[test]
 fn a_name_is_never_a_path() {
 	let error = load(Path::new("/nowhere"), "../secrets/keys").expect_err("refused");
-	assert!(error.contains("not a scenario's name"), "{error}");
+	assert!(
+		error.to_string().contains("not a scenario's name"),
+		"{error}"
+	);
 }

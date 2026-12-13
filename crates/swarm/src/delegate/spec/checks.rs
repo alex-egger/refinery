@@ -2,6 +2,7 @@
 use rig::tool::ToolExecutionError;
 
 use crate::worktree::{TaskScope, is_host_write_lease_held};
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::{SwarmConfig, SwarmRole, swarm_config_snapshot};
 use refinery_budget::{BudgetConfig, SubagentRunLimits};
@@ -35,8 +36,7 @@ pub(crate) fn prevalidate_batch_specs(
 				"subagent prompt must not be empty",
 			));
 		}
-		let (role, swarm_role) = refinery_base::role_launch::parse(spec.role.as_deref())
-			.map_err(ToolExecutionError::other)?;
+		let (role, swarm_role) = refinery_base::role_launch::parse(spec.role.as_deref())?;
 		resolve_launch_policy(
 			spec.autonomy.as_ref(),
 			spec.max_turns,
@@ -45,7 +45,7 @@ pub(crate) fn prevalidate_batch_specs(
 			swarm_cfg.max_depth,
 		)?;
 		if let Some(m) = &spec.model {
-			let _: ModelSpec = m.parse().map_err(ToolExecutionError::other)?;
+			let _: ModelSpec = m.parse()?;
 		}
 		let scope = resolve_effective_scope(spec, swarm_role, parent_ctx.as_ref())?;
 		if swarm_role.mutates_workspace() {
@@ -102,7 +102,7 @@ pub(crate) fn resolve_subagent_model(
 	model: Option<&str>,
 	role: SwarmRole,
 	config: &SwarmConfig,
-) -> Result<ModelSpec, String> {
+) -> Result<ModelSpec, Error> {
 	match model.map(str::trim).filter(|model| !model.is_empty()) {
 		Some(model) => model.parse(),
 		None => Ok(role.default_model(config)),

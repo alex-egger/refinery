@@ -18,6 +18,8 @@ use std::{
 };
 
 use futures::StreamExt;
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use reqwest::{Client, ClientBuilder, redirect::Policy};
 use rig::tool::ToolExecutionError;
 use serde_json::Value;
@@ -40,25 +42,22 @@ const RESOLVE_TIMEOUT: Duration = Duration::from_secs(5);
 const GUARDED: bool = !cfg!(test);
 
 /// The one client, built the first time a tool asks.
-static CLIENT: LazyLock<Result<Client, String>> = LazyLock::new(|| {
-	builder()
-		.map_err(|e| e.to_string())?
+static CLIENT: LazyLock<Result<Client, Error>> = LazyLock::new(|| {
+	builder()?
 		.redirect(Policy::limited(MAX_HOPS))
 		.build()
-		.map_err(|e| format!("HTTP client setup failed: {e}"))
+		.context("HTTP client setup failed")
 });
 
 /// The client for a URL whose host the model named, built the first time one is asked for.
-static PUBLIC_CLIENT: LazyLock<Result<Client, String>> = LazyLock::new(|| {
-	let builder = builder().map_err(|e| e.to_string())?;
+static PUBLIC_CLIENT: LazyLock<Result<Client, Error>> = LazyLock::new(|| {
+	let builder = builder()?;
 	let builder = if GUARDED {
 		guarded(builder)
 	} else {
 		builder.redirect(Policy::limited(MAX_HOPS))
 	};
-	builder
-		.build()
-		.map_err(|e| format!("HTTP client setup failed: {e}"))
+	builder.build().context("HTTP client setup failed")
 });
 
 /// An HTTP client as the tools build it, before it is told where it may go.
@@ -75,9 +74,7 @@ pub fn builder() -> Result<ClientBuilder, ToolExecutionError> {
 
 /// The shared client. It follows at most five redirects.
 pub fn client() -> Result<&'static Client, ToolExecutionError> {
-	CLIENT
-		.as_ref()
-		.map_err(|error| ToolExecutionError::other(error.clone()))
+	CLIENT.as_ref().map_err(|error| (error.clone()).into())
 }
 
 /// The client for a URL whose host the model named. It reaches the public internet only, and uses
@@ -85,7 +82,7 @@ pub fn client() -> Result<&'static Client, ToolExecutionError> {
 pub fn public_client() -> Result<&'static Client, ToolExecutionError> {
 	PUBLIC_CLIENT
 		.as_ref()
-		.map_err(|error| ToolExecutionError::other(error.clone()))
+		.map_err(|error| (error.clone()).into())
 }
 
 /// Make a client one that may only reach the public internet.
@@ -146,15 +143,15 @@ impl reqwest::dns::Resolve for PublicOnly {
 
 /// The addresses a name may be answered with, or why it is refused: a name with any address that
 /// would reach this machine or a network behind it is refused whole.
-fn vetted(host: &str, addresses: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, String> {
+fn vetted(host: &str, addresses: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, Error> {
 	if addresses.is_empty() {
-		return Err(format!("'{host}' has no address"));
+		return Err(format!("'{host}' has no address").into());
 	}
 	if let Some(refused) = addresses.iter().find(|address| !is_public(address.ip())) {
 		return Err(format!(
 			"refused: '{host}' resolves to {}, which is a loopback, private, link-local or reserved address; this tool only reaches the public internet",
 			refused.ip()
-		));
+		).into());
 	}
 	Ok(addresses)
 }
@@ -162,7 +159,7 @@ fn vetted(host: &str, addresses: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, Str
 /// Why a URL written with this host is not one a guarded client opens: the host is an address that
 /// would reach this machine or a network behind it. A name is not judged here — the resolver is,
 /// on the addresses it answers with.
-pub(crate) fn refuse_private_literal(url: &Url) -> Result<(), String> {
+pub(crate) fn refuse_private_literal(url: &Url) -> Result<(), Error> {
 	let ip = match url.host() {
 		Some(Host::Ipv4(ip)) => IpAddr::V4(ip),
 		Some(Host::Ipv6(ip)) => IpAddr::V6(ip),
@@ -173,7 +170,7 @@ pub(crate) fn refuse_private_literal(url: &Url) -> Result<(), String> {
 	}
 	Err(format!(
 		"refused: {url} is a loopback, private, link-local or reserved address; this tool only reaches the public internet"
-	))
+	).into())
 }
 
 /// Whether an address can only be somewhere on the public internet.
@@ -364,7 +361,7 @@ pub async fn public_send(
 	accept: &str,
 ) -> Result<Sent, ToolExecutionError> {
 	if GUARDED && let Err(refusal) = refuse_private_literal(url) {
-		return Err(ToolExecutionError::other(refusal));
+		return Err((refusal).into());
 	}
 	send(request, accept).await
 }

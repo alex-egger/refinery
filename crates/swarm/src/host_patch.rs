@@ -5,6 +5,7 @@
 //! scoped subagents. All Git work is done by the fixed-operation core in
 //! [`crate::worktree`].
 
+use refinery_base::Error;
 use refinery_base::build_info::{compare_source_revisions, source_revision_at};
 use refinery_base::tool_impl;
 use std::{
@@ -107,20 +108,16 @@ fn acquire_landing_lease(workspace_root: &Path) -> Result<HostWriteLease, ToolEx
 		.saturating_mul(1_000_000)
 		.saturating_add(seq);
 	acquire_host_write_lease(workspace_root, task_id, "commit_host_patch")
-		.map_err(ToolExecutionError::other)
+		.map_err(ToolExecutionError::from)
 }
 
 fn save_and_prove_checkpoint(
 	plan: &HostPatchPlan,
 	note: Option<&str>,
-) -> Result<String, String> {
-	let checkpoint = CHECKPOINT_MGR
-		.save(None, note, None)
-		.map_err(|e| e.to_string())?;
+) -> Result<String, Error> {
+	let checkpoint = CHECKPOINT_MGR.save(None, note, None)?;
 	if !checkpoint.is_full {
-		return Err(
-			"commit_host_patch requires a FULL checkpoint before committing".to_string(),
-		);
+		return Err("commit_host_patch requires a FULL checkpoint before committing".into());
 	}
 	if checkpoint.root != plan.workspace_root {
 		return Err(format!(
@@ -128,11 +125,10 @@ fn save_and_prove_checkpoint(
 			checkpoint.name,
 			checkpoint.root.display(),
 			plan.workspace_root.display()
-		));
+		)
+		.into());
 	}
-	let (name, files) = CHECKPOINT_MGR
-		.get_checkpoint_files(&checkpoint.name)
-		.map_err(|e| e.to_string())?;
+	let (name, files) = CHECKPOINT_MGR.get_checkpoint_files(&checkpoint.name)?;
 	let mut missing = Vec::new();
 	for rel in &plan.dirty {
 		if host_patch_checkpoint_eligible(&plan.workspace_root, rel)
@@ -151,7 +147,8 @@ fn save_and_prove_checkpoint(
 				.cloned()
 				.collect::<Vec<_>>()
 				.join(", ")
-		));
+		)
+		.into());
 	}
 	Ok(checkpoint.name)
 }
@@ -189,7 +186,7 @@ fn render_outcome(outcome: crate::worktree::HostPatchOutcome) -> String {
 async fn commit_host_patch_exec(
 	args: CommitHostPatchArgs,
 ) -> Result<String, ToolExecutionError> {
-	validate_host_patch_message(&args.message).map_err(ToolExecutionError::other)?;
+	validate_host_patch_message(&args.message)?;
 	let note = normalized_note(args.note)?;
 	ensure_primary_host_context()?;
 
@@ -201,8 +198,7 @@ async fn commit_host_patch_exec(
 	let verify_output = cargo_verify(Some(true), Some(true), None)
 		.await
 		.map_err(|e| ToolExecutionError::other(e.to_string()))?;
-	let verification = HostPatchVerification::from_verifier_output(&verify_output)
-		.map_err(ToolExecutionError::other)?;
+	let verification = HostPatchVerification::from_verifier_output(&verify_output)?;
 	let tracker = active_verify_tracker();
 	if tracker.needs_verification() || tracker.unverified_count() != 0 {
 		return Err(ToolExecutionError::other(
@@ -231,8 +227,7 @@ async fn commit_host_patch_exec(
 		&verification,
 		&verified_source,
 		|plan| save_and_prove_checkpoint(plan, note.as_deref()),
-	)
-	.map_err(ToolExecutionError::other)?;
+	)?;
 
 	Ok(render_outcome(outcome))
 }

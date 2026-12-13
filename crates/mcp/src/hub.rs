@@ -12,6 +12,7 @@ use rmcp::{ServiceExt, transport::TokioChildProcess};
 use tokio::{process::Command, sync::mpsc, task::JoinSet, time};
 
 use refinery_base::Result;
+use refinery_base::error::Context as _;
 
 use super::catalog::publish_shared_mcp_catalog;
 use super::sanitize_id;
@@ -212,10 +213,8 @@ async fn connect_single_server(
 
 	let connect_res = time::timeout(MCP_CONNECT_TIMEOUT, async {
 		let conn = spawn_mcp(&spec).await?;
-		let raw_tools = conn.tools().await.map_err(|e| -> refinery_base::AnyError {
-			format!("failed to fetch tools: {e}").into()
-		})?;
-		Ok::<_, refinery_base::AnyError>((conn, raw_tools))
+		let raw_tools = conn.tools().await.context("failed to fetch tools")?;
+		Ok::<_, refinery_base::Error>((conn, raw_tools))
 	})
 	.await;
 
@@ -315,7 +314,7 @@ async fn spawn_mcp(spec: &McpServerSpec) -> Result<McpConnection> {
 	let (child, ..) = TokioChildProcess::builder(proc)
 		.stderr(Stdio::null())
 		.spawn()?;
-	let client = ().serve(child).await?;
+	let client = ().serve(child).await.kept()?;
 	Ok(McpConnection::new(client))
 }
 

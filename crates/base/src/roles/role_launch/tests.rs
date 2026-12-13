@@ -92,7 +92,7 @@ fn rejects_unknown_non_empty_roles() {
 	] {
 		let err = parse(Some(raw)).expect_err("typo must not fall back to research");
 		assert!(
-			err.contains("unknown subagent role"),
+			err.to_string().contains("unknown subagent role"),
 			"unexpected error: {err}"
 		);
 	}
@@ -149,7 +149,7 @@ fn convoy_rejects_unknown_non_empty_roles() {
 	] {
 		let err = parse_convoy(Some(raw)).expect_err("typo must be rejected before creation");
 		assert!(
-			err.contains("unknown convoy task role"),
+			err.to_string().contains("unknown convoy task role"),
 			"unexpected error: {err}"
 		);
 	}

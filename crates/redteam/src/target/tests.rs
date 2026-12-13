@@ -1,4 +1,5 @@
 use super::*;
+use refinery_base::Error;
 use refinery_tools::workspace::{SwarmTaskContext, with_task_workspace};
 
 struct Scratch(std::path::PathBuf);
@@ -30,7 +31,7 @@ impl Drop for Scratch {
 	}
 }
 
-async fn resolve_in(scratch: &Scratch, arg: &str) -> Result<Target, String> {
+async fn resolve_in(scratch: &Scratch, arg: &str) -> Result<Target, Error> {
 	let mut context = SwarmTaskContext::new_root(1, 4);
 	context.root = scratch.path().to_path_buf();
 	with_task_workspace(context, async { resolve_target(arg) }).await
@@ -62,7 +63,10 @@ async fn a_path_that_answers_with_no_file_is_refused_and_a_sentence_is_text() {
 	let error = resolve_in(&scratch, "docs/missing-plan.md")
 		.await
 		.expect_err("a missing file is refused");
-	assert!(error.contains("no file 'docs/missing-plan.md'"), "{error}");
+	assert!(
+		error.to_string().contains("no file 'docs/missing-plan.md'"),
+		"{error}"
+	);
 	let target = resolve_in(&scratch, "review the drone plan")
 		.await
 		.expect("a sentence is text");
@@ -72,7 +76,10 @@ async fn a_path_that_answers_with_no_file_is_refused_and_a_sentence_is_text() {
 #[test]
 fn a_path_outside_the_workspace_is_never_taken() {
 	let error = resolve_target("/etc/hosts").expect_err("outside is refused");
-	assert!(error.contains("no file '/etc/hosts'"), "{error}");
+	assert!(
+		error.to_string().contains("no file '/etc/hosts'"),
+		"{error}"
+	);
 }
 
 #[test]

@@ -38,13 +38,13 @@ async fn child_context_refuses_prune_but_allows_read_only_actions() {
 
 	with_task_workspace(SwarmTaskContext::new_root(1, 4), async {
 		let denial = guard_mayor_only_actions("prune", false).unwrap_err();
-		assert!(denial.contains("Mayor-only"), "{denial}");
+		assert!(denial.to_string().contains("Mayor-only"), "{denial}");
 		let denial = guard_mayor_only_actions("prune", true).unwrap_err();
-		assert!(denial.contains("Mayor-only"), "{denial}");
+		assert!(denial.to_string().contains("Mayor-only"), "{denial}");
 		let denial = guard_mayor_only_actions("worktrees", true).unwrap_err();
-		assert!(denial.contains("Mayor-only"), "{denial}");
+		assert!(denial.to_string().contains("Mayor-only"), "{denial}");
 		let denial = guard_mayor_only_actions("config", false).unwrap_err();
-		assert!(denial.contains("Mayor-only"), "{denial}");
+		assert!(denial.to_string().contains("Mayor-only"), "{denial}");
 
 		assert!(guard_mayor_only_actions("list", false).is_ok());
 		assert!(guard_mayor_only_actions("show", false).is_ok());

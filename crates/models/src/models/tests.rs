@@ -258,8 +258,12 @@ async fn what_does_not_match_its_checksum_is_not_kept() {
 	)
 	.await
 	.err()
+	.map(|error| error.to_string())
 	.unwrap_or_default();
-	assert!(error.contains("did not match the checksum"), "{error}");
+	assert!(
+		error.to_string().contains("did not match the checksum"),
+		"{error}"
+	);
 	assert!(!dir.join("model.bin").exists());
 }
 

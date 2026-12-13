@@ -1,6 +1,7 @@
 //! How a SKILL.md is read: where it came from, the parsed file, and the parser's helpers.
 
 use super::{MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, SKILL_FILE};
+use refinery_base::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
@@ -50,13 +51,13 @@ fn valid_name(name: &str) -> bool {
 }
 
 /// Read a `SKILL.md`: a `---` line, `name:` and `description:` lines, a `---` line, then the method.
-pub fn parse_skill(text: &str) -> Result<SkillFile<'_>, String> {
+pub fn parse_skill(text: &str) -> Result<SkillFile<'_>, Error> {
 	let mut lines = text.split_inclusive('\n');
 	let Some(first) = lines.next() else {
-		return Err(format!("a {SKILL_FILE} starts with a `---` line"));
+		return Err(format!("a {SKILL_FILE} starts with a `---` line").into());
 	};
 	if first.trim() != "---" {
-		return Err(format!("a {SKILL_FILE} starts with a `---` line"));
+		return Err(format!("a {SKILL_FILE} starts with a `---` line").into());
 	}
 	let (mut name, mut description) = (String::new(), String::new());
 	// Counted from the start of `text`, so the body can be cut out of it.
@@ -83,10 +84,11 @@ pub fn parse_skill(text: &str) -> Result<SkillFile<'_>, String> {
 	if !valid_name(&name) {
 		return Err(format!(
 			"`{name}` is not a skill name: 1..={MAX_NAME_CHARS} of a-z, 0-9, `-` and `_`"
-		));
+		)
+		.into());
 	}
 	if description.is_empty() {
-		return Err(format!("skill `{name}` has no description"));
+		return Err(format!("skill `{name}` has no description").into());
 	}
 	Ok(SkillFile {
 		name,

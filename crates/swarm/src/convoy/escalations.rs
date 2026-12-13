@@ -11,6 +11,7 @@ use super::{
 	state::{fenced_task_mut, next_escalation_id, read_store, unix_now, write_store},
 	types::{ConvoyTaskHistory, ConvoyTaskStatus, ConvoyUpdateRejected},
 };
+use refinery_base::Error;
 
 /// One escalation to record: who raised it, what it is about, and what could be done.
 #[derive(Clone)]
@@ -46,7 +47,7 @@ fn build_record(
 }
 
 /// Fallible recording used by orchestration paths that can propagate durability errors.
-fn try_record_escalation(input: EscalationInput) -> Result<EscalationRecord, String> {
+fn try_record_escalation(input: EscalationInput) -> Result<EscalationRecord, Error> {
 	let mut guard = write_store();
 	guard.mutate(move |store| {
 		let mut attempt = 0;
@@ -127,7 +128,7 @@ pub fn record_escalation_checked(
 			store.escalations.push(record.clone());
 			Ok::<_, ConvoyUpdateRejected>(record)
 		})
-		.map_err(ConvoyUpdateRejected::PersistenceFailed)?
+		.map_err(|error| ConvoyUpdateRejected::PersistenceFailed(error.to_string()))?
 }
 
 /// Checked escalation for a dispatched worker that carries its assignment generation.
@@ -173,7 +174,7 @@ pub fn resolve_escalation(
 	escalation_id: usize,
 	resolution: &str,
 	requeue_task: bool,
-) -> Result<EscalationRecord, String> {
+) -> Result<EscalationRecord, Error> {
 	let resolution = resolution.trim().to_string();
 	let mut guard = write_store();
 	guard
@@ -185,7 +186,7 @@ pub fn resolve_escalation(
 				.ok_or_else(|| format!("unknown escalation #{escalation_id}"))?;
 			let record = &store.escalations[idx];
 			if record.resolved {
-				return Err(format!("escalation #{escalation_id} is already resolved"));
+				return Err(format!("escalation #{escalation_id} is already resolved").into());
 			}
 			let recorded_attempt = record.attempt;
 			let convoy_id = record.convoy_id.clone();
@@ -202,7 +203,7 @@ pub fn resolve_escalation(
 					return Err(format!(
 						"cannot requeue escalation #{escalation_id}: task `{tid}` is {}, not escalated",
 						task.status.as_str()
-					));
+					).into());
 				}
 				// Attempt 0 marks records written before generations were recorded. With no
 				// generation to compare, requeue is only safe while the task is still Escalated.
@@ -210,7 +211,7 @@ pub fn resolve_escalation(
 					return Err(format!(
 						"cannot requeue escalation #{escalation_id}: stale attempt {recorded_attempt} (current attempt {})",
 						task.attempt
-					));
+					).into());
 				}
 			}
 

@@ -1,6 +1,7 @@
 //! Host checkout preservation: fail-closed dirty-tree preflight before Refinery runs.
 
 use crate::worktree::{RepoLayout, host_tree_status, is_host_tree_clean};
+use refinery_base::Error;
 use refinery_base::Result;
 use refinery_base::paths::CanonicalizeExt;
 
@@ -46,7 +47,7 @@ pub(crate) fn ensure_host_tree_clean(layout: &RepoLayout) -> Result<()> {
 pub(crate) fn ensure_refinery_crate_root(
 	layout: &RepoLayout,
 	crate_root: &std::path::Path,
-) -> std::result::Result<(), String> {
+) -> std::result::Result<(), Error> {
 	let canonical = crate_root
 		.canonicalize_plain()
 		.unwrap_or_else(|_| crate_root.to_path_buf());
@@ -59,7 +60,8 @@ pub(crate) fn ensure_refinery_crate_root(
 		return Err(format!(
 			"Refusing acceptance filter root outside the dedicated Refinery worktree: {}",
 			canonical.display()
-		));
+		)
+		.into());
 	}
 	let host_crate_root = layout
 		.git_root
@@ -67,9 +69,7 @@ pub(crate) fn ensure_refinery_crate_root(
 		.canonicalize_plain()
 		.unwrap_or_else(|_| layout.git_root.join(&layout.crate_rel_path));
 	if canonical == host_crate_root {
-		return Err(
-			"Refusing to run acceptance filters against the host crate root".to_string(),
-		);
+		return Err("Refusing to run acceptance filters against the host crate root".into());
 	}
 	Ok(())
 }

@@ -17,8 +17,10 @@
 use std::collections::BTreeMap;
 
 use crate::scenario::Scenario;
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::dotenv::{CompletionRoute, Env, Provider};
+use refinery_base::error::Context as _;
 use refinery_models::local;
 
 /// Whether a game under this configuration is answered by the server on this machine.
@@ -32,13 +34,13 @@ pub fn is_local(env: &Env) -> bool {
 /// the session was configured with. `local` answers every leaf from the server on this machine.
 /// Any other name is that model on the session's provider, and is refused when the session
 /// itself answers through the model on this machine: nothing there could serve it.
-pub fn game_env(choice: Option<&str>, env: &Env) -> Result<Env, String> {
+pub fn game_env(choice: Option<&str>, env: &Env) -> Result<Env, Error> {
 	let Some(raw) = choice.map(str::trim).filter(|name| !name.is_empty()) else {
 		return Ok(env.clone());
 	};
 	let spec: ModelSpec = raw
 		.parse()
-		.map_err(|error| format!("`{raw}` is not a model this harness can run: {error}"))?;
+		.context("`{raw}` is not a model this harness can run")?;
 	if spec == ModelSpec::Local {
 		return Ok(local_env(env));
 	}
@@ -46,7 +48,8 @@ pub fn game_env(choice: Option<&str>, env: &Env) -> Result<Env, String> {
 		return Err(format!(
 			"this session answers through the model on this machine, so a game on it cannot \
 			 reach `{spec}`: name `local`, or start a session that has a provider key"
-		));
+		)
+		.into());
 	}
 	Ok(Env {
 		model: spec,
@@ -75,13 +78,13 @@ pub(crate) fn leaf_spec(
 	named: Option<&str>,
 	game: &ModelSpec,
 	on_this_machine: bool,
-) -> Result<ModelSpec, String> {
+) -> Result<ModelSpec, Error> {
 	let Some(raw) = named.map(str::trim).filter(|name| !name.is_empty()) else {
 		return Ok(game.clone());
 	};
 	let spec: ModelSpec = raw
 		.parse()
-		.map_err(|error| format!("`{raw}` is not a model this harness can run: {error}"))?;
+		.context("`{raw}` is not a model this harness can run")?;
 	leaf_on(spec, on_this_machine)
 }
 
@@ -92,19 +95,21 @@ pub(crate) fn leaf_spec(
 /// hosted model would be arguing on this machine's. A game answered anywhere else refuses
 /// `local` for the mirror reason: nothing it answers through serves the model on this machine,
 /// and a side recorded as having run on it would never have reached it.
-pub(crate) fn leaf_on(named: ModelSpec, on_this_machine: bool) -> Result<ModelSpec, String> {
+pub(crate) fn leaf_on(named: ModelSpec, on_this_machine: bool) -> Result<ModelSpec, Error> {
 	if on_this_machine && named != ModelSpec::Local {
 		return Err(format!(
 			"this game runs on the model on this machine and a leaf named `{named}`: a game \
 			 that must not leave this machine cannot reach a hosted model"
-		));
+		)
+		.into());
 	}
 	if !on_this_machine && named == ModelSpec::Local {
 		return Err(format!(
 			"this game is not answered by the model on this machine, so a leaf cannot name \
 			 `{named}`: nothing it answers through serves it. Start the whole game with \
 			 `--model local`, or name a model this game can reach"
-		));
+		)
+		.into());
 	}
 	Ok(named)
 }
@@ -115,7 +120,7 @@ pub(crate) fn side_models(
 	scenario: &Scenario,
 	game: &ModelSpec,
 	on_this_machine: bool,
-) -> Result<BTreeMap<String, ModelSpec>, String> {
+) -> Result<BTreeMap<String, ModelSpec>, Error> {
 	let mut models = BTreeMap::new();
 	for side in &scenario.sides {
 		let model = leaf_spec(side.model.as_deref(), game, on_this_machine).map_err(
@@ -133,7 +138,7 @@ pub(crate) fn side_models(
 ///
 /// A side's own model wins over the game's, so a name this game cannot run is refused here,
 /// before a turn is played, rather than answered by a server that would never serve it.
-pub fn check_scenario(scenario: &Scenario, env: &Env) -> Result<(), String> {
+pub fn check_scenario(scenario: &Scenario, env: &Env) -> Result<(), Error> {
 	side_models(scenario, &env.model, is_local(env)).map(|_| ())
 }
 

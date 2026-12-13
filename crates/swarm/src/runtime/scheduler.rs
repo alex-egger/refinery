@@ -4,6 +4,7 @@
 //! triggers through supervisor state and excludes concurrent automatic operations per Convoy.
 
 use crate::refinery::RefineryOutcome;
+use refinery_base::Error;
 use refinery_base::dotenv::Env;
 use refinery_base::swarm_config_snapshot;
 
@@ -21,7 +22,7 @@ use super::{
 pub(crate) async fn automatic_dispatch(
 	env: &Env,
 	convoy_id: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Error> {
 	let advancement = control::advancement_lock(convoy_id);
 	let _guard = advancement.lock().await;
 	// Admission happens after the await, inside the synchronous claim gate. A pause that won the
@@ -34,7 +35,7 @@ pub(crate) async fn automatic_dispatch(
 pub(crate) async fn automatic_refinery_after_completion(
 	env: &Env,
 	convoy_id: &str,
-) -> Result<Option<RefineryOutcome>, String> {
+) -> Result<Option<RefineryOutcome>, Error> {
 	let advancement = control::advancement_lock(convoy_id);
 	let _guard = advancement.lock().await;
 	let Some(_start) = control::begin_automatic_refinery(convoy_id) else {
@@ -56,7 +57,7 @@ fn paused_report(convoy_id: &str) -> String {
 
 /// Resume one Convoy and drive only its currently ready Refinery candidates and pending work.
 /// There is deliberately no process-startup or all-Convoy scan.
-pub(crate) async fn resume_convoy(env: &Env, convoy_id: &str) -> Result<String, String> {
+pub(crate) async fn resume_convoy(env: &Env, convoy_id: &str) -> Result<String, Error> {
 	control::resume_convoy(convoy_id)?;
 	let advancement = control::advancement_lock(convoy_id);
 	let _guard = advancement.lock().await;

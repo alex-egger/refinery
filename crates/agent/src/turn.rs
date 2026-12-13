@@ -601,7 +601,7 @@ fn build_stream<'a>(
 			.prompt(prompt)
 			.history(history)
 			.stream()
-			.map(|item| item.map_err(|e| -> refinery_base::AnyError { Box::new(e) })),
+			.map(|item| item.map_err(refinery_base::Error::of)),
 	)
 }
 

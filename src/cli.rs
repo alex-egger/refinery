@@ -20,6 +20,8 @@ use std::{io::Write, process::ExitCode};
 use clap::{ArgGroup, Args, CommandFactory, Parser, Subcommand};
 
 use crate::AgentLoop;
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_wargame::scenario::MAX_TURNS;
 
 /// The command line: what `refinery` is asked to do when it starts.
@@ -371,13 +373,13 @@ pub struct CompletionArgs {
 }
 
 /// `--turns`: a whole number of turns, within what a scenario may ask for.
-fn parse_turns(raw: &str) -> Result<u32, String> {
+fn parse_turns(raw: &str) -> Result<u32, Error> {
 	let turns: u32 = raw
 		.trim()
 		.parse()
-		.map_err(|_| format!("`{raw}` is not a whole number of turns"))?;
+		.explained(|_| format!("`{raw}` is not a whole number of turns"))?;
 	if !(1..=MAX_TURNS as u32).contains(&turns) {
-		return Err(format!("a game runs 1 to {MAX_TURNS} turns"));
+		return Err(format!("a game runs 1 to {MAX_TURNS} turns").into());
 	}
 	Ok(turns)
 }
@@ -386,25 +388,25 @@ fn parse_turns(raw: &str) -> Result<u32, String> {
 const MAX_RUN_TIMEOUT_SECS: u64 = 86_400;
 
 /// `--timeout`: a whole number of seconds, within what a run may be asked to wait.
-fn parse_timeout(raw: &str) -> Result<u64, String> {
+fn parse_timeout(raw: &str) -> Result<u64, Error> {
 	let secs: u64 = raw
 		.trim()
 		.parse()
-		.map_err(|_| format!("`{raw}` is not a whole number of seconds"))?;
+		.explained(|_| format!("`{raw}` is not a whole number of seconds"))?;
 	if !(1..=MAX_RUN_TIMEOUT_SECS).contains(&secs) {
-		return Err(format!("a run waits 1 to {MAX_RUN_TIMEOUT_SECS} seconds"));
+		return Err(format!("a run waits 1 to {MAX_RUN_TIMEOUT_SECS} seconds").into());
 	}
 	Ok(secs)
 }
 
 /// `--depth`: how deep a swarm may delegate, the range `/swarm depth` takes.
-fn parse_depth(raw: &str) -> Result<u8, String> {
+fn parse_depth(raw: &str) -> Result<u8, Error> {
 	let depth: u8 = raw
 		.trim()
 		.parse()
-		.map_err(|_| format!("`{raw}` is not a whole number"))?;
+		.explained(|_| format!("`{raw}` is not a whole number"))?;
 	if !(1..=8).contains(&depth) {
-		return Err("a swarm delegates 1 to 8 deep".to_string());
+		return Err("a swarm delegates 1 to 8 deep".into());
 	}
 	Ok(depth)
 }

@@ -1,6 +1,7 @@
 //! Tests for skills: parsing a SKILL.md, discovery, the loaded set, and the tool.
 
 use super::*;
+use refinery_base::Error;
 
 /// Without the user's own skills folder, so a developer's skills never leak into a test.
 fn exec_with(args: SkillArgs, workspace: &Path) -> Result<String, ToolExecutionError> {
@@ -11,7 +12,7 @@ fn section(workspace: &Path) -> String {
 	prompt_section_in(workspace, None)
 }
 
-fn bodies_of(workspace: &Path, names: &[String]) -> Result<String, String> {
+fn bodies_of(workspace: &Path, names: &[String]) -> Result<String, Error> {
 	bodies_in(workspace, None, names)
 }
 
@@ -82,7 +83,7 @@ fn skill_files_parse_and_bad_ones_say_why() {
 		("---\nname: ok\n---\n", "no description"),
 	] {
 		let error = parse_skill(text).expect_err(text);
-		assert!(error.contains(why), "{text:?} gave {error:?}");
+		assert!(error.to_string().contains(why), "{text:?} gave {error:?}");
 	}
 }
 
@@ -355,7 +356,7 @@ fn a_task_can_name_skills_for_a_subagent() {
 	);
 	assert!(bodies.contains("# Skill: data-analysis\n"));
 	let error = bodies_of(&workspace.0, &["nope".to_string()]).unwrap_err();
-	assert!(error.contains("unknown skill `nope`"));
+	assert!(error.to_string().contains("unknown skill `nope`"));
 	assert_eq!(bodies_of(&workspace.0, &[]).unwrap(), "");
 }
 

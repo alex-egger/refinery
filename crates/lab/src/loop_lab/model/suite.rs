@@ -16,6 +16,8 @@ use super::{
 	MAX_NAME_CHARS, MAX_REPETITIONS, MAX_SUFFIX_CHARS, MAX_TEMPLATE_CHARS, MAX_TIMEOUT_SECS,
 	MAX_TOKEN_CHARS, MAX_TOKENS, MAX_TURNS,
 };
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// Versioned definition of a Loop Lab benchmark suite (usually `suite.toml`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -47,7 +49,7 @@ pub(crate) struct LabCase {
 }
 
 impl LabCase {
-	pub(crate) fn validate(&mut self) -> Result<(), String> {
+	pub(crate) fn validate(&mut self) -> Result<(), Error> {
 		self.id = self.id.trim().to_string();
 		validate_safe_token("case.id", &self.id, MAX_ID_CHARS)?;
 		self.template = self.template.trim().to_string();
@@ -59,7 +61,7 @@ impl LabCase {
 			*filter = filter.trim().to_string();
 			validate_nonempty("case.cargo_test_filter", filter, MAX_FILTER_CHARS, false)?;
 			if filter.starts_with('-') {
-				return Err("case.cargo_test_filter must not start with `-`".to_string());
+				return Err("case.cargo_test_filter must not start with `-`".into());
 			}
 		}
 		self.held_out_filter = self.held_out_filter.trim().to_string();
@@ -70,12 +72,12 @@ impl LabCase {
 			false,
 		)?;
 		if self.held_out_filter.starts_with('-') {
-			return Err("case.held_out_filter must not start with `-`".to_string());
+			return Err("case.held_out_filter must not start with `-`".into());
 		}
 		if self.cargo_test_filter.as_deref() == Some(self.held_out_filter.as_str()) {
 			return Err(
 				"case.held_out_filter must differ from case.cargo_test_filter: a held-out test the agent was shown holds out nothing"
-					.to_string(),
+					.into(),
 			);
 		}
 		Ok(())
@@ -83,34 +85,33 @@ impl LabCase {
 }
 
 impl LabSuite {
-	pub(crate) fn validate(&mut self) -> Result<(), String> {
+	pub(crate) fn validate(&mut self) -> Result<(), Error> {
 		if self.schema_version != LAB_SCHEMA_VERSION {
 			return Err(format!(
 				"unsupported LabSuite schema_version {}; expected {LAB_SCHEMA_VERSION}",
 				self.schema_version
-			));
+			)
+			.into());
 		}
 		self.name = self.name.trim().to_string();
 		validate_nonempty("name", &self.name, MAX_NAME_CHARS, false)?;
 		if !(1..=MAX_REPETITIONS).contains(&self.repetitions) {
-			return Err(format!("repetitions must be within 1..={MAX_REPETITIONS}"));
+			return Err(format!("repetitions must be within 1..={MAX_REPETITIONS}").into());
 		}
 		if !(1..=MAX_TIMEOUT_SECS).contains(&self.timeout_secs) {
-			return Err(format!(
-				"timeout_secs must be within 1..={MAX_TIMEOUT_SECS}"
-			));
+			return Err(format!("timeout_secs must be within 1..={MAX_TIMEOUT_SECS}").into());
 		}
 		validate_cost("max_total_cost_usd", self.max_total_cost_usd, false)?;
 		if self.cases.is_empty() || self.cases.len() > MAX_CASES {
-			return Err(format!(
-				"cases must contain between 1 and {MAX_CASES} entries"
-			));
+			return Err(
+				format!("cases must contain between 1 and {MAX_CASES} entries").into(),
+			);
 		}
 		let mut ids = BTreeSet::new();
 		for case in &mut self.cases {
 			case.validate()?;
 			if !ids.insert(case.id.clone()) {
-				return Err(format!("duplicate case id `{}`", case.id));
+				return Err(format!("duplicate case id `{}`", case.id).into());
 			}
 		}
 		Ok(())
@@ -118,7 +119,7 @@ impl LabSuite {
 
 	/// Stable FNV-1a fingerprint over canonical semantic JSON. Case order, path order, and
 	/// incidental whitespace do not affect it; the validated (trimmed/normalized) values do.
-	pub(crate) fn fingerprint(&self) -> Result<String, String> {
+	pub(crate) fn fingerprint(&self) -> Result<String, Error> {
 		let mut normalized = self.clone();
 		normalized.validate()?;
 		let mut cases = Vec::with_capacity(normalized.cases.len());
@@ -149,7 +150,7 @@ impl LabSuite {
 		canonical.insert("repetitions".to_string(), json!(normalized.repetitions));
 		canonical.insert("schema_version".to_string(), json!(LAB_SCHEMA_VERSION));
 		canonical.insert("timeout_secs".to_string(), json!(normalized.timeout_secs));
-		let encoded = serde_json::to_string(&canonical).map_err(|error| error.to_string())?;
+		let encoded = serde_json::to_string(&canonical)?;
 		Ok(content_revision(&encoded))
 	}
 }
@@ -170,12 +171,13 @@ pub(crate) struct CandidateConfig {
 }
 
 impl CandidateConfig {
-	pub(crate) fn validate(&mut self) -> Result<(), String> {
+	pub(crate) fn validate(&mut self) -> Result<(), Error> {
 		if self.schema_version != LAB_SCHEMA_VERSION {
 			return Err(format!(
 				"unsupported CandidateConfig schema_version {}; expected {LAB_SCHEMA_VERSION}",
 				self.schema_version
-			));
+			)
+			.into());
 		}
 		self.name = self.name.trim().to_string();
 		validate_nonempty("name", &self.name, MAX_NAME_CHARS, false)?;
@@ -183,19 +185,19 @@ impl CandidateConfig {
 		validate_nonempty("model", &self.model, MAX_TOKEN_CHARS, false)?;
 		self.model
 			.parse::<refinery_base::ModelSpec>()
-			.map_err(|error| format!("model: {error}"))?;
+			.context("model")?;
 		if !(1..=MAX_TURNS).contains(&self.max_turns) {
-			return Err(format!("max_turns must be within 1..={MAX_TURNS}"));
+			return Err(format!("max_turns must be within 1..={MAX_TURNS}").into());
 		}
 		if let Some(tokens) = self.max_tokens
 			&& (tokens == 0 || tokens > MAX_TOKENS)
 		{
-			return Err(format!("max_tokens must be within 1..={MAX_TOKENS}"));
+			return Err(format!("max_tokens must be within 1..={MAX_TOKENS}").into());
 		}
 		validate_cost("max_cost_usd", self.max_cost_usd, false)?;
 		if let Some(suffix) = self.prompt_suffix.as_mut() {
 			if suffix.trim().is_empty() {
-				return Err("prompt_suffix must not be blank".to_string());
+				return Err("prompt_suffix must not be blank".into());
 			}
 			validate_optional_text("prompt_suffix", suffix, MAX_SUFFIX_CHARS, true)?;
 		}
@@ -203,7 +205,7 @@ impl CandidateConfig {
 	}
 
 	/// Stable FNV-1a fingerprint over canonical semantic JSON of the validated configuration.
-	pub(crate) fn fingerprint(&self) -> Result<String, String> {
+	pub(crate) fn fingerprint(&self) -> Result<String, Error> {
 		let mut normalized = self.clone();
 		normalized.validate()?;
 		let mut canonical = BTreeMap::new();
@@ -214,7 +216,7 @@ impl CandidateConfig {
 		canonical.insert("name".to_string(), json!(normalized.name));
 		canonical.insert("prompt_suffix".to_string(), json!(normalized.prompt_suffix));
 		canonical.insert("schema_version".to_string(), json!(LAB_SCHEMA_VERSION));
-		let encoded = serde_json::to_string(&canonical).map_err(|error| error.to_string())?;
+		let encoded = serde_json::to_string(&canonical)?;
 		Ok(content_revision(&encoded))
 	}
 }

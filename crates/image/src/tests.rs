@@ -86,7 +86,7 @@ fn the_engine_is_which_was_asked_or_whichever_is_there() {
 		Engine::Local
 	);
 	let refused = planned(None, true, 0, "cloud", "").unwrap_err();
-	assert!(refused.contains("image_model"), "{refused}");
+	assert!(refused.to_string().contains("image_model"), "{refused}");
 
 	// With a cloud model, that is the default, and the machine is asked for by name.
 	let gpt = a_cloud(GPT_IMAGE);
@@ -101,18 +101,27 @@ fn the_engine_is_which_was_asked_or_whichever_is_there() {
 
 	// A platform with no build of the engine draws in the cloud only.
 	let refused = planned(Some(&gpt), false, 0, "local", "").unwrap_err();
-	assert!(refused.contains("no build for this platform"), "{refused}");
+	assert!(
+		refused.to_string().contains("no build for this platform"),
+		"{refused}"
+	);
 	assert_eq!(
 		planned(Some(&gpt), false, 0, "", "").unwrap().engine,
 		Engine::Cloud
 	);
 	// With neither, there is no way to draw, and it is said which one is missing.
 	let refused = planned(None, false, 0, "local", "").unwrap_err();
-	assert!(refused.contains("no build for this platform"), "{refused}");
+	assert!(
+		refused.to_string().contains("no build for this platform"),
+		"{refused}"
+	);
 	let refused = planned(None, false, 0, "", "").unwrap_err();
-	assert!(refused.contains("no build for this platform"), "{refused}");
+	assert!(
+		refused.to_string().contains("no build for this platform"),
+		"{refused}"
+	);
 	let refused = planned(None, false, 0, "cloud", "").unwrap_err();
-	assert!(refused.contains("image_model"), "{refused}");
+	assert!(refused.to_string().contains("image_model"), "{refused}");
 }
 
 #[test]
@@ -165,6 +174,7 @@ fn a_plan_says_what_draws_how_big_and_what_it_costs() {
 	assert!(
 		planned(None, true, 0, "", "round")
 			.unwrap_err()
+			.to_string()
 			.contains("square, landscape and portrait")
 	);
 }

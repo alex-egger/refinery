@@ -11,6 +11,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_base::paths::CanonicalizeExt;
 use refinery_swarm::convoy::Convoy;
 
@@ -95,12 +97,13 @@ struct ObservedCase {
 	manual_landing: Option<bool>,
 }
 
-fn validate_suite(suite: &mut BenchSuite) -> Result<(), String> {
+fn validate_suite(suite: &mut BenchSuite) -> Result<(), Error> {
 	if suite.schema_version != BENCH_SCHEMA_VERSION {
 		return Err(format!(
 			"unsupported benchmark schema_version {}",
 			suite.schema_version
-		));
+		)
+		.into());
 	}
 	suite.name = suite.name.trim().to_string();
 	if suite.name.is_empty() || suite.name.chars().count() > 120 {
@@ -115,10 +118,10 @@ fn validate_suite(suite: &mut BenchSuite) -> Result<(), String> {
 			return Err("every benchmark case id must contain 1..=120 characters".into());
 		}
 		if !ids.insert(case.id.clone()) {
-			return Err(format!("duplicate benchmark case id `{}`", case.id));
+			return Err(format!("duplicate benchmark case id `{}`", case.id).into());
 		}
 		if case.spec.trim().is_empty() {
-			return Err(format!("case `{}` has an empty spec path", case.id));
+			return Err(format!("case `{}` has an empty spec path", case.id).into());
 		}
 		match case.operation {
 			BenchOperation::Compile => {
@@ -129,7 +132,8 @@ fn validate_suite(suite: &mut BenchSuite) -> Result<(), String> {
 					return Err(format!(
 						"compile case `{}` has evidence-only expectations",
 						case.id
-					));
+					)
+					.into());
 				}
 			}
 			BenchOperation::Evidence => {
@@ -138,13 +142,14 @@ fn validate_suite(suite: &mut BenchSuite) -> Result<(), String> {
 					.as_deref()
 					.is_none_or(|path| path.trim().is_empty())
 				{
-					return Err(format!("evidence case `{}` requires convoy", case.id));
+					return Err(format!("evidence case `{}` requires convoy", case.id).into());
 				}
 				if case.expected_manual_landing.is_some() {
 					return Err(format!(
 						"evidence case `{}` has a compile-only expectation",
 						case.id
-					));
+					)
+					.into());
 				}
 			}
 		}
@@ -152,7 +157,8 @@ fn validate_suite(suite: &mut BenchSuite) -> Result<(), String> {
 			return Err(format!(
 				"successful case `{}` cannot declare error_contains",
 				case.id
-			));
+			)
+			.into());
 		}
 		if !case.expect_success
 			&& case
@@ -163,7 +169,8 @@ fn validate_suite(suite: &mut BenchSuite) -> Result<(), String> {
 			return Err(format!(
 				"expected-failure case `{}` requires non-empty error_contains",
 				case.id
-			));
+			)
+			.into());
 		}
 	}
 	// Stable execution and report order independent of TOML authoring order.
@@ -173,8 +180,8 @@ fn validate_suite(suite: &mut BenchSuite) -> Result<(), String> {
 
 fn evaluate_case(
 	case: &BenchCase,
-	load: &dyn Fn(&str) -> Result<String, String>,
-) -> Result<ObservedCase, String> {
+	load: &dyn Fn(&str) -> Result<String, Error>,
+) -> Result<ObservedCase, Error> {
 	let spec = parse_change_spec(&load(&case.spec)?)?;
 	match case.operation {
 		BenchOperation::Compile => {
@@ -190,8 +197,8 @@ fn evaluate_case(
 		}
 		BenchOperation::Evidence => {
 			let convoy_path = case.convoy.as_deref().ok_or("missing convoy path")?;
-			let convoy: Convoy = serde_json::from_str(&load(convoy_path)?)
-				.map_err(|error| format!("invalid Convoy JSON: {error}"))?;
+			let convoy: Convoy =
+				serde_json::from_str(&load(convoy_path)?).context("invalid Convoy JSON")?;
 			let report = evidence_report(&convoy, Some(&spec))?;
 			Ok(ObservedCase {
 				status: Some(report.status),
@@ -204,7 +211,7 @@ fn evaluate_case(
 
 fn execute_case(
 	case: &BenchCase,
-	load: &dyn Fn(&str) -> Result<String, String>,
+	load: &dyn Fn(&str) -> Result<String, Error>,
 ) -> BenchOutcome {
 	let started = Instant::now();
 	let result = evaluate_case(case, load);
@@ -250,7 +257,7 @@ fn execute_case(
 		(Err(_), true) => false,
 		(Err(error), false) => {
 			if let Some(expected) = &case.error_contains
-				&& !error.contains(expected)
+				&& !error.to_string().contains(expected)
 			{
 				diagnostics.push(format!("error did not contain `{expected}`"));
 			}
@@ -258,7 +265,7 @@ fn execute_case(
 		}
 	};
 	if let Err(error) = &result {
-		diagnostics.push(error.chars().take(500).collect());
+		diagnostics.push(error.to_string().chars().take(500).collect());
 	}
 	if diagnostics.is_empty() {
 		diagnostics.push("ok".into());
@@ -284,9 +291,8 @@ fn execute_case(
 pub(crate) fn run_contract_bench_from_raw(
 	suite_root: &Path,
 	raw: &str,
-) -> Result<BenchReport, String> {
-	let mut suite: BenchSuite =
-		toml::from_str(raw).map_err(|error| format!("invalid benchmark TOML: {error}"))?;
+) -> Result<BenchReport, Error> {
+	let mut suite: BenchSuite = toml::from_str(raw).context("invalid benchmark TOML")?;
 	validate_suite(&mut suite)?;
 	let loader = |path: &str| read_bounded_regular(suite_root, path);
 	let outcomes = suite
@@ -309,7 +315,7 @@ pub(crate) fn run_contract_bench_from_raw(
 	})
 }
 
-pub(crate) fn run_contract_bench(path: &str) -> Result<BenchReport, String> {
+pub(crate) fn run_contract_bench(path: &str) -> Result<BenchReport, Error> {
 	let root = current_root()?;
 	let raw = read_bounded_regular(&root, path)?;
 	let suite_path = PathBuf::from(path);
@@ -320,7 +326,7 @@ pub(crate) fn run_contract_bench(path: &str) -> Result<BenchReport, String> {
 	};
 	let suite_path = suite_path
 		.canonicalize_plain()
-		.map_err(|error| format!("cannot canonicalize benchmark path: {error}"))?;
+		.context("cannot canonicalize benchmark path")?;
 	let suite_root = suite_path
 		.parent()
 		.ok_or("benchmark path has no parent directory")?;

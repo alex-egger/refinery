@@ -13,6 +13,8 @@ use std::{
 
 use super::Provider;
 use super::load::user_config_dir;
+use crate::Error;
+use crate::error::Context as _;
 
 /// What was saved, without the key.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,7 +32,7 @@ pub fn save_api_key(
 	api_key: &str,
 	base_url: Option<&str>,
 	provider: Option<&str>,
-) -> Result<Saved, String> {
+) -> Result<Saved, Error> {
 	let dir = user_config_dir().ok_or_else(|| {
 		"no configuration directory on this machine: put the key in the environment instead"
 			.to_string()
@@ -44,15 +46,14 @@ pub fn save_in(
 	api_key: &str,
 	base_url: Option<&str>,
 	provider: Option<&str>,
-) -> Result<Saved, String> {
+) -> Result<Saved, Error> {
 	let key = api_key.trim();
 	if key.is_empty() {
-		return Err("no key was given".to_string());
+		return Err("no key was given".into());
 	}
 	if key.chars().any(char::is_control) {
 		return Err(
-			"that is not a key: it holds a control character, so nothing was written"
-				.to_string(),
+			"that is not a key: it holds a control character, so nothing was written".into(),
 		);
 	}
 	let url = match base_url.map(str::trim).filter(|url| !url.is_empty()) {
@@ -60,22 +61,22 @@ pub fn save_in(
 		Some(url) => {
 			return Err(format!(
 				"`{url}` is not an address: it starts with http:// or https://"
-			));
+			)
+			.into());
 		}
 		None => None,
 	};
 	let named = provider.map(named_provider).transpose()?;
 	if named == Some(Provider::Compatible) && url.is_none() {
 		return Err(
-			"an endpoint that speaks the OpenAI API needs its address too: pass one"
-				.to_string(),
+			"an endpoint that speaks the OpenAI API needs its address too: pass one".into(),
 		);
 	}
 
 	let before = match fs::read_to_string(path) {
 		Ok(text) => text,
 		Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-		Err(e) => return Err(format!("could not read {}: {e}", path.display())),
+		Err(e) => return Err(format!("could not read {}: {e}", path.display()).into()),
 	};
 	// A file that is not valid TOML is left exactly as it is: it is somebody's, and a key
 	// written beside a syntax error would still not be read.
@@ -104,7 +105,7 @@ pub fn save_in(
 }
 
 /// The provider a name asks for, as a key may be saved for it.
-fn named_provider(name: &str) -> Result<Provider, String> {
+fn named_provider(name: &str) -> Result<Provider, Error> {
 	let parsed: Provider = toml::Value::String(name.trim().to_ascii_lowercase())
 		.try_into()
 		.map_err(|_| {
@@ -114,8 +115,7 @@ fn named_provider(name: &str) -> Result<Provider, String> {
 		})?;
 	match parsed {
 		Provider::Local => Err(
-			"the model on this machine needs no key, so a key cannot be saved for it"
-				.to_string(),
+			"the model on this machine needs no key, so a key cannot be saved for it".into(),
 		),
 		other => Ok(other),
 	}
@@ -138,7 +138,7 @@ fn edited(
 	key: &str,
 	base_url: Option<&str>,
 	provider: Option<Provider>,
-) -> Result<(String, bool), String> {
+) -> Result<(String, bool), Error> {
 	let lines: Vec<String> = before.lines().map(str::to_string).collect();
 	let split = lines
 		.iter()
@@ -172,7 +172,7 @@ fn edited(
 
 /// Put `name` at the top level of `head`: the line that already assigns it, or its `alias`, is
 /// replaced where it stands, and a new line is added where none is.
-fn set(head: &mut Vec<String>, name: &str, alias: &str, value: &str) -> Result<(), String> {
+fn set(head: &mut Vec<String>, name: &str, alias: &str, value: &str) -> Result<(), Error> {
 	let at = head
 		.iter()
 		.position(|line| assigns(line, name))
@@ -206,16 +206,16 @@ fn value_of(line: &str) -> Option<String> {
 }
 
 /// One `name = value` line, quoted and escaped by the serializer rather than by hand.
-fn line(name: &str, value: &str) -> Result<String, String> {
+fn line(name: &str, value: &str) -> Result<String, Error> {
 	let mut table = toml::Table::new();
 	table.insert(name.to_string(), toml::Value::String(value.to_string()));
 	toml::to_string(&table)
 		.map(|text| text.trim_end().to_string())
-		.map_err(|e| format!("could not write {name}: {e}"))
+		.context("could not write {name}")
 }
 
 /// The key must come back out of the text that is about to be written.
-fn reads_back(table: &toml::Table, key: &str) -> Result<(), String> {
+fn reads_back(table: &toml::Table, key: &str) -> Result<(), Error> {
 	let found = table
 		.get("personal")
 		.or_else(|| table.get("api_key"))
@@ -224,16 +224,16 @@ fn reads_back(table: &toml::Table, key: &str) -> Result<(), String> {
 		Ok(())
 	} else {
 		Err("the file would not have read back as the key that was given, so nothing was written"
-			.to_string())
+			.into())
 	}
 }
 
 /// Replace `path` with `text` in one move, in a file only its owner can read.
-fn write_private(path: &Path, text: &str) -> Result<(), String> {
+fn write_private(path: &Path, text: &str) -> Result<(), Error> {
 	let dir = path
 		.parent()
 		.ok_or_else(|| format!("{} has no directory to live in", path.display()))?;
-	fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+	fs::create_dir_all(dir).context(format!("could not create {}", dir.display()))?;
 	#[cfg(unix)]
 	{
 		use std::os::unix::fs::PermissionsExt;
@@ -241,20 +241,20 @@ fn write_private(path: &Path, text: &str) -> Result<(), String> {
 		let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
 	}
 	let beside = path.with_extension("toml.new");
-	let mut file = fs::File::create(&beside)
-		.map_err(|e| format!("could not write {}: {e}", beside.display()))?;
+	let mut file =
+		fs::File::create(&beside).context(format!("could not write {}", beside.display()))?;
 	file.write_all(text.as_bytes())
-		.map_err(|e| format!("could not write {}: {e}", beside.display()))?;
+		.context(format!("could not write {}", beside.display()))?;
 	file.sync_all()
-		.map_err(|e| format!("could not write {}: {e}", beside.display()))?;
+		.context(format!("could not write {}", beside.display()))?;
 	drop(file);
 	#[cfg(unix)]
 	{
 		use std::os::unix::fs::PermissionsExt;
 		fs::set_permissions(&beside, fs::Permissions::from_mode(0o600))
-			.map_err(|e| format!("could not make {} private: {e}", beside.display()))?;
+			.context(format!("could not make {} private", beside.display()))?;
 	}
-	fs::rename(&beside, path).map_err(|e| format!("could not write {}: {e}", path.display()))
+	fs::rename(&beside, path).context(format!("could not write {}", path.display()))
 }
 
 #[cfg(test)]

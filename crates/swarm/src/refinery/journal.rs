@@ -22,6 +22,8 @@ use serde::{Deserialize, Serialize};
 use crate::worktree::RepoLayout;
 
 use super::types::{RefineryCandidate, RefineryOutcome};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// Journal schema version. Unknown versions are rejected instead of being interpreted.
 pub(super) const JOURNAL_VERSION: u32 = 1;
@@ -134,32 +136,32 @@ pub(super) fn unix_now() -> u64 {
 }
 
 /// Load and validate a journal. Corrupt or unsupported files are never overwritten.
-pub(super) fn load_journal(path: &Path) -> Result<Option<JournalEntry>, String> {
+pub(super) fn load_journal(path: &Path) -> Result<Option<JournalEntry>, Error> {
 	let metadata = match fs::symlink_metadata(path) {
 		Ok(metadata) => metadata,
 		Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
 		Err(e) => {
-			return Err(format!(
-				"cannot inspect Refinery journal `{}`: {e}",
-				path.display()
-			));
+			return Err(
+				format!("cannot inspect Refinery journal `{}`: {e}", path.display()).into(),
+			);
 		}
 	};
 	if !metadata.file_type().is_file() {
 		return Err(format!(
 			"Refinery journal `{}` is not a regular file; refusing to overwrite it",
 			path.display()
-		));
+		)
+		.into());
 	}
 	if metadata.len() > MAX_JOURNAL_BYTES {
 		return Err(format!(
 			"corrupt Refinery journal `{}` is {} bytes (limit {MAX_JOURNAL_BYTES}); it was left untouched",
 			path.display(),
 			metadata.len()
-		));
+		).into());
 	}
 	let bytes = fs::read(path)
-		.map_err(|e| format!("cannot read Refinery journal `{}`: {e}", path.display()))?;
+		.context(format!("cannot read Refinery journal `{}`", path.display()))?;
 	let entry: JournalEntry = serde_json::from_slice(&bytes).map_err(|e| {
 		format!(
 			"corrupt Refinery journal `{}`: {e}. Move the file aside before retrying; it was left untouched.",
@@ -170,7 +172,7 @@ pub(super) fn load_journal(path: &Path) -> Result<Option<JournalEntry>, String> 
 	Ok(Some(entry))
 }
 
-fn validate_journal(entry: &JournalEntry, path: &Path) -> Result<(), String> {
+fn validate_journal(entry: &JournalEntry, path: &Path) -> Result<(), Error> {
 	let corrupt = |reason: &str| {
 		format!(
 			"corrupt Refinery journal `{}`: {reason}. Move the file aside before retrying; it was left untouched.",
@@ -178,18 +180,18 @@ fn validate_journal(entry: &JournalEntry, path: &Path) -> Result<(), String> {
 		)
 	};
 	if entry.version != JOURNAL_VERSION {
-		return Err(corrupt(&format!(
+		return Err(Error::from(corrupt(&format!(
 			"unsupported version {} (expected {JOURNAL_VERSION})",
 			entry.version
-		)));
+		))));
 	}
 	if entry.base_sha.trim().is_empty() {
-		return Err(corrupt("empty base HEAD"));
+		return Err(corrupt("empty base HEAD").into());
 	}
 	if entry.candidates.is_empty()
 		|| entry.candidates.iter().any(|c| c.branch.trim().is_empty())
 	{
-		return Err(corrupt("missing or invalid candidate list"));
+		return Err(corrupt("missing or invalid candidate list").into());
 	}
 	match entry.phase {
 		JournalPhase::Verified | JournalPhase::Landed => {
@@ -198,7 +200,7 @@ fn validate_journal(entry: &JournalEntry, path: &Path) -> Result<(), String> {
 				.as_deref()
 				.is_none_or(|sha| sha.trim().is_empty())
 			{
-				return Err(corrupt("verified phase without a verified SHA"));
+				return Err(corrupt("verified phase without a verified SHA").into());
 			}
 		}
 		JournalPhase::Rejected | JournalPhase::Integrating => {}
@@ -206,13 +208,13 @@ fn validate_journal(entry: &JournalEntry, path: &Path) -> Result<(), String> {
 	if matches!(entry.phase, JournalPhase::Landed | JournalPhase::Rejected)
 		&& entry.outcome.is_none()
 	{
-		return Err(corrupt("terminal phase without a persisted outcome"));
+		return Err(corrupt("terminal phase without a persisted outcome").into());
 	}
 	Ok(())
 }
 
 /// Replace the journal atomically via a unique temp file, `fsync`, rename, and parent sync.
-pub(super) fn write_journal(path: &Path, entry: &JournalEntry) -> Result<(), String> {
+pub(super) fn write_journal(path: &Path, entry: &JournalEntry) -> Result<(), Error> {
 	let parent = path.parent().ok_or_else(|| {
 		format!(
 			"Refinery journal `{}` has no parent directory",
@@ -225,8 +227,8 @@ pub(super) fn write_journal(path: &Path, entry: &JournalEntry) -> Result<(), Str
 			parent.display()
 		)
 	})?;
-	let mut bytes = serde_json::to_vec_pretty(entry)
-		.map_err(|e| format!("cannot serialize Refinery journal: {e}"))?;
+	let mut bytes =
+		serde_json::to_vec_pretty(entry).context("cannot serialize Refinery journal")?;
 	bytes.push(b'\n');
 
 	let name = path
@@ -235,7 +237,7 @@ pub(super) fn write_journal(path: &Path, entry: &JournalEntry) -> Result<(), Str
 		.ok_or_else(|| format!("invalid Refinery journal path `{}`", path.display()))?;
 	let unique = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
 	let temp = parent.join(format!(".{name}.{}.{}.tmp", std::process::id(), unique));
-	let result = (|| -> Result<(), String> {
+	let result = (|| -> Result<(), Error> {
 		let mut file = OpenOptions::new()
 			.write(true)
 			.create_new(true)
@@ -296,7 +298,7 @@ impl Drop for RefineryLock {
 }
 
 /// Acquire the per-repository OS lock. A held lock is an immediate, fail-closed error.
-pub(super) fn acquire_refinery_lock(layout: &RepoLayout) -> Result<RefineryLock, String> {
+pub(super) fn acquire_refinery_lock(layout: &RepoLayout) -> Result<RefineryLock, Error> {
 	let path = lock_path(layout);
 	if let Some(parent) = path.parent() {
 		fs::create_dir_all(parent).map_err(|e| {
@@ -312,13 +314,13 @@ pub(super) fn acquire_refinery_lock(layout: &RepoLayout) -> Result<RefineryLock,
 		.create(true)
 		.truncate(false)
 		.open(&path)
-		.map_err(|e| format!("cannot open Refinery lock `{}`: {e}", path.display()))?;
+		.context(format!("cannot open Refinery lock `{}`", path.display()))?;
 	match file.try_lock() {
 		Ok(()) => Ok(RefineryLock { file }),
 		Err(std::fs::TryLockError::WouldBlock) => Err(format!(
 			"another Refinery process holds the lock `{}`; wait for that batch to finish before retrying",
 			path.display()
-		)),
-		Err(e) => Err(format!("cannot lock `{}`: {e}", path.display())),
+		).into()),
+		Err(e) => Err(format!("cannot lock `{}`: {e}", path.display()).into()),
 	}
 }

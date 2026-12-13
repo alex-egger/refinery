@@ -61,10 +61,7 @@ pub(super) fn acquire_worker_reservation(
 	}
 
 	let host_lease = if !uses_worktree {
-		Some(
-			acquire_host_write_lease(host_workspace, task_id, role)
-				.map_err(ToolExecutionError::other)?,
-		)
+		Some(acquire_host_write_lease(host_workspace, task_id, role)?)
 	} else {
 		None
 	};

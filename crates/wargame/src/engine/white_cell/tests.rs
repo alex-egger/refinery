@@ -148,8 +148,8 @@ async fn a_run_that_ends_short_is_tried_once_more_and_then_handed_back() {
 	)
 	.await
 	.expect_err("a twice-short white cell comes back to the user");
-	assert!(error.contains("ended short twice"), "{error}");
-	assert!(error.contains("ruled"), "{error}");
+	assert!(error.to_string().contains("ended short twice"), "{error}");
+	assert!(error.to_string().contains("ruled"), "{error}");
 }
 
 #[tokio::test]

@@ -45,17 +45,17 @@ fn acceptance_flags_must_match_exit_codes_and_initial_must_fail() {
 		trial.acceptance.initial_passed = true;
 	}
 	let error = initial_green.validate().unwrap_err();
-	assert!(error.contains("initial pass"), "{error}");
+	assert!(error.to_string().contains("initial pass"), "{error}");
 
 	let mut initial_flag_drift = valid.clone();
 	initial_flag_drift.trials[0].acceptance.initial_passed = true;
 	let error = initial_flag_drift.validate().unwrap_err();
-	assert!(error.contains("initial_passed"), "{error}");
+	assert!(error.to_string().contains("initial_passed"), "{error}");
 
 	let mut final_flag_drift = valid.clone();
 	final_flag_drift.trials[0].acceptance.final_exit_code = Some(1);
 	let error = final_flag_drift.validate().unwrap_err();
-	assert!(error.contains("final_passed"), "{error}");
+	assert!(error.to_string().contains("final_passed"), "{error}");
 
 	let mut final_exit_drift = valid;
 	final_exit_drift.trials[0].verified = false;
@@ -63,7 +63,7 @@ fn acceptance_flags_must_match_exit_codes_and_initial_must_fail() {
 	final_exit_drift.trials[0].acceptance.final_exit_code = Some(0);
 	final_exit_drift.summary = summarize(&suite, &final_exit_drift.trials);
 	let error = final_exit_drift.validate().unwrap_err();
-	assert!(error.contains("final_passed"), "{error}");
+	assert!(error.to_string().contains("final_passed"), "{error}");
 }
 
 #[test]
@@ -85,10 +85,10 @@ fn cross_fixture_identity_handles_different_repetition_sets_without_panicking() 
 	let error =
 		check_cross_fixture_identity(&group_by_case(&baseline), &group_by_case(&shifted))
 			.expect_err("baseline repetition 2 must not be looked up as repetition 3");
-	assert!(error.contains("repetition 2"), "{error}");
+	assert!(error.to_string().contains("repetition 2"), "{error}");
 
 	let error = compare(&baseline, &shifted).unwrap_err();
-	assert!(error.contains("repetition"), "{error}");
+	assert!(error.to_string().contains("repetition"), "{error}");
 }
 
 #[test]
@@ -114,5 +114,5 @@ fn incomplete_agent_with_completed_status_is_a_failed_trial() {
 	);
 	stale_summary.trials = trials;
 	let error = stale_summary.validate().unwrap_err();
-	assert!(error.contains("failed_trials"), "{error}");
+	assert!(error.to_string().contains("failed_trials"), "{error}");
 }

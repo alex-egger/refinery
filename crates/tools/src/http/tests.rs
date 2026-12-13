@@ -46,10 +46,10 @@ fn a_name_with_any_address_inward_is_refused_whole() {
 	assert!(vetted("a.test", vec![public]).is_ok());
 	assert!(vetted("a.test", vec![public, public]).is_ok());
 	let said = vetted("a.test", vec![public, inward]).unwrap_err();
-	assert!(said.contains("refused"), "{said}");
-	assert!(said.contains("127.0.0.1"), "{said}");
+	assert!(said.to_string().contains("refused"), "{said}");
+	assert!(said.to_string().contains("127.0.0.1"), "{said}");
 	let said = vetted("a.test", vec![]).unwrap_err();
-	assert!(said.contains("no address"), "{said}");
+	assert!(said.to_string().contains("no address"), "{said}");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn a_url_written_as_an_address_inward_is_refused_and_a_name_is_not_judged() {
 		"http://[::ffff:127.0.0.1]/",
 	] {
 		let said = refuse_private_literal(&Url::parse(raw).unwrap()).unwrap_err();
-		assert!(said.contains("refused"), "{raw}: {said}");
+		assert!(said.to_string().contains("refused"), "{raw}: {said}");
 	}
 	for raw in [
 		"https://example.com/x",

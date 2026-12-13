@@ -37,7 +37,7 @@ impl AgentLoop {
 			// the Refinery are off for the session; the tools that need them are not offered.
 			let recovery_report = if workspace_is_git_repo() {
 				persistence::initialize_from_workspace().map_err(|e| {
-					refinery_base::AnyError::from(format!(
+					refinery_base::Error::from(format!(
 						"convoy persistence initialization failed: {e}. Fix the snapshot/lock issue before launching workers."
 					))
 				})?

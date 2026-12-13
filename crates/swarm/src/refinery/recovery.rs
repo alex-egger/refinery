@@ -24,6 +24,7 @@ use super::{
 	journal::{JournalEntry, JournalPhase, write_journal},
 	types::{RefineryCandidate, RefineryOutcome, VerifyFn},
 };
+use refinery_base::Error;
 
 pub(super) struct RecoveryInput<'a> {
 	pub host_workspace: &'a Path,
@@ -39,7 +40,7 @@ pub(super) struct RecoveryInput<'a> {
 
 pub(super) async fn maybe_recover(
 	input: RecoveryInput<'_>,
-) -> Result<Option<RefineryOutcome>, String> {
+) -> Result<Option<RefineryOutcome>, Error> {
 	let RecoveryInput {
 		host_workspace,
 		layout,
@@ -51,7 +52,7 @@ pub(super) async fn maybe_recover(
 		verifier,
 		prune_merged,
 	} = input;
-	refinery_guards::ensure_host_tree_clean(layout).map_err(|e| e.to_string())?;
+	refinery_guards::ensure_host_tree_clean(layout)?;
 
 	// Highest priority: the verified commit is already contained in host HEAD (e.g. a crash
 	// after the fast-forward but before the Landed write, or a later host commit). Replay only
@@ -84,7 +85,7 @@ pub(super) async fn maybe_recover(
 			if !is_ancestor(&layout.git_root, sha, host_head) {
 				return Err(format!(
 					"Refinery journal says batch landed at `{sha}`, but host HEAD `{host_head}` no longer contains it; refusing to mutate branches"
-				));
+				).into());
 			}
 			Ok(Some(entry.outcome.clone().ok_or_else(|| {
 				"journalled landed batch has no outcome".to_string()
@@ -141,7 +142,7 @@ async fn resume_verified(
 	verified_sha: &str,
 	verifier: &VerifyFn,
 	prune_merged: bool,
-) -> Result<RefineryOutcome, String> {
+) -> Result<RefineryOutcome, Error> {
 	// A verified journal can legitimately end with no landing candidates (e.g. every merge
 	// conflicted) or with the verified SHA still at the base. Treat it like a fresh no-op batch:
 	// persist a rejection outcome so later calls do not get stuck on an unrecoverable error.
@@ -248,7 +249,7 @@ pub(super) fn reset_stale_journal_tip(
 	layout: &RepoLayout,
 	entry: &JournalEntry,
 	host_head: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Error> {
 	let Some(tip) = refinery_guards::refinery_tip(layout)? else {
 		return Ok(None);
 	};
@@ -266,9 +267,9 @@ pub(super) fn reset_stale_journal_tip(
 		return Err(format!(
 			"Refinery journal base `{}` does not match host HEAD `{host_head}`; refusing to reset stale tip `{tip}`",
 			entry.base_sha
-		));
+		).into());
 	}
-	refinery_guards::ensure_host_tree_clean(layout).map_err(|e| e.to_string())?;
+	refinery_guards::ensure_host_tree_clean(layout)?;
 	refinery_guards::ensure_refinery_worktree_clean(layout)?;
 	let backup = refinery_guards::backup_refinery_tip(layout, entry.phase.as_str())?
 		.ok_or_else(|| "no Refinery tip to back up before reset".to_string())?;
@@ -276,7 +277,8 @@ pub(super) fn reset_stale_journal_tip(
 	if refinery_guards::refinery_tip(layout)?.as_deref() != Some(host_head) {
 		return Err(format!(
 			"Refinery tip was not reset to base `{host_head}` after backup `{backup}`"
-		));
+		)
+		.into());
 	}
 	Ok(Some(backup))
 }

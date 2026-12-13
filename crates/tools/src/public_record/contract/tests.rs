@@ -148,12 +148,12 @@ async fn a_bad_ask_is_refused_before_anything_is_sent() {
 #[test]
 fn a_window_is_a_fiscal_year_cut_at_today_and_the_default_is_the_last_365_days() {
 	assert_eq!(
-		window(Some(2026), "2026-12-05"),
-		Ok(("2025-10-01".to_string(), "2026-09-30".to_string()))
+		window(Some(2026), "2026-12-05").unwrap(),
+		("2025-10-01".to_string(), "2026-09-30".to_string())
 	);
 	assert_eq!(
-		window(Some(2027), "2026-12-05"),
-		Ok(("2026-10-01".to_string(), "2026-12-05".to_string()))
+		window(Some(2027), "2026-12-05").unwrap(),
+		("2026-10-01".to_string(), "2026-12-05".to_string())
 	);
 	assert_eq!(window(Some(2008), "2026-12-05").unwrap().0, "2007-10-01");
 	assert!(window(Some(2007), "2026-12-05").is_err());

@@ -1,5 +1,6 @@
 //! `dns_lookup`: the records a name publishes, as a resolver answers them.
 
+use refinery_base::Error;
 use refinery_base::tool_impl;
 use std::{net::IpAddr, time::Duration};
 
@@ -178,7 +179,7 @@ async fn query(
 	resolver: &TokioResolver,
 	name: &str,
 	record_type: RecordType,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Error> {
 	let lookup = resolver
 		.lookup(name.to_string(), record_type)
 		.await

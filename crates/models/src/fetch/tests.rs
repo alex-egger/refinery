@@ -1,5 +1,6 @@
 use super::*;
 
+use refinery_base::Error;
 use std::{
 	io::{Read, Write},
 	sync::{
@@ -56,7 +57,7 @@ async fn fetch_pinned(
 	url: &str,
 	body: &[u8],
 	dest: &Path,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	fetch(
 		client,
 		&Pinned {
@@ -198,8 +199,12 @@ async fn what_does_not_match_the_checksum_is_not_kept() {
 	)
 	.await
 	.err()
+	.map(|error| error.to_string())
 	.unwrap_or_default();
-	assert!(error.contains("did not match the checksum"), "{error}");
+	assert!(
+		error.to_string().contains("did not match the checksum"),
+		"{error}"
+	);
 	assert!(!dest.exists());
 	assert!(!part_of(&dest).exists(), "nothing of it is kept to resume");
 }
@@ -223,9 +228,15 @@ async fn a_server_that_cannot_be_reached_says_so() {
 	)
 	.await
 	.err()
+	.map(|error| error.to_string())
 	.unwrap_or_default();
-	assert!(error.contains("could not download"), "{error}");
-	assert!(error.contains("the next try goes on from there"), "{error}");
+	assert!(error.to_string().contains("could not download"), "{error}");
+	assert!(
+		error
+			.to_string()
+			.contains("the next try goes on from there"),
+		"{error}"
+	);
 }
 
 #[tokio::test]
@@ -249,9 +260,12 @@ async fn a_body_that_ends_early_is_kept_to_go_on_from() {
 	let error = fetch_pinned(&local(), &url, &body, &dest)
 		.await
 		.err()
+		.map(|error| error.to_string())
 		.unwrap_or_default();
 	assert!(
-		error.contains("came down short: 40000 of 100000 bytes"),
+		error
+			.to_string()
+			.contains("came down short: 40000 of 100000 bytes"),
 		"{error}"
 	);
 	assert!(!dest.exists());

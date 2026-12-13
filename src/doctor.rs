@@ -9,6 +9,7 @@
 use std::{io::Write, process::ExitCode};
 
 use crate::cli::DoctorArgs;
+use refinery_base::Error;
 use refinery_base::dotenv::{Env, KeyPlace, Provider};
 use refinery_models::models::{self, Model};
 
@@ -326,7 +327,7 @@ fn print_report(facts: &Facts) -> bool {
 
 /// What `--fetch` brings: the engine that serves the models, the chat model that answers, and
 /// with `--all` every model there is.
-fn fetch(all: bool) -> Result<(), String> {
+fn fetch(all: bool) -> Result<(), Error> {
 	crate::setup::fetch_with_engine(&crate::setup::wanted_for(all))
 }
 

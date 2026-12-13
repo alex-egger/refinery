@@ -398,7 +398,10 @@ This is an early project and these are real:
 - **A feed is what receivers heard.** `flight_track` and `ship_track` show what ADS-B and AIS
   receivers reported: an aircraft or a vessel out of range of every receiver, or transmitting
   nothing, is not in the picture, and each feed's terms travel with the answer.
-- Errors are mostly stringly typed.
+- **Most failures are still known by their sentence.** Every error keeps what caused it and
+  carries a kind to the model, but one written as a sentence is `other` unless an I/O error
+  underneath says otherwise: a timeout of an HTTP client or a database is still known by its
+  words, not its type.
 
 ## Documentation
 

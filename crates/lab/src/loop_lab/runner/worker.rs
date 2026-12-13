@@ -4,6 +4,7 @@ use std::{path::Path, time::Duration};
 
 use super::{AgentExecution, LabAgentExecutor, write_atomic};
 use crate::loop_lab::agent::{AgentRequest, failed_telemetry};
+use refinery_base::Error;
 
 /// Run the agent when the trial calls for one. A run that could not start still yields an
 /// execution, carrying the failure as telemetry, so that every trial has something to report.
@@ -20,7 +21,7 @@ pub(super) fn run(
 	Some(match executor.execute(request, repo, timeout) {
 		Ok(execution) => execution,
 		Err(error) => AgentExecution {
-			telemetry: failed_telemetry(request, error),
+			telemetry: failed_telemetry(request, error.to_string()),
 			stdout: String::new(),
 			stderr: String::new(),
 			exit_code: None,
@@ -36,7 +37,7 @@ pub(super) fn save_logs(
 	trial_dir: &Path,
 	trial_id: &str,
 	execution: &AgentExecution,
-) -> Result<(String, String), String> {
+) -> Result<(String, String), Error> {
 	let stdout = format!("{trial_id}/artifacts/{trial_id}.agent.stdout.log");
 	let stderr = format!("{trial_id}/artifacts/{trial_id}.agent.stderr.log");
 	write_atomic(

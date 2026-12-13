@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use tokio::sync::mpsc;
 
+use refinery_base::Error;
 use refinery_base::dotenv::Env;
 use refinery_memory::open_store;
 
@@ -32,7 +33,7 @@ static NOTICE_RX: Mutex<Option<mpsc::UnboundedReceiver<TabNotice>>> = Mutex::new
 /// One tab's game: the seam to rule it, the task playing it, and what the `/game` verbs need.
 pub struct TabGame {
 	pub handle: GameHandle,
-	pub join: tokio::task::JoinHandle<Result<(), String>>,
+	pub join: tokio::task::JoinHandle<Result<(), Error>>,
 	pub scenario: Scenario,
 	pub game_id: Option<i64>,
 	/// The cap the game was started under, in dollars.
@@ -269,7 +270,7 @@ pub fn spawn_auto(session: u64) -> bool {
 		)
 		.await
 		{
-			auto_off(session, sentence);
+			auto_off(session, sentence.to_string());
 		}
 	});
 	true

@@ -1,4 +1,5 @@
 use super::*;
+use refinery_base::Error;
 
 #[tokio::test]
 async fn refinery_bisects_failing_branch_and_lands_all_healthy_branches() {
@@ -24,11 +25,11 @@ async fn refinery_bisects_failing_branch_and_lands_all_healthy_branches() {
 	fn verifier<'a>(
 		crate_root: &'a Path,
 		_filter: Option<&'a str>,
-	) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>> {
+	) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
 		let bad_exists = crate_root.join("bad.rs").exists();
 		Box::pin(async move {
 			if bad_exists {
-				Err("error[E0425]: broken syntax in bad.rs:1#aa".to_string())
+				Err("error[E0425]: broken syntax in bad.rs:1#aa".into())
 			} else {
 				Ok(())
 			}

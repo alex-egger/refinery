@@ -415,8 +415,8 @@ async fn a_side_naming_a_model_the_game_cannot_reach_stops_it_before_a_row_is_wr
 	)
 	.await
 	.expect_err("a hosted game cannot reach the model on this machine");
-	assert!(refused.contains("blue"), "{refused}");
-	assert!(refused.contains("local"), "{refused}");
+	assert!(refused.to_string().contains("blue"), "{refused}");
+	assert!(refused.to_string().contains("local"), "{refused}");
 	assert!(
 		store.recent_games(10).await.expect("read").is_empty(),
 		"no game was kept"

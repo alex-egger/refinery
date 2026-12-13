@@ -14,6 +14,7 @@ use std::{
 use crate::persistence::{self, ConvoyStore};
 
 use super::types::{ConvoyTask, ConvoyUpdateRejected};
+use refinery_base::Error;
 
 #[derive(Default)]
 struct StoreSlot {
@@ -64,7 +65,7 @@ impl WriteGuard<'_> {
 	pub(super) fn mutate<T>(
 		&mut self,
 		f: impl FnOnce(&mut ConvoyStore) -> T,
-	) -> Result<T, String> {
+	) -> Result<T, Error> {
 		if !self.durable {
 			return Ok(f(&mut self.guard));
 		}

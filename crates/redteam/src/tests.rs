@@ -32,7 +32,7 @@ fn ok(body: &str, cost: f64) -> LeafOutcome {
 
 fn err(error: &str, cost: f64) -> LeafOutcome {
 	LeafOutcome {
-		body: Err(error.to_string()),
+		body: Err(error.into()),
 		cost_usd: cost,
 	}
 }
@@ -141,9 +141,9 @@ async fn fewer_than_three_critiques_fail_the_job_with_what_was_spent() {
 	)
 	.await
 	.expect_err("one critique does not rank");
-	assert_eq!(error.lines().count(), 1, "{error}");
+	assert_eq!(error.to_string().lines().count(), 1, "{error}");
 	assert!(
-		error
+		error.to_string()
 			== "the red team of \"the drone plan\" stopped: 1 of the four leaves finished, and \
 			    $0.75 of the four leaves' $4.00 cap was spent",
 		"{error}"
@@ -165,11 +165,12 @@ async fn a_synthesis_that_fails_fails_the_job_with_what_was_spent() {
 	)
 	.await
 	.expect_err("no synthesis, no report");
-	assert_eq!(error.lines().count(), 1, "{error}");
+	assert_eq!(error.to_string().lines().count(), 1, "{error}");
 	assert!(
 		error
+			.to_string()
 			.contains("stopped at the synthesis: subagent execution failed: provider refused")
-			&& error.ends_with("$1.25 was spent"),
+			&& error.to_string().ends_with("$1.25 was spent"),
 		"{error}"
 	);
 }

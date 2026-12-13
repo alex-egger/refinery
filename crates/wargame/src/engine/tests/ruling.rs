@@ -14,9 +14,12 @@ fn rulings_parse_and_refuse_with_the_line_named() {
 	assert_eq!(parsed[2].reason, "");
 	assert_eq!(parsed[3].word, RulingWord::Fail);
 	let error = parse_rulings("1 yes - no").expect_err("refused");
-	assert!(error.contains("`ok`, `part` or `fail`"), "{error}");
+	assert!(
+		error.to_string().contains("`ok`, `part` or `fail`"),
+		"{error}"
+	);
 	let error = parse_rulings("move along").expect_err("refused");
-	assert!(error.contains("is not a ruling"), "{error}");
+	assert!(error.to_string().contains("is not a ruling"), "{error}");
 }
 
 #[tokio::test]
@@ -33,8 +36,8 @@ async fn a_game_whose_side_names_an_unknown_method_refuses() {
 	)
 	.await
 	.expect_err("refused");
-	assert!(error.contains("not-a-method"), "{error}");
-	assert!(error.contains("blue"), "{error}");
+	assert!(error.to_string().contains("not-a-method"), "{error}");
+	assert!(error.to_string().contains("blue"), "{error}");
 	// A game that cannot begin still closes itself, so its tab is never left waiting at a
 	// table that is not coming.
 	let walked = seen_events(seen);

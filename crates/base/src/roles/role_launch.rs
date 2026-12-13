@@ -2,6 +2,7 @@
 
 use super::specialists::{canonical_role_names, for_each_specialist};
 use super::types::SwarmRole;
+use crate::Error;
 
 /// Accepted user-facing role names paired with their canonical launch role.
 ///
@@ -37,7 +38,7 @@ fn expected_roles() -> String {
 ///
 /// `None` or blank input keeps the historical research default; every other
 /// unrecognised name is rejected so typos cannot silently change tool access.
-pub fn parse(raw: Option<&str>) -> Result<(&'static str, SwarmRole), String> {
+pub fn parse(raw: Option<&str>) -> Result<(&'static str, SwarmRole), Error> {
 	let default = (SwarmRole::Research.as_str(), SwarmRole::Research);
 	let Some(raw) = raw else {
 		return Ok(default);
@@ -53,6 +54,7 @@ pub fn parse(raw: Option<&str>) -> Result<(&'static str, SwarmRole), String> {
 				expected_roles()
 			)
 		})
+		.map_err(Error::from)
 }
 
 /// Strictly parse a Convoy task role: `None`/blank defaults to `polecat`.
@@ -60,19 +62,21 @@ pub fn parse(raw: Option<&str>) -> Result<(&'static str, SwarmRole), String> {
 /// Convoy creation mutates persistent state, so every non-empty role must match a known
 /// canonical name or alias before `create_convoy` touches the store. Unlike [`parse`],
 /// the blank default is the mutating leaf role rather than read-only research.
-pub fn parse_convoy(raw: Option<&str>) -> Result<SwarmRole, String> {
+pub fn parse_convoy(raw: Option<&str>) -> Result<SwarmRole, Error> {
 	let Some(raw) = raw else {
 		return Ok(SwarmRole::Polecat);
 	};
 	if raw.trim().is_empty() {
 		return Ok(SwarmRole::Polecat);
 	}
-	canonical_role(raw).ok_or_else(|| {
-		format!(
-			"unknown convoy task role `{raw}`; expected {}",
-			expected_roles()
-		)
-	})
+	canonical_role(raw)
+		.ok_or_else(|| {
+			format!(
+				"unknown convoy task role `{raw}`; expected {}",
+				expected_roles()
+			)
+		})
+		.map_err(Error::from)
 }
 
 #[cfg(test)]

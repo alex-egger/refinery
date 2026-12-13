@@ -1,12 +1,8 @@
 #![forbid(unsafe_code)]
 
-//! The base everything else is built on: paths, model types, build provenance, retries, and
-//! the role table.
+//! The base everything else is built on: paths, model types, build provenance, retries, the
+//! one error type, and the role table.
 
-/// Crate-wide boxed error type.
-pub type AnyError = Box<dyn std::error::Error + Send + Sync>;
-/// Crate-wide result type.
-pub type Result<T> = std::result::Result<T, AnyError>;
 /// A future behind a trait object, for an async body that other crates await.
 ///
 /// The compiler compiles an async body again in every crate that awaits it. A crate that hands
@@ -40,6 +36,10 @@ pub use cache_dir::cache_dir;
 pub mod compaction;
 pub mod dates;
 pub mod dotenv;
+/// The one type a failure comes back as, its kinds, and the way an error is kept under a
+/// sentence that says what was being done.
+pub mod error;
+pub use error::{AnyError, Error, ErrorKind, Result};
 mod json;
 pub use json::json_serialized_len;
 pub mod keys;

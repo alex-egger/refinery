@@ -9,6 +9,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::note;
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// How long one image gets. At low quality it takes seconds; a busy service takes longer.
 const WAIT: Duration = Duration::from_secs(180);
@@ -76,7 +78,7 @@ struct Refused {
 	message: String,
 }
 
-fn client() -> Result<reqwest::Client, String> {
+fn client() -> Result<reqwest::Client, Error> {
 	refinery_base::install_tls_provider();
 	reqwest::Client::builder()
 		.connect_timeout(Duration::from_secs(30))
@@ -84,13 +86,13 @@ fn client() -> Result<reqwest::Client, String> {
 		// and `fetched` bounds nothing at all without this.
 		.timeout(WAIT)
 		.build()
-		.map_err(|e| format!("HTTP client setup failed: {e}"))
+		.context("HTTP client setup failed")
 }
 
 /// A client for an address the service named, not one this session configured: the public
 /// internet only, and no proxy between this and the name, so the address it resolves to is the one
 /// that is vetted. The call to the service itself keeps its own client and its proxy.
-fn guarded_client() -> Result<reqwest::Client, String> {
+fn guarded_client() -> Result<reqwest::Client, Error> {
 	refinery_base::install_tls_provider();
 	refinery_tools::http::guarded(
 		reqwest::Client::builder()
@@ -98,7 +100,7 @@ fn guarded_client() -> Result<reqwest::Client, String> {
 			.timeout(WAIT),
 	)
 	.build()
-	.map_err(|e| format!("HTTP client setup failed: {e}"))
+	.context("HTTP client setup failed")
 }
 
 /// Ask for an image of `prompt` at `size`. A service that will not take the shape is asked for
@@ -107,11 +109,11 @@ pub(crate) fn draw<'a>(
 	cloud: &'a Cloud,
 	prompt: &'a str,
 	size: (u32, u32),
-) -> refinery_base::BoxedFuture<'a, Result<Drawn, String>> {
+) -> refinery_base::BoxedFuture<'a, Result<Drawn, Error>> {
 	std::boxed::Box::pin(draw_chain(cloud, prompt, size))
 }
 
-async fn draw_chain(cloud: &Cloud, prompt: &str, size: (u32, u32)) -> Result<Drawn, String> {
+async fn draw_chain(cloud: &Cloud, prompt: &str, size: (u32, u32)) -> Result<Drawn, Error> {
 	draw_with(&client()?, cloud, prompt, size).await
 }
 
@@ -120,7 +122,7 @@ async fn draw_with(
 	cloud: &Cloud,
 	prompt: &str,
 	size: (u32, u32),
-) -> Result<Drawn, String> {
+) -> Result<Drawn, Error> {
 	let wide = format!("{}x{}", size.0, size.1);
 	note(format!(
 		"drawing with {} on the provider's side: {}×{}",
@@ -141,7 +143,9 @@ async fn draw_with(
 			drawn.square = true;
 			Ok(drawn)
 		}
-		other => other.map_err(|refused| refused.message),
+		other => other
+			.map_err(|refused| refused.message)
+			.map_err(Error::from),
 	}
 }
 
@@ -198,8 +202,10 @@ async fn request(
 		message: "the image model sent no image".to_string(),
 	})?;
 	let png = if let Some(encoded) = image.b64_json {
-		refinery_base::base64::decode(&encoded)
-			.map_err(|message| Refused { status, message })?
+		refinery_base::base64::decode(&encoded).map_err(|message| Refused {
+			status,
+			message: message.to_string(),
+		})?
 	} else if let Some(url) = image.url {
 		fetched(&url).await?
 	} else {
@@ -238,7 +244,7 @@ async fn fetched(url: &str) -> Result<Vec<u8>, Refused> {
 			"the image model sent an address this will not fetch: {url}"
 		)));
 	}
-	let client = guarded_client().map_err(refuse)?;
+	let client = guarded_client().map_err(|error| refuse(error.to_string()))?;
 	let mut response = client
 		.get(url)
 		.send()

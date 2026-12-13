@@ -6,6 +6,8 @@ use super::INDEX_DESCRIPTION_CHARS;
 use super::discovery::{discover_in, find, unknown_skill};
 use super::file::cut;
 use super::loaded::{forget_missing, loaded_names};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// The part of the system prompt about skills: an index of what is installed, then the methods
 /// loaded this run.
@@ -57,7 +59,7 @@ pub fn prompt_section_in(workspace: &Path, user_dir: Option<PathBuf>) -> String 
 
 /// The methods of `names` in order, for a subagent's instructions; `Err` names the first that
 /// is not installed.
-pub fn bodies(workspace: &Path, names: &[String]) -> Result<String, String> {
+pub fn bodies(workspace: &Path, names: &[String]) -> Result<String, Error> {
 	bodies_in(
 		workspace,
 		refinery_base::dotenv::user_config_dir().map(|dir| dir.join("skills")),
@@ -70,7 +72,7 @@ pub fn bodies_in(
 	workspace: &Path,
 	user_dir: Option<PathBuf>,
 	names: &[String],
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	let discovery = discover_in(workspace, user_dir);
 	let mut out = String::new();
 	for name in names {
@@ -78,9 +80,7 @@ pub fn bodies_in(
 			find(&discovery.skills, name).ok_or_else(|| unknown_skill(name, &discovery))?;
 		out.push_str(&format!(
 			"\n\n# Skill: {name}\n{}\n",
-			skill
-				.body()
-				.map_err(|error| format!("skill `{name}`: {error}"))?
+			skill.body().context("skill `{name}`")?
 		));
 	}
 	Ok(out)

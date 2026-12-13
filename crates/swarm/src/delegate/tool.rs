@@ -340,7 +340,7 @@ pub(super) async fn delegate_task_exec(
 				})?;
 				match steer_subagent(id, directive) {
 					Ok(msg) => return Ok(msg),
-					Err(err) => return Err(ToolExecutionError::other(err)),
+					Err(err) => return Err((err).into()),
 				}
 			}
 			"result" => {

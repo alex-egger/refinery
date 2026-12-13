@@ -163,7 +163,7 @@ fn matrix_lines(matrix: &AchMatrix) -> Vec<Line<'static>> {
 /// The latest matrix, or how the first one is started.
 async fn show(tui: &mut InlineTui, store: &Arc<Store>) -> Result<()> {
 	let could_not = |what: &str, error: sqlx::Error| {
-		refinery_base::AnyError::from(format!("the matrix could not be {what}: {error}"))
+		refinery_base::Error::from(format!("the matrix could not be {what}: {error}"))
 	};
 	let Some(id) = store
 		.ach_latest()

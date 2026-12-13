@@ -4,7 +4,9 @@ use std::process::Command;
 
 use rig::message::{DocumentSourceKind, Image, ImageMediaType, UserContent};
 
+use refinery_base::Error;
 use refinery_base::base64::encode;
+use refinery_base::error::Context as _;
 
 /// The most an image from the clipboard may weigh, before it is encoded for the model.
 const MAX_BYTES: usize = 12 * 1024 * 1024;
@@ -26,20 +28,21 @@ pub struct ClipboardImage {
 impl ClipboardImage {
 	/// The image in the system clipboard, if it holds one. A program is started and waited for,
 	/// so this belongs on a blocking thread.
-	pub fn read() -> Result<Self, String> {
+	pub fn read() -> Result<Self, Error> {
 		Self::from_bytes(platform::read()?)
 	}
 
 	/// An image from bytes, if they are one of a kind a model here reads.
-	pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, String> {
+	pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, Error> {
 		if bytes.is_empty() {
-			return Err("the clipboard image is empty".to_string());
+			return Err("the clipboard image is empty".into());
 		}
 		if bytes.len() > MAX_BYTES {
 			return Err(format!(
 				"the image is {:.1} MB, more than the 12 MB a prompt can carry",
 				bytes.len() as f64 / (1024.0 * 1024.0)
-			));
+			)
+			.into());
 		}
 		let media_type = ImageMediaType::sniff(&bytes).ok_or_else(|| {
 			"the clipboard holds an image in a form no model here reads (png, jpeg, gif and webp \
@@ -166,22 +169,23 @@ mod platform {
 	use super::*;
 
 	/// What the clipboard offers, each kind on its own line.
-	fn listed(program: &str, list_args: &[&str]) -> Result<String, String> {
+	fn listed(program: &str, list_args: &[&str]) -> Result<String, Error> {
 		let out = Command::new(program)
 			.args(list_args)
 			.output()
-			.map_err(|error| format!("{program} could not be started: {error}"))?;
+			.context("{program} could not be started")?;
 		if !out.status.success() {
 			return Err(format!(
 				"{program} could not read the clipboard: {}",
 				String::from_utf8_lossy(&out.stderr).trim()
-			));
+			)
+			.into());
 		}
 		Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 	}
 
 	/// The kind of image to ask for: the best known one it offers, or any image at all.
-	fn image_kind(types: &str) -> Result<String, String> {
+	fn image_kind(types: &str) -> Result<String, Error> {
 		let kinds: Vec<&str> = types.lines().map(str::trim).collect();
 		PREFERRED
 			.iter()
@@ -197,26 +201,28 @@ mod platform {
 						.unwrap_or_default()
 				)
 			})
+			.map_err(Error::from)
 	}
 
 	/// The bytes the program gave, or why it gave none.
-	fn bytes(program: &str, kind: &str, out: std::process::Output) -> Result<Vec<u8>, String> {
+	fn bytes(program: &str, kind: &str, out: std::process::Output) -> Result<Vec<u8>, Error> {
 		if !out.status.success() {
 			return Err(format!(
 				"{program} could not give the image as {kind}: {}",
 				String::from_utf8_lossy(&out.stderr).trim()
-			));
+			)
+			.into());
 		}
 		Ok(out.stdout)
 	}
 
-	pub fn read() -> Result<Vec<u8>, String> {
+	pub fn read() -> Result<Vec<u8>, Error> {
 		if std::env::var_os("WAYLAND_DISPLAY").is_some() {
 			let kind = image_kind(&listed("wl-paste", &["--list-types"])?)?;
 			let out = Command::new("wl-paste")
 				.args(["--type", &kind])
 				.output()
-				.map_err(|error| format!("wl-paste could not be started: {error}"))?;
+				.context("wl-paste could not be started")?;
 			return bytes("wl-paste", &kind, out);
 		}
 		if std::env::var_os("DISPLAY").is_some() {
@@ -225,10 +231,10 @@ mod platform {
 			let out = Command::new("xclip")
 				.args(["-selection", "clipboard", "-t", &kind, "-o"])
 				.output()
-				.map_err(|error| format!("xclip could not be started: {error}"))?;
+				.context("xclip could not be started")?;
 			return bytes("xclip", &kind, out);
 		}
-		Err("there is no desktop session here, so no clipboard to read".to_string())
+		Err("there is no desktop session here, so no clipboard to read".into())
 	}
 }
 
@@ -278,14 +284,12 @@ mod platform {
 		command
 	}
 
-	pub fn read() -> Result<Vec<u8>, String> {
+	pub fn read() -> Result<Vec<u8>, Error> {
 		let path = std::env::temp_dir()
 			.join(format!("refinery-clipboard-{}.png", std::process::id()));
 		let mut command = interpreter(&script(&path));
 		let name = command.get_program().to_string_lossy().into_owned();
-		let out = command
-			.output()
-			.map_err(|error| format!("{name} could not be started: {error}"))?;
+		let out = command.output().context("{name} could not be started")?;
 		let read = std::fs::read(&path);
 		let _ = std::fs::remove_file(&path);
 		read.map_err(|_| {

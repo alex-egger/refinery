@@ -74,7 +74,7 @@ pub(crate) async fn image_read_in(
 	let picture = ClipboardImage::from_bytes(std::fs::read(&path).map_err(|error| {
 		ToolExecutionError::other(format!("{file} could not be read: {error}"))
 	})?)
-	.map_err(|why| not_a_picture(&file, why))?;
+	.map_err(|why| not_a_picture(&file, why.to_string()))?;
 	match session {
 		Some(session) => {
 			asked_of_provider(session, &args.question, &picture, &file, bytes).await
@@ -125,9 +125,7 @@ async fn local_read(
 	file: &str,
 	bytes: u64,
 ) -> Result<String, ToolExecutionError> {
-	let reading = vision::read(&picture.to_content(), question)
-		.await
-		.map_err(ToolExecutionError::other)?;
+	let reading = vision::read(&picture.to_content(), question).await?;
 	Ok(local_answer(file, picture, bytes, &reading))
 }
 

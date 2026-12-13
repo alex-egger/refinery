@@ -16,6 +16,8 @@ use std::{
 use tokio::process::Command;
 
 use super::{note, zip};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_models::fetch;
 use refinery_models::models;
 
@@ -117,7 +119,7 @@ pub(crate) fn outstanding() -> u64 {
 
 /// The engine and the model, in place: fetched from their releases if they are not there yet.
 /// What is being fetched is said on screen as it starts.
-pub(crate) async fn ensure() -> Result<PathBuf, String> {
+pub(crate) async fn ensure() -> Result<PathBuf, Error> {
 	let _turn = INSTALLING.lock().await;
 	let engine_dir = engine_dir().ok_or_else(no_home)?;
 	let engine = engine_dir.join(BINARY);
@@ -127,7 +129,8 @@ pub(crate) async fn ensure() -> Result<PathBuf, String> {
 				"stable-diffusion.cpp has no build for this platform. Put an `{BINARY}` of your own, \
 				 with its libraries, at {}, or draw in the cloud",
 				engine_dir.display()
-			));
+			)
+			.into());
 		};
 		note(format!(
 			"fetching the image engine ({} MB, once)",
@@ -150,7 +153,8 @@ pub(crate) async fn ensure() -> Result<PathBuf, String> {
 			return Err(format!(
 				"the engine's release held no `{BINARY}` for this platform; nothing was installed at {}",
 				engine.display()
-			));
+			)
+			.into());
 		}
 	}
 	let model_dir = model_dir().ok_or_else(no_home)?;
@@ -178,9 +182,9 @@ pub(crate) async fn ensure() -> Result<PathBuf, String> {
 }
 
 /// Write the files of the engine's archive next to each other in `dir`.
-fn unpack(archive: &Path, dir: &Path) -> Result<(), String> {
+fn unpack(archive: &Path, dir: &Path) -> Result<(), Error> {
 	let mut archive = std::fs::File::open(archive)
-		.map_err(|e| format!("could not read {}: {e}", archive.display()))?;
+		.context(format!("could not read {}", archive.display()))?;
 	for entry in zip::directory(&mut archive)? {
 		zip::unpack(&mut archive, &entry, &dir.join(&entry.name))?;
 	}
@@ -189,7 +193,7 @@ fn unpack(archive: &Path, dir: &Path) -> Result<(), String> {
 
 /// Draw `prompt` at `width` by `height`, and give the PNG. A new seed every time, so the same
 /// prompt never gives the same image twice.
-pub(crate) async fn draw(prompt: &str, width: u32, height: u32) -> Result<Vec<u8>, String> {
+pub(crate) async fn draw(prompt: &str, width: u32, height: u32) -> Result<Vec<u8>, Error> {
 	let model = ensure().await?;
 	let engine_dir = engine_dir().ok_or_else(no_home)?;
 	note(format!(
@@ -235,16 +239,18 @@ pub(crate) async fn draw(prompt: &str, width: u32, height: u32) -> Result<Vec<u8
 		.output();
 	let output = match tokio::time::timeout(DRAW_TIMEOUT, draw).await {
 		Ok(Ok(output)) => output,
-		Ok(Err(error)) => return Err(format!("the image engine would not start: {error}")),
-		Err(_) => return Err("the engine did not draw an image in ten minutes".to_string()),
+		Ok(Err(error)) => {
+			return Err(format!("the image engine would not start: {error}").into());
+		}
+		Err(_) => return Err("the engine did not draw an image in ten minutes".into()),
 	};
 	if !output.status.success() {
-		return Err(failure(&output, &engine_dir));
+		return Err(Error::from(failure(&output, &engine_dir)));
 	}
 	let png = std::fs::read(&out).unwrap_or_default();
 	let _ = std::fs::remove_file(&out);
 	if !png.starts_with(b"\x89PNG") {
-		return Err("the engine wrote no image".to_string());
+		return Err("the engine wrote no image".into());
 	}
 	Ok(png)
 }

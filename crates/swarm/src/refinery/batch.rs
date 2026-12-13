@@ -22,6 +22,7 @@ use super::{
 	verifier::default_cargo_verifier,
 };
 use crate::refinery::journal;
+use refinery_base::Error;
 
 static REFINERY_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
@@ -30,7 +31,7 @@ pub async fn run_refinery_batch(
 	host_workspace: &Path,
 	candidates: &[RefineryCandidate],
 	prune_merged: bool,
-) -> Result<RefineryOutcome, String> {
+) -> Result<RefineryOutcome, Error> {
 	run_refinery_with_verifier(
 		host_workspace,
 		candidates,
@@ -45,7 +46,7 @@ pub(crate) async fn run_refinery_with_verifier(
 	candidates: &[RefineryCandidate],
 	prune_merged: bool,
 	verifier: &VerifyFn,
-) -> Result<RefineryOutcome, String> {
+) -> Result<RefineryOutcome, Error> {
 	// Serialize tasks in this process; the OS lock below also excludes other processes.
 	let _guard = REFINERY_LOCK.lock().await;
 	let layout = match resolve_repo_layout(host_workspace) {
@@ -86,15 +87,14 @@ pub(crate) async fn run_refinery_with_verifier(
 
 	// Fail closed before creating/resetting a worktree or touching any ref. A dirty host must
 	// never be autostashed, reset, or fast-forwarded out from under the user.
-	refinery_guards::ensure_host_tree_clean(&layout).map_err(|error| error.to_string())?;
+	refinery_guards::ensure_host_tree_clean(&layout)?;
 
 	// A journalled but stale tip is preserved in a durable backup ref before any reset. Unknown
 	// unlanded tips (no valid journal) keep the legacy fail-closed refusal.
 	let backup_ref = if let Some(entry) = &prior {
 		reset_stale_journal_tip(&layout, entry, &initial_head)?
 	} else {
-		refinery_guards::ensure_refinery_branch_is_landable(&layout, &initial_head)
-			.map_err(|error| error.to_string())?;
+		refinery_guards::ensure_refinery_branch_is_landable(&layout, &initial_head)?;
 		None
 	};
 

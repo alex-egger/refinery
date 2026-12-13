@@ -1,5 +1,7 @@
 //! Provisioning of isolated task worktrees and the dedicated Refinery worktree.
 
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_base::paths::CanonicalizeExt;
 use std::{
 	fs,
@@ -19,13 +21,15 @@ use super::{
 pub fn create_task_worktree(
 	host_workspace: &Path,
 	raw_slug: &str,
-) -> Result<TaskWorktree, String> {
+) -> Result<TaskWorktree, Error> {
 	let layout = resolve_repo_layout(host_workspace)?;
 	let _guard = GIT_ADMIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
 	ensure_git_exclude(&layout);
-	fs::create_dir_all(&layout.worktrees_base)
-		.map_err(|e| format!("failed to create {}: {e}", layout.worktrees_base.display()))?;
+	fs::create_dir_all(&layout.worktrees_base).context(format!(
+		"failed to create {}",
+		layout.worktrees_base.display()
+	))?;
 
 	let slug = sanitize_slug(raw_slug);
 	let branch = format!("loop/task-{slug}-{}", launch_instance_id());
@@ -40,15 +44,14 @@ pub fn create_task_worktree(
 	)
 	.is_ok()
 	{
-		return Err(format!(
-			"refusing to reset existing worker branch `{branch}`"
-		));
+		return Err(format!("refusing to reset existing worker branch `{branch}`").into());
 	}
 	if wt_git_root.exists() {
 		return Err(format!(
 			"refusing to remove existing worker path {}",
 			wt_git_root.display()
-		));
+		)
+		.into());
 	}
 	let _ = run_git(&layout.git_root, &["worktree", "prune"]);
 
@@ -91,7 +94,7 @@ pub fn create_task_worktree(
 pub fn prepare_refinery_worktree(
 	layout: &RepoLayout,
 	target_sha: &str,
-) -> Result<(PathBuf, PathBuf), String> {
+) -> Result<(PathBuf, PathBuf), Error> {
 	let _guard = GIT_ADMIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
 	// Validate the target before touching worktrees or refs.
@@ -99,11 +102,13 @@ pub fn prepare_refinery_worktree(
 		&layout.git_root,
 		&["rev-parse", "--verify", &format!("{target_sha}^{{commit}}")],
 	)
-	.map_err(|e| format!("invalid refinery target `{target_sha}`: {e}"))?;
+	.context("invalid refinery target `{target_sha}`")?;
 
 	ensure_git_exclude(layout);
-	fs::create_dir_all(&layout.worktrees_base)
-		.map_err(|e| format!("failed to create {}: {e}", layout.worktrees_base.display()))?;
+	fs::create_dir_all(&layout.worktrees_base).context(format!(
+		"failed to create {}",
+		layout.worktrees_base.display()
+	))?;
 
 	let refinery_git_root = layout.worktrees_base.join(REFINERY_DIR_NAME);
 	let wt_str = refinery_git_root.to_string_lossy().into_owned();
@@ -113,7 +118,8 @@ pub fn prepare_refinery_worktree(
 			return Err(format!(
 				"refusing to remove unexpected directory at {} (not a Git worktree)",
 				refinery_git_root.display()
-			));
+			)
+			.into());
 		}
 		verify_refinery_worktree(&refinery_git_root, layout)?;
 
@@ -128,7 +134,8 @@ pub fn prepare_refinery_worktree(
 				"refusing to reset dirty refinery worktree {} (preserved): {}",
 				refinery_git_root.display(),
 				summarize_status(&status)
-			));
+			)
+			.into());
 		}
 
 		let current_branch = run_git(
@@ -140,7 +147,8 @@ pub fn prepare_refinery_worktree(
 			return Err(format!(
 				"refusing to reset refinery worktree {} on unexpected branch `{current_branch}`",
 				refinery_git_root.display()
-			));
+			)
+			.into());
 		}
 
 		run_git(
@@ -158,7 +166,7 @@ pub fn prepare_refinery_worktree(
 			&layout.git_root,
 			&["worktree", "add", "-B", REFINERY_BRANCH, &wt_str, &target],
 		)
-		.map_err(|e| format!("failed to create refinery worktree at {wt_str}: {e}"))?;
+		.context("failed to create refinery worktree at {wt_str}")?;
 	}
 
 	let refinery_git_root = refinery_git_root
@@ -174,7 +182,7 @@ pub fn prepare_refinery_worktree(
 }
 
 /// Confirm an existing managed path is a Git worktree belonging to this repository.
-fn verify_refinery_worktree(path: &Path, layout: &RepoLayout) -> Result<(), String> {
+fn verify_refinery_worktree(path: &Path, layout: &RepoLayout) -> Result<(), Error> {
 	let top = run_git(path, &["rev-parse", "--show-toplevel"]).map_err(|e| {
 		format!(
 			"unexpected directory at {}: not a Git worktree ({e})",
@@ -191,11 +199,14 @@ fn verify_refinery_worktree(path: &Path, layout: &RepoLayout) -> Result<(), Stri
 			"refusing to reuse worktree at {}: unexpected root `{}`",
 			path.display(),
 			top
-		));
+		)
+		.into());
 	}
 
-	let common = run_git(path, &["rev-parse", "--git-common-dir"])
-		.map_err(|e| format!("cannot verify refinery worktree {}: {e}", path.display()))?;
+	let common = run_git(path, &["rev-parse", "--git-common-dir"]).context(format!(
+		"cannot verify refinery worktree {}",
+		path.display()
+	))?;
 	let common_path = PathBuf::from(&common);
 	let common_canon = if common_path.is_absolute() {
 		common_path.canonicalize_plain().unwrap_or(common_path)
@@ -207,7 +218,8 @@ fn verify_refinery_worktree(path: &Path, layout: &RepoLayout) -> Result<(), Stri
 		return Err(format!(
 			"refusing to reuse worktree at {}: it belongs to a different Git repository",
 			path.display()
-		));
+		)
+		.into());
 	}
 	Ok(())
 }

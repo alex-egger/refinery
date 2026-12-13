@@ -906,6 +906,6 @@ async fn a_game_probes_each_model_once_and_refuses_one_that_files_no_move() {
 	)
 	.await
 	.expect_err("the environment's model files nothing");
-	assert!(refused.contains("`env-model`"), "{refused}");
-	assert!(!refused.contains("side-model"), "{refused}");
+	assert!(refused.to_string().contains("`env-model`"), "{refused}");
+	assert!(!refused.to_string().contains("side-model"), "{refused}");
 }

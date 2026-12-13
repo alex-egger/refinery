@@ -6,6 +6,7 @@ use crate::loop_lab::model::{
 	LabSuite, parse_candidate_config_toml, parse_lab_run_report_json, parse_lab_suite_toml,
 	summarize,
 };
+use refinery_base::Error;
 
 fn suite() -> LabSuite {
 	parse_lab_suite_toml(
@@ -109,10 +110,7 @@ fn with_cost_limit(limit: f64) -> CompareOptions {
 }
 
 /// The default options, which is what most of these tests mean.
-fn compare(
-	baseline: &LabRunReport,
-	candidate: &LabRunReport,
-) -> Result<LabComparison, String> {
+fn compare(baseline: &LabRunReport, candidate: &LabRunReport) -> Result<LabComparison, Error> {
 	compare_reports(baseline, candidate, options())
 }
 

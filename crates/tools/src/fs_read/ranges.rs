@@ -99,8 +99,7 @@ pub(super) fn format_read_file_response(
 	let (sym_queries, symbols_truncated) = collect_symbol_queries(args);
 	let mut truncated_at: Option<usize> = None;
 	let raw_spans: Vec<(usize, usize)> = if !sym_queries.is_empty() {
-		find_multi_symbol_spans(&split.lines, is_markdown, &sym_queries)
-			.map_err(ToolExecutionError::other)?
+		find_multi_symbol_spans(&split.lines, is_markdown, &sym_queries)?
 	} else if let Some(ranges) = args.ranges.as_ref().filter(|r| r.is_non_empty()) {
 		ranges.resolve(total_lines)?
 	} else if let Some(n) = args.tail {

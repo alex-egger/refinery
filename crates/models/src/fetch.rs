@@ -7,6 +7,8 @@ use std::{
 };
 
 use futures::StreamExt;
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use ring::digest::{Context, SHA256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
 
@@ -34,11 +36,11 @@ pub struct Pinned<'a> {
 pub fn to_file<'a>(
 	pinned: &'a Pinned<'a>,
 	dest: &'a Path,
-) -> refinery_base::BoxedFuture<'a, Result<(), String>> {
+) -> refinery_base::BoxedFuture<'a, Result<(), Error>> {
 	std::boxed::Box::pin(to_file_chain(pinned, dest))
 }
 
-async fn to_file_chain(pinned: &Pinned<'_>, dest: &Path) -> Result<(), String> {
+async fn to_file_chain(pinned: &Pinned<'_>, dest: &Path) -> Result<(), Error> {
 	to_file_telling(pinned, dest, |_, _| {}).await
 }
 
@@ -48,12 +50,12 @@ pub(crate) async fn to_file_telling(
 	pinned: &Pinned<'_>,
 	dest: &Path,
 	told: impl FnMut(u64, u64) + Send,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	refinery_base::install_tls_provider();
 	let client = reqwest::Client::builder()
 		.connect_timeout(Duration::from_secs(30))
 		.build()
-		.map_err(|e| format!("HTTP client setup failed: {e}"))?;
+		.context("HTTP client setup failed")?;
 	fetch(&client, pinned, dest, told).await
 }
 
@@ -62,15 +64,15 @@ async fn fetch(
 	pinned: &Pinned<'_>,
 	dest: &Path,
 	mut told: impl FnMut(u64, u64) + Send,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	if whole(dest, pinned.bytes) {
 		return Ok(());
 	}
 	let Some(parent) = dest.parent() else {
-		return Err(format!("{} has no directory to land in", dest.display()));
+		return Err(format!("{} has no directory to land in", dest.display()).into());
 	};
 	std::fs::create_dir_all(parent)
-		.map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+		.context(format!("could not create {}", parent.display()))?;
 	let part = part_of(dest);
 	let mut last = String::new();
 	let mut digest = None;
@@ -81,7 +83,7 @@ async fn fetch(
 				break;
 			}
 			Err(error) => {
-				last = error;
+				last = error.to_string();
 				if attempt < MOST_TRIES {
 					tokio::time::sleep(Duration::from_secs(1)).await;
 				}
@@ -93,7 +95,8 @@ async fn fetch(
 			"could not download {}: {last}. What came down is kept, and the next try goes on from \
 			 there",
 			pinned.url
-		));
+		)
+		.into());
 	};
 	// Kept when short: the next try goes on from there.
 	if !whole(&part, pinned.bytes) {
@@ -103,14 +106,16 @@ async fn fetch(
 			pinned.url,
 			std::fs::metadata(&part).map_or(0, |meta| meta.len()),
 			pinned.bytes
-		));
+		)
+		.into());
 	}
 	if hex(digest.finish().as_ref()) != pinned.sha256 {
 		let _ = std::fs::remove_file(&part);
 		return Err(format!(
 			"{} did not match the checksum its release reports, so it was not kept",
 			pinned.url
-		));
+		)
+		.into());
 	}
 	match tokio::fs::rename(&part, dest).await {
 		Ok(()) => {}
@@ -119,10 +124,9 @@ async fn fetch(
 			let _ = tokio::fs::remove_file(&part).await;
 		}
 		Err(e) => {
-			return Err(format!(
-				"could not move the download to {}: {e}",
-				dest.display()
-			));
+			return Err(
+				format!("could not move the download to {}: {e}", dest.display()).into(),
+			);
 		}
 	}
 	sweep_stale_parts(parent).await;
@@ -149,7 +153,7 @@ async fn pull(
 	pinned: &Pinned<'_>,
 	part: &Path,
 	told: &mut (dyn FnMut(u64, u64) + Send),
-) -> Result<Context, String> {
+) -> Result<Context, Error> {
 	let mut request = client.get(pinned.url);
 	let mut file = tokio::fs::OpenOptions::new()
 		.read(true)
@@ -158,19 +162,17 @@ async fn pull(
 		.truncate(false)
 		.open(part)
 		.await
-		.map_err(|e| format!("could not write {}: {e}", part.display()))?;
-	let mut have = file.metadata().await.map_err(|e| e.to_string())?.len();
+		.context(format!("could not write {}", part.display()))?;
+	let mut have = file.metadata().await?.len();
 	// Longer than the whole file is not this file: it starts over.
 	if have > pinned.bytes {
-		file.set_len(0).await.map_err(|e| e.to_string())?;
+		file.set_len(0).await?;
 		have = 0;
 	}
 	let mut context = Context::new(&SHA256);
 	let mut last_told = have;
 	if have > 0 {
-		file.seek(SeekFrom::Start(0))
-			.await
-			.map_err(|e| e.to_string())?;
+		file.seek(SeekFrom::Start(0)).await?;
 		context = sum_of(&mut file, have, context).await?;
 		request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
 		told(have, pinned.bytes);
@@ -178,7 +180,7 @@ async fn pull(
 	let response = tokio::time::timeout(STALL, request.send())
 		.await
 		.map_err(|_| "no answer in 60 seconds".to_string())?
-		.map_err(|e| format!("could not download {}: {e}", pinned.url))?;
+		.context(format!("could not download {}", pinned.url))?;
 	// Nothing left to ask for: the part file is already as long as the file.
 	if response.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
 		told(pinned.bytes, pinned.bytes);
@@ -186,16 +188,14 @@ async fn pull(
 	}
 	let response = response
 		.error_for_status()
-		.map_err(|e| format!("could not download {}: {e}", pinned.url))?;
+		.context(format!("could not download {}", pinned.url))?;
 	// A server that answers a range with the whole file gives it all: the sum starts again.
 	let restarted = have > 0 && response.status() != reqwest::StatusCode::PARTIAL_CONTENT;
 	if restarted {
-		file.set_len(0).await.map_err(|e| e.to_string())?;
+		file.set_len(0).await?;
 		context = Context::new(&SHA256);
 	}
-	file.seek(SeekFrom::End(0))
-		.await
-		.map_err(|e| e.to_string())?;
+	file.seek(SeekFrom::End(0)).await?;
 	let mut stream = response.bytes_stream();
 	// How many bytes are down: what the part file held, unless the file started over.
 	let mut done = if restarted { 0 } else { have };
@@ -206,10 +206,10 @@ async fn pull(
 		let Some(chunk) = chunk else {
 			break;
 		};
-		let chunk = chunk.map_err(|e| format!("could not download {}: {e}", pinned.url))?;
+		let chunk = chunk.context(format!("could not download {}", pinned.url))?;
 		file.write_all(&chunk)
 			.await
-			.map_err(|e| format!("could not write {}: {e}", part.display()))?;
+			.context(format!("could not write {}", part.display()))?;
 		context.update(&chunk);
 		done += chunk.len() as u64;
 		if done - last_told >= TELL_EVERY {
@@ -217,8 +217,8 @@ async fn pull(
 			last_told = done;
 		}
 	}
-	file.flush().await.map_err(|e| e.to_string())?;
-	file.sync_all().await.map_err(|e| e.to_string())?;
+	file.flush().await?;
+	file.sync_all().await?;
 	told(done, pinned.bytes);
 	Ok(context)
 }
@@ -228,14 +228,12 @@ async fn sum_of(
 	file: &mut tokio::fs::File,
 	have: u64,
 	mut context: Context,
-) -> Result<Context, String> {
+) -> Result<Context, Error> {
 	let mut left = have;
 	let mut block = vec![0; BLOCK];
 	while left > 0 {
 		let want = left.min(BLOCK as u64) as usize;
-		file.read_exact(&mut block[..want])
-			.await
-			.map_err(|e| e.to_string())?;
+		file.read_exact(&mut block[..want]).await?;
 		context.update(&block[..want]);
 		left -= want as u64;
 	}

@@ -1,5 +1,6 @@
 //! Candidate/outcome data types and the verifier callback signature shared by Refinery modules.
 
+use refinery_base::Error;
 use serde::{Deserialize, Serialize};
 use std::{
 	future::Future,
@@ -30,6 +31,6 @@ pub struct RefineryOutcome {
 pub(crate) type VerifyFn = dyn for<'a> Fn(
 		&'a Path,
 		Option<&'a str>,
-	) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>
+	) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>>
 	+ Send
 	+ Sync;

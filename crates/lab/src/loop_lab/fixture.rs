@@ -7,6 +7,8 @@ use std::{
 	time::Duration,
 };
 
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_base::paths::CanonicalizeExt;
 use refinery_tools::{
 	diff::generate_file_diff,
@@ -64,12 +66,12 @@ pub(crate) struct FixtureObservation {
 	pub patch_truncated: bool,
 }
 
-fn normalize_relative(raw: &str) -> Result<PathBuf, String> {
+fn normalize_relative(raw: &str) -> Result<PathBuf, Error> {
 	let path = Path::new(raw);
 	if raw.trim().is_empty() || path.is_absolute() {
-		return Err(format!(
-			"path must be a nonempty workspace-relative path: `{raw}`"
-		));
+		return Err(
+			format!("path must be a nonempty workspace-relative path: `{raw}`").into(),
+		);
 	}
 	let mut normalized = PathBuf::new();
 	for component in path.components() {
@@ -77,11 +79,11 @@ fn normalize_relative(raw: &str) -> Result<PathBuf, String> {
 			Component::Normal(part) if part != ".git" && part != "target" => {
 				normalized.push(part);
 			}
-			_ => return Err(format!("unsafe or reserved path `{raw}`")),
+			_ => return Err(format!("unsafe or reserved path `{raw}`").into()),
 		}
 	}
 	if normalized.as_os_str().is_empty() {
-		return Err("path resolved to the fixture root".to_string());
+		return Err("path resolved to the fixture root".into());
 	}
 	Ok(normalized)
 }
@@ -223,7 +225,7 @@ fn git(
 	root: &Path,
 	git_args: &[&str],
 	env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	let output = run_process(ProcessRequest {
 		program: Path::new("git"),
 		args: &args(git_args),
@@ -238,12 +240,13 @@ fn git(
 			"git {} failed: {}",
 			git_args.join(" "),
 			output.stderr.trim()
-		));
+		)
+		.into());
 	}
 	Ok(output.stdout.trim().to_string())
 }
 
-fn init_git(root: &Path) -> Result<String, String> {
+fn init_git(root: &Path) -> Result<String, Error> {
 	git(root, &["init", "-b", "main"], vec![])?;
 	git(root, &["config", "user.name", "Loop Lab Fixture"], vec![])?;
 	git(
@@ -270,7 +273,7 @@ fn init_git(root: &Path) -> Result<String, String> {
 	git(root, &["rev-parse", "HEAD"], vec![])
 }
 
-fn copy_template(template: &Path, destination: &Path) -> Result<(), String> {
+fn copy_template(template: &Path, destination: &Path) -> Result<(), Error> {
 	let mut pending = vec![template.to_path_buf()];
 	let mut files = 0_usize;
 	let mut total_bytes = 0_u64;
@@ -279,34 +282,30 @@ fn copy_template(template: &Path, destination: &Path) -> Result<(), String> {
 			.map_err(|error| {
 				format!("failed to read template {}: {error}", directory.display())
 			})?
-			.collect::<Result<Vec<_>, _>>()
-			.map_err(|error| error.to_string())?;
+			.collect::<Result<Vec<_>, _>>()?;
 		entries.sort_by_key(|entry| entry.file_name());
 		for entry in entries {
 			let path = entry.path();
-			let metadata = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+			let metadata = fs::symlink_metadata(&path)?;
 			if metadata.file_type().is_symlink() {
-				return Err(format!(
-					"template symlinks are forbidden: {}",
-					path.display()
-				));
+				return Err(
+					format!("template symlinks are forbidden: {}", path.display()).into(),
+				);
 			}
-			let relative = path
-				.strip_prefix(template)
-				.map_err(|error| error.to_string())?;
+			let relative = path.strip_prefix(template).kept()?;
 			if relative.components().any(|component| {
 				matches!(component, Component::Normal(part) if is_secret_path(Path::new(part)))
 			}) {
-				return Err(format!("template contains a secret path: {}", relative.display()));
+				return Err(format!("template contains a secret path: {}", relative.display()).into());
 			}
 			let target = destination.join(relative);
 			if metadata.is_dir() {
 				if relative.components().any(|component| {
 					matches!(component, Component::Normal(part) if part == ".git" || part == "target")
 				}) {
-					return Err("template must not contain .git or target directories".to_string());
+					return Err("template must not contain .git or target directories".into());
 				}
-				fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+				fs::create_dir_all(&target)?;
 				pending.push(path);
 				continue;
 			}
@@ -314,21 +313,21 @@ fn copy_template(template: &Path, destination: &Path) -> Result<(), String> {
 				return Err(format!(
 					"template contains a non-regular file: {}",
 					path.display()
-				));
+				)
+				.into());
 			}
 			files += 1;
 			total_bytes = total_bytes.saturating_add(metadata.len());
 			if files > MAX_TEMPLATE_FILES || total_bytes > MAX_TEMPLATE_TOTAL_BYTES {
-				return Err("template exceeds fixture file/byte limits".to_string());
+				return Err("template exceeds fixture file/byte limits".into());
 			}
 			if metadata.len() > MAX_PATCH_SOURCE_BYTES {
-				return Err(format!(
-					"template file is too large: {}",
-					relative.display()
-				));
+				return Err(
+					format!("template file is too large: {}", relative.display()).into(),
+				);
 			}
 			if let Some(parent) = target.parent() {
-				fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+				fs::create_dir_all(parent)?;
 			}
 			fs::copy(&path, &target).map_err(|error| {
 				format!(
@@ -348,7 +347,7 @@ fn copy_template(template: &Path, destination: &Path) -> Result<(), String> {
 /// cargo with "current package believes it's in a workspace when it's not", and every
 /// acceptance test of every trial then fails for a reason that has nothing to do with the
 /// candidate. A manifest that already declares a workspace is left exactly as it is.
-fn ensure_standalone_workspace(root: &Path) -> Result<(), String> {
+fn ensure_standalone_workspace(root: &Path) -> Result<(), Error> {
 	let manifest = root.join("Cargo.toml");
 	let Ok(text) = fs::read_to_string(&manifest) else {
 		return Ok(());
@@ -366,8 +365,7 @@ fn ensure_standalone_workspace(root: &Path) -> Result<(), String> {
 	appended.push_str(
 		"\n# Added by Loop Lab: a prepared fixture is its own workspace root.\n[workspace]\n",
 	);
-	fs::write(&manifest, appended)
-		.map_err(|error| format!("failed to make the fixture manifest standalone: {error}"))
+	fs::write(&manifest, appended).context("failed to make the fixture manifest standalone")
 }
 
 /// Settle the fixture's lock file the way cargo leaves it, before the baseline is taken.
@@ -398,7 +396,7 @@ pub(crate) fn prepare_fixture(
 	suite_root: &Path,
 	template: &str,
 	destination: &Path,
-) -> Result<PreparedFixture, String> {
+) -> Result<PreparedFixture, Error> {
 	let relative = normalize_relative(template)?;
 	// Both sides canonical, or a root given with a short or differently-spelled name on Windows
 	// would not contain its own template.
@@ -415,24 +413,22 @@ pub(crate) fn prepare_fixture(
 			format!("failed to resolve fixture template `{template}`: {error}")
 		})?;
 	if !template.starts_with(&suite_root) || !template.is_dir() {
-		return Err("fixture template must be a directory beneath the suite root".to_string());
+		return Err("fixture template must be a directory beneath the suite root".into());
 	}
 	if destination.exists() {
 		return Err(format!(
 			"refusing existing fixture destination {}",
 			destination.display()
-		));
+		)
+		.into());
 	}
-	fs::create_dir_all(destination).map_err(|error| error.to_string())?;
+	fs::create_dir_all(destination)?;
 	copy_template(&template, destination)?;
 	ensure_standalone_workspace(destination)?;
 	settle_lock_file(destination);
 	let snapshot = snapshot(destination);
 	if !snapshot.complete {
-		return Err(format!(
-			"fixture snapshot incomplete: {:?}",
-			snapshot.errors
-		));
+		return Err(format!("fixture snapshot incomplete: {:?}", snapshot.errors).into());
 	}
 	let digest = fixture_digest(&snapshot);
 	let base_commit = init_git(destination)?;

@@ -374,8 +374,7 @@ pub(super) fn units(
 		}
 		Kind::Docx => {
 			let document = part(bytes, "word/document.xml")?;
-			let kept: Vec<String> = xml::passages(&document, "w:p", "w:t")
-				.map_err(ToolExecutionError::other)?
+			let kept: Vec<String> = xml::passages(&document, "w:p", "w:t")?
 				.into_iter()
 				.filter(|line| !line.is_empty())
 				.collect();
@@ -429,8 +428,7 @@ pub(super) fn units(
 /// One file of an Office archive, read whole.
 fn part(bytes: &[u8], name: &str) -> Result<String, ToolExecutionError> {
 	let mut archive = Cursor::new(bytes);
-	let entry = zip::directory(&mut archive)
-		.map_err(ToolExecutionError::other)?
+	let entry = zip::directory(&mut archive)?
 		.into_iter()
 		.find(|entry| entry.name == name)
 		.ok_or_else(|| {
@@ -438,16 +436,14 @@ fn part(bytes: &[u8], name: &str) -> Result<String, ToolExecutionError> {
 				"the file has no {name} in it: Office did not write it, or it is not of that kind"
 			))
 		})?;
-	let bytes =
-		zip::read(&mut archive, &entry, 16 << 20).map_err(ToolExecutionError::other)?;
+	let bytes = zip::read(&mut archive, &entry, 16 << 20)?;
 	String::from_utf8(bytes)
 		.map_err(|_| ToolExecutionError::other(format!("{name} is not text")))
 }
 
 /// The slides of a PowerPoint, by their number, each as its lines.
 fn slides(bytes: &[u8]) -> Result<Vec<(usize, String)>, ToolExecutionError> {
-	let mut names: Vec<(usize, String)> = zip::directory(&mut Cursor::new(bytes))
-		.map_err(ToolExecutionError::other)?
+	let mut names: Vec<(usize, String)> = zip::directory(&mut Cursor::new(bytes))?
 		.into_iter()
 		.filter_map(|entry| {
 			let number = entry
@@ -467,8 +463,7 @@ fn slides(bytes: &[u8]) -> Result<Vec<(usize, String)>, ToolExecutionError> {
 		.into_iter()
 		.map(|(number, name)| {
 			let slide = part(bytes, &name)?;
-			let lines = xml::passages(&slide, "a:p", "a:t")
-				.map_err(ToolExecutionError::other)?
+			let lines = xml::passages(&slide, "a:p", "a:t")?
 				.into_iter()
 				.filter(|line| !line.is_empty())
 				.collect::<Vec<_>>()

@@ -1,4 +1,5 @@
 use super::state::{SUBAGENT_RECORDS, get_subagent_record};
+use refinery_base::Error;
 use rig::tool::ToolExecutionError;
 
 pub(super) async fn land_delegate_task(
@@ -48,7 +49,7 @@ pub(super) async fn land_delegate_task(
 		.map_err(|error| {
 			ToolExecutionError::other(format!("refinery landing refused: {error}"))
 		})?;
-	let landed = validate_landing_outcome(&outcome).map_err(ToolExecutionError::other)?;
+	let landed = validate_landing_outcome(&outcome)?;
 	let mut records = SUBAGENT_RECORDS.write().unwrap_or_else(|e| e.into_inner());
 	let record = records
 		.iter_mut()
@@ -65,12 +66,13 @@ pub(super) async fn land_delegate_task(
 
 fn validate_landing_outcome(
 	outcome: &crate::refinery::RefineryOutcome,
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	if !outcome.fast_forwarded_host {
 		return Err(format!(
 			"refinery did not fast-forward the host; refusing to mark landed: {}",
 			outcome.summary
-		));
+		)
+		.into());
 	}
 	if outcome.merged_branches.is_empty() {
 		return Err(
@@ -86,7 +88,8 @@ fn validate_landing_outcome(
 				.map(|(branch, error)| format!("{branch}: {error}"))
 				.collect::<Vec<_>>()
 				.join("; ")
-		));
+		)
+		.into());
 	}
 	outcome
 		.merged_commit

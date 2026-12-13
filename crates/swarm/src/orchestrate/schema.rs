@@ -115,7 +115,7 @@ tool_impl! {
 		},
 		call: args => handle_swarm_orchestrate(args)
 					.await
-					.map_err(ToolExecutionError::other),
+					.map_err(ToolExecutionError::from),
 	}
 }
 

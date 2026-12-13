@@ -1,6 +1,7 @@
 //! `image_gen`: an image drawn into the workspace, on this machine or on the provider's image
 //! model.
 
+use refinery_base::error::Context as _;
 use refinery_base::tool_impl;
 use std::path::{Path, PathBuf};
 
@@ -59,12 +60,9 @@ async fn draw(args: ImageGenArgs) -> Result<String, ToolExecutionError> {
 	let plan = crate::plan(
 		args.engine.as_deref().unwrap_or_default(),
 		args.aspect.as_deref().unwrap_or_default(),
-	)
-	.map_err(ToolExecutionError::other)?;
+	)?;
 	let (dest, path) = target(args.path.as_deref(), prompt)?;
-	let drawn = crate::draw(&plan, prompt)
-		.await
-		.map_err(ToolExecutionError::other)?;
+	let drawn = crate::draw(&plan, prompt).await?;
 	write(&dest, &drawn.png)?;
 	Ok(report(&path, &plan, &drawn))
 }
@@ -138,15 +136,15 @@ fn write(dest: &Path, png: &[u8]) -> Result<(), ToolExecutionError> {
 	}
 	let beside = dest.with_extension(format!("png.part-{}", std::process::id()));
 	let outcome = std::fs::write(&beside, png)
-		.map_err(|e| format!("could not write {}: {e}", dest.display()))
+		.context(format!("could not write {}", dest.display()))
 		.and_then(|_| {
 			std::fs::rename(&beside, dest)
-				.map_err(|e| format!("could not write {}: {e}", dest.display()))
+				.context(format!("could not write {}", dest.display()))
 		});
 	if outcome.is_err() {
 		let _ = std::fs::remove_file(&beside);
 	}
-	outcome.map_err(ToolExecutionError::other)
+	outcome.map_err(ToolExecutionError::from)
 }
 
 /// What the model is told, as a record: where the image is, how it came out, and what it cost.

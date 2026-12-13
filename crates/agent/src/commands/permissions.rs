@@ -8,6 +8,7 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use refinery_base::Error;
 use refinery_base::Result;
 use refinery_tools::permissions::{
 	Group, PermissionClass, Rule, SHELL, answer, answered, class_of, class_rule, forget,
@@ -34,7 +35,7 @@ enum Change {
 	TakeBack(Group),
 }
 
-fn parse(arg: &str, tool_names: &[String]) -> std::result::Result<Change, String> {
+fn parse(arg: &str, tool_names: &[String]) -> std::result::Result<Change, Error> {
 	let (action, target) = arg
 		.trim()
 		.split_once(char::is_whitespace)
@@ -45,7 +46,7 @@ fn parse(arg: &str, tool_names: &[String]) -> std::result::Result<Change, String
 	}
 	let target = target.trim();
 	if target.is_empty() {
-		return Err(format!("usage: {USAGE}"));
+		return Err(format!("usage: {USAGE}").into());
 	}
 	let group = if tool_names.iter().any(|name| name == target) {
 		Some(Group::Tool(target.to_string()))
@@ -55,7 +56,8 @@ fn parse(arg: &str, tool_names: &[String]) -> std::result::Result<Change, String
 	let Some(group) = group else {
 		return Err(format!(
 			"nothing to answer for: '{target}' is not a tool here or a class"
-		));
+		)
+		.into());
 	};
 	if let Group::Tool(name) = &group
 		&& name == SHELL
@@ -76,7 +78,7 @@ fn parse(arg: &str, tool_names: &[String]) -> std::result::Result<Change, String
 			rule: Rule::Block,
 		}),
 		"ask" | "asks" | "prompt" => Ok(Change::TakeBack(group)),
-		_ => Err(format!("usage: {USAGE}")),
+		_ => Err(format!("usage: {USAGE}").into()),
 	}
 }
 
@@ -227,7 +229,7 @@ pub(super) fn handle_permissions_command(
 			Line::from(vec![bright(format!("{what} ")), body(did)])
 		}
 		Err(error) => {
-			tui.commit_error(&error)?;
+			tui.commit_error(&error.to_string())?;
 			return Ok(());
 		}
 	};

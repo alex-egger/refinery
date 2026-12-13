@@ -12,6 +12,7 @@ use std::{
 use serde_json::Value;
 use tokio::{sync::mpsc, task::JoinHandle, time};
 
+use refinery_base::Error;
 use refinery_budget::active_budget;
 use refinery_swarm::orchestrate::execute_swarm_action_json;
 use refinery_tools::{session::SessionScope, workspace::current_interactive_session};
@@ -134,7 +135,7 @@ pub(super) async fn swarm_job_future<F>(
 	interactive_session: Option<u64>,
 	tx: mpsc::UnboundedSender<SwarmJobMessage>,
 ) where
-	F: Future<Output = std::result::Result<String, String>> + Send + 'static,
+	F: Future<Output = std::result::Result<String, Error>> + Send + 'static,
 {
 	let budget = active_budget();
 	let tokens_before = budget.session_tokens();
@@ -144,7 +145,10 @@ pub(super) async fn swarm_job_future<F>(
 	let delta_cost = (budget.session_cost_usd() - cost_before).max(0.0);
 	let result = match outcome {
 		Ok(output) => SwarmJobResult::Completed { title, output },
-		Err(error) => SwarmJobResult::Failed { title, error },
+		Err(error) => SwarmJobResult::Failed {
+			title,
+			error: error.to_string(),
+		},
 	};
 	let _ = tx.send(SwarmJobMessage {
 		session,

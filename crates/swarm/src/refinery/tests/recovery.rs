@@ -29,7 +29,7 @@ fn fake_verifier(
 				panic!("simulated Refinery crash at {filter:?}");
 			}
 			if reject_filter.is_some_and(|expected| Some(expected.as_str()) == as_str) {
-				return Err(format!("rejected {filter:?}"));
+				return Err(format!("rejected {filter:?}").into());
 			}
 			Ok(())
 		})
@@ -305,7 +305,7 @@ async fn dirty_refinery_worktree_blocks_tip_reset() {
 	)
 	.await
 	.expect_err("dirty worktree must block reset");
-	assert!(error.contains("dirty"), "{error}");
+	assert!(error.to_string().contains("dirty"), "{error}");
 	assert_eq!(refinery_tip_sha(&repo_root), tip, "tip must be preserved");
 	assert_eq!(head_commit_sha(&repo_root).expect("host head"), base);
 	assert!(
@@ -335,7 +335,10 @@ async fn corrupt_journal_fails_closed_without_mutation() {
 	)
 	.await
 	.expect_err("corrupt journal must fail closed");
-	assert!(error.contains("corrupt Refinery journal"), "{error}");
+	assert!(
+		error.to_string().contains("corrupt Refinery journal"),
+		"{error}"
+	);
 	assert_eq!(fs::read(&path).expect("journal untouched"), before);
 	assert_eq!(head_commit_sha(&repo_root).expect("host head"), base);
 	assert!(!layout.worktrees_base.join("_refinery").exists());
@@ -366,7 +369,10 @@ async fn unsupported_journal_version_fails_closed() {
 	)
 	.await
 	.expect_err("unknown journal version must fail closed");
-	assert!(error.contains("unsupported version 99"), "{error}");
+	assert!(
+		error.to_string().contains("unsupported version 99"),
+		"{error}"
+	);
 	assert!(!layout.worktrees_base.join("_refinery").exists());
 	let _ = fs::remove_dir_all(&repo_root);
 }
@@ -387,7 +393,10 @@ async fn held_process_lock_fails_before_any_mutation() {
 	)
 	.await
 	.expect_err("contending Refinery process must fail");
-	assert!(error.contains("another Refinery process holds"), "{error}");
+	assert!(
+		error.to_string().contains("another Refinery process holds"),
+		"{error}"
+	);
 	assert!(
 		!journal::journal_path(&layout).exists(),
 		"journal untouched"
@@ -434,7 +443,10 @@ async fn unknown_unlanded_tip_without_journal_still_fails_closed() {
 	)
 	.await
 	.expect_err("unknown unlanded tip must be refused");
-	assert!(error.contains("Unlanded loop/refinery commits"), "{error}");
+	assert!(
+		error.to_string().contains("Unlanded loop/refinery commits"),
+		"{error}"
+	);
 	assert_eq!(refinery_tip(&layout).expect("tip"), Some(unlanded));
 	assert_eq!(head_commit_sha(&repo_root).expect("host head"), base);
 	assert!(list_backup_refs(&layout).expect("no backups").is_empty());

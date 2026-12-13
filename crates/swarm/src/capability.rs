@@ -21,6 +21,7 @@ use std::{
 	sync::{Arc, LazyLock, Mutex, RwLock},
 };
 
+use refinery_base::Error;
 use refinery_base::tool_impl;
 use rig::tool::{RegisteredTool, ToolExecutionError};
 use serde::Deserialize;
@@ -121,7 +122,7 @@ pub(crate) struct ProbeReport {
 	pub(crate) wrote: String,
 }
 
-type ProbeFuture<'a> = Pin<Box<dyn Future<Output = Result<ProbeReport, String>> + Send + 'a>>;
+type ProbeFuture<'a> = Pin<Box<dyn Future<Output = Result<ProbeReport, Error>> + Send + 'a>>;
 
 /// How one model's capability check is run. Boxed so the harness can install a different one
 /// without every dispatch path growing a type parameter.
@@ -205,7 +206,7 @@ fn mark_proven(key: &str) {
 pub(crate) async fn ensure_models_call_tools(
 	models: &[ModelSpec],
 	env: &Env,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let prober = PROBER
 		.read()
 		.unwrap_or_else(|error| error.into_inner())
@@ -235,7 +236,7 @@ pub(crate) async fn ensure_models_call_tools(
 	Err(format!(
 		"the wave cannot be dispatched: {} — a Convoy run on a model that does not call a tool leaves every task it is given empty. Prove the model with the gate (docs/LOCAL_SWARM.md) and dispatch again",
 		refused.join("; ")
-	))
+	).into())
 }
 
 /// A prober that proves every model without asking: the default under test.

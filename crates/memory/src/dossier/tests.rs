@@ -501,7 +501,7 @@ async fn an_entity_leaves_only_with_its_source_number_and_the_removal_says_what_
 		.await
 		.expect_err("the wrong number");
 	assert!(
-		refused.contains(
+		refused.to_string().contains(
 			"leaves only with the number of the source it was added from, in hand: it was \
 			 added from [S1], and [S2] names another source. Nothing was removed"
 		),

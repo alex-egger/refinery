@@ -9,17 +9,19 @@ use std::{io::Read, process::ExitCode};
 use serde_json::{Value, json};
 
 use crate::AgentLoop;
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_swarm::headless::SwarmControl;
 
 /// Read and validate JSON payload text from an input reader (such as stdin).
-pub fn parse_cli_payload_from_reader(reader: &mut impl Read) -> Result<String, String> {
+pub fn parse_cli_payload_from_reader(reader: &mut impl Read) -> Result<String, Error> {
 	let mut buf = String::new();
 	reader
 		.read_to_string(&mut buf)
-		.map_err(|e| format!("failed to read from stdin: {e}"))?;
+		.context("failed to read from stdin")?;
 	let trimmed = buf.trim();
 	if trimmed.is_empty() {
-		return Err("empty JSON payload from stdin".to_string());
+		return Err("empty JSON payload from stdin".into());
 	}
 	Ok(trimmed.to_string())
 }
@@ -27,15 +29,15 @@ pub fn parse_cli_payload_from_reader(reader: &mut impl Read) -> Result<String, S
 /// Parse CLI arguments into a raw JSON string.
 ///
 /// Accepts `['<json-object>']` or `['-']` (reading from stdin).
-pub fn parse_cli_payload(args: &[String]) -> Result<String, String> {
+pub fn parse_cli_payload(args: &[String]) -> Result<String, Error> {
 	if args.is_empty() {
 		return Err(
 			"missing payload argument for `swarm` command; pass '<json-object>' or '-' to read from stdin"
-				.to_string(),
+				.into(),
 		);
 	}
 	if args.len() > 1 {
-		return Err("unexpected extra arguments for `swarm` command".to_string());
+		return Err("unexpected extra arguments for `swarm` command".into());
 	}
 	let arg = &args[0];
 	if arg == "-" {
@@ -43,7 +45,7 @@ pub fn parse_cli_payload(args: &[String]) -> Result<String, String> {
 	} else {
 		let trimmed = arg.trim();
 		if trimmed.is_empty() {
-			return Err("empty JSON payload argument".to_string());
+			return Err("empty JSON payload argument".into());
 		}
 		Ok(trimmed.to_string())
 	}
@@ -153,7 +155,7 @@ pub async fn run_swarm_cli_async(args: &[String]) -> ExitCode {
 		Ok(raw) => raw,
 		Err(err) => {
 			eprintln!("error: {err}");
-			let err_val = json!({ "error": err });
+			let err_val = json!({ "error": err.to_string() });
 			print_json(&err_val);
 			return ExitCode::FAILURE;
 		}

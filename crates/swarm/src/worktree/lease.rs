@@ -4,6 +4,7 @@
 //! (`<git-common-dir>/loop-host-write.lock`) so concurrent mutating host tasks fail fast with an
 //! actionable conflict error without touching tracked files or requiring a clean host checkout.
 
+use refinery_base::Error;
 use refinery_base::paths::CanonicalizeExt;
 use std::{
 	collections::HashMap,
@@ -81,7 +82,7 @@ pub fn acquire_host_write_lease(
 	host_workspace: &Path,
 	task_id: usize,
 	role: &str,
-) -> Result<HostWriteLease, String> {
+) -> Result<HostWriteLease, Error> {
 	let (lease_key, lock_path) = resolve_lease_target(host_workspace);
 	let mut leases = ACTIVE_HOST_LEASES.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -89,7 +90,7 @@ pub fn acquire_host_write_lease(
 		return Err(format!(
 			"host write lease conflict: subagent #{} ({}) already holds exclusive host checkout write access (`worktree: false`); wait for it to finish, cancel it, or launch with `worktree: true`",
 			existing.task_id, existing.role
-		));
+		).into());
 	}
 
 	let mut lock_file = None;
@@ -136,7 +137,7 @@ pub fn acquire_host_write_lease(
 						return Err(format!(
 							"host write lease conflict: another process holds exclusive host checkout write lock `{}`{holder_note}; wait for that host task to finish or launch with `worktree: true`",
 							path.display()
-						));
+						).into());
 					}
 				}
 				#[cfg(not(test))]
@@ -149,7 +150,7 @@ pub fn acquire_host_write_lease(
 					return Err(format!(
 						"host write lease conflict: another process holds exclusive host checkout write lock `{}`{holder_note}; wait for that host task to finish or launch with `worktree: true`",
 						path.display()
-					));
+					).into());
 				}
 			}
 			Err(_) => {

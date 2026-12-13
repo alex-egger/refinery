@@ -14,6 +14,7 @@ use rig::tool::ToolExecutionError;
 use serde::Deserialize;
 
 use crate::workspace::workspace_root;
+use refinery_base::Error;
 use refinery_base::paths::CanonicalizeExt;
 
 const MAX_CRATE_FILES_SCAN: usize = 800;
@@ -84,7 +85,7 @@ pub(super) fn load_cargo_meta() -> Result<Arc<CargoMetaIndex>, ToolExecutionErro
 		}
 	}
 
-	let fresh = Arc::new(run_cargo_metadata(&key).map_err(ToolExecutionError::other)?);
+	let fresh = Arc::new(run_cargo_metadata(&key)?);
 	// Re-check under the lock so concurrent callers for the same root share one
 	// handle rather than replacing each other's index.
 	Ok(Arc::clone(cache_lock().entry(key).or_insert(fresh)))
@@ -188,7 +189,7 @@ fn bounded_stderr(stderr: &[u8]) -> String {
 	format!("... [last {MAX_STDERR_CHARS} chars of stderr]\n{tail}")
 }
 
-fn run_cargo_metadata(root: &Path) -> Result<CargoMetaIndex, String> {
+fn run_cargo_metadata(root: &Path) -> Result<CargoMetaIndex, Error> {
 	let manifest = root.join("Cargo.toml");
 	let output = cargo_metadata_command(root).output().map_err(|e| {
 		format!(
@@ -204,19 +205,21 @@ fn run_cargo_metadata(root: &Path) -> Result<CargoMetaIndex, String> {
 			manifest.display(),
 			output.status,
 			bounded_stderr(&output.stderr)
-		));
+		).into());
 	}
-	parse_cargo_metadata(&output.stdout).map_err(|e| {
-		format!(
-			"invalid `cargo metadata` JSON for workspace {} (manifest {}): {e}",
-			root.display(),
-			manifest.display()
-		)
-	})
+	parse_cargo_metadata(&output.stdout)
+		.map_err(|e| {
+			format!(
+				"invalid `cargo metadata` JSON for workspace {} (manifest {}): {e}",
+				root.display(),
+				manifest.display()
+			)
+		})
+		.map_err(Error::from)
 }
 
-fn parse_cargo_metadata(stdout: &[u8]) -> Result<CargoMetaIndex, String> {
-	let raw: RawCargoMetadata = serde_json::from_slice(stdout).map_err(|e| e.to_string())?;
+fn parse_cargo_metadata(stdout: &[u8]) -> Result<CargoMetaIndex, Error> {
+	let raw: RawCargoMetadata = serde_json::from_slice(stdout)?;
 	let ws_members: HashSet<&str> = raw.workspace_members.iter().map(String::as_str).collect();
 	let mut dedup: BTreeMap<(String, String), CrateEntry> = BTreeMap::new();
 	for pkg in raw.packages {

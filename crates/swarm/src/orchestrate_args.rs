@@ -9,6 +9,8 @@ use super::{
 	formulas::instantiate_formula,
 	orchestrate::SwarmOrchestrateArgs,
 };
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_tools::workspace::current_task_context;
 
 /// Validate every explicit task envelope against the caller's frozen launch policy before any
@@ -16,24 +18,24 @@ use refinery_tools::workspace::current_task_context;
 fn validate_against_parent(
 	tasks: &[ConvoyTaskSpec],
 	parent: Option<&AutonomyEnvelope>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let Some(parent) = parent else {
 		return Ok(());
 	};
 	if !parent.may_delegate {
 		return Err(
 			"parent autonomy forbids Convoy creation; finish this task or escalate instead"
-				.to_string(),
+				.into(),
 		);
 	}
 	if parent.max_turns == Some(0) {
-		return Err("parent autonomy max_turns must be greater than zero".to_string());
+		return Err("parent autonomy max_turns must be greater than zero".into());
 	}
 	for task in tasks {
 		let id = task.id.trim();
 		if let Some(requested) = &task.autonomy {
 			validate_no_amplification(Some(parent), Some(requested))
-				.map_err(|error| format!("convoy task `{id}`: {error}"))?;
+				.context("convoy task `{id}`")?;
 		}
 		let cap = task
 			.autonomy
@@ -44,7 +46,8 @@ fn validate_against_parent(
 		{
 			return Err(format!(
 				"convoy task `{id}`: max_turns {explicit} exceeds autonomy cap {cap}"
-			));
+			)
+			.into());
 		}
 	}
 	Ok(())
@@ -76,22 +79,23 @@ fn inherit_parent_tool_policy(
 	}
 }
 
-fn required_field<'a>(value: Option<&'a str>, name: &str) -> Result<&'a str, String> {
+fn required_field<'a>(value: Option<&'a str>, name: &str) -> Result<&'a str, Error> {
 	value
 		.map(str::trim)
 		.filter(|value| !value.is_empty())
 		.ok_or_else(|| format!("`{name}` is required for create/formula"))
+		.map_err(Error::from)
 }
 
 /// Create a Convoy from explicit `tasks` or from a named built-in `formula`,
 /// then render/dispatch the result through the shared create finalizer.
 pub(crate) fn run<'a>(
 	args: &'a SwarmOrchestrateArgs,
-) -> refinery_base::BoxedFuture<'a, Result<String, String>> {
+) -> refinery_base::BoxedFuture<'a, Result<String, Error>> {
 	std::boxed::Box::pin(run_chain(args))
 }
 
-async fn run_chain(args: &SwarmOrchestrateArgs) -> Result<String, String> {
+async fn run_chain(args: &SwarmOrchestrateArgs) -> Result<String, Error> {
 	let title = required_field(args.title.as_deref(), "title")?;
 	let goal = required_field(args.goal.as_deref(), "goal")?;
 

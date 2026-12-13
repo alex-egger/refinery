@@ -11,31 +11,31 @@ fn tools() -> Vec<String> {
 fn permissions_takes_a_tool_a_class_or_everything() {
 	let tools = tools();
 	assert_eq!(
-		parse("allow reads", &tools),
-		Ok(Change::Answer {
+		parse("allow reads", &tools).unwrap(),
+		Change::Answer {
 			group: Group::Class(PermissionClass::Read),
 			rule: Rule::Allow
-		})
+		}
 	);
 	assert_eq!(
-		parse("  BLOCK delete_file ", &tools),
-		Ok(Change::Answer {
+		parse("  BLOCK delete_file ", &tools).unwrap(),
+		Change::Answer {
 			group: Group::Tool("delete_file".into()),
 			rule: Rule::Block
-		})
+		}
 	);
 	assert_eq!(
-		parse("ask grep", &tools),
-		Ok(Change::TakeBack(Group::Tool("grep".into())))
+		parse("ask grep", &tools).unwrap(),
+		Change::TakeBack(Group::Tool("grep".into()))
 	);
 	assert_eq!(
-		parse("off all", &tools),
-		Ok(Change::Answer {
+		parse("off all", &tools).unwrap(),
+		Change::Answer {
 			group: Group::All,
 			rule: Rule::Block
-		})
+		}
 	);
-	assert_eq!(parse("reset", &tools), Ok(Change::Reset));
+	assert_eq!(parse("reset", &tools).unwrap(), Change::Reset);
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn permissions_refuses_what_it_cannot_answer_for() {
 		("permit reads", "usage"),
 	] {
 		let error = parse(words, &tools).unwrap_err();
-		assert!(error.contains(says), "{words}: {error}");
+		assert!(error.to_string().contains(says), "{words}: {error}");
 	}
 }
 

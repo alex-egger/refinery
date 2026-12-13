@@ -291,14 +291,14 @@ fn malformed_and_unsupported_snapshots_fail_without_overwrite() {
 	fs::write(&path, &corrupt).expect("corrupt snapshot");
 	reset_for_tests();
 	let error = initialize(&repo.common_dir).expect_err("malformed snapshot rejected");
-	assert!(error.contains("malformed"), "{error}");
+	assert!(error.to_string().contains("malformed"), "{error}");
 	assert_eq!(fs::read(&path).expect("bytes"), corrupt);
 
 	let wrong_version = br#"{"version":99,"convoys":[],"escalations":[]}"#.to_vec();
 	fs::write(&path, &wrong_version).expect("wrong version");
 	reset_for_tests();
 	let error = initialize(&repo.common_dir).expect_err("version rejected");
-	assert!(error.contains("version"), "{error}");
+	assert!(error.to_string().contains("version"), "{error}");
 	assert_eq!(fs::read(&path).expect("bytes"), wrong_version);
 	reset_for_tests();
 }
@@ -365,7 +365,7 @@ fn repo_lock_excludes_a_second_harness() {
 		.join()
 		.expect("lock thread");
 	let error = result.expect_err("second lock rejected");
-	assert!(error.contains("another refinery"), "{error}");
+	assert!(error.to_string().contains("another refinery"), "{error}");
 	reset_for_tests();
 }
 

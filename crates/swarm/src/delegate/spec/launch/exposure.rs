@@ -45,8 +45,7 @@ pub(super) fn resolve(
 				!selector.trim().is_empty() && !selector.eq_ignore_ascii_case("none")
 			})
 		});
-	let model_spec = resolve_subagent_model(spec.model.as_deref(), swarm_role, swarm_cfg)
-		.map_err(ToolExecutionError::other)?;
+	let model_spec = resolve_subagent_model(spec.model.as_deref(), swarm_role, swarm_cfg)?;
 	let plan = compile_exposure_plan_for_model(
 		role,
 		policy.depth,

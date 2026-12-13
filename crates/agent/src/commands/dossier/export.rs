@@ -5,7 +5,8 @@ use ratatui::text::Line;
 
 use super::help;
 
-use refinery_base::{AnyError, Result};
+use refinery_base::Error;
+use refinery_base::Result;
 use refinery_memory::{Neighbour, RelationLine, counted, resolve_entity};
 use refinery_tools::workspace::resolve_workspace_path;
 use refinery_tui::InlineTui;
@@ -31,9 +32,10 @@ pub(super) async fn export(
 			.commit_error("the export is written as Markdown: name the file <something>.md");
 	}
 	let (title, entities, relations, sources) = if name.is_empty() {
-		let (entities, relations) = store.dossier_all().await.map_err(|error| {
-			AnyError::from(format!("the dossier could not be read: {error}"))
-		})?;
+		let (entities, relations) = store
+			.dossier_all()
+			.await
+			.map_err(|error| Error::from(format!("the dossier could not be read: {error}")))?;
 		let sources = source_lines(store, &entities, &relations).await;
 		("the dossier".to_string(), entities, relations, sources)
 	} else {
@@ -47,7 +49,7 @@ pub(super) async fn export(
 			.dossier_neighbourhood(start, 1)
 			.await
 			.map_err(|error| {
-				AnyError::from(format!("the neighbourhood could not be walked: {error}"))
+				Error::from(format!("the neighbourhood could not be walked: {error}"))
 			})?;
 		let mut entities = vec![hood.start.clone()];
 		entities.extend(hood.others.iter().cloned());

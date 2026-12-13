@@ -14,6 +14,7 @@ use std::{
 use rig::tool::ToolExecutionError;
 
 use super::http;
+use refinery_base::Error;
 
 /// How long a copy is used before it is downloaded again.
 const FRESH_FOR: Duration = Duration::from_secs(86_400);
@@ -122,7 +123,7 @@ impl<T: Send + Sync + 'static> Kept<T> {
 		url: &str,
 		path: &Path,
 		spec: Spec,
-		parse: fn(&str) -> Result<T, String>,
+		parse: fn(&str) -> Result<T, Error>,
 	) -> Result<(Arc<T>, bool), ToolExecutionError> {
 		let (bytes, stale, copy) = download(url, path, spec).await?;
 		if copy {
@@ -140,7 +141,7 @@ impl<T: Send + Sync + 'static> Kept<T> {
 		let text = std::str::from_utf8(&bytes).map_err(|_| {
 			ToolExecutionError::other("the file is not text as it was published")
 		})?;
-		let held = Arc::new(parse(text).map_err(ToolExecutionError::other)?);
+		let held = Arc::new(parse(text)?);
 		if !copy {
 			// Written whole before it replaces the old copy: a half file is kept nowhere.
 			if let Some(dir) = path.parent()

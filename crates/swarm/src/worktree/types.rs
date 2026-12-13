@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use refinery_base::Error;
 use refinery_base::build_info::SourceRevision;
 use serde::Serialize;
 
@@ -42,11 +43,11 @@ pub struct HostPatchVerification {
 }
 
 impl HostPatchVerification {
-	pub fn from_verifier_output(output: &str) -> Result<Self, String> {
+	pub fn from_verifier_output(output: &str) -> Result<Self, Error> {
 		if !output.contains(HOST_PATCH_VERIFIED_BADGE) {
 			return Err(format!(
 				"host patch refuses to commit without a full unfiltered verification ({HOST_PATCH_VERIFIED_BADGE})"
-			));
+			).into());
 		}
 		Ok(Self {
 			badge: HOST_PATCH_VERIFIED_BADGE.to_string(),

@@ -10,7 +10,9 @@ use std::{process::ExitCode, time::Duration};
 use serde_json::json;
 
 use crate::AgentLoop;
+use refinery_base::Error;
 use refinery_base::dotenv::Env;
+use refinery_base::error::Context as _;
 use refinery_catalog::ToolRegistry;
 use refinery_swarm::runtime::{DEFAULT_RUN_TIMEOUT_SECS, RunOptions, RunReport, run_convoy};
 use refinery_tools::unattended::{ShellGrant, UnattendedPolicy, install_unattended_policy};
@@ -28,14 +30,14 @@ pub struct SwarmRunArgs {
 
 /// A runtime with threads to spare. A Refinery batch runs `cargo` inside a worker, and on a
 /// single-threaded runtime that blocks the very tasks that would finish it.
-fn runtime() -> Result<tokio::runtime::Runtime, String> {
+fn runtime() -> Result<tokio::runtime::Runtime, Error> {
 	tokio::runtime::Builder::new_multi_thread()
 		.enable_all()
 		.worker_threads(4)
 		.max_blocking_threads(4)
 		.thread_keep_alive(Duration::from_secs(1))
 		.build()
-		.map_err(|error| format!("cannot create the Convoy run runtime: {error}"))
+		.context("cannot create the Convoy run runtime")
 }
 
 /// The grants a run installs: the configuration's, and every `--allow-shell` for every role.
@@ -50,8 +52,8 @@ fn policy_for(env: &Env, allow_shell: &[String]) -> UnattendedPolicy {
 	UnattendedPolicy::new(grants)
 }
 
-async fn run(args: SwarmRunArgs) -> Result<RunReport, String> {
-	let env = Env::new().map_err(|error| format!("env error: {error}"))?;
+async fn run(args: SwarmRunArgs) -> Result<RunReport, Error> {
+	let env = Env::new().context("env error")?;
 	// An unattended run fetches nothing. Where it answers through the model on this machine,
 	// that model and the engine that serves it must be here already.
 	if env.provider == refinery_base::dotenv::Provider::Local {
@@ -62,7 +64,7 @@ async fn run(args: SwarmRunArgs) -> Result<RunReport, String> {
 				"this run answers through the model on this machine, and mistral.rs has no build \
 				 for this platform, so nothing here can serve a model: an API key is the only way \
 				 to answer"
-					.to_string(),
+					.into(),
 			);
 		}
 		let chat = refinery_models::models::answering();
@@ -79,11 +81,12 @@ async fn run(args: SwarmRunArgs) -> Result<RunReport, String> {
 				"this run answers through the model on this machine, and {what}: an unattended \
 				 run fetches nothing. Run `refinery doctor --fetch` first, or start refinery to \
 				 choose a model."
-			));
+			)
+			.into());
 		}
 	}
 	// Before any worker can launch: a corrupt snapshot or a repo another harness holds is fatal.
-	AgentLoop::initialize_from_workspace().map_err(|error| error.to_string())?;
+	AgentLoop::initialize_from_workspace()?;
 	install_unattended_policy(policy_for(&env, &args.allow_shell));
 	// A worker may only reach an MCP tool that is connected, exactly as when the UI opens. With
 	// `[mcp] lazy` nothing is spawned until `/mcp on`, and a run has no `/mcp on`, so it
@@ -93,15 +96,10 @@ async fn run(args: SwarmRunArgs) -> Result<RunReport, String> {
 	} else {
 		let root_mcp = &env.swarm.root_mcp_exposure;
 		if !root_mcp.is_empty() {
-			refinery_mcp::validate_root_mcp_selectors(root_mcp)
-				.map_err(|error| error.to_string())?;
+			refinery_mcp::validate_root_mcp_selectors(root_mcp)?;
 		}
 		refinery_mcp::set_root_mcp_exposure(root_mcp.clone());
-		Some(
-			ToolRegistry::new_with_progress(env.effective_mcp_servers(), None)
-				.await
-				.map_err(|error| error.to_string())?,
-		)
+		Some(ToolRegistry::new_with_progress(env.effective_mcp_servers(), None).await?)
 	};
 	let options = RunOptions {
 		deadline: Duration::from_secs(
@@ -143,7 +141,8 @@ pub fn run_swarm_run_cli(args: SwarmRunArgs) -> ExitCode {
 			eprintln!("error: {error}");
 			refinery_base::out::print(&format!(
 				"{}\n",
-				serde_json::to_string_pretty(&json!({ "error": error })).unwrap_or_default()
+				serde_json::to_string_pretty(&json!({ "error": error.to_string() }))
+					.unwrap_or_default()
 			));
 			ExitCode::FAILURE
 		}

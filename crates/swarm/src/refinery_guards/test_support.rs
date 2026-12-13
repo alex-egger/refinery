@@ -8,10 +8,11 @@ use std::{
 };
 
 use crate::{refinery::RefineryCandidate, worktree::run_git};
+use refinery_base::Error;
 
 pub(super) type VerifyCall = (PathBuf, Option<String>);
 type VerifyFuture<'a> =
-	Pin<Box<dyn Future<Output = std::result::Result<(), String>> + Send + 'a>>;
+	Pin<Box<dyn Future<Output = std::result::Result<(), Error>> + Send + 'a>>;
 
 pub(super) fn git(repo: &Path, args: &[&str]) -> String {
 	run_git(repo, args).expect("git command should succeed")
@@ -67,7 +68,7 @@ pub(super) fn recording_verifier(
 				.expect("verify call log lock")
 				.push((root, filter.clone()));
 			if reject_filter == filter.as_deref() {
-				Err(format!("acceptance filter `{filter:?}` failed"))
+				Err(format!("acceptance filter `{filter:?}` failed").into())
 			} else {
 				Ok(())
 			}

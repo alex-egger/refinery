@@ -38,7 +38,7 @@ fn try_handle_workbench_command(
 	let close_target = match session::tab_close_target(raw, before_active) {
 		Some(Ok(target)) => Some(target),
 		Some(Err(error)) => {
-			tui.commit_error(&error)?;
+			tui.commit_error(&error.to_string())?;
 			return Ok(true);
 		}
 		None => None,

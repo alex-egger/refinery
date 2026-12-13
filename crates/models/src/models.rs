@@ -28,7 +28,9 @@ use tokio::io::AsyncReadExt;
 
 use crate::fetch::{self, Pinned};
 
+use refinery_base::Error;
 pub(crate) use refinery_base::cache_dir;
+use refinery_base::error::Context as _;
 
 /// What a model is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,8 +308,10 @@ fn no_home() -> String {
 }
 
 /// The file of the chat model that answers, where the engine is pointed at it. It is one file.
-pub fn chat_file() -> Result<PathBuf, String> {
-	file_of(answering()).ok_or_else(no_home)
+pub fn chat_file() -> Result<PathBuf, Error> {
+	file_of(answering())
+		.ok_or_else(no_home)
+		.map_err(Error::from)
 }
 
 /// The one file of a chat model on this machine.
@@ -316,8 +320,8 @@ pub(crate) fn file_of(model: &Model) -> Option<PathBuf> {
 }
 
 /// The vision model's directory, where the engine is pointed at it.
-pub fn vision_dir() -> Result<PathBuf, String> {
-	dir(vision()).ok_or_else(no_home)
+pub fn vision_dir() -> Result<PathBuf, Error> {
+	dir(vision()).ok_or_else(no_home).map_err(Error::from)
 }
 
 /// Whether every file of the model is in `dir`, whole.
@@ -361,7 +365,7 @@ pub(crate) async fn install_in(
 	model: &'static Model,
 	hf: &Path,
 	tell: impl FnMut(Progress) + Send,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	adopt(dir, model, hf).await;
 	fetch_files_in(dir, model, model.files, &mut { tell }).await
 }
@@ -371,7 +375,7 @@ pub(crate) async fn install_in(
 pub fn install<'a>(
 	model: &'static Model,
 	tell: impl FnMut(Progress) + Send + 'a,
-) -> refinery_base::BoxedFuture<'a, Result<(), String>> {
+) -> refinery_base::BoxedFuture<'a, Result<(), Error>> {
 	std::boxed::Box::pin(install_chain(model, std::boxed::Box::new(tell)))
 }
 
@@ -380,7 +384,7 @@ pub fn install<'a>(
 async fn install_chain<'a>(
 	model: &'static Model,
 	tell: std::boxed::Box<dyn FnMut(Progress) + Send + 'a>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let cache = cache_dir().ok_or_else(no_home)?;
 	let installed = install_in(&dir_in(&cache, model), model, &cache.join("hf"), &mut {
 		tell
@@ -396,7 +400,7 @@ async fn fetch_files_in(
 	model: &'static Model,
 	files: &'static [File],
 	tell: &mut (dyn FnMut(Progress) + Send),
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	for file in files {
 		let dest = dir.join(file.at);
 		fetch::to_file_telling(
@@ -485,16 +489,16 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Take the model off this machine: its directory and everything in it.
-pub(crate) fn remove_in(dir: &Path) -> Result<(), String> {
+pub(crate) fn remove_in(dir: &Path) -> Result<(), Error> {
 	match std::fs::remove_dir_all(dir) {
 		Ok(()) => Ok(()),
 		Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-		Err(e) => Err(format!("could not remove {}: {e}", dir.display())),
+		Err(e) => Err(format!("could not remove {}: {e}", dir.display()).into()),
 	}
 }
 
 /// The model off this machine.
-pub fn remove(model: &Model) -> Result<(), String> {
+pub fn remove(model: &Model) -> Result<(), Error> {
 	let dir = dir(model).ok_or_else(no_home)?;
 	remove_in(&dir)?;
 	// Which models are on this machine is read again: the tools follow it.
@@ -534,8 +538,8 @@ pub fn downloading() -> Option<Progress> {
 /// reads it, and how it ended put in a line.
 async fn with_slot(
 	model: &'static Model,
-	install: impl Future<Output = Result<(), String>>,
-) -> Result<String, String> {
+	install: impl Future<Output = Result<(), Error>>,
+) -> Result<String, Error> {
 	let told = install.await;
 	*slot() = None;
 	told.map(|()| {
@@ -554,11 +558,11 @@ async fn with_slot(
 /// it ended. Which tools the model on this machine is offered is read again afterwards.
 pub fn fetch(
 	model: &'static Model,
-) -> refinery_base::BoxedFuture<'static, Result<String, String>> {
+) -> refinery_base::BoxedFuture<'static, Result<String, Error>> {
 	std::boxed::Box::pin(fetch_chain(model))
 }
 
-async fn fetch_chain(model: &'static Model) -> Result<String, String> {
+async fn fetch_chain(model: &'static Model) -> Result<String, Error> {
 	let told = with_slot(model, install(model, remember)).await;
 	refresh();
 	told
@@ -607,20 +611,19 @@ impl Choice {
 	}
 
 	/// Kept at `path`, with its directory.
-	pub fn write(&self, path: &Path) -> Result<(), String> {
+	pub fn write(&self, path: &Path) -> Result<(), Error> {
 		let parent = path
 			.parent()
 			.ok_or_else(|| format!("{} has no directory to live in", path.display()))?;
 		std::fs::create_dir_all(parent)
-			.map_err(|e| format!("could not create {}: {e}", parent.display()))?;
-		let text = toml::to_string_pretty(&self).map_err(|e| e.to_string())?;
+			.context(format!("could not create {}", parent.display()))?;
+		let text = toml::to_string_pretty(&self)?;
 		// Written beside the file and moved into place, so a file that is there is never left half
 		// written.
 		let beside = path.with_extension("toml.new");
 		std::fs::write(&beside, text)
-			.map_err(|e| format!("could not write {}: {e}", beside.display()))?;
-		std::fs::rename(&beside, path)
-			.map_err(|e| format!("could not write {}: {e}", path.display()))
+			.context(format!("could not write {}", beside.display()))?;
+		std::fs::rename(&beside, path).context(format!("could not write {}", path.display()))
 	}
 
 	/// Whether the model was chosen to be on this machine.
@@ -663,20 +666,20 @@ pub fn choice() -> Choice {
 }
 
 /// Keep the choice on this machine.
-pub(crate) fn keep(choice: &Choice) -> Result<(), String> {
+pub(crate) fn keep(choice: &Choice) -> Result<(), Error> {
 	let path = state_path().ok_or_else(no_home)?;
 	choice.write(&path)
 }
 
 /// Choose the model to be on this machine, or not to be, and keep the choice.
-pub fn want(model: &Model, wanted: bool) -> Result<(), String> {
+pub fn want(model: &Model, wanted: bool) -> Result<(), Error> {
 	let mut choice = choice();
 	choice.choose(model, wanted);
 	keep(&choice)
 }
 
 /// Name the chat model that answers on this machine, and keep the choice.
-pub fn answer_with(model: &Model) -> Result<(), String> {
+pub fn answer_with(model: &Model) -> Result<(), Error> {
 	let mut choice = choice();
 	choice.answer_with(model);
 	keep(&choice)
@@ -718,7 +721,7 @@ pub fn served() -> Option<&'static Model> {
 /// the model is here already.
 pub fn fetch_vision<'a>(
 	saying: impl FnOnce(String) + Send + 'a,
-) -> refinery_base::BoxedFuture<'a, Result<String, String>> {
+) -> refinery_base::BoxedFuture<'a, Result<String, Error>> {
 	std::boxed::Box::pin(fetch_vision_chain(std::boxed::Box::new(saying)))
 }
 
@@ -726,7 +729,7 @@ pub fn fetch_vision<'a>(
 /// closure a caller passes.
 async fn fetch_vision_chain<'a>(
 	saying: std::boxed::Box<dyn FnOnce(String) + Send + 'a>,
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	let model = vision();
 	if installed(model) {
 		return Ok(format!("{} is here already", model.title));

@@ -5,6 +5,7 @@ use crate::worktree::{
 	commit_worktree_changes, create_task_worktree, head_commit_sha, host_tree_status,
 	list_managed_worktrees, resolve_repo_layout, run_git, tests::init_temp_git_repo,
 };
+use refinery_base::Error;
 use std::{
 	fs,
 	future::Future,
@@ -13,7 +14,7 @@ use std::{
 	sync::{Arc, Mutex},
 };
 type AcceptanceCall = (PathBuf, Option<String>, bool, bool);
-type VerifyFuture<'a> = Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>;
+type VerifyFuture<'a> = Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>>;
 
 mod acceptance;
 mod bisect;

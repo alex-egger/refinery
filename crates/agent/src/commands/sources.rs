@@ -61,7 +61,7 @@ pub(super) async fn handle_sources_command(tui: &mut InlineTui, arg: &str) -> Re
 			.commit_error("`/sources` lists what is kept, or `check <file>` checks a report");
 	}
 	let sources = store.recent_sources(LISTED).await.map_err(|error| {
-		refinery_base::AnyError::from(format!("the sources could not be listed: {error}"))
+		refinery_base::Error::from(format!("the sources could not be listed: {error}"))
 	})?;
 	let total = store.count().await.unwrap_or(0);
 	let mut lines = vec![Line::from(muted(format!(

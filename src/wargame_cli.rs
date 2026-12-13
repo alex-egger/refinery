@@ -10,6 +10,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use refinery_base::Result;
+use refinery_base::error::Context as _;
 use refinery_memory::{GameRow, Store, memory_file};
 use refinery_tools::workspace::WORKSPACE_ROOT;
 use refinery_wargame::log;
@@ -100,7 +101,7 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 			if wants_json(args) {
 				let text = log::render_game_json(&store, &game)
 					.await
-					.map_err(|error| format!("cannot render game #{}: {error}", game.id))?;
+					.context(format!("cannot render game #{}", game.id))?;
 				refinery_base::out::print(&format!("{text}\n"));
 			} else {
 				refinery_base::out::print(&log::render_game(&store, &game).await);
@@ -112,7 +113,7 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 			};
 			log::export_game_file(&store, &game, Path::new(&args[2]))
 				.await
-				.map_err(|error| format!("cannot write '{}': {error}", args[2]))?;
+				.context(format!("cannot write '{}'", args[2]))?;
 			let kind = if log::is_json_path(Path::new(&args[2])) {
 				"JSON"
 			} else {
@@ -136,8 +137,8 @@ fn wants_json(args: &[String]) -> bool {
 /// The game a name or a number names: a number is a game's number, a word its slug's latest.
 async fn find_game(store: &Arc<Store>, name: &str) -> Result<Option<GameRow>> {
 	let found = match name.trim().trim_start_matches('#').parse::<i64>() {
-		Ok(id) => store.game_by_id(id).await?,
-		Err(_) => store.latest_game_by_slug(name.trim()).await?,
+		Ok(id) => store.game_by_id(id).await.kept()?,
+		Err(_) => store.latest_game_by_slug(name.trim()).await.kept()?,
 	};
 	if found.is_none() {
 		eprintln!("refinery wargame: there is no game `{name}` in this workspace's file");

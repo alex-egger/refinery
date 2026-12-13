@@ -192,7 +192,7 @@ async fn submit_input<'a>(
 			Some(Ok(_)) => {}
 			Some(Err(sentence)) => {
 				// The parser's own sentence: the game keeps waiting, and says so on its hint.
-				tui.commit_error(&sentence)?;
+				tui.commit_error(&sentence.to_string())?;
 			}
 			None => {
 				tui.commit_error("no game waits in this tab: send the prompt again")?;
@@ -259,7 +259,7 @@ fn answer_secret(key: KeyEvent, tui: &mut InlineTui, state: &mut LoopState) -> R
 					)));
 					tui.commit_system_note("setup", lines)?;
 				}
-				Err(error) => tui.commit_error(&error)?,
+				Err(error) => tui.commit_error(&error.to_string())?,
 			}
 		}
 	}

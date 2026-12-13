@@ -6,14 +6,14 @@ use super::*;
 fn parse_cli_payload_missing_args() {
 	let args: Vec<String> = vec![];
 	let err = parse_cli_payload(&args).unwrap_err();
-	assert!(err.contains("missing payload argument"));
+	assert!(err.to_string().contains("missing payload argument"));
 }
 
 #[test]
 fn parse_cli_payload_extra_args() {
 	let args = vec!["{}".to_string(), "extra".to_string()];
 	let err = parse_cli_payload(&args).unwrap_err();
-	assert!(err.contains("unexpected extra arguments"));
+	assert!(err.to_string().contains("unexpected extra arguments"));
 }
 
 #[test]
@@ -27,7 +27,7 @@ fn parse_cli_payload_direct_string() {
 fn parse_cli_payload_empty_string() {
 	let args = vec!["   ".to_string()];
 	let err = parse_cli_payload(&args).unwrap_err();
-	assert!(err.contains("empty JSON payload argument"));
+	assert!(err.to_string().contains("empty JSON payload argument"));
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn parse_cli_payload_stdin_reader() {
 fn parse_cli_payload_stdin_empty() {
 	let mut cursor = Cursor::new("   \n\t  ");
 	let err = parse_cli_payload_from_reader(&mut cursor).unwrap_err();
-	assert!(err.contains("empty JSON payload from stdin"));
+	assert!(err.to_string().contains("empty JSON payload from stdin"));
 }
 
 #[tokio::test]

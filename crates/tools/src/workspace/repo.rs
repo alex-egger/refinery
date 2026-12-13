@@ -1,5 +1,6 @@
 //! Repository layout resolution and local (non-tracked) Git exclude maintenance.
 
+use refinery_base::Error;
 use refinery_base::paths::CanonicalizeExt;
 use std::{
 	fs,
@@ -43,8 +44,8 @@ pub fn workspace_is_git_repo() -> bool {
 }
 
 /// Resolve the Git repository layout containing `host_workspace`.
-pub fn resolve_repo_layout(host_workspace: &Path) -> Result<RepoLayout, String> {
-	static HOST_LAYOUT: std::sync::OnceLock<Result<RepoLayout, String>> =
+pub fn resolve_repo_layout(host_workspace: &Path) -> Result<RepoLayout, Error> {
+	static HOST_LAYOUT: std::sync::OnceLock<Result<RepoLayout, Error>> =
 		std::sync::OnceLock::new();
 	if host_workspace == super::WORKSPACE_ROOT.as_path() {
 		return HOST_LAYOUT
@@ -54,7 +55,7 @@ pub fn resolve_repo_layout(host_workspace: &Path) -> Result<RepoLayout, String> 
 	resolve_repo_layout_uncached(host_workspace)
 }
 
-fn resolve_repo_layout_uncached(host_workspace: &Path) -> Result<RepoLayout, String> {
+fn resolve_repo_layout_uncached(host_workspace: &Path) -> Result<RepoLayout, Error> {
 	let canonical_ws = host_workspace.canonicalize_plain().map_err(|e| {
 		format!(
 			"failed to canonicalize workspace {}: {e}",

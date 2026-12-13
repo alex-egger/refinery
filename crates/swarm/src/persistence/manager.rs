@@ -11,6 +11,7 @@ use std::{
 use serde::Serialize;
 
 use crate::convoy::ConvoyTaskStatus;
+use refinery_base::Error;
 use refinery_base::paths::CanonicalizeExt;
 
 use super::{
@@ -136,7 +137,7 @@ fn with_manager<T>(f: impl FnOnce(&Manager) -> T) -> Option<T> {
 /// Initialize from the active workspace's resolved Git common directory.
 ///
 /// Called at `AgentLoop::from_env` before any worker can be launched.
-pub fn initialize_from_workspace() -> Result<RecoveryReport, String> {
+pub fn initialize_from_workspace() -> Result<RecoveryReport, Error> {
 	let layout =
 		crate::worktree::resolve_repo_layout(&refinery_tools::workspace::WORKSPACE_ROOT)
 			.map_err(|e| {
@@ -147,7 +148,7 @@ pub fn initialize_from_workspace() -> Result<RecoveryReport, String> {
 
 /// Acquire the repo lock, load and validate the snapshot, recover Running tasks, and install the
 /// durable store. A corrupt/unsupported snapshot or a held lock fails startup without writing.
-pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, String> {
+pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, Error> {
 	let root = git_common_dir
 		.canonicalize_plain()
 		.unwrap_or_else(|_| git_common_dir.to_path_buf());
@@ -160,7 +161,8 @@ pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, String
 				"Convoy persistence already bound to `{}`; cannot rebind to `{}` in this process",
 				manager.path.display(),
 				root.join("loop").join(SNAPSHOT_FILE_NAME).display()
-			))
+			)
+			.into())
 		};
 	}
 
@@ -256,7 +258,7 @@ pub fn health_error() -> Option<String> {
 /// Persist a candidate state. Called only from the convoy write guard.
 ///
 /// On failure the candidate is *not* installed and the error is recorded for health reporting.
-pub fn persist_snapshot(store: &ConvoyStore) -> Result<(), String> {
+pub fn persist_snapshot(store: &ConvoyStore) -> Result<(), Error> {
 	let path = with_manager(|manager| manager.path.clone()).ok_or_else(|| {
 		"convoy persistence is not initialized (memory-only state)".to_string()
 	})?;
@@ -268,7 +270,7 @@ pub fn persist_snapshot(store: &ConvoyStore) -> Result<(), String> {
 			Ok(())
 		}
 		Err(error) => {
-			record_failure(error.clone());
+			record_failure(error.clone().to_string());
 			Err(error)
 		}
 	}

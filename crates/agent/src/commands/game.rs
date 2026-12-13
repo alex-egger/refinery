@@ -180,9 +180,7 @@ async fn end(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
 		.finish_game(game_id, "ended by `/game end`", ended.spent)
 		.await
 		.map_err(|error| {
-			refinery_base::AnyError::from(format!(
-				"the game's row could not be closed ({error})"
-			))
+			refinery_base::Error::from(format!("the game's row could not be closed ({error})"))
 		})?;
 	let turns = store
 		.game_moves(game_id)

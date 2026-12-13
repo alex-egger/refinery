@@ -119,7 +119,7 @@ fn a_patch_that_only_satisfies_the_shown_test_cannot_be_verified() {
 	trials[0].acceptance.held_out_exit_code = Some(101);
 	let mut taught = report(&suite, &candidate, trials);
 	let error = taught.validate().unwrap_err();
-	assert!(error.contains("held-out pass"), "{error}");
+	assert!(error.to_string().contains("held-out pass"), "{error}");
 
 	// And a held-out test that never ran is not evidence either way.
 	let mut unevaluated = report(
@@ -129,7 +129,10 @@ fn a_patch_that_only_satisfies_the_shown_test_cannot_be_verified() {
 	);
 	unevaluated.trials[0].acceptance.held_out_exit_code = None;
 	let error = unevaluated.validate().unwrap_err();
-	assert!(error.contains("held-out acceptance exit codes"), "{error}");
+	assert!(
+		error.to_string().contains("held-out acceptance exit codes"),
+		"{error}"
+	);
 
 	// Nor is one that passed before the patch was made.
 	let mut already_green = report(
@@ -142,13 +145,16 @@ fn a_patch_that_only_satisfies_the_shown_test_cannot_be_verified() {
 		.acceptance
 		.held_out_initial_exit_code = Some(0);
 	let error = already_green.validate().unwrap_err();
-	assert!(error.contains("held-out initial pass"), "{error}");
+	assert!(
+		error.to_string().contains("held-out initial pass"),
+		"{error}"
+	);
 
 	// The shown and held-out filters must not be the same test.
 	let mut same_test = suite.clone();
 	same_test.cases[0].held_out_filter = same_test.cases[0].cargo_test_filter.clone().unwrap();
 	let error = same_test.validate().unwrap_err();
-	assert!(error.contains("holds out nothing"), "{error}");
+	assert!(error.to_string().contains("holds out nothing"), "{error}");
 
 	// A version 1 report is refused outright rather than compared.
 	let mut old = report(
@@ -158,7 +164,7 @@ fn a_patch_that_only_satisfies_the_shown_test_cannot_be_verified() {
 	);
 	old.schema_version = 1;
 	let error = old.validate().unwrap_err();
-	assert!(error.contains("schema_version"), "{error}");
+	assert!(error.to_string().contains("schema_version"), "{error}");
 
 	taught.trials[0].verified = false;
 	taught.summary = summarize(&suite, &taught.trials);
@@ -182,7 +188,10 @@ fn validate_report_rejects_stale_candidate_fingerprint() {
 	let mut stale = valid;
 	stale.candidate_fingerprint = "0000000000000000".to_string();
 	let error = stale.validate().unwrap_err();
-	assert!(error.contains("candidate_fingerprint"), "{error}");
+	assert!(
+		error.to_string().contains("candidate_fingerprint"),
+		"{error}"
+	);
 }
 
 #[test]
@@ -196,7 +205,9 @@ fn complete_reports_require_full_case_repetition_coverage() {
 	let mut partial = report(&suite, &candidate, fewer_trials);
 	let error = partial.validate().unwrap_err();
 	assert!(
-		error.contains("complete report must contain exactly"),
+		error
+			.to_string()
+			.contains("complete report must contain exactly"),
 		"{error}"
 	);
 
@@ -208,5 +219,5 @@ fn complete_reports_require_full_case_repetition_coverage() {
 	let error = report(&suite, &candidate, wrong_cases)
 		.validate()
 		.unwrap_err();
-	assert!(error.contains("distinct cases"), "{error}");
+	assert!(error.to_string().contains("distinct cases"), "{error}");
 }

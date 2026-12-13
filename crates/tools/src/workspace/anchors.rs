@@ -2,6 +2,8 @@
 
 use std::{fmt, num::NonZeroUsize, str::FromStr};
 
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use rig::tool::ToolExecutionError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
@@ -35,18 +37,19 @@ impl fmt::Display for LineHash {
 }
 
 impl FromStr for LineHash {
-	type Err = String;
+	type Err = Error;
 
 	fn from_str(s: &str) -> Result<Self, Self::Err> {
 		let trimmed = s.trim();
 		if trimmed.len() != 2 {
 			return Err(format!(
 				"invalid line hash '{trimmed}': expected 2 hex digits (e.g. 'a7')"
-			));
+			)
+			.into());
 		}
 		u8::from_str_radix(trimmed, 16)
 			.map(Self)
-			.map_err(|_| format!("invalid hex digits in line hash '{trimmed}'"))
+			.explained(|_| format!("invalid hex digits in line hash '{trimmed}'"))
 	}
 }
 
@@ -261,7 +264,7 @@ impl fmt::Display for LineAnchor {
 }
 
 impl FromStr for LineAnchor {
-	type Err = String;
+	type Err = Error;
 
 	fn from_str(raw: &str) -> Result<Self, Self::Err> {
 		let trimmed = raw.trim();
@@ -274,7 +277,8 @@ impl FromStr for LineAnchor {
 		let Some((line_str, hash_str)) = trimmed.split_once('#') else {
 			return Err(format!(
 				"invalid anchor '{trimmed}': expected 'LINE#HASH' (e.g. '42#a7'), 'BOF', or 'EOF'"
-			));
+			)
+			.into());
 		};
 		let line_no: usize = line_str.trim().parse().map_err(|_| {
 			format!(

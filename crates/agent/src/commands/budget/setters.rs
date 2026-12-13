@@ -50,7 +50,7 @@ fn set_turns(val: &str, tui: &mut InlineTui) -> Result<()> {
 				vec![Line::from(ok(format!("set orchestrator max_turns = {n}")))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 
@@ -65,7 +65,7 @@ fn set_sub_turns(val: &str, tui: &mut InlineTui) -> Result<()> {
 				)))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 
@@ -83,7 +83,7 @@ fn set_tokens(val: &str, tui: &mut InlineTui) -> Result<()> {
 				)))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 
@@ -101,7 +101,7 @@ fn set_turn_cost(val: &str, tui: &mut InlineTui) -> Result<()> {
 				)))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 
@@ -119,7 +119,7 @@ fn set_session_cost(val: &str, tui: &mut InlineTui) -> Result<()> {
 				)))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 

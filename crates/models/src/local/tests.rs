@@ -58,8 +58,9 @@ async fn nothing_on_the_port_answers_nothing() {
 	)
 	.await
 	.err()
+	.map(|error| error.to_string())
 	.unwrap_or_default();
-	assert!(error.starts_with("could not"), "{error}");
+	assert!(error.to_string().starts_with("could not"), "{error}");
 }
 
 #[tokio::test]
@@ -73,12 +74,15 @@ async fn a_model_that_is_not_here_is_said_before_the_engine_is_looked_for() {
 	)
 	.await
 	.err()
+	.map(|error| error.to_string())
 	.unwrap_or_default();
 	assert!(
-		missing.starts_with("there is no model at /nonexistent-refinery/model.gguf"),
+		missing
+			.to_string()
+			.starts_with("there is no model at /nonexistent-refinery/model.gguf"),
 		"{missing}"
 	);
-	assert!(missing.contains("/models install"), "{missing}");
+	assert!(missing.to_string().contains("/models install"), "{missing}");
 }
 
 #[test]

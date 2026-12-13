@@ -10,7 +10,9 @@ use std::{
 	time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use refinery_base::Error;
 use refinery_base::build_info;
+use refinery_base::error::Context as _;
 use refinery_base::paths::CanonicalizeExt;
 use refinery_swarm::worktree::{capture_host_baseline, diff_host_baseline, head_commit_sha};
 
@@ -46,7 +48,7 @@ pub(crate) trait LabAgentExecutor {
 		request: &AgentRequest,
 		cwd: &Path,
 		timeout: Duration,
-	) -> Result<AgentExecution, String>;
+	) -> Result<AgentExecution, Error>;
 }
 
 #[derive(Debug)]
@@ -60,11 +62,11 @@ impl LabAgentExecutor for SubprocessAgentExecutor {
 		request: &AgentRequest,
 		cwd: &Path,
 		timeout: Duration,
-	) -> Result<AgentExecution, String> {
+	) -> Result<AgentExecution, Error> {
 		// Resolve here rather than at run setup: the cost preflight still rejects an
 		// over-budget candidate before any program lookup or fixture dispatch.
 		let program = resolve_agent_program(&self.program)?;
-		let request_json = serde_json::to_vec(request).map_err(|error| error.to_string())?;
+		let request_json = serde_json::to_vec(request)?;
 		let output = run_process(ProcessRequest {
 			program: &program,
 			args: &args(&["lab-agent"]),
@@ -105,27 +107,30 @@ fn unix_ms() -> u64 {
 		.min(u64::MAX as u128) as u64
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 	let parent = path
 		.parent()
 		.ok_or_else(|| format!("artifact path has no parent: {}", path.display()))?;
-	fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+	fs::create_dir_all(parent)?;
 	let temp = path.with_extension(format!("tmp-{}", std::process::id()));
-	fs::write(&temp, bytes).map_err(|error| format!("write {}: {error}", temp.display()))?;
-	fs::rename(&temp, path).map_err(|error| format!("rename {}: {error}", path.display()))?;
+	fs::write(&temp, bytes).context(format!("write {}", temp.display()))?;
+	fs::rename(&temp, path).context(format!("rename {}", path.display()))?;
 	Ok(())
 }
 
-fn read_bounded(path: &Path) -> Result<String, String> {
-	let metadata = fs::symlink_metadata(path).map_err(|error| error.to_string())?;
+fn read_bounded(path: &Path) -> Result<String, Error> {
+	let metadata = fs::symlink_metadata(path)?;
 	if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > 1024 * 1024
 	{
 		return Err(format!(
 			"input must be a regular non-symlink file <= 1 MiB: {}",
 			path.display()
-		));
+		)
+		.into());
 	}
-	fs::read_to_string(path).map_err(|error| error.to_string())
+	fs::read_to_string(path)
+		.map_err(|error| error.to_string())
+		.map_err(Error::from)
 }
 
 #[derive(Debug)]
@@ -142,7 +147,7 @@ fn run_acceptance(
 	root: &Path,
 	filter: Option<&str>,
 	timeout: Duration,
-) -> Result<CommandEvidence, String> {
+) -> Result<CommandEvidence, Error> {
 	let mut command = args(&["test", "--locked", "--color", "never"]);
 	if let Some(filter) = filter {
 		command.push(filter.to_string());
@@ -185,7 +190,7 @@ fn save_command_logs(
 	trial_id: &str,
 	prefix: &str,
 	evidence: &CommandEvidence,
-) -> Result<(String, String), String> {
+) -> Result<(String, String), Error> {
 	let stdout = format!("{trial_id}/artifacts/{prefix}.stdout.log");
 	let stderr = format!("{trial_id}/artifacts/{prefix}.stderr.log");
 	write_atomic(
@@ -222,13 +227,13 @@ fn execute_trial_at(
 	repetition: u32,
 	trial_dir: &Path,
 	executor: &dyn LabAgentExecutor,
-) -> Result<TrialRecord, String> {
+) -> Result<TrialRecord, Error> {
 	let started = Instant::now();
 	let started_unix_ms = unix_ms();
 	let trial_id = format!("{}-r{repetition}", case.id);
 	let repo = trial_dir.join("repo");
 	let artifacts = trial_dir.join("artifacts");
-	fs::create_dir_all(&artifacts).map_err(|error| error.to_string())?;
+	fs::create_dir_all(&artifacts)?;
 	let prepared = prepare_fixture(suite_root, &case.template, &repo)?;
 	let shown = case.cargo_test_filter.as_deref();
 	let held_out = case.held_out_filter.as_str();
@@ -382,33 +387,34 @@ pub(crate) struct LabRunOutput {
 /// into its isolated fixture before exec, so a raw relative path is never a valid fallback.
 /// Absolute paths retain the existing behavior and reach spawn even when missing, for a clear
 /// spawn error.
-fn resolve_agent_program(program: &Path) -> Result<PathBuf, String> {
+fn resolve_agent_program(program: &Path) -> Result<PathBuf, Error> {
 	if program.is_absolute() {
 		return Ok(program
 			.canonicalize_plain()
 			.unwrap_or_else(|_| program.to_path_buf()));
 	}
-	program.canonicalize_plain().map_err(|error| {
-		format!(
-			"cannot resolve relative --agent-program `{}`: {error}",
-			program.display()
-		)
-	})
+	program
+		.canonicalize_plain()
+		.map_err(|error| {
+			format!(
+				"cannot resolve relative --agent-program `{}`: {error}",
+				program.display()
+			)
+		})
+		.map_err(Error::from)
 }
 
 pub(crate) fn run_lab(
 	suite_path: &Path,
 	candidate_path: &Path,
 	agent_program: Option<&Path>,
-) -> Result<LabRunOutput, String> {
+) -> Result<LabRunOutput, Error> {
 	let program = match agent_program {
 		Some(program) => program.to_path_buf(),
-		None => {
-			std::env::current_exe().map_err(|error| format!("current executable: {error}"))?
-		}
+		None => std::env::current_exe().context("current executable")?,
 	};
 	let root = std::env::current_dir()
-		.map_err(|error| format!("current directory: {error}"))?
+		.context("current directory")?
 		.join("target/loop-lab");
 	let run_id = default_run_id("candidate");
 	let executor = SubprocessAgentExecutor { program };
@@ -420,7 +426,7 @@ pub(crate) fn run_lab_at(
 	candidate_path: &Path,
 	agent_program: &Path,
 	run_dir: &Path,
-) -> Result<LabRunOutput, String> {
+) -> Result<LabRunOutput, Error> {
 	let parent = run_dir
 		.parent()
 		.filter(|path| !path.as_os_str().is_empty())
@@ -441,21 +447,18 @@ pub(crate) fn run_lab_with_executor(
 	runs_root: &Path,
 	run_id: &str,
 	executor: &dyn LabAgentExecutor,
-) -> Result<LabRunOutput, String> {
-	let suite_path = suite_path
-		.canonicalize_plain()
-		.map_err(|error| error.to_string())?;
+) -> Result<LabRunOutput, Error> {
+	let suite_path = suite_path.canonicalize_plain()?;
 	let suite_root = suite_path
 		.parent()
 		.ok_or_else(|| "suite has no parent directory".to_string())?
 		.to_path_buf();
 	let suite_raw = read_bounded(&suite_path)?;
-	let mut suite: LabSuite =
-		toml::from_str(&suite_raw).map_err(|error| format!("lab suite TOML: {error}"))?;
+	let mut suite: LabSuite = toml::from_str(&suite_raw).context("lab suite TOML")?;
 	suite.validate()?;
 	let candidate_raw = read_bounded(candidate_path)?;
-	let mut candidate: CandidateConfig = toml::from_str(&candidate_raw)
-		.map_err(|error| format!("lab candidate TOML: {error}"))?;
+	let mut candidate: CandidateConfig =
+		toml::from_str(&candidate_raw).context("lab candidate TOML")?;
 	candidate.validate()?;
 	let planned = suite.cases.len() * suite.repetitions as usize;
 	let worst_case_cost = candidate.max_cost_usd * planned as f64;
@@ -463,11 +466,9 @@ pub(crate) fn run_lab_with_executor(
 		return Err(format!(
 			"worst-case candidate spend {worst_case_cost:.6} exceeds suite cap {:.6}; lower per-trial max_cost_usd or repetitions",
 			suite.max_total_cost_usd
-		));
+		).into());
 	}
-	let host = std::env::current_dir()
-		.and_then(|path| path.canonicalize_plain())
-		.map_err(|error| error.to_string())?;
+	let host = std::env::current_dir().and_then(|path| path.canonicalize_plain())?;
 	let host_baseline = capture_host_baseline(&host)
 		.ok_or_else(|| "Loop Lab must run from a readable host Git repository".to_string())?;
 	let source = build_info::source_revision_at(&host);
@@ -478,13 +479,12 @@ pub(crate) fn run_lab_with_executor(
 			.is_ok_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
 			&& fs::read_dir(&run_dir).is_ok_and(|mut entries| entries.next().is_none());
 		if !empty {
-			return Err(format!(
-				"refusing existing lab run directory {}",
-				run_dir.display()
-			));
+			return Err(
+				format!("refusing existing lab run directory {}", run_dir.display()).into(),
+			);
 		}
 	}
-	fs::create_dir_all(&run_dir).map_err(|error| error.to_string())?;
+	fs::create_dir_all(&run_dir)?;
 	let mut trials = Vec::with_capacity(planned);
 	let mut cases = suite.cases.clone();
 	cases.sort_by(|left, right| left.id.cmp(&right.id));
@@ -528,10 +528,7 @@ pub(crate) fn run_lab_with_executor(
 	};
 	validate_report(&report)?;
 	let report_path = run_dir.join("run.json");
-	write_atomic(
-		&report_path,
-		&serde_json::to_vec_pretty(&report).map_err(|error| error.to_string())?,
-	)?;
+	write_atomic(&report_path, &serde_json::to_vec_pretty(&report)?)?;
 	Ok(LabRunOutput {
 		report,
 		run_dir,

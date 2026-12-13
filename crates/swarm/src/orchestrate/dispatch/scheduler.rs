@@ -6,7 +6,9 @@ use crate::{
 	convoy::{Convoy, ConvoyTaskStatus, get_convoy, list_convoys},
 	runtime::{convoy_supervisor_status, pause_convoy, resume_convoy},
 };
+use refinery_base::Error;
 use refinery_base::dotenv::Env;
+use refinery_base::error::Context as _;
 
 use super::super::args::{SwarmOrchestrateArgs, required};
 
@@ -96,9 +98,11 @@ impl SchedulerOutput {
 		}
 	}
 
-	pub(super) fn render(self, json_output: bool) -> Result<String, String> {
+	pub(super) fn render(self, json_output: bool) -> Result<String, Error> {
 		if json_output {
-			return serde_json::to_string_pretty(&self).map_err(|error| error.to_string());
+			return serde_json::to_string_pretty(&self)
+				.map_err(|error| error.to_string())
+				.map_err(Error::from);
 		}
 
 		let mut lines = vec![format!(
@@ -123,22 +127,21 @@ impl SchedulerOutput {
 	}
 }
 
-pub(super) fn scheduler_convoy(convoy_id: Option<&str>) -> Result<Convoy, String> {
+pub(super) fn scheduler_convoy(convoy_id: Option<&str>) -> Result<Convoy, Error> {
 	let id = required(convoy_id, "convoy_id")?;
-	get_convoy(id).ok_or_else(|| format!("unknown convoy `{id}`"))
+	get_convoy(id)
+		.ok_or_else(|| format!("unknown convoy `{id}`"))
+		.map_err(Error::from)
 }
 
-pub(super) async fn handle_scheduler(args: &SwarmOrchestrateArgs) -> Result<String, String> {
-	handle_scheduler_with_env(args, || {
-		Env::new().map_err(|error| format!("env error: {error}"))
-	})
-	.await
+pub(super) async fn handle_scheduler(args: &SwarmOrchestrateArgs) -> Result<String, Error> {
+	handle_scheduler_with_env(args, || Env::new().context("env error")).await
 }
 
 pub(super) async fn handle_scheduler_with_env(
 	args: &SwarmOrchestrateArgs,
-	env: impl FnOnce() -> Result<Env, String>,
-) -> Result<String, String> {
+	env: impl FnOnce() -> Result<Env, Error>,
+) -> Result<String, Error> {
 	// Parse the complete control request before pausing, resuming, or constructing a runtime.
 	let scheduler_action = args
 		.scheduler_action
@@ -153,7 +156,8 @@ pub(super) async fn handle_scheduler_with_env(
 		return Err(format!(
 			"unknown scheduler_action `{}`; expected status, pause, resume, or start",
 			args.scheduler_action.as_deref().unwrap_or_default()
-		));
+		)
+		.into());
 	}
 
 	let json_output = args.json_output.unwrap_or(false);

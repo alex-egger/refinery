@@ -19,6 +19,7 @@ use crate::{
 use refinery_memory::StoredMove;
 
 use super::side::{EndTool, SideRun, SideRunner, Spend};
+use refinery_base::Error;
 
 /// The method the white cell runs under: how a referee rules, the same text `/skills` shows.
 const METHOD: &str = "white-cell";
@@ -35,7 +36,7 @@ pub(crate) async fn run_white_cell<R: SideRunner>(
 	runner: &R,
 	max_cost_usd: Option<f64>,
 	max_tokens: Option<u64>,
-) -> (Spend, Result<(), String>) {
+) -> (Spend, Result<(), Error>) {
 	let method = refinery_skills::builtin(METHOD).unwrap_or_default();
 	let lines: Vec<SideLine<'_>> = scenario.sides.iter().map(SideLine::from).collect();
 	let who = sides_block(&lines, false);
@@ -93,7 +94,8 @@ pub(crate) async fn run_white_cell<R: SideRunner>(
 			} else {
 				outcome.note.clone()
 			}
-		))
+		)
+		.into())
 	};
 	(outcome.spend, whole)
 }
@@ -109,7 +111,7 @@ pub(crate) async fn rule_the_table<R: SideRunner>(
 	runner: &R,
 	max_cost_usd: Option<f64>,
 	max_tokens: Option<u64>,
-) -> Result<usize, String> {
+) -> Result<usize, Error> {
 	if pending.is_empty() {
 		return Ok(0);
 	}
@@ -134,12 +136,13 @@ pub(crate) async fn rule_the_table<R: SideRunner>(
 		handle.submit_ruling_list(&rulings);
 		match whole {
 			Ok(()) => return Ok(handed),
-			Err(error) => last = error,
+			Err(error) => last = error.to_string(),
 		}
 	}
-	Err(format!(
-		"the white cell ended short twice, and the table still wants you: {last}"
-	))
+	Err(
+		format!("the white cell ended short twice, and the table still wants you: {last}")
+			.into(),
+	)
 }
 
 #[cfg(test)]

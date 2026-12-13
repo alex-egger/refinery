@@ -1,5 +1,6 @@
 //! Standard base64 with padding: the form an image takes going into a prompt, and the form a
 //! generated image comes back in.
+use crate::Error;
 
 pub fn encode(bytes: &[u8]) -> String {
 	const ALPHABET: &[u8; 64] =
@@ -30,15 +31,15 @@ pub fn encode(bytes: &[u8]) -> String {
 
 /// The bytes of standard base64. Whitespace is ignored, padding may be left off, and the
 /// URL-safe alphabet reads the same as the standard one.
-pub fn decode(text: &str) -> Result<Vec<u8>, String> {
-	fn value(byte: u8) -> Result<u8, String> {
+pub fn decode(text: &str) -> Result<Vec<u8>, Error> {
+	fn value(byte: u8) -> Result<u8, Error> {
 		Ok(match byte {
 			b'A'..=b'Z' => byte - b'A',
 			b'a'..=b'z' => byte - b'a' + 26,
 			b'0'..=b'9' => byte - b'0' + 52,
 			b'+' | b'-' => 62,
 			b'/' | b'_' => 63,
-			_ => return Err(format!("'{}' is not base64", byte as char)),
+			_ => return Err(format!("'{}' is not base64", byte as char).into()),
 		})
 	}
 	let mut out = Vec::with_capacity(text.len() / 4 * 3);
@@ -65,7 +66,7 @@ pub fn decode(text: &str) -> Result<Vec<u8>, String> {
 	match filled {
 		0 => {}
 		// One symbol on its own carries less than a byte.
-		1 => return Err("the base64 ends a symbol short".to_string()),
+		1 => return Err("the base64 ends a symbol short".into()),
 		2 => out.push((group[0] << 2) | (group[1] >> 4)),
 		_ => {
 			out.push((group[0] << 2) | (group[1] >> 4));

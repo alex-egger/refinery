@@ -8,6 +8,8 @@ use serde_json::Value;
 
 use super::model::AgentTelemetry;
 use refinery_agent::AgentLoop;
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_swarm::{
 	delegate::{
 		DelegateTask, DelegateTaskArgs, SubagentManifest, SubagentRecord,
@@ -32,26 +34,27 @@ pub(crate) struct AgentRequest {
 }
 
 impl AgentRequest {
-	pub fn validate(&self) -> Result<(), String> {
+	pub fn validate(&self) -> Result<(), Error> {
 		if self.schema_version != LAB_AGENT_REQUEST_VERSION {
 			return Err(format!(
 				"unsupported lab agent request version {}",
 				self.schema_version
-			));
+			)
+			.into());
 		}
 		if self.prompt.trim().is_empty() || self.prompt.chars().count() > MAX_PROMPT_CHARS {
-			return Err(format!(
-				"lab agent prompt must contain 1..={MAX_PROMPT_CHARS} chars"
-			));
+			return Err(
+				format!("lab agent prompt must contain 1..={MAX_PROMPT_CHARS} chars").into(),
+			);
 		}
 		if !(1..=200).contains(&self.max_turns) {
-			return Err("lab agent max_turns must be in 1..=200".to_string());
+			return Err("lab agent max_turns must be in 1..=200".into());
 		}
 		if !self.max_cost_usd.is_finite() || self.max_cost_usd <= 0.0 {
-			return Err("lab agent max_cost_usd must be finite and positive".to_string());
+			return Err("lab agent max_cost_usd must be finite and positive".into());
 		}
 		if self.allowed_paths.is_empty() || self.allowed_paths.len() > 32 {
-			return Err("lab agent requires 1..=32 allowed paths".to_string());
+			return Err("lab agent requires 1..=32 allowed paths".into());
 		}
 		Ok(())
 	}
@@ -61,7 +64,7 @@ impl AgentRequest {
 /// ancestor `.env.toml` files and are never included in the request or response.
 pub(crate) async fn execute_agent_request(request: AgentRequest) -> AgentTelemetry {
 	if let Err(error) = request.validate() {
-		return failed_telemetry(&request, error);
+		return failed_telemetry(&request, error.to_string());
 	}
 	if let Err(error) = AgentLoop::initialize_from_workspace() {
 		return failed_telemetry(&request, error.to_string());
@@ -216,12 +219,12 @@ fn integer(value: &Value, key: &str) -> Option<u64> {
 	value.get(key).and_then(Value::as_u64)
 }
 
-pub(crate) fn run_lab_agent(request: AgentRequest) -> Result<AgentTelemetry, String> {
+pub(crate) fn run_lab_agent(request: AgentRequest) -> Result<AgentTelemetry, Error> {
 	let runtime = tokio::runtime::Builder::new_multi_thread()
 		.enable_all()
 		.worker_threads(2)
 		.build()
-		.map_err(|error| format!("lab agent runtime: {error}"))?;
+		.context("lab agent runtime")?;
 	let telemetry = runtime.block_on(execute_agent_request(request));
 	let _ = runtime.block_on(refinery_swarm::delegate::shutdown_subagents(
 		Duration::from_secs(5),

@@ -17,7 +17,9 @@ use crate::{
 	mode::Mode,
 	turn::ActiveTurn,
 };
+use refinery_base::Error;
 use refinery_base::ModelSpec;
+use refinery_base::error::Context as _;
 use refinery_base::{Result, dotenv::Provider};
 use refinery_budget::{GLOBAL_BUDGET, SharedBudget};
 use refinery_swarm::delegate;
@@ -167,7 +169,7 @@ pub(super) fn subagent_counts_for_session(session: SessionId) -> (usize, usize, 
 pub(super) fn tab_close_target(
 	raw: &str,
 	active: SessionId,
-) -> Option<std::result::Result<SessionId, String>> {
+) -> Option<std::result::Result<SessionId, Error>> {
 	let (verb, rest) = raw
 		.trim()
 		.split_once(char::is_whitespace)
@@ -189,7 +191,7 @@ pub(super) fn tab_close_target(
 	} else {
 		target
 			.parse::<SessionId>()
-			.map_err(|_| format!("invalid tab id '{target}'; expected a numeric session id"))
+			.explained(|_| format!("invalid tab id '{target}'; expected a numeric session id"))
 	})
 }
 

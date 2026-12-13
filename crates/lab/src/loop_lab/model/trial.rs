@@ -11,6 +11,8 @@ use super::{
 	MAX_LOG_CHARS, MAX_NAME_CHARS, MAX_REPETITIONS, MAX_RETRIES, MAX_TEXT_CHARS,
 	MAX_TOKEN_CHARS, MAX_TURNS,
 };
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// Provider telemetry for one completed agent attempt. `structured_status` is optional for
 /// synthetic/fake runs; once present it must agree with the coarse `status`.
@@ -66,28 +68,28 @@ impl AgentTelemetry {
 		self
 	}
 
-	fn validate(&self) -> Result<(), String> {
+	fn validate(&self) -> Result<(), Error> {
 		validate_nonempty("agent.status", &self.status, MAX_NAME_CHARS, false)?;
 		validate_nonempty("agent.model", &self.model, MAX_TOKEN_CHARS, false)?;
 		self.model
 			.parse::<refinery_base::ModelSpec>()
-			.map_err(|error| format!("agent.model: {error}"))?;
+			.context("agent.model")?;
 		validate_optional_text("agent.output", &self.output, MAX_LOG_CHARS, true)?;
 		if let Some(error) = &self.error {
 			validate_optional_text("agent.error", error, MAX_TEXT_CHARS, true)?;
 		}
 		if !(1..=MAX_TURNS).contains(&self.max_turns) {
-			return Err(format!("agent.max_turns must be within 1..={MAX_TURNS}"));
+			return Err(format!("agent.max_turns must be within 1..={MAX_TURNS}").into());
 		}
 		if self.turns_used > self.max_turns {
-			return Err("agent.turns_used exceeds agent.max_turns".to_string());
+			return Err("agent.turns_used exceeds agent.max_turns".into());
 		}
 		if self.cached_tokens > self.tokens_used {
-			return Err("agent.cached_tokens exceeds agent.tokens_used".to_string());
+			return Err("agent.cached_tokens exceeds agent.tokens_used".into());
 		}
 		validate_cost("agent.cost_usd", self.cost_usd, true)?;
 		if self.retries > MAX_RETRIES {
-			return Err(format!("agent.retries must be <= {MAX_RETRIES}"));
+			return Err(format!("agent.retries must be <= {MAX_RETRIES}").into());
 		}
 		if let Some(exhausted) = &self.budget_exhausted {
 			validate_optional_text("agent.budget_exhausted", exhausted, MAX_TEXT_CHARS, true)?;
@@ -99,7 +101,7 @@ impl AgentTelemetry {
 			validate_nonempty("agent.stop_reason", reason, MAX_NAME_CHARS, false)?;
 		}
 		if self.elapsed_ms > MAX_DURATION_MS {
-			return Err(format!("agent.elapsed_ms must be <= {MAX_DURATION_MS}"));
+			return Err(format!("agent.elapsed_ms must be <= {MAX_DURATION_MS}").into());
 		}
 		Ok(())
 	}
@@ -150,7 +152,7 @@ pub(crate) struct AcceptanceRecord {
 }
 
 impl AcceptanceRecord {
-	fn validate(&self) -> Result<(), String> {
+	fn validate(&self) -> Result<(), Error> {
 		validate_optional_text(
 			"acceptance.initial_log",
 			&self.initial_log,
@@ -200,7 +202,7 @@ pub(crate) struct FixtureEvidence {
 }
 
 impl FixtureEvidence {
-	fn validate(&self) -> Result<(), String> {
+	fn validate(&self) -> Result<(), Error> {
 		validate_nonempty("fixture.digest", &self.digest, MAX_TOKEN_CHARS, false)?;
 		validate_nonempty(
 			"fixture.base_commit",
@@ -224,7 +226,8 @@ impl FixtureEvidence {
 			if paths.len() > MAX_LIST_ITEMS {
 				return Err(format!(
 					"fixture.{field} must contain <= {MAX_LIST_ITEMS} entries"
-				));
+				)
+				.into());
 			}
 			for path in paths {
 				validate_nonempty(
@@ -236,7 +239,7 @@ impl FixtureEvidence {
 			}
 		}
 		if self.scope_passed && !self.scope_checked {
-			return Err("fixture.scope_passed requires fixture.scope_checked".to_string());
+			return Err("fixture.scope_passed requires fixture.scope_checked".into());
 		}
 		if let Some(diff) = &self.diff_stat {
 			validate_optional_text("fixture.diff_stat", diff, MAX_LOG_CHARS, true)?;
@@ -277,15 +280,15 @@ pub(crate) struct TrialRecord {
 }
 
 impl TrialRecord {
-	pub(crate) fn validate(&self) -> Result<(), String> {
+	pub(crate) fn validate(&self) -> Result<(), Error> {
 		validate_nonempty("trial_id", &self.trial_id, MAX_ARTIFACT_PATH_CHARS, false)?;
 		validate_safe_token("case_id", &self.case_id, MAX_ID_CHARS)?;
 		if self.repetition == 0 || self.repetition > MAX_REPETITIONS {
-			return Err(format!("repetition must be within 1..={MAX_REPETITIONS}"));
+			return Err(format!("repetition must be within 1..={MAX_REPETITIONS}").into());
 		}
 		validate_nonempty("status", &self.status, MAX_NAME_CHARS, false)?;
 		if self.duration_ms > MAX_DURATION_MS {
-			return Err(format!("duration_ms must be <= {MAX_DURATION_MS}"));
+			return Err(format!("duration_ms must be <= {MAX_DURATION_MS}").into());
 		}
 		self.fixture.validate()?;
 		self.acceptance.validate()?;
@@ -293,9 +296,9 @@ impl TrialRecord {
 			agent.validate()?;
 		}
 		if self.failure_reasons.len() > MAX_LIST_ITEMS {
-			return Err(format!(
-				"failure_reasons must contain <= {MAX_LIST_ITEMS} entries"
-			));
+			return Err(
+				format!("failure_reasons must contain <= {MAX_LIST_ITEMS} entries").into(),
+			);
 		}
 		for reason in &self.failure_reasons {
 			validate_nonempty("failure_reason", reason, MAX_TEXT_CHARS, false)?;

@@ -202,7 +202,7 @@ impl SwarmControl {
 				Err(_) => Ok(Value::String(json_str)),
 			},
 			Err(err) => Err(SwarmControlError {
-				error: err,
+				error: err.to_string(),
 				action: Some(action),
 				requires_live_runtime: None,
 			}),

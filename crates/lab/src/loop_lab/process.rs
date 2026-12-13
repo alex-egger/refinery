@@ -9,6 +9,7 @@ use std::{
 	time::{Duration, Instant},
 };
 
+use refinery_base::Error;
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
 
@@ -112,7 +113,7 @@ fn terminate(child: &mut Child) {
 	let _ = child.kill();
 }
 
-pub(crate) fn run_process(request: ProcessRequest<'_>) -> Result<ProcessOutput, String> {
+pub(crate) fn run_process(request: ProcessRequest<'_>) -> Result<ProcessOutput, Error> {
 	let start = Instant::now();
 	let timeout = request.timeout;
 	let output_limit = request.output_limit.clamp(1, MAX_LOG_BYTES);
@@ -253,7 +254,7 @@ pub(crate) fn run_process(request: ProcessRequest<'_>) -> Result<ProcessOutput, 
 	}
 
 	if let Some(error) = error {
-		return Err(error);
+		return Err(error.into());
 	}
 
 	Ok(ProcessOutput {

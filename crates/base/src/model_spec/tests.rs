@@ -14,8 +14,8 @@ fn model_spec_serde_and_from_str_roundtrip() {
 		"google/gemini-3.8-flash",
 	] {
 		let error = removed.parse::<ModelSpec>().unwrap_err();
-		assert!(error.contains("removed"), "{error}");
-		assert!(error.contains("kimi"), "{error}");
+		assert!(error.to_string().contains("removed"), "{error}");
+		assert!(error.to_string().contains("kimi"), "{error}");
 	}
 
 	let cheap: ModelSpec = "cheap".parse().unwrap();

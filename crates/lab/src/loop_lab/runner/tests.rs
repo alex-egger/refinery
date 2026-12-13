@@ -4,6 +4,7 @@ use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
+use refinery_base::Error;
 
 static NEXT: AtomicUsize = AtomicUsize::new(1);
 
@@ -28,7 +29,7 @@ impl LabAgentExecutor for FakeAgent {
 		request: &AgentRequest,
 		cwd: &Path,
 		_timeout: Duration,
-	) -> Result<AgentExecution, String> {
+	) -> Result<AgentExecution, Error> {
 		let source = std::fs::read_to_string(cwd.join("src/lib.rs")).expect("fixture source");
 		let source = source.replace("value\n}", "value + 1\n}").replace(
 			"value.to_string()",
@@ -252,7 +253,7 @@ impl LabAgentExecutor for ShownOnlyAgent {
 		request: &AgentRequest,
 		cwd: &Path,
 		_timeout: Duration,
-	) -> Result<AgentExecution, String> {
+	) -> Result<AgentExecution, Error> {
 		let source = std::fs::read_to_string(cwd.join("src/lib.rs")).expect("fixture source");
 		let source = source.replace(
 			"value\n}",
@@ -326,7 +327,7 @@ impl LabAgentExecutor for NeverCalledAgent {
 		_request: &AgentRequest,
 		_cwd: &Path,
 		_timeout: Duration,
-	) -> Result<AgentExecution, String> {
+	) -> Result<AgentExecution, Error> {
 		panic!("an already-green fixture must not dispatch an agent")
 	}
 }
@@ -340,7 +341,7 @@ fn already_green_fixture_is_invalid_before_agent_dispatch() {
 	fs::write(&template, source.replace("value\n}", "value + 1\n}")).unwrap();
 	let error = run_lab_with_executor(&suite, &candidate, &runs, "green", &NeverCalledAgent)
 		.expect_err("an already-green fixture must be rejected");
-	assert!(error.contains("initial pass"), "{error}");
+	assert!(error.to_string().contains("initial pass"), "{error}");
 	assert!(!runs.join("green/run.json").exists());
 	let _ = fs::remove_dir_all(root);
 }
@@ -349,8 +350,14 @@ fn relative_agent_program_must_resolve_or_error() {
 	let missing = PathBuf::from(format!("missing-relative-agent-{}", std::process::id()));
 	let error = resolve_agent_program(&missing)
 		.expect_err("a relative program must not fall back to its raw path");
-	assert!(error.contains("relative --agent-program"), "{error}");
-	assert!(error.contains(&missing.display().to_string()), "{error}");
+	assert!(
+		error.to_string().contains("relative --agent-program"),
+		"{error}"
+	);
+	assert!(
+		error.to_string().contains(&missing.display().to_string()),
+		"{error}"
+	);
 
 	let resolved = resolve_agent_program(Path::new("Cargo.toml"))
 		.expect("an existing relative program must canonicalize");

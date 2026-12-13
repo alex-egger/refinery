@@ -2,6 +2,7 @@
 
 use std::{fmt, str::FromStr};
 
+use crate::Error;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 /// Models worth switching between on OpenAI's own API, cheapest first.
@@ -66,21 +67,21 @@ impl fmt::Display for ModelSpec {
 }
 
 impl FromStr for ModelSpec {
-	type Err = String;
+	type Err = Error;
 
 	fn from_str(raw: &str) -> Result<Self, Self::Err> {
 		let trimmed = raw.trim();
 		if trimmed.is_empty() {
-			return Err("model identifier must not be empty".to_string());
+			return Err("model identifier must not be empty".into());
 		}
 		match trimmed.to_ascii_lowercase().as_str() {
 			"flash" | "gemini-flash" | "google/gemini-3.8-flash" => Err(
 				"the Gemini Flash preset ('flash') was removed; use 'kimi', 'glm', or 'cheap'"
-					.to_string(),
+					.into(),
 			),
 			"default" => Ok(Self::Kimi),
 			"carbon" | "google/gemini-4-carbon" => {
-				Err("the Carbon preset was removed; use 'kimi', 'glm', or 'cheap'".to_string())
+				Err("the Carbon preset was removed; use 'kimi', 'glm', or 'cheap'".into())
 			}
 			"cheap" | "hy4" | "mini" | "tencent/hy4-flash" => Ok(Self::Cheap),
 			"glm" | "glm-5.3" | "glm_5_3" | GLM_5_3 => Ok(Self::Glm),

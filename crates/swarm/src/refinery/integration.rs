@@ -8,6 +8,7 @@ use super::{
 	git::{commit_auto_fmt_changes, try_git_merge_branch},
 	types::{RefineryCandidate, VerifyFn},
 };
+use refinery_base::Error;
 
 /// Speculatively merge `candidates` on top of `base_sha`, partitioning into halves if verification fails.
 pub(super) async fn integrate_and_bisect(
@@ -16,7 +17,7 @@ pub(super) async fn integrate_and_bisect(
 	candidates: &[RefineryCandidate],
 	verifier: &VerifyFn,
 	refinery_crate_root: &mut Option<PathBuf>,
-) -> Result<(String, Vec<RefineryCandidate>, Vec<(String, String)>), String> {
+) -> Result<(String, Vec<RefineryCandidate>, Vec<(String, String)>), Error> {
 	if candidates.is_empty() {
 		return Ok((base_sha.to_string(), Vec::new(), Vec::new()));
 	}
@@ -32,7 +33,7 @@ pub(super) async fn integrate_and_bisect(
 	for cand in candidates {
 		match try_git_merge_branch(&refinery_git_root, &cand.branch) {
 			Ok(()) => cleanly_merged.push(cand.clone()),
-			Err(conflict_msg) => failed.push((cand.branch.clone(), conflict_msg)),
+			Err(conflict_msg) => failed.push((cand.branch.clone(), conflict_msg.to_string())),
 		}
 	}
 
@@ -52,7 +53,7 @@ pub(super) async fn integrate_and_bisect(
 		}
 		Err(diag) => {
 			if cleanly_merged.len() == 1 {
-				failed.push((cleanly_merged[0].branch.clone(), diag));
+				failed.push((cleanly_merged[0].branch.clone(), diag.to_string()));
 				return Ok((base_sha.to_string(), Vec::new(), failed));
 			}
 

@@ -101,11 +101,11 @@ impl PermissionHook {
 				*asked = true;
 				wait
 			}
-			Err(reason) => return refuse(name, reason, false),
+			Err(reason) => return refuse(name, reason.to_string(), false),
 		};
 		let resolution = match tokio::time::timeout(APPROVAL_WAIT, wait.wait()).await {
 			Ok(Ok(resolution)) => resolution,
-			Ok(Err(error)) => return refuse(name, error, false),
+			Ok(Err(error)) => return refuse(name, error.to_string(), false),
 			Err(_) => {
 				return refuse(
 					name,
