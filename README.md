@@ -13,8 +13,8 @@ whose file access stays inside the workspace, and git-worktree-native swarms who
 your branch only after passing a verified merge queue. An API key is optional. With none, the model
 runs on your hardware and nothing the model sends leaves the machine.
 
-163k lines of Rust across eighteen crates and 1,452 tests. It starts in 5 ms, peaks at 13.2 MiB of
-memory and ships as a 48.9 MB release binary (46.6 MiB). Every figure here was measured on one
+165k lines of Rust across eighteen crates and 1,467 tests. It starts in 5 ms, peaks at 13.2 MiB of
+memory and ships as a 37.8 MB release binary (36.1 MiB). Every figure here was measured on one
 laptop; the method and a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
@@ -283,15 +283,15 @@ approval gate's blind spot under a subagent.
 - **A workspace of eighteen crates, each depending only on the ones below it, with no `unsafe`.**
   Every crate root carries `#![forbid(unsafe_code)]`, so the compiler refuses it, not a
   convention. The base holds what every crate needs: paths, keys, configuration, retries, the
-  model presets, the roles, the class of a tool. The memory crate holds the SQLite file, the
+  one error type, the model presets, the roles, the class of a tool. The memory crate holds the SQLite file, the
   notes, the ledger and the sources, and the seven tools the model works them with. The tools
   crate holds sixty-one of the seventy-six native tools and the approval broker. The other
   fifteen are each in the crate that drives them: the two image tools, the skill tool, the
   swarm's own four and the decision tool, in the crates above. Over them stand the tool lists and
   the registry, the terminal, the agent and the lab, and the application at the root is the
   command line alone, which starts them; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the
-  map. Edition 2024, on tokio, 163k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,452 tests, and CI runs the gate on Linux,
+  map. Edition 2024, on tokio, 165k lines. The only C in the build is
+  `ring` and the copy of SQLite that comes with sqlx. 1,467 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
@@ -304,7 +304,7 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
 
 - **5 ms to start, 14 MB of memory.** `refinery swarm --headless '{"action":"health"}'` starts, reads its state and exits
   in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The release binary on
-  Linux x86_64 is 48.9 MB (46.6 MiB), measured with `just release`; the static builds a tagged
+  Linux x86_64 is 37.8 MB (36.1 MiB), measured with `just release`; the static builds a tagged
   release publishes are not measured here.
 - **The harness stays out of a tool call's way.** Mounting the tool registry took 184 µs in the recorded bench run,
   reading the largest file 0.29 ms, a grep at its cap of 200 matches 0.7 ms, pruning a 400-message
