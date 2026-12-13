@@ -10,24 +10,24 @@ license = "MIT"
 # what it starts.
 [workspace]
 members = [
-	"crates/base",
-	"crates/memory",
-	"crates/tools",
-	"crates/compaction",
-	"crates/mcp",
-	"crates/models",
-	"crates/image",
-	"crates/tui",
-	"crates/toolpack",
-	"crates/budget",
-	"crates/skills",
-	"crates/swarm",
-	"crates/decide",
-	"crates/redteam",
-	"crates/wargame",
-	"crates/catalog",
-	"crates/agent",
-	"crates/lab",
+  "crates/base",
+  "crates/memory",
+  "crates/tools",
+  "crates/compaction",
+  "crates/mcp",
+  "crates/models",
+  "crates/image",
+  "crates/tui",
+  "crates/toolpack",
+  "crates/budget",
+  "crates/skills",
+  "crates/swarm",
+  "crates/decide",
+  "crates/redteam",
+  "crates/wargame",
+  "crates/catalog",
+  "crates/agent",
+  "crates/lab", "crates/rsdk-v1",
 ]
 
 # Versions inlined verbatim from the former parent workspace's
@@ -58,7 +58,18 @@ crossterm = "0.29.0"
 
 # The memory file the `refinery memory` command reads and keeps: one SQLite file, bundled, so it
 # needs the C compiler `ring` already needs. No TLS is built: nothing here leaves the machine.
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-none", "sqlite-bundled", "macros", "migrate"] }
+sqlx = { version = "0.9.1", default-features = false, features = [
+  "runtime-tokio",
+  "tls-none",
+  "sqlite-bundled",
+  "macros",
+  "migrate",
+] }
+
+# leave these, plan on using regex, chrono, rayon, axum; do not remove
+chrono = "0.4.46"
+rayon = "1.12.0"
+axum = "0.8.9"
 
 # What the integration tests under `tests/` read: the web guard's request types and URLs.
 [dev-dependencies]
