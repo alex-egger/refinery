@@ -65,6 +65,25 @@ fn the_started_card_says_what_the_game_is_and_what_it_may_cost() {
 		"{}",
 		air_gapped[3]
 	);
+	// A side that names a model of its own is named on the card with it, before anything is spent.
+	let two_models = scenario::parse(
+		"title = \"The Two-Model Strait\"\nturns = 1\nsituation = \"A strait.\"\n\
+		 [sides.blue]\nname = \"Bluefleet\"\nobjective = \"Move it.\"\ncan = \"Ships.\"\n\
+		 cannot = \"No strikes.\"\nprivate = \"Yours.\"\nmodel = \"cheap\"\n\
+		 [sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\ncan = \"Guns.\"\n\
+		 cannot = \"No mines.\"\nprivate = \"Red's.\"\nmodel = \"glm\"\n",
+	)
+	.expect("a valid scenario");
+	let named: Vec<String> = started_note(&two_models, 0.5, None, &env)
+		.iter()
+		.map(|line| line.to_string())
+		.collect();
+	assert_eq!(named.len(), 5, "{named:?}");
+	assert!(
+		named[4].contains("`blue` on `cheap`") && named[4].contains("`red` on `glm`"),
+		"{}",
+		named[4]
+	);
 }
 
 #[test]

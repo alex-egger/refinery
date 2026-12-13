@@ -57,6 +57,9 @@ pub struct StoredSide {
 	pub cannot: String,
 	/// The name the ledger records this side's calls under.
 	pub label: String,
+	/// The model that answered this side, as the provider knows it: the one the scenario
+	/// named for it, or the game's own. Empty for a game played before this was kept.
+	pub model: String,
 }
 
 /// A played game, as `list` and `show` name it.
@@ -72,6 +75,10 @@ pub struct GameRow {
 	pub finished_at: String,
 	pub stop_reason: String,
 	pub cost_usd: f64,
+	/// The model every leaf that names none of its own ran on — the white cell, the
+	/// after-action, and a side whose scenario names no model — as the provider knows it.
+	/// Empty for a game played before this was kept.
+	pub model: String,
 	/// What the after-action leaf wrote, empty until it ran.
 	pub analysis: String,
 }
@@ -111,6 +118,8 @@ pub struct NewGame<'a> {
 	pub situation: &'a str,
 	pub turns: usize,
 	pub max_cost_usd: f64,
+	/// The model every leaf that names none of its own runs on.
+	pub model: &'a str,
 }
 
 /// One side to write when a game opens.
@@ -144,14 +153,15 @@ impl Store {
 	) -> sqlx::Result<i64> {
 		let mut tx = self.pool.begin().await?;
 		let kept = sqlx::query!(
-			r#"INSERT INTO games (slug, title, situation, turns, max_cost_usd, started_at)
-			   VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+			r#"INSERT INTO games (slug, title, situation, turns, max_cost_usd, model, started_at)
+			   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
 			   RETURNING id AS "id!""#,
 			game.slug,
 			game.title,
 			game.situation,
 			game.turns as i64,
 			game.max_cost_usd,
+			game.model,
 			now()
 		)
 		.fetch_one(&mut *tx)
@@ -266,7 +276,7 @@ impl Store {
 	pub async fn game_sides(&self, game_id: i64) -> sqlx::Result<Vec<StoredSide>> {
 		sqlx::query_as!(
 			StoredSide,
-			r#"SELECT side_id, name, objective, can, cannot, label
+			r#"SELECT side_id, name, objective, can, cannot, label, model
 			   FROM game_sides WHERE game_id = ?1 ORDER BY id"#,
 			game_id
 		)
@@ -279,7 +289,7 @@ impl Store {
 		sqlx::query_as!(
 			GameRow,
 			r#"SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,
-			      stop_reason, cost_usd, analysis
+			      stop_reason, cost_usd, model, analysis
 			   FROM games ORDER BY id DESC LIMIT ?1"#,
 			limit as i64
 		)
@@ -292,7 +302,7 @@ impl Store {
 		sqlx::query_as!(
 			GameRow,
 			r#"SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,
-			      stop_reason, cost_usd, analysis
+			      stop_reason, cost_usd, model, analysis
 			   FROM games WHERE id = ?1"#,
 			game_id
 		)
@@ -305,7 +315,7 @@ impl Store {
 		sqlx::query_as!(
 			GameRow,
 			r#"SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,
-			      stop_reason, cost_usd, analysis
+			      stop_reason, cost_usd, model, analysis
 			   FROM games WHERE slug = ?1 ORDER BY id DESC LIMIT 1"#,
 			slug
 		)

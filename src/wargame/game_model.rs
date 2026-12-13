@@ -10,12 +10,17 @@
 //! switches the provider. Every leaf is answered by the server on this machine, the tools that
 //! fetch from the network are not mounted, and a side that names a hosted model is refused
 //! rather than answered by a server that would never serve it.
+//!
+//! The refusal has a mirror: a game that is not answered by this machine's server refuses a
+//! side that names `local`, because nothing it answers through serves that model.
+
+use std::collections::BTreeMap;
 
 use crate::{
 	dotenv::{CompletionRoute, Env, Provider},
 	local,
 	model::ModelSpec,
-	wargame::{engine::side::leaf_model, scenario::Scenario},
+	wargame::scenario::Scenario,
 };
 
 /// Whether a game under this configuration is answered by the server on this machine.
@@ -65,29 +70,73 @@ fn local_env(env: &Env) -> Env {
 	}
 }
 
+/// The model one leaf of a game runs on: the one the scenario named for it, or else the game's
+/// own. A name that does not parse is refused rather than dropped: a side that names a model
+/// and silently runs on another is a side whose scenario lies.
+pub(crate) fn leaf_spec(
+	named: Option<&str>,
+	game: &ModelSpec,
+	on_this_machine: bool,
+) -> Result<ModelSpec, String> {
+	let Some(raw) = named.map(str::trim).filter(|name| !name.is_empty()) else {
+		return Ok(game.clone());
+	};
+	let spec: ModelSpec = raw
+		.parse()
+		.map_err(|error| format!("`{raw}` is not a model this harness can run: {error}"))?;
+	leaf_on(spec, on_this_machine)
+}
+
+/// A leaf that named a model, checked against where the game is answered.
+///
+/// A game answered by the model on this machine refuses a hosted name: that server answers with
+/// the one model it serves whatever a leaf asks for, so a side that believed it argued on a
+/// hosted model would be arguing on this machine's. A game answered anywhere else refuses
+/// `local` for the mirror reason: nothing it answers through serves the model on this machine,
+/// and a side recorded as having run on it would never have reached it.
+pub(crate) fn leaf_on(named: ModelSpec, on_this_machine: bool) -> Result<ModelSpec, String> {
+	if on_this_machine && named != ModelSpec::Local {
+		return Err(format!(
+			"this game runs on the model on this machine and a leaf named `{named}`: a game \
+			 that must not leave this machine cannot reach a hosted model"
+		));
+	}
+	if !on_this_machine && named == ModelSpec::Local {
+		return Err(format!(
+			"this game is not answered by the model on this machine, so a leaf cannot name \
+			 `{named}`: nothing it answers through serves it. Start the whole game with \
+			 `--model local`, or name a model this game can reach"
+		));
+	}
+	Ok(named)
+}
+
+/// Every side's model, by side id: what each side's leaf runs on, resolved once for the game.
+/// The refusal names the side and what the scenario said, so the fix is the line to edit.
+pub(crate) fn side_models(
+	scenario: &Scenario,
+	game: &ModelSpec,
+	on_this_machine: bool,
+) -> Result<BTreeMap<String, ModelSpec>, String> {
+	let mut models = BTreeMap::new();
+	for side in &scenario.sides {
+		let model = leaf_spec(side.model.as_deref(), game, on_this_machine).map_err(
+			|why| match side.model.as_deref() {
+				Some(named) => format!("side `{}` names `{named}`: {why}", side.id),
+				None => format!("side `{}`: {why}", side.id),
+			},
+		)?;
+		models.insert(side.id.clone(), model);
+	}
+	Ok(models)
+}
+
 /// Refuse a scenario whose sides name models this game cannot reach.
 ///
-/// A side's own model wins over the game's, so a hosted name inside a local game is refused
-/// here, before a turn is played, rather than answered by a server that would never serve it.
-/// A name that does not parse is refused too: a side that names a model and silently runs on
-/// another is a side whose scenario lies.
+/// A side's own model wins over the game's, so a name this game cannot run is refused here,
+/// before a turn is played, rather than answered by a server that would never serve it.
 pub(crate) fn check_scenario(scenario: &Scenario, env: &Env) -> Result<(), String> {
-	for side in &scenario.sides {
-		let Some(named) = side.model.as_deref() else {
-			continue;
-		};
-		let spec: ModelSpec = named.parse().map_err(|error| {
-			format!(
-				"side `{}` names a model that cannot be run: {error}",
-				side.id
-			)
-		})?;
-		// The refusal names what the scenario said and what that resolves to, so the fix is
-		// the line to edit.
-		leaf_model(Some(spec), env)
-			.map_err(|why| format!("side `{}` names `{named}`: {why}", side.id))?;
-	}
-	Ok(())
+	side_models(scenario, &env.model, is_local(env)).map(|_| ())
 }
 
 #[cfg(test)]

@@ -14,7 +14,12 @@ use crate::{
 	dotenv::{Env, Provider},
 	model::ModelSpec,
 	swarm::delegate::{Brief, run_briefed},
-	wargame::{briefing::SIDE_TOOLS, text::first_line_cut, tools::move_call_in_text},
+	wargame::{
+		briefing::SIDE_TOOLS,
+		game_model::{is_local, leaf_on},
+		text::first_line_cut,
+		tools::move_call_in_text,
+	},
 };
 
 /// What one run of a game spent. The dollars are what a priced provider reported; the tokens
@@ -142,22 +147,18 @@ const NETWORK_TOOLS: &[&str] = &["web_search", "web_fetch"];
 /// on a server of your own would reach for a hosted model no leaf of it named, and the server
 /// would refuse a model it does not serve.
 ///
-/// A game answered by the model on this machine refuses a leaf that names anything else. That
-/// server answers with the one model it serves whatever a leaf asks for, so a side that believed
-/// it argued on a hosted model would be arguing on this machine's.
+/// A game answered by the model on this machine refuses a leaf that names anything else, and a
+/// game answered anywhere else refuses one that names `local`. Both refusals are [`leaf_on`]'s,
+/// so the machine, the probe and the runner say the same thing.
 pub(crate) fn leaf_model(
 	named: Option<ModelSpec>,
 	env: &Env,
 ) -> Result<Option<ModelSpec>, String> {
-	match named {
-		Some(spec) if env.provider == Provider::Local && spec != ModelSpec::Local => {
-			Err(format!(
-				"this game runs on the model on this machine and a leaf named `{spec}`: a game \
-			 that must not leave this machine cannot reach a hosted model"
-			))
-		}
-		named => Ok(named.or_else(|| Some(env.model.clone()))),
-	}
+	let model = match named {
+		Some(spec) => leaf_on(spec, is_local(env))?,
+		None => env.model.clone(),
+	};
+	Ok(Some(model))
 }
 
 /// The tools a leaf of this game may call. A game answered by the model on this machine runs

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,\n\t\t\t      stop_reason, cost_usd, analysis\n\t\t\t   FROM games WHERE slug = ?1 ORDER BY id DESC LIMIT 1",
+  "query": "SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,\n\t\t\t      stop_reason, cost_usd, model, analysis\n\t\t\t   FROM games WHERE slug = ?1 ORDER BY id DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -114,8 +114,19 @@
         }
       },
       {
-        "name": "analysis",
+        "name": "model",
         "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "name": "analysis",
+        "ordinal": 11,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -139,8 +150,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "1050123bce7e604f9517715506f65a470768e5b251ffe6edbd41e907c08b490f"
+  "hash": "37aa5e185fceece3dfbbd597b5a25a5cb541b4a783311ca90ee72b9791a1b2f6"
 }

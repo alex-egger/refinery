@@ -118,13 +118,15 @@ pub(crate) fn side_prompt(prompt: &SidePrompt<'_>) -> String {
 }
 
 /// One side as a prompt, a table or a log names it: the key it is ruled under, its name, what it
-/// is for, and the givens it may and may not argue with. A private brief is never in it.
+/// is for, the givens it may and may not argue with, and — in a log — the model that answered
+/// it when one is known. A private brief is never in it.
 pub(crate) struct SideLine<'a> {
 	pub(crate) id: &'a str,
 	pub(crate) name: &'a str,
 	pub(crate) objective: &'a str,
 	pub(crate) can: &'a str,
 	pub(crate) cannot: &'a str,
+	pub(crate) model: Option<&'a str>,
 }
 
 impl<'a> From<&'a Side> for SideLine<'a> {
@@ -135,6 +137,7 @@ impl<'a> From<&'a Side> for SideLine<'a> {
 			objective: &side.objective,
 			can: &side.can,
 			cannot: &side.cannot,
+			model: side.model.as_deref(),
 		}
 	}
 }
@@ -147,13 +150,16 @@ impl<'a> From<&'a StoredSide> for SideLine<'a> {
 			objective: &side.objective,
 			can: &side.can,
 			cannot: &side.cannot,
+			// A game played before the model was kept says nothing of one.
+			model: Some(side.model.as_str()).filter(|model| !model.is_empty()),
 		}
 	}
 }
 
 /// Every side named with its givens, one block: what the white cell and the after-action leaf are
 /// handed, and what a log opens with. `markdown` writes the log's own shape, with the name in
-/// bold; a prompt takes the plain one.
+/// bold and the model that answered the side when one is known; a prompt takes the plain one,
+/// which says nothing of models: a leaf has no use for the name of the model answering another.
 pub(crate) fn sides_block(sides: &[SideLine<'_>], markdown: bool) -> String {
 	let mut out = String::new();
 	for side in sides {
@@ -162,6 +168,9 @@ pub(crate) fn sides_block(sides: &[SideLine<'_>], markdown: bool) -> String {
 				"- **{}** (`{}`) — {}\n  may argue with: {}\n  may not: {}\n",
 				side.name, side.id, side.objective, side.can, side.cannot,
 			));
+			if let Some(model) = side.model {
+				out.push_str(&format!("  runs on: `{model}`\n"));
+			}
 		} else {
 			out.push_str(&format!(
 				"- {} (`{}`): {}\n  may argue with: {}\n  may not: {}\n",

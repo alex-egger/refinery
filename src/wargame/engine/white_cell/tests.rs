@@ -42,6 +42,8 @@ fn handle(scenario: &Scenario) -> GameHandle {
 			slug: "test".into(),
 			max_cost_usd: 1.0,
 			max_tokens: None,
+			model: crate::model::ModelSpec::Kimi,
+			on_this_machine: false,
 			ledger: super::super::Ledger::default(),
 			watch_minutes: 15,
 		},

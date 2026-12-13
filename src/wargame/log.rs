@@ -25,12 +25,20 @@ pub(crate) fn render(game: &GameRow, sides: &[StoredSide], moves: &[StoredMove])
 	} else {
 		game.stop_reason.clone()
 	};
+	// What answered the leaves that named no model of their own, when the game was played after
+	// that was kept. A game played before it says nothing rather than guessing one.
+	let on_model = if game.model.is_empty() {
+		String::new()
+	} else {
+		format!(" · model `{}`", game.model)
+	};
 	out.push_str(&format!(
-		"*game #{}, from `{}`, started {}, {} · recorded cost ${:.4} of a ${:.2} cap*\n\n",
+		"*game #{}, from `{}`, started {}, {}{} · recorded cost ${:.4} of a ${:.2} cap*\n\n",
 		game.id,
 		game.slug,
 		crate::memory::date_of(&game.started_at).unwrap_or(&game.started_at),
 		stopped,
+		on_model,
 		game.cost_usd,
 		game.max_cost_usd,
 	));
@@ -76,7 +84,9 @@ const JSON_VERSION: u64 = 1;
 /// The log of one game as JSON: the same log [`render`] writes, for a tool to read. A private
 /// note is never in it and neither is the scenario's ground truth, because the log never held
 /// them. A cost that is not a finite number of dollars reads as `null`: JSON carries neither
-/// NaN nor infinity, and one such figure should not cost the whole export.
+/// NaN nor infinity, and one such figure should not cost the whole export. The model that
+/// answered the game, and each of its sides, is carried beside it: `null` for a game played
+/// before that was kept.
 pub(crate) fn json_value(game: &GameRow, sides: &[StoredSide], moves: &[StoredMove]) -> Value {
 	json!({
 		"format": JSON_FORMAT,
@@ -93,6 +103,7 @@ pub(crate) fn json_value(game: &GameRow, sides: &[StoredSide], moves: &[StoredMo
 			"status": status(game),
 			"stop_reason": game.stop_reason,
 			"cost_usd": dollars(game.cost_usd),
+			"model": model_or_null(&game.model),
 			"analysis": game.analysis,
 		},
 		"sides": sides
@@ -104,6 +115,7 @@ pub(crate) fn json_value(game: &GameRow, sides: &[StoredSide], moves: &[StoredMo
 					"objective": side.objective,
 					"can": side.can,
 					"cannot": side.cannot,
+					"model": model_or_null(&side.model),
 				})
 			})
 			.collect::<Vec<_>>(),
@@ -128,6 +140,16 @@ pub(crate) fn json_value(game: &GameRow, sides: &[StoredSide], moves: &[StoredMo
 /// A number of dollars as JSON, or `null` when it is not a finite number.
 fn dollars(value: f64) -> Value {
 	Number::from_f64(value).map_or(Value::Null, Value::Number)
+}
+
+/// A model's name as JSON, or `null` when it was not kept: a game played before the model was
+/// recorded reads as one that says nothing about it, not as a model named ``.
+fn model_or_null(name: &str) -> Value {
+	if name.is_empty() {
+		Value::Null
+	} else {
+		Value::String(name.to_string())
+	}
 }
 
 /// How the game stands: `in_play` until its row is closed, `finished` once it is. Why it

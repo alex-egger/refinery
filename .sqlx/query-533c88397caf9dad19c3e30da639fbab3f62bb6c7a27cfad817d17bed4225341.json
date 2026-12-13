@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO games (slug, title, situation, turns, max_cost_usd, started_at)\n\t\t\t   VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n\t\t\t   RETURNING id",
+  "query": "INSERT INTO games (slug, title, situation, turns, max_cost_usd, model, started_at)\n\t\t\t   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)\n\t\t\t   RETURNING id AS \"id!\"",
   "describe": {
     "columns": [
       {
-        "name": "id",
+        "name": "id!",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 6
+      "Right": 7
     },
     "nullable": [
       false
     ]
   },
-  "hash": "594147fb61607b85c321f620dadaff229a736eed75c707b363ef82b97aa00874"
+  "hash": "533c88397caf9dad19c3e30da639fbab3f62bb6c7a27cfad817d17bed4225341"
 }

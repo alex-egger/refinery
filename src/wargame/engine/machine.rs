@@ -11,11 +11,13 @@ use tokio::sync::mpsc;
 
 use crate::wargame::{
 	briefing::{SidePrompt, moves_table, side_instructions, side_prompt},
+	game_model::side_models,
 	scenario::Scenario,
 	tools::{MakeMove, MoveSlot},
 };
 use crate::{
 	memory::{NewGame, NewMove, NewSide, RulingWord, Store, StoredMove, WatchKind},
+	model::ModelSpec,
 	skills,
 	tools::workspace::workspace_root,
 };
@@ -104,6 +106,12 @@ pub(crate) struct GameSeed {
 	/// The cell every leaf of the game records what it spends into.
 	pub(crate) ledger: Ledger,
 	pub(crate) watch_minutes: u32,
+	/// The model every leaf that names none of its own runs on, as the game was configured. It
+	/// is what the game's row records, and what a side that names no model runs on.
+	pub(crate) model: ModelSpec,
+	/// Whether the game is answered by the model on this machine: a side that names anything
+	/// else is refused, and nothing a leaf writes may leave it.
+	pub(crate) on_this_machine: bool,
 }
 
 /// The machine. It owns the phase and everything the phases read.
@@ -119,6 +127,9 @@ struct Engine {
 	notes: BTreeMap<String, Vec<String>>,
 	/// The instructions per side, with its method body already read.
 	instructions: BTreeMap<String, String>,
+	/// The model each side's leaf runs on, resolved when the game begins and before a row is
+	/// written. What the side's row records, and what its run is given.
+	side_models: BTreeMap<String, ModelSpec>,
 	/// What went wrong beside the stop itself. A game that cannot go on says why and closes;
 	/// these are the smaller wrongs it carried to its close.
 	warnings: Vec<String>,
@@ -141,6 +152,7 @@ impl Engine {
 			moves: Vec::new(),
 			notes: BTreeMap::new(),
 			instructions: BTreeMap::new(),
+			side_models: BTreeMap::new(),
 			warnings: Vec::new(),
 			stop_reason: String::new(),
 			written_to: None,
@@ -220,12 +232,20 @@ impl Engine {
 			.collect()
 	}
 
-	/// `Idle -> Running { turn 1 }`. The methods the scenario names are read first: a game whose
-	/// side names a method that is not installed refuses before any row is written.
+	/// `Idle -> Running { turn 1 }`. The methods the scenario names are read first, and so is
+	/// every side's model: a game whose side names a method that is not installed, or a model
+	/// this game cannot reach, refuses before any row is written.
 	async fn begin(&mut self) -> Result<(), String> {
 		if self.phase != Phase::Idle {
 			return Err("the game has already begun".into());
 		}
+		// Every side's model is resolved before anything is kept: a side that names a model this
+		// game cannot reach stops the game here, rather than being answered by another one.
+		self.side_models = side_models(
+			&self.seed.scenario,
+			&self.seed.model,
+			self.seed.on_this_machine,
+		)?;
 		let workspace = workspace_root().clone();
 		for side in &self.seed.scenario.sides {
 			let instructions = match &side.skill {
@@ -257,7 +277,9 @@ impl Engine {
 					can: &side.can,
 					cannot: &side.cannot,
 					private_brief: &side.private_brief,
-					model: side.model.as_deref().unwrap_or(""),
+					// The resolved id, not the alias the scenario wrote: the row says which
+					// model answered the side.
+					model: self.side_models[&side.id].as_str(),
 					label: &side.id,
 				})
 				.collect();
@@ -269,6 +291,7 @@ impl Engine {
 						situation: &self.seed.scenario.situation,
 						turns: self.seed.scenario.turns,
 						max_cost_usd: self.seed.max_cost_usd,
+						model: self.seed.model.as_str(),
 					},
 					&new_sides,
 				)
@@ -354,7 +377,7 @@ impl Engine {
 					prompt,
 					EndTool::Move { tool },
 				)
-				.with_model(side.model.as_deref().and_then(|name| name.parse().ok()))
+				.with_model(Some(self.side_models[&side.id].clone()))
 				.with_cost_cap(Some(per_side))
 				.with_token_cap(per_side_tokens),
 			));

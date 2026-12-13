@@ -16,6 +16,7 @@ use crate::{
 	model::ModelSpec,
 	wargame::{
 		briefing::{SidePrompt, side_instructions, side_prompt},
+		game_model::{is_local, side_models},
 		scenario::{Scenario, Side},
 		tools::{MakeMove, MoveSlot},
 	},
@@ -23,7 +24,7 @@ use crate::{
 
 use super::{
 	Ledger,
-	side::{EndTool, SideRun, SideRunner, leaf_model},
+	side::{EndTool, SideRun, SideRunner},
 };
 
 /// One side's leaf as the game's first turn would run it: the side's own instructions and the
@@ -53,16 +54,14 @@ fn probe_run(scenario: &Scenario, side: &Side, model: ModelSpec) -> (MoveSlot, S
 /// model, and the environment's model for the leaves that name none — the white cell and the
 /// after-action. A model two sides share is asked once.
 fn models_to_probe(scenario: &Scenario, env: &Env) -> Result<Vec<(ModelSpec, usize)>, String> {
+	// A leaf always has a model: its own, or the game's. A name this game cannot run — one
+	// that does not parse, or one nothing here serves — refuses the probe, and the game with it.
+	let models = side_models(scenario, &env.model, is_local(env))?;
 	let mut probes: Vec<(ModelSpec, usize)> = Vec::new();
 	for (index, side) in scenario.sides.iter().enumerate() {
-		let named = side.model.as_deref().and_then(|name| name.parse().ok());
-		// A leaf always has a model: its own, or the game's. A leaf this game cannot reach
-		// refuses the probe, and the game with it.
-		let Some(model) = leaf_model(named, env)? else {
-			continue;
-		};
-		if !probes.iter().any(|(known, _)| *known == model) {
-			probes.push((model, index));
+		let model = &models[&side.id];
+		if !probes.iter().any(|(known, _)| known == model) {
+			probes.push((model.clone(), index));
 		}
 	}
 	// The leaves that name no model run on the game's own; the first side's leaf asks.

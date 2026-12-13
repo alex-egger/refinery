@@ -40,13 +40,16 @@ fn scenario() -> Scenario {
 	.expect("a valid scenario")
 }
 
-/// The seed a test plays: a dollar of headroom, and watches that would wait a quarter hour.
+/// The seed a test plays: a dollar of headroom, watches that would wait a quarter hour, and a
+/// game answered by a hosted provider on the default model.
 fn seed(scenario: Scenario) -> GameSeed {
 	GameSeed {
 		scenario,
 		slug: "test".into(),
 		max_cost_usd: 1.0,
 		max_tokens: None,
+		model: ModelSpec::Kimi,
+		on_this_machine: false,
 		ledger: Ledger::default(),
 		watch_minutes: 15,
 	}

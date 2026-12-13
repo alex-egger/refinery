@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT side_id, name, objective, can, cannot, label\n\t\t\t   FROM game_sides WHERE game_id = ?1 ORDER BY id",
+  "query": "SELECT side_id, name, objective, can, cannot, label, model\n\t\t\t   FROM game_sides WHERE game_id = ?1 ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "label"
           }
         }
+      },
+      {
+        "name": "model",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_sides",
+            "name": "model"
+          }
+        }
       }
     ],
     "parameters": {
@@ -79,8 +90,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "8fdb782ee426297209782f4e8ba66e5295249593d396647b0e324df173c25fe0"
+  "hash": "04984cddecdd10d6da721967d5acafa9bdbe8e95cf9071c51cf59b6c08d2304b"
 }

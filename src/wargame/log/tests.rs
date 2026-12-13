@@ -12,11 +12,18 @@ fn game() -> GameRow {
 		finished_at: "2026-12-05T10:40:00Z".into(),
 		stop_reason: "played out".into(),
 		cost_usd: 0.41,
+		// A game played before the model was kept says nothing of one.
+		model: String::new(),
 		analysis: String::new(),
 	}
 }
 
 fn side(id: &str, name: &str) -> StoredSide {
+	side_on(id, name, "")
+}
+
+/// A side with the model that answered it, as the store keeps it.
+fn side_on(id: &str, name: &str, model: &str) -> StoredSide {
 	StoredSide {
 		side_id: id.into(),
 		name: name.into(),
@@ -24,6 +31,7 @@ fn side(id: &str, name: &str) -> StoredSide {
 		can: "Its givens.".into(),
 		cannot: "Nothing outside them.".into(),
 		label: id.into(),
+		model: model.into(),
 	}
 }
 
@@ -189,4 +197,41 @@ fn a_json_path_is_a_json_export_and_any_other_is_markdown() {
 	assert!(is_json_path(Path::new("GAME.JSON")));
 	assert!(!is_json_path(Path::new("wargames/strait-2026-12-05-3.md")));
 	assert!(!is_json_path(Path::new("strait")));
+}
+
+/// The log says which model answered the game and each side that names one of its own, and a
+/// game played before that was kept says nothing about it rather than guessing.
+#[test]
+fn the_log_names_the_model_of_the_game_and_of_each_side() {
+	let mut with = game();
+	with.model = "moonshotai/kimi-k3.1-pro".into();
+	let sides = [
+		side_on("nordmark", "Nordmark", "tencent/hy4-flash"),
+		side_on("suthland", "Suthland", "z-ai/glm-5.3"),
+	];
+	let text = render(&with, &sides, &[]);
+	assert!(
+		text.contains("· model `moonshotai/kimi-k3.1-pro` ·"),
+		"{text}"
+	);
+	assert!(text.contains("  runs on: `tencent/hy4-flash`\n"), "{text}");
+	assert!(text.contains("  runs on: `z-ai/glm-5.3`\n"), "{text}");
+	// A game played before the model was kept says nothing of one.
+	let before = render(&game(), &[side("nordmark", "Nordmark")], &[]);
+	assert!(!before.contains("model `"), "{before}");
+	assert!(!before.contains("runs on"), "{before}");
+	// The same in JSON: the names, and `null` where nothing was kept.
+	let value = json_value(
+		&with,
+		&[
+			side_on("nordmark", "Nordmark", "tencent/hy4-flash"),
+			side("suthland", "Suthland"),
+		],
+		&[],
+	);
+	assert_eq!(value["game"]["model"], "moonshotai/kimi-k3.1-pro");
+	assert_eq!(value["sides"][0]["model"], "tencent/hy4-flash");
+	assert!(value["sides"][1]["model"].is_null());
+	let old = json_value(&game(), &[side("nordmark", "Nordmark")], &[]);
+	assert!(old["game"]["model"].is_null());
 }

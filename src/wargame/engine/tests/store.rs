@@ -26,6 +26,7 @@ async fn the_after_action_leaf_writes_the_analysis_and_the_indicators(pool: Sqli
 				situation: &scenario.situation,
 				turns: scenario.turns,
 				max_cost_usd: 1.0,
+				model: "moonshotai/kimi-k3.1-pro",
 			},
 			&sides,
 		)
@@ -293,6 +294,128 @@ async fn a_game_that_stops_at_its_token_cap_runs_no_after_action(pool: SqlitePoo
 	assert_eq!(tokens_used, 12_000);
 }
 
+/// What each side's run was asked to run on, as the recorder keeps it.
+type Asked = Arc<Mutex<Vec<(String, Option<ModelSpec>)>>>;
+
+/// The fake behind a recorder: what each side's run was asked to run on is kept as it goes, so a
+/// test can say which model answered which side.
+struct Recorder {
+	inner: Fake,
+	asked: Asked,
+}
+
+impl SideRunner for Recorder {
+	async fn run_side(&self, run: SideRun) -> SideOutcome {
+		self.asked
+			.lock()
+			.unwrap_or_else(|error| error.into_inner())
+			.push((run.label.to_string(), run.model.clone()));
+		self.inner.run_side(run).await
+	}
+}
+
+/// A scenario of two sides, each naming a model of its own.
+fn two_model_scenario(blue: &str, red: &str) -> Scenario {
+	crate::wargame::scenario::parse(&format!(
+		"title = \"The Two-Model Strait\"\nturns = 1\nsituation = \"A strait and a convoy.\"\n\
+		 [sides.blue]\nname = \"Bluefleet\"\nobjective = \"Move it.\"\ncan = \"Ships.\"\n\
+		 cannot = \"No strikes.\"\nprivate = \"Yours alone.\"\nmodel = \"{blue}\"\n\
+		 [sides.red]\nname = \"Redmar\"\nobjective = \"Stop it.\"\ncan = \"Guns.\"\n\
+		 cannot = \"No mines.\"\nprivate = \"Red's own.\"\nmodel = \"{red}\"\n"
+	))
+	.expect("a valid scenario")
+}
+
+/// A game that names a model for each side runs each side on its own, and the rows say which
+/// model answered which: the provider's id, not the alias the scenario wrote.
+#[sqlx::test(migrations = "crates/memory/migrations")]
+async fn a_side_that_names_a_model_runs_on_it_and_the_rows_say_which(pool: SqlitePool) {
+	let store = store_on(pool);
+	let (events, seen) = mpsc::unbounded_channel::<GameEvent>();
+	let mut fake = Fake::game(BTreeMap::from([
+		("blue".to_string(), vec![Some("Hold the flight.")]),
+		("red".to_string(), vec![Some("Sweep the narrows.")]),
+	]));
+	fake.analysis = Some(WriteAnalysisArgs {
+		decision_points: vec![],
+		broken_assumptions: vec![],
+		indicators: vec![],
+	});
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let recorder = Recorder {
+		inner: fake,
+		asked: Arc::clone(&asked),
+	};
+	play(
+		seed(two_model_scenario("cheap", "glm")),
+		Some(Arc::clone(&store)),
+		recorder,
+		rulings_all(&[1, 2]),
+		events,
+	)
+	.await
+	.expect("played");
+
+	// Each side's run carried the model the scenario named for it; the leaves that name none
+	// named none, and run on the game's own.
+	{
+		let asked = asked.lock().unwrap_or_else(|error| error.into_inner());
+		assert_eq!(asked[0], ("blue".to_string(), Some(ModelSpec::Cheap)));
+		assert_eq!(asked[1], ("red".to_string(), Some(ModelSpec::Glm)));
+		assert!(
+			asked.iter().skip(2).all(|(_, model)| model.is_none()),
+			"the leaves that name no model: {asked:?}"
+		);
+	}
+
+	// The rows keep the resolved ids, and the game the model its own leaves ran on.
+	let row = store
+		.latest_game_by_slug("test")
+		.await
+		.expect("read")
+		.expect("there");
+	assert_eq!(row.model, "moonshotai/kimi-k3.1-pro");
+	let sides = store.game_sides(row.id).await.expect("read");
+	assert_eq!(sides[0].model, "tencent/hy4-flash");
+	assert_eq!(sides[1].model, "z-ai/glm-5.3");
+
+	// The log names each side's model beside it, and the test leaves no file behind.
+	let walked = seen_events(seen);
+	let written = walked.iter().find_map(|event| match event {
+		GameEvent::Finished { written_to, .. } => written_to.clone(),
+		_ => None,
+	});
+	let path = written.expect("the log's file");
+	let log = std::fs::read_to_string(&path).expect("the log is readable");
+	assert!(log.contains("runs on: `tencent/hy4-flash`"), "{log}");
+	assert!(log.contains("runs on: `z-ai/glm-5.3`"), "{log}");
+	let _ = std::fs::remove_file(&path);
+}
+
+/// A side that names a model this game cannot reach stops it before a row is written: the game
+/// is not kept as one played on another model.
+#[sqlx::test(migrations = "crates/memory/migrations")]
+async fn a_side_naming_a_model_the_game_cannot_reach_stops_it_before_a_row_is_written(
+	pool: SqlitePool,
+) {
+	let store = store_on(pool);
+	let (events, _seen) = mpsc::unbounded_channel::<GameEvent>();
+	let refused = play(
+		seed(two_model_scenario("local", "glm")),
+		Some(Arc::clone(&store)),
+		Fake::game(BTreeMap::new()),
+		rulings_all(&[]),
+		events,
+	)
+	.await
+	.expect_err("a hosted game cannot reach the model on this machine");
+	assert!(refused.contains("blue"), "{refused}");
+	assert!(refused.contains("local"), "{refused}");
+	assert!(
+		store.recent_games(10).await.expect("read").is_empty(),
+		"no game was kept"
+	);
+}
 /// A long game on a server of your own, through the whole path: a store that keeps the moves, the
 /// white cell as the referee, and the after-action leaf at the end. It is the soak test, so it
 /// reports every turn rather than asserting a tidy ending — what it must show is that the game
@@ -370,6 +493,8 @@ async fn a_long_game_on_a_server_of_your_own_plays_out() {
 		slug: slug.clone(),
 		max_cost_usd: 1.0,
 		max_tokens: Some(max_tokens),
+		model: env.model.clone(),
+		on_this_machine: crate::wargame::game_model::is_local(&env),
 		ledger: Ledger::default(),
 		watch_minutes: 15,
 	};

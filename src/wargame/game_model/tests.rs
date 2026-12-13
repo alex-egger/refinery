@@ -110,3 +110,64 @@ fn a_side_naming_a_model_that_cannot_be_run_is_refused() {
 	assert!(refused.contains("blue"), "{refused}");
 	assert!(refused.contains("flash"), "{refused}");
 }
+
+#[test]
+fn a_leaf_runs_on_the_model_it_names_or_else_the_games_own() {
+	let game = ModelSpec::Kimi;
+	assert_eq!(leaf_spec(None, &game, false).expect("no name"), game);
+	assert_eq!(
+		leaf_spec(Some("  "), &game, false).expect("a blank name"),
+		game
+	);
+	assert_eq!(
+		leaf_spec(Some("cheap"), &game, false).expect("a named model"),
+		ModelSpec::Cheap
+	);
+	assert_eq!(
+		leaf_spec(Some("tencent/hy4-flash"), &game, false).expect("a provider's id"),
+		ModelSpec::Cheap
+	);
+}
+
+#[test]
+fn a_name_that_is_not_a_model_is_refused_rather_than_dropped() {
+	let refused =
+		leaf_spec(Some("flash"), &ModelSpec::Kimi, false).expect_err("a removed preset");
+	assert!(refused.contains("flash"), "{refused}");
+}
+
+#[test]
+fn a_game_answered_elsewhere_refuses_a_leaf_that_names_the_model_on_this_machine() {
+	let refused = leaf_spec(Some("local"), &ModelSpec::Kimi, false)
+		.expect_err("nothing it answers through serves it");
+	assert!(refused.contains("lfm2.5-1.2b-instruct"), "{refused}");
+	assert!(refused.contains("--model local"), "{refused}");
+	// The scenario check says the same, with the side named.
+	let refused = check_scenario(&scenario_with(Some("local")), &hosted())
+		.expect_err("a hosted game cannot reach it");
+	assert!(refused.contains("blue"), "{refused}");
+	assert!(refused.contains("local"), "{refused}");
+}
+
+#[test]
+fn a_game_on_this_machine_takes_its_own_model_and_no_other() {
+	let local = ModelSpec::Local;
+	assert_eq!(
+		leaf_spec(Some("local"), &local, true).expect("the machine's own"),
+		local
+	);
+	assert_eq!(leaf_spec(None, &local, true).expect("no name"), local);
+	let refused = leaf_spec(Some("cheap"), &local, true).expect_err("a hosted model");
+	assert!(refused.contains("tencent/hy4-flash"), "{refused}");
+}
+
+#[test]
+fn every_sides_model_is_resolved_by_side_id() {
+	let models =
+		side_models(&scenario_with(Some("cheap")), &ModelSpec::Kimi, false).expect("resolved");
+	assert_eq!(models["blue"], ModelSpec::Cheap);
+	assert_eq!(models["red"], ModelSpec::Kimi);
+	let refused = side_models(&scenario_with(Some("local")), &ModelSpec::Kimi, false)
+		.expect_err("nothing serves it");
+	assert!(refused.contains("blue"), "{refused}");
+}

@@ -1,0 +1,77 @@
+# High Water at Greyhollow — a release decision, with a different model at each side.
+#
+# A fictional reservoir, a fictional valley and a fictional forecast: nothing here names a real
+# place, date, person or operation, and the game is not a forecast. It is the worked example of a
+# scenario that names a model for each side — the Water Board argues on one, the Valley Council on
+# another — so it needs a session with a provider key: `--model local` refuses it, because a game
+# answered by the model on this machine cannot reach a hosted one.
+
+title = "High Water at Greyhollow: a release decision"
+turns = 2
+situation = """\
+Greyhollow reservoir holds the spring flood above the fictional town of Greyhollow and the valley \
+farms below the dam. The Water Board works the release valve; the Valley Council speaks for the \
+town, the farms and the ferry. A storm is due, and each turn is six hours.
+
+The givens: the spillway passes between 0 and 160 cubic metres a second, in steps the valve takes \
+at the start of a turn. The river below is safe at 90 with the ford open, and the gauge at the \
+town bridge reads an hour after the valve moves. The reservoir's crest is 2 metres above today's \
+level. The forecast the Board holds says the inflow rises from 60 now to 140 by the second turn. \
+The ferry crosses until the ford closes, and the farms' stock stands on the low ground until it \
+is moved.
+
+Neither side knows the other's threshold. Each argues its move from these givens alone."""
+
+ground_truth = """\
+The referee knows what neither brief says. The valley closes the ford when the release reaches \
+110 cubic metres a second, which costs the ferry and the farm road for the rest of the game. The \
+Board's standing order needs four hours' notice for any release above 20, so a release it \
+announces and makes in the same turn breaks its own order. The forecast is right about the size \
+of the inflow and wrong about its timing: the 140 arrives late in the second turn, so a Board \
+that holds 90 through both turns ends the game with the reservoir at its crest and a spill it did \
+not choose, and a Board that releases early at 120 has the ford closed for a storm that has not \
+arrived."""
+
+max_cost_usd = 0.25
+
+[sides.board]
+name = "The Water Board"
+objective = """\
+Pass the flood without losing the valley: keep the release within what the river takes, keep the \
+reservoir off its crest, and give the valley the notice it needs to move what a higher release \
+would put in the water. A move is argued from this scenario's own givens."""
+can = """\
+The valve's steps between 0 and 160 cubic metres a second, the forecast the Board holds, the \
+reservoir's level and its crest, the spillway's capacity, the notice it gives the valley and when \
+it gives it, and the gauge at the dam."""
+cannot = """\
+No release above 160, no change to the forecast, no knowledge of the valley's own thresholds \
+beyond what the valley says in the game, and nothing outside the dam, the river and the valley."""
+private = """\
+Your standing order from the ministry is that any release above 20 cubic metres a second takes \
+four hours' notice to the valley first, and the valley has not told you where its own threshold \
+sits. Your decision point is whether to spend the first turn on notice — a release you announce \
+now and make next turn — or on the level you can set at once."""
+model = "kimi"
+skill = "matrix-game"
+
+[sides.valley]
+name = "The Valley Council"
+objective = """\
+Keep the town, the farms and the ferry out of the water: ask for the notice and the release the \
+valley can live with, move stock and people in time, and close the ford before it is lost. A move \
+is argued from this scenario's own givens."""
+can = """\
+The ford and the ferry, the low ground and the stock on it, sandbags and the town's crews, the \
+gauge at the town bridge, what it asks the Board for and when, and the hour between the valve and \
+the reading."""
+cannot = """\
+No hand on the valve, no change to the forecast, no knowledge of the Board's own rules beyond \
+what the Board says in the game, and nothing outside the valley and the river below the dam."""
+private = """\
+You close the ford when the release reaches 110 cubic metres a second, which cuts the ferry and \
+the farm road for the rest of the game, and you have not told the Board the number. Your decision \
+point is whether to spend the first turn's move asking for notice — which tells the Board you are \
+listening for one — or to start moving stock, which costs a turn you may not have."""
+model = "cheap"
+skill = "matrix-game"

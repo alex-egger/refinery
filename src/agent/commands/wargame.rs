@@ -104,6 +104,8 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 		slug,
 		max_cost_usd: cap,
 		max_tokens: token_cap,
+		model: env.model.clone(),
+		on_this_machine: game_model::is_local(&env),
 		ledger,
 		watch_minutes: env.watch.interval_minutes,
 	};
@@ -148,7 +150,7 @@ pub(crate) fn started_note(
 		.collect::<Vec<_>>()
 		.join(" vs ");
 	let turns = scenario.turns;
-	vec![
+	let mut card = vec![
 		Line::from(vec![
 			body_bold(format!("\"{}\"", scenario.title)),
 			body(format!(
@@ -181,7 +183,25 @@ pub(crate) fn started_note(
 				env.model
 			),
 		})),
-	]
+	];
+	// A side that names a model of its own is said so here, before the game spends: the card is
+	// the whole of what the user agrees to when they start one.
+	let own: Vec<String> = scenario
+		.sides
+		.iter()
+		.filter_map(|side| {
+			side.model
+				.as_deref()
+				.map(|named| format!("`{}` on `{named}`", side.id))
+		})
+		.collect();
+	if !own.is_empty() {
+		card.push(Line::from(muted(format!(
+			"the sides that name a model of their own: {}",
+			own.join(", ")
+		))));
+	}
+	card
 }
 
 /// The usage card: what `/wargame` takes.
@@ -193,7 +213,7 @@ fn usage(tui: &mut InlineTui) -> Result<()> {
 				"`/wargame <scenario>` starts a game in this tab, and you rule it",
 			)),
 			Line::from(muted(
-				"`<scenario>` is a stem in `wargames/` — strait, grid, berlin-1961 — or the \
+				"`<scenario>` is a stem in `wargames/` — strait, grid, berlin-1961, high-water — or the \
 				   path of a scenario file in the workspace",
 			)),
 			Line::from(muted(

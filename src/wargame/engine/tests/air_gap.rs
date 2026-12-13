@@ -215,4 +215,9 @@ fn a_local_game_refuses_a_leaf_that_names_a_hosted_model() {
 		leaf_model(Some(ModelSpec::Cheap), &hosted()).expect("a hosted model"),
 		Some(ModelSpec::Cheap)
 	);
+	// A game answered anywhere else refuses the model on this machine: nothing there serves it,
+	// and a side recorded as having run on it would never have reached it.
+	let refused =
+		leaf_model(Some(ModelSpec::Local), &hosted()).expect_err("the machine's model");
+	assert!(refused.contains("lfm2.5-1.2b-instruct"), "{refused}");
 }
