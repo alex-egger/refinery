@@ -43,7 +43,7 @@ use refinery_toolpack::mounting::ToolMounting;
 /// builds the tool's server side once. The root's mount chain goes to that mounting by name,
 /// and so does the per-name mount for everything but the six above, which are mounted here by
 /// type. A `macro_rules!` is in scope only from its definition on, in the crate's module
-/// order, so the list lives here, in `catalog.rs`, before the `mod` declarations of
+/// order, so the list lives here, in the crate root, before the `mod` declarations of
 /// [`tool_registry`] and the tests, the modules that expand it.
 macro_rules! native_tools {
 	($mac:ident, $recv:tt, $cmp:tt) => {
