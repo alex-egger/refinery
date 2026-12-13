@@ -64,4 +64,9 @@ refinery-tools = { path = "crates/tools", features = ["test-support"] }
 # time, so they are left out; `just release` and the release workflow both build this profile.
 [profile.release]
 strip = true
+# One codegen unit and a whole-program link. The binary is what people download, and the
+# cross-crate inlining these buy is most of what a release build can still give. They cost build
+# time; the measured figures are in docs/BENCHMARKS.md.
+lto = true
+codegen-units = 1
 
