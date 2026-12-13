@@ -105,8 +105,8 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
-      # One floor for both Mac binaries, and the one the README states. Left alone, the Intel one
-      # is built for whatever the SDK defaults to and the two disagree.
+      # One floor for both Mac binaries. Left alone, the Intel one is built for whatever the
+      # SDK defaults to and the two disagree.
       - name: Set the macOS floor
         if: runner.os == 'macOS'
         run: echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV"

@@ -15,10 +15,11 @@ config.json
 # Local build/runtime artifacts. `target/` is deliberately unanchored: the loop-lab
 # fixture crates under benchmarks/ build into their own target/ directories.
 target/
-# That unanchored rule also matches the source module src/redteam/target/, and a
-# directory excluded by a parent rule cannot be re-included from inside it. Naming
-# the directory here keeps new files in it visible to a fresh clone.
-!/src/redteam/target/
+# That unanchored rule also matches the source module crates/redteam/src/target/, and a
+# directory excluded by a parent rule cannot be re-included from inside it. Naming the
+# directory here keeps new files in it visible to a fresh clone.
+!/crates/redteam/src/target/
+__pycache__/
 *.log
 .DS_Store
 
