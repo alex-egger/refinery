@@ -69,7 +69,14 @@ pub struct McpOffSummary {
 
 impl ToolRegistry {
 	/// Connect `mcp_specs` concurrently (streaming optional boot events) and mount all tools.
-	pub async fn new_with_progress(
+	pub fn new_with_progress<'a>(
+		mcp_specs: &'a [McpServerSpec],
+		progress_tx: Option<mpsc::UnboundedSender<McpBootEvent>>,
+	) -> refinery_base::BoxedFuture<'a, Result<Self>> {
+		std::boxed::Box::pin(Self::new_with_progress_chain(mcp_specs, progress_tx))
+	}
+
+	async fn new_with_progress_chain(
 		mcp_specs: &[McpServerSpec],
 		progress_tx: Option<mpsc::UnboundedSender<McpBootEvent>>,
 	) -> Result<Self> {
@@ -107,7 +114,14 @@ impl ToolRegistry {
 
 	/// Discover configured servers incrementally. Existing connections are reused and failed
 	/// servers remain retryable. No schemas are published until the full merged catalog is ready.
-	pub async fn discover_mcp(&mut self, target: &str) -> Result<McpDiscoverySummary> {
+	pub fn discover_mcp<'a>(
+		&'a mut self,
+		target: &'a str,
+	) -> refinery_base::BoxedFuture<'a, Result<McpDiscoverySummary>> {
+		std::boxed::Box::pin(self.discover_mcp_chain(target))
+	}
+
+	async fn discover_mcp_chain(&mut self, target: &str) -> Result<McpDiscoverySummary> {
 		let target = target.trim();
 		let all = target.is_empty() || matches!(target, "*" | "all");
 		let target_id = sanitize_id(target);
@@ -175,7 +189,14 @@ impl ToolRegistry {
 
 	/// Disconnect `target` servers and drop their tools. A later [`Self::discover_mcp`] brings
 	/// them back. Nothing waits on an unresponsive child: it is reported instead.
-	pub async fn forget_mcp(&mut self, target: &str) -> Result<McpOffSummary> {
+	pub fn forget_mcp<'a>(
+		&'a mut self,
+		target: &'a str,
+	) -> refinery_base::BoxedFuture<'a, Result<McpOffSummary>> {
+		std::boxed::Box::pin(self.forget_mcp_chain(target))
+	}
+
+	async fn forget_mcp_chain(&mut self, target: &str) -> Result<McpOffSummary> {
 		let target = target.trim();
 		let all = target.is_empty() || matches!(target, "*" | "all");
 		let target_id = sanitize_id(target);
@@ -225,7 +246,11 @@ impl ToolRegistry {
 	}
 
 	/// Gracefully close all connected MCP child servers with a bounded concurrent deadline.
-	pub async fn shutdown(&mut self) -> Vec<String> {
+	pub fn shutdown<'a>(&'a mut self) -> refinery_base::BoxedFuture<'a, Vec<String>> {
+		std::boxed::Box::pin(self.shutdown_chain())
+	}
+
+	async fn shutdown_chain(&mut self) -> Vec<String> {
 		let stalled = McpHub::shutdown_clients(std::mem::take(&mut self.clients)).await;
 		self.mcp_connected.clear();
 		self.mcp_tools_by_server.clear();

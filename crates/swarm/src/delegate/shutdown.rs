@@ -43,7 +43,13 @@ fn take_background_tasks() -> Vec<JoinHandle<()>> {
 ///
 /// The runner still owns each terminal transition; this only coordinates task draining. Handles
 /// that miss the deadline are detached so shutdown never blocks on an unresponsive worker.
-pub async fn shutdown_subagents(timeout: Duration) -> SubagentShutdown {
+pub fn shutdown_subagents(
+	timeout: Duration,
+) -> refinery_base::BoxedFuture<'static, SubagentShutdown> {
+	std::boxed::Box::pin(shutdown_subagents_chain(timeout))
+}
+
+async fn shutdown_subagents_chain(timeout: Duration) -> SubagentShutdown {
 	let signalled = cancel_all_subagents();
 	let handles = take_background_tasks();
 	let drained = AtomicUsize::new(0);

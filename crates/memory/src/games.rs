@@ -146,7 +146,15 @@ pub struct NewMove<'a> {
 
 impl Store {
 	/// Open a game: its row and one row per side. The game's number comes back.
-	pub async fn start_game(
+	pub fn start_game<'a>(
+		&'a self,
+		game: &'a NewGame<'a>,
+		sides: &'a [NewSide<'a>],
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<i64>> {
+		std::boxed::Box::pin(self.start_game_chain(game, sides))
+	}
+
+	async fn start_game_chain(
 		&self,
 		game: &NewGame<'_>,
 		sides: &[NewSide<'_>],
@@ -189,7 +197,15 @@ impl Store {
 	}
 
 	/// Mark a turn as begun.
-	pub async fn start_turn(&self, game_id: i64, turn: usize) -> sqlx::Result<()> {
+	pub fn start_turn<'a>(
+		&'a self,
+		game_id: i64,
+		turn: usize,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<()>> {
+		std::boxed::Box::pin(self.start_turn_chain(game_id, turn))
+	}
+
+	async fn start_turn_chain(&self, game_id: i64, turn: usize) -> sqlx::Result<()> {
 		sqlx::query!(
 			r#"INSERT INTO game_turns (game_id, turn, started_at) VALUES (?1, ?2, ?3)"#,
 			game_id,
@@ -202,7 +218,14 @@ impl Store {
 	}
 
 	/// Store a move as it was argued, and return its number: the number a ruling line names.
-	pub async fn add_move(&self, play: &NewMove<'_>) -> sqlx::Result<i64> {
+	pub fn add_move<'a>(
+		&'a self,
+		play: &'a NewMove<'a>,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<i64>> {
+		std::boxed::Box::pin(self.add_move_chain(play))
+	}
+
+	async fn add_move_chain(&self, play: &NewMove<'_>) -> sqlx::Result<i64> {
 		let kept = sqlx::query!(
 			r#"INSERT INTO game_moves (game_id, turn, side_id, intent, argument, action, made_at)
 			   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -222,7 +245,16 @@ impl Store {
 
 	/// The referee's word on one move. Only a move with no ruling yet takes one, so a late
 	/// second ruling cannot overwrite the first.
-	pub async fn rule_move(
+	pub fn rule_move<'a>(
+		&'a self,
+		move_id: i64,
+		word: RulingWord,
+		reason: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<bool>> {
+		std::boxed::Box::pin(self.rule_move_chain(move_id, word, reason))
+	}
+
+	async fn rule_move_chain(
 		&self,
 		move_id: i64,
 		word: RulingWord,
@@ -241,7 +273,16 @@ impl Store {
 	}
 
 	/// Close a played game: why it stopped, and what it is recorded as having cost.
-	pub async fn finish_game(
+	pub fn finish_game<'a>(
+		&'a self,
+		game_id: i64,
+		stop_reason: &'a str,
+		cost_usd: f64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<()>> {
+		std::boxed::Box::pin(self.finish_game_chain(game_id, stop_reason, cost_usd))
+	}
+
+	async fn finish_game_chain(
 		&self,
 		game_id: i64,
 		stop_reason: &str,
@@ -261,7 +302,14 @@ impl Store {
 	}
 
 	/// The moves of one game, in turn order.
-	pub async fn game_moves(&self, game_id: i64) -> sqlx::Result<Vec<StoredMove>> {
+	pub fn game_moves<'a>(
+		&'a self,
+		game_id: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<StoredMove>>> {
+		std::boxed::Box::pin(self.game_moves_chain(game_id))
+	}
+
+	async fn game_moves_chain(&self, game_id: i64) -> sqlx::Result<Vec<StoredMove>> {
 		sqlx::query_as!(
 			StoredMove,
 			r#"SELECT id, turn, side_id, intent, argument, action, outcome, ruling
@@ -273,7 +321,14 @@ impl Store {
 	}
 
 	/// The sides of one game, in file order. No private brief comes back.
-	pub async fn game_sides(&self, game_id: i64) -> sqlx::Result<Vec<StoredSide>> {
+	pub fn game_sides<'a>(
+		&'a self,
+		game_id: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<StoredSide>>> {
+		std::boxed::Box::pin(self.game_sides_chain(game_id))
+	}
+
+	async fn game_sides_chain(&self, game_id: i64) -> sqlx::Result<Vec<StoredSide>> {
 		sqlx::query_as!(
 			StoredSide,
 			r#"SELECT side_id, name, objective, can, cannot, label, model
@@ -285,7 +340,14 @@ impl Store {
 	}
 
 	/// The games of this workspace, latest first.
-	pub async fn recent_games(&self, limit: usize) -> sqlx::Result<Vec<GameRow>> {
+	pub fn recent_games<'a>(
+		&'a self,
+		limit: usize,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<GameRow>>> {
+		std::boxed::Box::pin(self.recent_games_chain(limit))
+	}
+
+	async fn recent_games_chain(&self, limit: usize) -> sqlx::Result<Vec<GameRow>> {
 		sqlx::query_as!(
 			GameRow,
 			r#"SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,
@@ -298,7 +360,14 @@ impl Store {
 	}
 
 	/// One game by its number.
-	pub async fn game_by_id(&self, game_id: i64) -> sqlx::Result<Option<GameRow>> {
+	pub fn game_by_id<'a>(
+		&'a self,
+		game_id: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<GameRow>>> {
+		std::boxed::Box::pin(self.game_by_id_chain(game_id))
+	}
+
+	async fn game_by_id_chain(&self, game_id: i64) -> sqlx::Result<Option<GameRow>> {
 		sqlx::query_as!(
 			GameRow,
 			r#"SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,
@@ -311,7 +380,14 @@ impl Store {
 	}
 
 	/// The latest game played from `slug`.
-	pub async fn latest_game_by_slug(&self, slug: &str) -> sqlx::Result<Option<GameRow>> {
+	pub fn latest_game_by_slug<'a>(
+		&'a self,
+		slug: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<GameRow>>> {
+		std::boxed::Box::pin(self.latest_game_by_slug_chain(slug))
+	}
+
+	async fn latest_game_by_slug_chain(&self, slug: &str) -> sqlx::Result<Option<GameRow>> {
 		sqlx::query_as!(
 			GameRow,
 			r#"SELECT id, slug, title, situation, turns, max_cost_usd, started_at, finished_at,
@@ -324,7 +400,19 @@ impl Store {
 	}
 
 	/// Store what the after-action leaf wrote, and its indicators.
-	pub async fn store_analysis(&self, game_id: i64, analysis: &Analysis) -> sqlx::Result<()> {
+	pub fn store_analysis<'a>(
+		&'a self,
+		game_id: i64,
+		analysis: &'a Analysis,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<()>> {
+		std::boxed::Box::pin(self.store_analysis_chain(game_id, analysis))
+	}
+
+	async fn store_analysis_chain(
+		&self,
+		game_id: i64,
+		analysis: &Analysis,
+	) -> sqlx::Result<()> {
 		let mut tx = self.pool.begin().await?;
 		let mut text = String::from("### Decision points\n");
 		for point in &analysis.decision_points {
@@ -362,7 +450,14 @@ impl Store {
 	///
 	/// This is the seam the `watch` tool takes when it lands: a game's indicators that can be
 	/// given a query, ready to become watch entries. Nothing calls it yet; the watch step does.
-	pub async fn indicators_for_watch(&self, game_id: i64) -> sqlx::Result<Vec<Indicator>> {
+	pub fn indicators_for_watch<'a>(
+		&'a self,
+		game_id: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<Indicator>>> {
+		std::boxed::Box::pin(self.indicators_for_watch_chain(game_id))
+	}
+
+	async fn indicators_for_watch_chain(&self, game_id: i64) -> sqlx::Result<Vec<Indicator>> {
 		sqlx::query_as!(
 			Indicator,
 			r#"SELECT text, side_id, query FROM game_indicators

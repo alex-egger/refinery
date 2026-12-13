@@ -177,7 +177,15 @@ pub fn markdown_path(root: &Path, game: &GameRow) -> PathBuf {
 }
 
 /// Render `game` whole and write it to its file in the workspace, and give the path back.
-pub async fn write_game_file(
+pub fn write_game_file<'a>(
+	store: &'a Arc<Store>,
+	game: &'a GameRow,
+	root: &'a Path,
+) -> refinery_base::BoxedFuture<'a, std::io::Result<PathBuf>> {
+	std::boxed::Box::pin(write_game_file_chain(store, game, root))
+}
+
+async fn write_game_file_chain(
 	store: &Arc<Store>,
 	game: &GameRow,
 	root: &Path,
@@ -190,7 +198,15 @@ pub async fn write_game_file(
 /// The whole log of one game, rendered from the store and written to `path`: the work the
 /// command line's `export` and the TUI's `/game export` share. A `.json` path gets the
 /// structured log; any other path gets the Markdown.
-pub async fn export_game_file(
+pub fn export_game_file<'a>(
+	store: &'a Arc<Store>,
+	game: &'a GameRow,
+	path: &'a Path,
+) -> refinery_base::BoxedFuture<'a, std::io::Result<()>> {
+	std::boxed::Box::pin(export_game_file_chain(store, game, path))
+}
+
+async fn export_game_file_chain(
 	store: &Arc<Store>,
 	game: &GameRow,
 	path: &Path,
@@ -209,7 +225,14 @@ pub async fn export_game_file(
 }
 
 /// The whole log of one game, rendered from the store: what `show` prints and `export` writes.
-pub async fn render_game(store: &Arc<Store>, game: &GameRow) -> String {
+pub fn render_game<'a>(
+	store: &'a Arc<Store>,
+	game: &'a GameRow,
+) -> refinery_base::BoxedFuture<'a, String> {
+	std::boxed::Box::pin(render_game_chain(store, game))
+}
+
+async fn render_game_chain(store: &Arc<Store>, game: &GameRow) -> String {
 	let sides = store.game_sides(game.id).await.unwrap_or_default();
 	let moves = store.game_moves(game.id).await.unwrap_or_default();
 	render(game, &sides, &moves)
@@ -217,7 +240,17 @@ pub async fn render_game(store: &Arc<Store>, game: &GameRow) -> String {
 
 /// The whole log of one game as JSON text, rendered from the store: what `show --json`
 /// prints and an export to a `.json` file writes.
-pub async fn render_game_json(store: &Arc<Store>, game: &GameRow) -> std::io::Result<String> {
+pub fn render_game_json<'a>(
+	store: &'a Arc<Store>,
+	game: &'a GameRow,
+) -> refinery_base::BoxedFuture<'a, std::io::Result<String>> {
+	std::boxed::Box::pin(render_game_json_chain(store, game))
+}
+
+async fn render_game_json_chain(
+	store: &Arc<Store>,
+	game: &GameRow,
+) -> std::io::Result<String> {
 	let sides = store.game_sides(game.id).await.unwrap_or_default();
 	let moves = store.game_moves(game.id).await.unwrap_or_default();
 	serde_json::to_string_pretty(&json_value(game, &sides, &moves))

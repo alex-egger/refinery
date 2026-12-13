@@ -148,7 +148,15 @@ pub(crate) fn run_status(convoy: &Convoy) -> &'static str {
 /// Starting a run resumes the Convoy: an operator who paused it asked for the loop to stop,
 /// and `--run` is an explicit request to start it again. A Convoy that cannot be found, or
 /// that disappears while the run waits, is an error rather than an empty report.
-pub async fn run_convoy(
+pub fn run_convoy<'a>(
+	env: &'a Env,
+	convoy_id: &'a str,
+	options: RunOptions,
+) -> refinery_base::BoxedFuture<'a, Result<RunReport, String>> {
+	std::boxed::Box::pin(run_convoy_chain(env, convoy_id, options))
+}
+
+async fn run_convoy_chain(
 	env: &Env,
 	convoy_id: &str,
 	options: RunOptions,

@@ -128,7 +128,13 @@ impl Read {
 }
 
 /// Fetch a URL. A PDF is the one binary that is read, whole.
-pub async fn fetch(url: &Url) -> Result<Fetched, ToolExecutionError> {
+pub fn fetch<'a>(
+	url: &'a Url,
+) -> refinery_base::BoxedFuture<'a, Result<Fetched, ToolExecutionError>> {
+	std::boxed::Box::pin(fetch_chain(url))
+}
+
+async fn fetch_chain(url: &Url) -> Result<Fetched, ToolExecutionError> {
 	let sent =
 		http::public_send(url, http::public_client()?.get(url.as_str()), ACCEPT).await?;
 	let final_url = sent.final_url.clone();

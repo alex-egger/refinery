@@ -148,7 +148,14 @@ fn today() -> String {
 impl Store {
 	/// Keep a source and its units, and return its number. One that came with no unit gets an
 	/// empty one, so that every source can be pointed into.
-	pub async fn put(&self, source: &NewSource<'_>) -> sqlx::Result<i64> {
+	pub fn put<'a>(
+		&'a self,
+		source: &'a NewSource<'a>,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<i64>> {
+		std::boxed::Box::pin(self.put_chain(source))
+	}
+
+	async fn put_chain(&self, source: &NewSource<'_>) -> sqlx::Result<i64> {
 		let mut tx = self.pool.begin().await?;
 		let kept = sqlx::query!(
 			r#"
@@ -197,7 +204,15 @@ impl Store {
 	}
 
 	/// The copy of `url` fetched within `within`, with its units.
-	pub async fn latest(&self, url: &str, within: Duration) -> sqlx::Result<Option<Stored>> {
+	pub fn latest<'a>(
+		&'a self,
+		url: &'a str,
+		within: Duration,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<Stored>>> {
+		std::boxed::Box::pin(self.latest_chain(url, within))
+	}
+
+	async fn latest_chain(&self, url: &str, within: Duration) -> sqlx::Result<Option<Stored>> {
 		self.stored(
 			sqlx::query_as!(
 				Source,
@@ -220,7 +235,14 @@ impl Store {
 	}
 
 	/// The source with that number, with its units.
-	pub async fn by_id(&self, id: i64) -> sqlx::Result<Option<Stored>> {
+	pub fn by_id<'a>(
+		&'a self,
+		id: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<Stored>>> {
+		std::boxed::Box::pin(self.by_id_chain(id))
+	}
+
+	async fn by_id_chain(&self, id: i64) -> sqlx::Result<Option<Stored>> {
 		self.stored(
 			sqlx::query_as!(
 				Source,
@@ -240,7 +262,14 @@ impl Store {
 	}
 
 	/// The sources fetched most lately, newest first.
-	pub async fn recent_sources(&self, limit: usize) -> sqlx::Result<Vec<Source>> {
+	pub fn recent_sources<'a>(
+		&'a self,
+		limit: usize,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<Source>>> {
+		std::boxed::Box::pin(self.recent_sources_chain(limit))
+	}
+
+	async fn recent_sources_chain(&self, limit: usize) -> sqlx::Result<Vec<Source>> {
 		sqlx::query_as!(
 			Source,
 			r#"
@@ -258,7 +287,11 @@ impl Store {
 	}
 
 	/// How many sources are stored.
-	pub async fn count(&self) -> sqlx::Result<i64> {
+	pub fn count<'a>(&'a self) -> refinery_base::BoxedFuture<'a, sqlx::Result<i64>> {
+		std::boxed::Box::pin(self.count_chain())
+	}
+
+	async fn count_chain(&self) -> sqlx::Result<i64> {
 		Ok(
 			sqlx::query!(r#"SELECT count(*) AS "count: i64" FROM sources"#)
 				.fetch_one(&self.pool)
@@ -268,7 +301,14 @@ impl Store {
 	}
 
 	/// What a source with a daily allowance has spent today, by the UTC date.
-	pub async fn spent(&self, source: &str) -> sqlx::Result<i64> {
+	pub fn spent<'a>(
+		&'a self,
+		source: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<i64>> {
+		std::boxed::Box::pin(self.spent_chain(source))
+	}
+
+	async fn spent_chain(&self, source: &str) -> sqlx::Result<i64> {
 		let today = today();
 		Ok(sqlx::query!(
 			r#"SELECT calls FROM api_calls WHERE day = ?1 AND source = ?2"#,
@@ -282,7 +322,15 @@ impl Store {
 	}
 
 	/// Count `calls` against a source's day.
-	pub async fn spend(&self, source: &str, calls: i64) -> sqlx::Result<()> {
+	pub fn spend<'a>(
+		&'a self,
+		source: &'a str,
+		calls: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<()>> {
+		std::boxed::Box::pin(self.spend_chain(source, calls))
+	}
+
+	async fn spend_chain(&self, source: &str, calls: i64) -> sqlx::Result<()> {
 		let today = today();
 		sqlx::query!(
 			r#"INSERT INTO api_calls (day, source, calls) VALUES (?1, ?2, ?3)
@@ -299,7 +347,18 @@ impl Store {
 	/// The sources with a unit that matches `pattern`, the best first and once each, named by that
 	/// unit. `within` keeps it to one source, `under` to the library files under a path, `of` to
 	/// one origin.
-	pub async fn find_sources(
+	pub fn find_sources<'a>(
+		&'a self,
+		pattern: &'a str,
+		within: Option<i64>,
+		under: Option<&'a str>,
+		limit: usize,
+		of: Option<Origin>,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<Hit>>> {
+		std::boxed::Box::pin(self.find_sources_chain(pattern, within, under, limit, of))
+	}
+
+	async fn find_sources_chain(
 		&self,
 		pattern: &str,
 		within: Option<i64>,
@@ -368,7 +427,15 @@ impl Store {
 	}
 
 	/// A library file kept as it is, by its path and the digest of its bytes.
-	pub async fn library_file(
+	pub fn library_file<'a>(
+		&'a self,
+		path: &'a str,
+		sha256: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<Source>>> {
+		std::boxed::Box::pin(self.library_file_chain(path, sha256))
+	}
+
+	async fn library_file_chain(
 		&self,
 		path: &str,
 		sha256: &str,

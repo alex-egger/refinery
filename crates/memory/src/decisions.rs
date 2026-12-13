@@ -72,7 +72,13 @@ pub struct Point {
 
 impl Store {
 	/// The number of the decision opened last, when there is one.
-	pub async fn decide_latest(&self) -> sqlx::Result<Option<i64>> {
+	pub fn decide_latest<'a>(
+		&'a self,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<i64>>> {
+		std::boxed::Box::pin(self.decide_latest_chain())
+	}
+
+	async fn decide_latest_chain(&self) -> sqlx::Result<Option<i64>> {
 		sqlx::query_scalar!(
 			r#"SELECT id AS "id: i64" FROM decisions ORDER BY id DESC LIMIT 1"#
 		)
@@ -82,7 +88,14 @@ impl Store {
 
 	/// The decision that asks that exact question, when one is here: a question already kept
 	/// is not opened twice.
-	pub async fn decision_by_question(
+	pub fn decision_by_question<'a>(
+		&'a self,
+		question: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<Decision>>> {
+		std::boxed::Box::pin(self.decision_by_question_chain(question))
+	}
+
+	async fn decision_by_question_chain(
 		&self,
 		question: &str,
 	) -> sqlx::Result<Option<Decision>> {
@@ -100,7 +113,14 @@ impl Store {
 
 	/// Whether a slug is taken already, so the next one made from a question can be told
 	/// apart from it.
-	pub async fn decision_slug_taken(&self, slug: &str) -> sqlx::Result<bool> {
+	pub fn decision_slug_taken<'a>(
+		&'a self,
+		slug: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<bool>> {
+		std::boxed::Box::pin(self.decision_slug_taken_chain(slug))
+	}
+
+	async fn decision_slug_taken_chain(&self, slug: &str) -> sqlx::Result<bool> {
 		sqlx::query_scalar!(
 			r#"SELECT count(*) AS "taken: i64" FROM decisions WHERE slug = ?1"#,
 			slug

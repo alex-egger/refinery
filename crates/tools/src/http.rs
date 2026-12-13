@@ -242,7 +242,14 @@ pub struct Sent {
 
 /// Send a request with the tools' headers, and do not read the body yet: a tool may want to
 /// know what kind of answer is coming before it says how much to read.
-pub async fn send(
+pub fn send<'a>(
+	request: reqwest::RequestBuilder,
+	accept: &'a str,
+) -> refinery_base::BoxedFuture<'a, Result<Sent, ToolExecutionError>> {
+	std::boxed::Box::pin(send_chain(request, accept))
+}
+
+async fn send_chain(
 	request: reqwest::RequestBuilder,
 	accept: &str,
 ) -> Result<Sent, ToolExecutionError> {
@@ -382,7 +389,15 @@ fn because(error: &reqwest::Error) -> String {
 }
 
 /// One POST with a JSON body.
-pub async fn post_json(
+pub fn post_json<'a>(
+	url: &'a Url,
+	body: &'a Value,
+	headers: &'a [(&'a str, &'a str)],
+) -> refinery_base::BoxedFuture<'a, Result<Answer, ToolExecutionError>> {
+	std::boxed::Box::pin(post_json_chain(url, body, headers))
+}
+
+async fn post_json_chain(
 	url: &Url,
 	body: &Value,
 	headers: &[(&str, &str)],

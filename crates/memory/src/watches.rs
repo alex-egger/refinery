@@ -68,7 +68,18 @@ pub struct Seen<'a> {
 
 impl Store {
 	/// Name a watch. `None` when the name is taken: a name is how a run and `/watch` say which.
-	pub async fn add_watch(
+	pub fn add_watch<'a>(
+		&'a self,
+		name: &'a str,
+		kind: WatchKind,
+		target: &'a str,
+		site: &'a str,
+		interval_minutes: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<i64>>> {
+		std::boxed::Box::pin(self.add_watch_chain(name, kind, target, site, interval_minutes))
+	}
+
+	async fn add_watch_chain(
 		&self,
 		name: &str,
 		kind: WatchKind,
@@ -96,7 +107,11 @@ impl Store {
 	}
 
 	/// Every watch, by name.
-	pub async fn watches(&self) -> sqlx::Result<Vec<Watch>> {
+	pub fn watches<'a>(&'a self) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<Watch>>> {
+		std::boxed::Box::pin(self.watches_chain())
+	}
+
+	async fn watches_chain(&self) -> sqlx::Result<Vec<Watch>> {
 		sqlx::query_as!(
 			Watch,
 			r#"
@@ -111,7 +126,14 @@ impl Store {
 	}
 
 	/// The watch of that name, when there is one.
-	pub async fn watch_named(&self, name: &str) -> sqlx::Result<Option<Watch>> {
+	pub fn watch_named<'a>(
+		&'a self,
+		name: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<Watch>>> {
+		std::boxed::Box::pin(self.watch_named_chain(name))
+	}
+
+	async fn watch_named_chain(&self, name: &str) -> sqlx::Result<Option<Watch>> {
 		sqlx::query_as!(
 			Watch,
 			r#"
@@ -127,7 +149,14 @@ impl Store {
 	}
 
 	/// Take a watch and the items it saw with it. `false` when no watch of that name is here.
-	pub async fn remove_watch(&self, name: &str) -> sqlx::Result<bool> {
+	pub fn remove_watch<'a>(
+		&'a self,
+		name: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<bool>> {
+		std::boxed::Box::pin(self.remove_watch_chain(name))
+	}
+
+	async fn remove_watch_chain(&self, name: &str) -> sqlx::Result<bool> {
 		let gone = sqlx::query!(r#"DELETE FROM watches WHERE name = ?1 RETURNING id"#, name)
 			.fetch_optional(&self.pool)
 			.await?;
@@ -135,7 +164,14 @@ impl Store {
 	}
 
 	/// The keys of everything a watch has seen, so a run knows what is new.
-	pub async fn seen_keys(&self, watch_id: i64) -> sqlx::Result<HashSet<String>> {
+	pub fn seen_keys<'a>(
+		&'a self,
+		watch_id: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<HashSet<String>>> {
+		std::boxed::Box::pin(self.seen_keys_chain(watch_id))
+	}
+
+	async fn seen_keys_chain(&self, watch_id: i64) -> sqlx::Result<HashSet<String>> {
 		let rows = sqlx::query!(
 			r#"SELECT key FROM watch_items WHERE watch_id = ?1"#,
 			watch_id
@@ -149,7 +185,17 @@ impl Store {
 	/// one the watch had seen, and the run's time and volume written on the watch itself. `at`
 	/// is the run's own time, so that the next due is counted from it, not from this write. The
 	/// answers come in the order of `items`.
-	pub async fn record_run(
+	pub fn record_run<'a>(
+		&'a self,
+		watch_id: i64,
+		at: &'a str,
+		volume: &'a str,
+		items: &'a [Seen<'a>],
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<Option<i64>>>> {
+		std::boxed::Box::pin(self.record_run_chain(watch_id, at, volume, items))
+	}
+
+	async fn record_run_chain(
 		&self,
 		watch_id: i64,
 		at: &str,

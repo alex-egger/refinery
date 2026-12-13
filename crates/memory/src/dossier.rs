@@ -311,7 +311,15 @@ async fn cited_source(
 
 /// The entity a name or an alias names, or the sentences that ask instead of guessing. A name
 /// two entities hold is asked about, never guessed.
-pub async fn resolve_entity(
+pub fn resolve_entity<'a>(
+	store: &'a Store,
+	word: &'a str,
+	added_by: &'a str,
+) -> refinery_base::BoxedFuture<'a, Result<Neighbour, ToolExecutionError>> {
+	std::boxed::Box::pin(resolve_entity_chain(store, word, added_by))
+}
+
+async fn resolve_entity_chain(
 	store: &Store,
 	word: &str,
 	added_by: &str,
@@ -516,7 +524,14 @@ impl Store {
 	}
 
 	/// Every entity and every relation, for `/dossier export` without a name.
-	pub async fn dossier_all(&self) -> sqlx::Result<(Vec<Neighbour>, Vec<RelationLine>)> {
+	pub fn dossier_all<'a>(
+		&'a self,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<(Vec<Neighbour>, Vec<RelationLine>)>>
+	{
+		std::boxed::Box::pin(self.dossier_all_chain())
+	}
+
+	async fn dossier_all_chain(&self) -> sqlx::Result<(Vec<Neighbour>, Vec<RelationLine>)> {
 		let entities = sqlx::query_as!(
 			DossierEntity,
 			r#"SELECT id, kind, name, note, source_id, added_at FROM dossier_entities ORDER BY id"#
@@ -548,7 +563,15 @@ impl Store {
 
 	/// Remove an entity, and answer with what was linked to it. Only the number of the source
 	/// the entity was added from, checked here, gets this far.
-	pub async fn dossier_remove_checked(
+	pub fn dossier_remove_checked<'a>(
+		&'a self,
+		entity_id: i64,
+		cited: i64,
+	) -> refinery_base::BoxedFuture<'a, Result<String, String>> {
+		std::boxed::Box::pin(self.dossier_remove_checked_chain(entity_id, cited))
+	}
+
+	async fn dossier_remove_checked_chain(
 		&self,
 		entity_id: i64,
 		cited: i64,

@@ -49,7 +49,17 @@ fn number(value: &Value) -> Option<Option<f64>> {
 }
 
 /// One indicator of one country, for the years asked.
-pub(super) async fn read(
+pub(super) fn read<'a>(
+	endpoints: &'a Endpoints,
+	id: &'a str,
+	code: &'a str,
+	from: u16,
+	to: u16,
+) -> refinery_base::BoxedFuture<'a, Result<Read, ToolExecutionError>> {
+	std::boxed::Box::pin(read_chain(endpoints, id, code, from, to))
+}
+
+async fn read_chain(
 	endpoints: &Endpoints,
 	id: &str,
 	code: &str,

@@ -103,11 +103,15 @@ fn guarded_client() -> Result<reqwest::Client, String> {
 
 /// Ask for an image of `prompt` at `size`. A service that will not take the shape is asked for
 /// a square instead, once.
-pub(crate) async fn draw(
-	cloud: &Cloud,
-	prompt: &str,
+pub(crate) fn draw<'a>(
+	cloud: &'a Cloud,
+	prompt: &'a str,
 	size: (u32, u32),
-) -> Result<Drawn, String> {
+) -> refinery_base::BoxedFuture<'a, Result<Drawn, String>> {
+	std::boxed::Box::pin(draw_chain(cloud, prompt, size))
+}
+
+async fn draw_chain(cloud: &Cloud, prompt: &str, size: (u32, u32)) -> Result<Drawn, String> {
 	draw_with(&client()?, cloud, prompt, size).await
 }
 

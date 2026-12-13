@@ -121,7 +121,11 @@ struct Quotation {
 /// Check a report. Every `[S#]` is looked up. Every passage in quotation marks is looked for in
 /// the sources cited in its paragraph, or, where that paragraph cites none, in every source the
 /// report cites.
-pub async fn check(store: &Store, text: &str) -> Checked {
+pub fn check<'a>(store: &'a Store, text: &'a str) -> refinery_base::BoxedFuture<'a, Checked> {
+	std::boxed::Box::pin(check_chain(store, text))
+}
+
+async fn check_chain(store: &Store, text: &str) -> Checked {
 	let (citations, quotations) = scan(text);
 	let everywhere: BTreeSet<i64> = citations.iter().map(|cited| cited.id).collect();
 	let mut checked = Checked {

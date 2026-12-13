@@ -31,7 +31,14 @@ pub struct Pinned<'a> {
 
 /// Put `pinned` at `dest`, downloading it unless it is there already. What came down of an
 /// interrupted download is picked up where it stopped.
-pub async fn to_file(pinned: &Pinned<'_>, dest: &Path) -> Result<(), String> {
+pub fn to_file<'a>(
+	pinned: &'a Pinned<'a>,
+	dest: &'a Path,
+) -> refinery_base::BoxedFuture<'a, Result<(), String>> {
+	std::boxed::Box::pin(to_file_chain(pinned, dest))
+}
+
+async fn to_file_chain(pinned: &Pinned<'_>, dest: &Path) -> Result<(), String> {
 	to_file_telling(pinned, dest, |_, _| {}).await
 }
 

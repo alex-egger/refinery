@@ -13,7 +13,13 @@ use super::super::render::{
 use super::{wants_compact, wants_json};
 
 /// `create` and `formula` build a Convoy from the same argument shape.
-pub(super) async fn create(args: &SwarmOrchestrateArgs) -> Result<String, String> {
+pub(super) fn create<'a>(
+	args: &'a SwarmOrchestrateArgs,
+) -> refinery_base::BoxedFuture<'a, Result<String, String>> {
+	std::boxed::Box::pin(create_chain(args))
+}
+
+async fn create_chain(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 	crate::orchestrate_args::run(args).await
 }
 

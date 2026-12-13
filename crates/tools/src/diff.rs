@@ -91,7 +91,13 @@ fn should_fall_back_to_checkpoint(target: &str, git_output: &str) -> bool {
 	target.is_empty() && git_output.trim().is_empty()
 }
 
-pub async fn workspace_diff_exec(
+pub fn workspace_diff_exec(
+	args: WorkspaceDiffArgs,
+) -> refinery_base::BoxedFuture<'static, Result<String, ToolExecutionError>> {
+	std::boxed::Box::pin(workspace_diff_exec_chain(args))
+}
+
+async fn workspace_diff_exec_chain(
 	args: WorkspaceDiffArgs,
 ) -> Result<String, ToolExecutionError> {
 	let context_lines = args.context.unwrap_or(3).min(10);

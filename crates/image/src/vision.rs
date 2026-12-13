@@ -44,10 +44,14 @@ pub(crate) struct Reading {
 /// `question` when there is one, and otherwise what is in the picture. The model is fetched if it
 /// is not here yet, the way the model that draws is fetched on the first draw. The server is
 /// started the first time, and kept for the session.
-pub(crate) async fn read(
-	picture: &UserContent,
-	question: Option<&str>,
-) -> Result<Reading, String> {
+pub(crate) fn read<'a>(
+	picture: &'a UserContent,
+	question: Option<&'a str>,
+) -> refinery_base::BoxedFuture<'a, Result<Reading, String>> {
+	std::boxed::Box::pin(read_chain(picture, question))
+}
+
+async fn read_chain(picture: &UserContent, question: Option<&str>) -> Result<Reading, String> {
 	let mut serving = SERVER.lock().await;
 	if serving.is_none() {
 		// The first picture read brings the vision model here. Nothing is fetched where a server
@@ -89,7 +93,11 @@ fn no_engine() -> String {
 
 /// Stop the server this session started. One that was already running is left as it was. A
 /// reading still going on is waited for, so the engine is not stopped under it.
-pub async fn stop() {
+pub fn stop() -> refinery_base::BoxedFuture<'static, ()> {
+	std::boxed::Box::pin(stop_chain())
+}
+
+async fn stop_chain() {
 	*SERVER.lock().await = None;
 }
 

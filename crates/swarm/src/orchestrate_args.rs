@@ -85,7 +85,13 @@ fn required_field<'a>(value: Option<&'a str>, name: &str) -> Result<&'a str, Str
 
 /// Create a Convoy from explicit `tasks` or from a named built-in `formula`,
 /// then render/dispatch the result through the shared create finalizer.
-pub(crate) async fn run(args: &SwarmOrchestrateArgs) -> Result<String, String> {
+pub(crate) fn run<'a>(
+	args: &'a SwarmOrchestrateArgs,
+) -> refinery_base::BoxedFuture<'a, Result<String, String>> {
+	std::boxed::Box::pin(run_chain(args))
+}
+
+async fn run_chain(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 	let title = required_field(args.title.as_deref(), "title")?;
 	let goal = required_field(args.goal.as_deref(), "goal")?;
 

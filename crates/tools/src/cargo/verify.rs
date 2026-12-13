@@ -418,6 +418,17 @@ pub async fn cargo_verify(
 	clippy: Option<bool>,
 	filter: Option<String>,
 ) -> Result<String, ToolExecutionError> {
+	cargo_verify_chain(auto_fmt, clippy, filter).await
+}
+
+/// The tool's engine, apart so that it is compiled once. `cargo_verify` cannot hand it out
+/// boxed the way another chain that leaves this crate does: the attribute above makes the
+/// tool from that function's own name, signature and return type.
+async fn cargo_verify_chain(
+	auto_fmt: Option<bool>,
+	clippy: Option<bool>,
+	filter: Option<String>,
+) -> Result<String, ToolExecutionError> {
 	let do_fmt = auto_fmt.unwrap_or(true);
 	let use_clippy = clippy.unwrap_or(false);
 	let trimmed_filter = filter.as_deref().map(str::trim).filter(|s| !s.is_empty());

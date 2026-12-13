@@ -368,9 +368,18 @@ pub(crate) async fn install_in(
 
 /// The model on this machine, in its place under the cache. Which models are here is read again
 /// afterwards: the tools the model is offered follow it.
-pub async fn install(
+pub fn install<'a>(
 	model: &'static Model,
-	tell: impl FnMut(Progress) + Send,
+	tell: impl FnMut(Progress) + Send + 'a,
+) -> refinery_base::BoxedFuture<'a, Result<(), String>> {
+	std::boxed::Box::pin(install_chain(model, std::boxed::Box::new(tell)))
+}
+
+/// `install`'s engine, told through a trait object so that it is compiled once, whatever closure
+/// a caller passes.
+async fn install_chain<'a>(
+	model: &'static Model,
+	tell: std::boxed::Box<dyn FnMut(Progress) + Send + 'a>,
 ) -> Result<(), String> {
 	let cache = cache_dir().ok_or_else(no_home)?;
 	let installed = install_in(&dir_in(&cache, model), model, &cache.join("hf"), &mut {
@@ -543,7 +552,13 @@ async fn with_slot(
 
 /// The model put on this machine as a job of its own, for `/models install`: the line says how
 /// it ended. Which tools the model on this machine is offered is read again afterwards.
-pub async fn fetch(model: &'static Model) -> Result<String, String> {
+pub fn fetch(
+	model: &'static Model,
+) -> refinery_base::BoxedFuture<'static, Result<String, String>> {
+	std::boxed::Box::pin(fetch_chain(model))
+}
+
+async fn fetch_chain(model: &'static Model) -> Result<String, String> {
 	let told = with_slot(model, install(model, remember)).await;
 	refresh();
 	told
@@ -701,7 +716,17 @@ pub fn served() -> Option<&'static Model> {
 /// fetched, so that a fetch cut short is tried again without asking. `saying` is given the
 /// sentence for the screen as the download starts; nothing is fetched, and nothing said, where
 /// the model is here already.
-pub async fn fetch_vision(saying: impl FnOnce(String)) -> Result<String, String> {
+pub fn fetch_vision<'a>(
+	saying: impl FnOnce(String) + Send + 'a,
+) -> refinery_base::BoxedFuture<'a, Result<String, String>> {
+	std::boxed::Box::pin(fetch_vision_chain(std::boxed::Box::new(saying)))
+}
+
+/// `fetch_vision`'s engine, told through a trait object so that it is compiled once, whatever
+/// closure a caller passes.
+async fn fetch_vision_chain<'a>(
+	saying: std::boxed::Box<dyn FnOnce(String) + Send + 'a>,
+) -> Result<String, String> {
 	let model = vision();
 	if installed(model) {
 		return Ok(format!("{} is here already", model.title));

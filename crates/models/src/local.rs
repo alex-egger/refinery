@@ -106,7 +106,11 @@ pub fn engine_buildable() -> bool {
 }
 
 /// The model a server at `base` serves, or `None` when nothing answers there.
-pub(crate) async fn probe(base: &str) -> Option<String> {
+pub(crate) fn probe<'a>(base: &'a str) -> refinery_base::BoxedFuture<'a, Option<String>> {
+	std::boxed::Box::pin(probe_chain(base))
+}
+
+async fn probe_chain(base: &str) -> Option<String> {
 	refinery_base::install_tls_provider();
 	// A proxy in the environment is for the internet, not for this machine.
 	let client = reqwest::Client::builder()
@@ -128,7 +132,11 @@ pub(crate) async fn probe(base: &str) -> Option<String> {
 }
 
 /// Whether a server already answers at `base`, whatever it serves.
-pub async fn answering_at(base: &str) -> bool {
+pub fn answering_at<'a>(base: &'a str) -> refinery_base::BoxedFuture<'a, bool> {
+	std::boxed::Box::pin(answering_at_chain(base))
+}
+
+async fn answering_at_chain(base: &str) -> bool {
 	probe(base).await.is_some()
 }
 
@@ -280,7 +288,13 @@ pub struct LocalServer {
 impl LocalServer {
 	/// Make sure a server answers at [`base_url`] with the chat model in `file`, starting one if
 	/// nothing does.
-	pub async fn start_chat(file: &Path) -> Result<Self, String> {
+	pub fn start_chat<'a>(
+		file: &'a Path,
+	) -> refinery_base::BoxedFuture<'a, Result<Self, String>> {
+		std::boxed::Box::pin(Self::start_chat_chain(file))
+	}
+
+	async fn start_chat_chain(file: &Path) -> Result<Self, String> {
 		let server =
 			Self::start_at(&base_url(), port(), Served::File(file), "mistralrs.log").await?;
 		let _ = MODEL_ID.set(server.serving.clone());
@@ -288,7 +302,13 @@ impl LocalServer {
 	}
 
 	/// The same for the vision model in `dir`, at [`vision_base_url`].
-	pub async fn start_vision(dir: &Path) -> Result<Self, String> {
+	pub fn start_vision<'a>(
+		dir: &'a Path,
+	) -> refinery_base::BoxedFuture<'a, Result<Self, String>> {
+		std::boxed::Box::pin(Self::start_vision_chain(dir))
+	}
+
+	async fn start_vision_chain(dir: &Path) -> Result<Self, String> {
 		Self::start_at(
 			&vision_base_url(),
 			vision_port(),
@@ -493,7 +513,11 @@ fn plain(line: &str) -> String {
 }
 
 /// Put the engine at its place, downloading it from the release if it is not there yet.
-pub async fn fetch_engine() -> Result<PathBuf, String> {
+pub fn fetch_engine() -> refinery_base::BoxedFuture<'static, Result<PathBuf, String>> {
+	std::boxed::Box::pin(fetch_engine_chain())
+}
+
+async fn fetch_engine_chain() -> Result<PathBuf, String> {
 	let dir = engine_dir().ok_or_else(no_home)?;
 	let path = dir.join(BINARY);
 	if path.is_file() {

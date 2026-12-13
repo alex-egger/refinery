@@ -456,7 +456,14 @@ impl BriefedReport {
 /// Drive one briefed run: the caller's instructions and tools, a subagent budget, a ledger label,
 /// spawned under the caller's interactive session so a tool that asks still asks, and recorded in
 /// the pool so `/tasks` shows it.
-pub async fn run_briefed(brief: Brief, env: &Env) -> BriefedReport {
+pub fn run_briefed<'a>(
+	brief: Brief,
+	env: &'a Env,
+) -> refinery_base::BoxedFuture<'a, BriefedReport> {
+	std::boxed::Box::pin(run_briefed_chain(brief, env))
+}
+
+async fn run_briefed_chain(brief: Brief, env: &Env) -> BriefedReport {
 	// A test comes here with no registry built before it.
 	#[cfg(test)]
 	super::test_mounting::arm();

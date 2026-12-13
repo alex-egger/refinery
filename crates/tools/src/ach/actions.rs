@@ -92,7 +92,15 @@ fn show_text(matrix: &AchMatrix, when: &str) -> String {
 
 /// The tool's answer for one store, so a test can give its own. `by` is who writes a rating: the
 /// model here, you through `/ach rate`, which overrides.
-pub async fn ach_in(
+pub fn ach_in<'a>(
+	args: &'a AchArgs,
+	by: By,
+	store: Option<Arc<Store>>,
+) -> refinery_base::BoxedFuture<'a, Result<String, ToolExecutionError>> {
+	std::boxed::Box::pin(ach_in_chain(args, by, store))
+}
+
+async fn ach_in_chain(
 	args: &AchArgs,
 	by: By,
 	store: Option<Arc<Store>>,

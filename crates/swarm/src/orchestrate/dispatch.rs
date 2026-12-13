@@ -36,7 +36,13 @@ mod worktrees;
 /// Health is checked before dispatch (so a known-bad store cannot cause side effects) and again
 /// after dispatch (so failures recorded by the action are surfaced). Non-JSON results carry the
 /// status read after the action; JSON results keep their machine-readable shape.
-pub async fn execute_swarm_action_json(value: Value) -> Result<String, String> {
+pub fn execute_swarm_action_json(
+	value: Value,
+) -> refinery_base::BoxedFuture<'static, Result<String, String>> {
+	std::boxed::Box::pin(execute_swarm_action_json_chain(value))
+}
+
+async fn execute_swarm_action_json_chain(value: Value) -> Result<String, String> {
 	let args: SwarmOrchestrateArgs =
 		serde_json::from_value(value).map_err(|e| format!("invalid swarm action: {e}"))?;
 	handle_swarm_orchestrate(args).await

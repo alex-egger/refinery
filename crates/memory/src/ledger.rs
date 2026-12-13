@@ -182,7 +182,14 @@ pub(crate) struct ToolCall<'a> {
 impl Store {
 	/// The ledger's row for a tab of this run, made the first time the tab records. A run with
 	/// no tab, a headless one, shares the row of tab 0.
-	pub async fn session(&self, tab: Option<u64>) -> sqlx::Result<i64> {
+	pub fn session<'a>(
+		&'a self,
+		tab: Option<u64>,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<i64>> {
+		std::boxed::Box::pin(self.session_chain(tab))
+	}
+
+	async fn session_chain(&self, tab: Option<u64>) -> sqlx::Result<i64> {
 		let mut sessions = self.sessions.lock().await;
 		if let Some(id) = sessions.get(&tab) {
 			return Ok(*id);
@@ -255,7 +262,14 @@ impl Store {
 	}
 
 	/// What a session's model calls took, how its tool calls ended, and what was refused.
-	pub async fn usage(&self, session: i64) -> sqlx::Result<Usage> {
+	pub fn usage<'a>(
+		&'a self,
+		session: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Usage>> {
+		std::boxed::Box::pin(self.usage_chain(session))
+	}
+
+	async fn usage_chain(&self, session: i64) -> sqlx::Result<Usage> {
 		let spent = sqlx::query_as!(
 			Spent,
 			r#"
@@ -313,7 +327,11 @@ impl Store {
 	}
 
 	/// What every run in the file has taken.
-	pub async fn lifetime(&self) -> sqlx::Result<Lifetime> {
+	pub fn lifetime<'a>(&'a self) -> refinery_base::BoxedFuture<'a, sqlx::Result<Lifetime>> {
+		std::boxed::Box::pin(self.lifetime_chain())
+	}
+
+	async fn lifetime_chain(&self) -> sqlx::Result<Lifetime> {
 		sqlx::query_as!(
 			Lifetime,
 			r#"
@@ -361,7 +379,14 @@ impl Store {
 	}
 
 	/// The most recent attempts in the file, newest first.
-	pub async fn recent_attempts(&self, limit: i64) -> sqlx::Result<Vec<AttemptRecord>> {
+	pub fn recent_attempts<'a>(
+		&'a self,
+		limit: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<AttemptRecord>>> {
+		std::boxed::Box::pin(self.recent_attempts_chain(limit))
+	}
+
+	async fn recent_attempts_chain(&self, limit: i64) -> sqlx::Result<Vec<AttemptRecord>> {
 		sqlx::query_as!(
 			AttemptRecord,
 			r#"
@@ -378,7 +403,13 @@ impl Store {
 	}
 
 	/// Which models the file's calls went to, the most costly first.
-	pub async fn by_model(&self) -> sqlx::Result<Vec<ByModel>> {
+	pub fn by_model<'a>(
+		&'a self,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<ByModel>>> {
+		std::boxed::Box::pin(self.by_model_chain())
+	}
+
+	async fn by_model_chain(&self) -> sqlx::Result<Vec<ByModel>> {
 		sqlx::query_as!(
 			ByModel,
 			r#"

@@ -87,7 +87,19 @@ pub struct AchRating {
 
 impl Store {
 	/// Keep a matrix and its hypotheses, and return its number.
-	pub async fn ach_open(&self, question: &str, hypotheses: &[String]) -> sqlx::Result<i64> {
+	pub fn ach_open<'a>(
+		&'a self,
+		question: &'a str,
+		hypotheses: &'a [String],
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<i64>> {
+		std::boxed::Box::pin(self.ach_open_chain(question, hypotheses))
+	}
+
+	async fn ach_open_chain(
+		&self,
+		question: &str,
+		hypotheses: &[String],
+	) -> sqlx::Result<i64> {
 		let mut tx = self.pool.begin().await?;
 		let kept = sqlx::query!(
 			r#"INSERT INTO ach_matrices (question, opened_at) VALUES (?1, ?2) RETURNING id"#,
@@ -111,7 +123,16 @@ impl Store {
 	}
 
 	/// Add an evidence row to a matrix, and return its number in the matrix.
-	pub async fn ach_add_evidence(
+	pub fn ach_add_evidence<'a>(
+		&'a self,
+		matrix: i64,
+		text: &'a str,
+		source_id: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<i64>> {
+		std::boxed::Box::pin(self.ach_add_evidence_chain(matrix, text, source_id))
+	}
+
+	async fn ach_add_evidence_chain(
 		&self,
 		matrix: i64,
 		text: &str,
@@ -141,7 +162,21 @@ impl Store {
 
 	/// Write a cell's rating, over the one there when there is one. False when the row and the
 	/// column named are not in the matrix.
-	pub async fn ach_set_rating(
+	pub fn ach_set_rating<'a>(
+		&'a self,
+		matrix: i64,
+		evidence: i64,
+		hypothesis: i64,
+		score: i64,
+		note: &'a str,
+		by: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<bool>> {
+		std::boxed::Box::pin(
+			self.ach_set_rating_chain(matrix, evidence, hypothesis, score, note, by),
+		)
+	}
+
+	async fn ach_set_rating_chain(
 		&self,
 		matrix: i64,
 		evidence: i64,
@@ -179,7 +214,14 @@ impl Store {
 
 	/// The matrix with that number, whole: its columns, its rows with their sources' titles, and
 	/// its cells.
-	pub async fn ach_matrix(&self, id: i64) -> sqlx::Result<Option<AchMatrix>> {
+	pub fn ach_matrix<'a>(
+		&'a self,
+		id: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<AchMatrix>>> {
+		std::boxed::Box::pin(self.ach_matrix_chain(id))
+	}
+
+	async fn ach_matrix_chain(&self, id: i64) -> sqlx::Result<Option<AchMatrix>> {
 		let Some(head) = sqlx::query!(
 			r#"SELECT id, question, opened_at FROM ach_matrices WHERE id = ?1"#,
 			id
@@ -256,7 +298,13 @@ impl Store {
 	}
 
 	/// The number of the matrix opened last, when there is one.
-	pub async fn ach_latest(&self) -> sqlx::Result<Option<i64>> {
+	pub fn ach_latest<'a>(
+		&'a self,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Option<i64>>> {
+		std::boxed::Box::pin(self.ach_latest_chain())
+	}
+
+	async fn ach_latest_chain(&self) -> sqlx::Result<Option<i64>> {
 		sqlx::query_scalar!(
 			r#"SELECT id AS "id: i64" FROM ach_matrices ORDER BY id DESC LIMIT 1"#
 		)

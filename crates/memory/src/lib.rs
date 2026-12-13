@@ -227,7 +227,14 @@ pub struct Store {
 impl Store {
 	/// Open the file, making it and its directory when they are missing, and bring its tables up
 	/// to date.
-	pub async fn open(path: &Path, workspace: &str) -> Result<Self> {
+	pub fn open<'a>(
+		path: &'a Path,
+		workspace: &'a str,
+	) -> refinery_base::BoxedFuture<'a, Result<Self>> {
+		std::boxed::Box::pin(Self::open_chain(path, workspace))
+	}
+
+	async fn open_chain(path: &Path, workspace: &str) -> Result<Self> {
 		if let Some(dir) = path.parent() {
 			std::fs::create_dir_all(dir)?;
 		}

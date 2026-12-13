@@ -7,7 +7,16 @@ use crate::now;
 impl Store {
 	/// Keep a criterion with its weight. The weight is replaced when the criterion is named
 	/// again, so that its share of the whole moves with it.
-	pub async fn decide_criterion(
+	pub fn decide_criterion<'a>(
+		&'a self,
+		decision: i64,
+		name: &'a str,
+		weight: f64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<()>> {
+		std::boxed::Box::pin(self.decide_criterion_chain(decision, name, weight))
+	}
+
+	async fn decide_criterion_chain(
 		&self,
 		decision: i64,
 		name: &str,
@@ -30,7 +39,20 @@ impl Store {
 	/// Keep one score, with its reason. Scoring the same pair again replaces the score and
 	/// the reason, and the answer says so. False when the pair is not the decision's, which
 	/// the tool refuses by name before this is reached.
-	pub async fn decide_score(
+	pub fn decide_score<'a>(
+		&'a self,
+		decision: i64,
+		option: &'a str,
+		criterion: &'a str,
+		score: i64,
+		reason: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<bool>> {
+		std::boxed::Box::pin(
+			self.decide_score_chain(decision, option, criterion, score, reason),
+		)
+	}
+
+	async fn decide_score_chain(
 		&self,
 		decision: i64,
 		option: &str,

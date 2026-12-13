@@ -91,7 +91,13 @@ impl SwarmControl {
 	///
 	/// Rejects long-lived operations requiring background worker runtimes (`dispatch`, `refinery`,
 	/// `resolve`, `create`/`formula` with dispatch) and executes safe inspection/state controls.
-	pub async fn execute_json(payload: Value) -> Result<Value, SwarmControlError> {
+	pub fn execute_json(
+		payload: Value,
+	) -> refinery_base::BoxedFuture<'static, Result<Value, SwarmControlError>> {
+		std::boxed::Box::pin(Self::execute_json_chain(payload))
+	}
+
+	async fn execute_json_chain(payload: Value) -> Result<Value, SwarmControlError> {
 		let action = match payload.get("action").and_then(Value::as_str) {
 			Some(a) => a.trim().to_ascii_lowercase(),
 			None => {

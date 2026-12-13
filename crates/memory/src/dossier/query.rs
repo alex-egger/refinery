@@ -98,7 +98,15 @@ pub(super) async fn dossier_query_in(
 impl Store {
 	/// The entities within `depth` links of `start`, and every relation whose ends are both in
 	/// that set, newest first.
-	pub async fn dossier_neighbourhood(
+	pub fn dossier_neighbourhood<'a>(
+		&'a self,
+		start: Neighbour,
+		depth: usize,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Neighbourhood>> {
+		std::boxed::Box::pin(self.dossier_neighbourhood_chain(start, depth))
+	}
+
+	async fn dossier_neighbourhood_chain(
 		&self,
 		start: Neighbour,
 		depth: usize,

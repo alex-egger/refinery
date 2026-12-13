@@ -534,7 +534,11 @@ pub(super) async fn run_due(
 }
 
 /// What `refinery memory watch run` and `/watch run` show.
-pub async fn run_due_text(store: &Store) -> String {
+pub fn run_due_text<'a>(store: &'a Store) -> refinery_base::BoxedFuture<'a, String> {
+	std::boxed::Box::pin(run_due_text_chain(store))
+}
+
+async fn run_due_text_chain(store: &Store) -> String {
 	run_due(
 		store,
 		&search::Endpoints::live(),
@@ -546,7 +550,17 @@ pub async fn run_due_text(store: &Store) -> String {
 }
 
 /// One watch by name, run now: what `/watch run <name>` shows.
-pub async fn run_named_text(store: &Store, name: &str) -> Result<String, ToolExecutionError> {
+pub fn run_named_text<'a>(
+	store: &'a Store,
+	name: &'a str,
+) -> refinery_base::BoxedFuture<'a, Result<String, ToolExecutionError>> {
+	std::boxed::Box::pin(run_named_text_chain(store, name))
+}
+
+async fn run_named_text_chain(
+	store: &Store,
+	name: &str,
+) -> Result<String, ToolExecutionError> {
 	run_named(
 		store,
 		name,
@@ -571,7 +585,11 @@ pub(super) async fn run_named(
 
 /// The loop's tick: run everything that is due, and answer a card only when something is new or
 /// a source stayed silent. `None` when nothing is worth one, or when a run is already going.
-pub async fn run_due_card(store: Arc<Store>) -> Option<String> {
+pub fn run_due_card(store: Arc<Store>) -> refinery_base::BoxedFuture<'static, Option<String>> {
+	std::boxed::Box::pin(run_due_card_chain(store))
+}
+
+async fn run_due_card_chain(store: Arc<Store>) -> Option<String> {
 	if RUNNING.swap(true, Ordering::SeqCst) {
 		return None;
 	}

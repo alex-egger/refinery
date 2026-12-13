@@ -12,6 +12,10 @@ pub type Result<T> = std::result::Result<T, AnyError>;
 /// The compiler compiles an async body again in every crate that awaits it. A crate that hands
 /// the body out through this type, from a function that is not itself `async`, keeps the only
 /// copy of it: its callers hold a trait object and compile nothing.
+///
+/// A function of one crate that another awaits keeps its name and returns this type, and its
+/// body lives in a private `async fn` beside it, named for the function with `_chain` added.
+/// A tool's `call` is given the same shape by [`tool_chain!`].
 pub type BoxedFuture<'a, T> =
 	std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 

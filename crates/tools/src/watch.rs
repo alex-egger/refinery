@@ -254,7 +254,14 @@ async fn add_in(args: &WatchArgs, store: &Store) -> Result<String, ToolExecution
 }
 
 /// The watches and when each is next due.
-pub async fn list_text(store: &Store, now_unix: i64) -> Result<String, ToolExecutionError> {
+pub fn list_text<'a>(
+	store: &'a Store,
+	now_unix: i64,
+) -> refinery_base::BoxedFuture<'a, Result<String, ToolExecutionError>> {
+	std::boxed::Box::pin(list_text_chain(store, now_unix))
+}
+
+async fn list_text_chain(store: &Store, now_unix: i64) -> Result<String, ToolExecutionError> {
 	let watches = store
 		.watches()
 		.await

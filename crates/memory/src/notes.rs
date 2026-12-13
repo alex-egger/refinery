@@ -31,7 +31,17 @@ const MAX_TERMS: usize = 16;
 
 impl Store {
 	/// Put a note among those of `scope`. The same words in the same scope are one note.
-	pub async fn remember(
+	pub fn remember<'a>(
+		&'a self,
+		scope: Scope,
+		kind: Kind,
+		text: &'a str,
+		origin: &'a str,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Saved>> {
+		std::boxed::Box::pin(self.remember_chain(scope, kind, text, origin))
+	}
+
+	async fn remember_chain(
 		&self,
 		scope: Scope,
 		kind: Kind,
@@ -103,7 +113,14 @@ impl Store {
 	}
 
 	/// Remove a note. `false` when there is no note `id` here to remove.
-	pub async fn forget(&self, id: i64) -> sqlx::Result<bool> {
+	pub fn forget<'a>(
+		&'a self,
+		id: i64,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<bool>> {
+		std::boxed::Box::pin(self.forget_chain(id))
+	}
+
+	async fn forget_chain(&self, id: i64) -> sqlx::Result<bool> {
 		let removed = sqlx::query!(
 			r#"DELETE FROM memories WHERE id = ?1 AND (scope = 'global' OR workspace = ?2)"#,
 			id,
@@ -117,7 +134,16 @@ impl Store {
 
 	/// The notes that match `query`, best first. Notes with every word of it come first; then
 	/// notes with any two of them; a note with one word in common is not a match.
-	pub async fn search(
+	pub fn search<'a>(
+		&'a self,
+		query: &'a str,
+		kind: Option<Kind>,
+		limit: usize,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<Note>>> {
+		std::boxed::Box::pin(self.search_chain(query, kind, limit))
+	}
+
+	async fn search_chain(
 		&self,
 		query: &str,
 		kind: Option<Kind>,
@@ -181,7 +207,14 @@ impl Store {
 	}
 
 	/// The notes saved or changed most lately, newest first.
-	pub async fn recent(&self, limit: usize) -> sqlx::Result<Vec<Note>> {
+	pub fn recent<'a>(
+		&'a self,
+		limit: usize,
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<Note>>> {
+		std::boxed::Box::pin(self.recent_chain(limit))
+	}
+
+	async fn recent_chain(&self, limit: usize) -> sqlx::Result<Vec<Note>> {
 		sqlx::query_as!(
 			Note,
 			r#"
@@ -199,7 +232,11 @@ impl Store {
 	}
 
 	/// How many notes there are of each kind.
-	pub async fn by_kind(&self) -> sqlx::Result<Vec<ByKind>> {
+	pub fn by_kind<'a>(&'a self) -> refinery_base::BoxedFuture<'a, sqlx::Result<Vec<ByKind>>> {
+		std::boxed::Box::pin(self.by_kind_chain())
+	}
+
+	async fn by_kind_chain(&self) -> sqlx::Result<Vec<ByKind>> {
 		Ok(sqlx::query!(
 			r#"
 			SELECT kind AS "kind: Kind", count(*) AS "count: i64"

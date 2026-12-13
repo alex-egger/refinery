@@ -7,7 +7,16 @@ impl Store {
 	/// Keep a decision and the options it was opened with, and return its number. The slug is
 	/// the caller's: it is checked for uniqueness with [`Store::decision_slug_taken`] before
 	/// this is reached, so a clash here is a mistake surfaced as one.
-	pub async fn decide_open(
+	pub fn decide_open<'a>(
+		&'a self,
+		question: &'a str,
+		slug: &'a str,
+		options: &'a [String],
+	) -> refinery_base::BoxedFuture<'a, sqlx::Result<i64>> {
+		std::boxed::Box::pin(self.decide_open_chain(question, slug, options))
+	}
+
+	async fn decide_open_chain(
 		&self,
 		question: &str,
 		slug: &str,

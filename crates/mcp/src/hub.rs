@@ -63,7 +63,14 @@ impl McpHub {
 	/// into [`Self::warnings`], and results are reassembled in configured order
 	/// so tool and status output stays deterministic regardless of which child
 	/// process answers first.
-	pub async fn connect(
+	pub fn connect<'a>(
+		specs: &'a [McpServerSpec],
+		progress_tx: Option<mpsc::UnboundedSender<McpBootEvent>>,
+	) -> refinery_base::BoxedFuture<'a, Self> {
+		std::boxed::Box::pin(Self::connect_chain(specs, progress_tx))
+	}
+
+	async fn connect_chain(
 		specs: &[McpServerSpec],
 		progress_tx: Option<mpsc::UnboundedSender<McpBootEvent>>,
 	) -> Self {
@@ -72,7 +79,13 @@ impl McpHub {
 
 	/// Connect selected servers without replacing the global catalog. Used for incremental
 	/// discovery at a turn boundary; the caller republishes the merged catalog atomically.
-	pub async fn connect_unpublished(specs: &[McpServerSpec]) -> Self {
+	pub fn connect_unpublished<'a>(
+		specs: &'a [McpServerSpec],
+	) -> refinery_base::BoxedFuture<'a, Self> {
+		std::boxed::Box::pin(Self::connect_unpublished_chain(specs))
+	}
+
+	async fn connect_unpublished_chain(specs: &[McpServerSpec]) -> Self {
 		Self::connect_impl(specs, None, false).await
 	}
 
@@ -158,7 +171,13 @@ impl McpHub {
 	}
 
 	/// Concurrently close a map of active MCP connections within `MCP_SHUTDOWN_TIMEOUT`.
-	pub async fn shutdown_clients(clients: BTreeMap<String, McpConnection>) -> Vec<String> {
+	pub fn shutdown_clients(
+		clients: BTreeMap<String, McpConnection>,
+	) -> refinery_base::BoxedFuture<'static, Vec<String>> {
+		std::boxed::Box::pin(Self::shutdown_clients_chain(clients))
+	}
+
+	async fn shutdown_clients_chain(clients: BTreeMap<String, McpConnection>) -> Vec<String> {
 		let mut pending = JoinSet::new();
 		for (name, client) in clients {
 			pending.spawn(async move {

@@ -108,7 +108,11 @@ impl Answer {
 /// no key, token or proxy of the caller reaches the command, apart from the variables the
 /// command names as its own. A command that runs past its timeout is killed; it is a process
 /// this call started, and no other.
-pub async fn run(cmd: &Cmd) -> Answer {
+pub fn run<'a>(cmd: &'a Cmd) -> refinery_base::BoxedFuture<'a, Answer> {
+	std::boxed::Box::pin(run_chain(cmd))
+}
+
+async fn run_chain(cmd: &Cmd) -> Answer {
 	if !Path::new(cmd.path).is_file() {
 		return Answer::absent();
 	}
