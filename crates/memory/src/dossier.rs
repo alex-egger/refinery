@@ -331,9 +331,8 @@ async fn resolve_entity_chain(
 		.await
 		.map_err(|error| other(format!("the dossier could not be read: {error}")))?;
 	if found.len() == 1 {
-		return Ok(found
-			.pop()
-			.unwrap_or_else(|| unreachable("the lookup answered one")));
+		// The one answer, taken out of the list that holds it.
+		return Ok(found.remove(0));
 	}
 	if found.is_empty() {
 		let mut out = format!("no entity named {word:?} is kept in the dossier");
@@ -365,11 +364,6 @@ async fn resolve_entity_chain(
 		"the name {word:?} is kept by more than one entity: {named}. Name one of them in full, \
 		 or give one of them a fresh alias with dossier_add, so the two can be told apart"
 	)))
-}
-
-/// A shape the match above makes unreachable; a panic here would be a bug in the match.
-fn unreachable(what: &str) -> Neighbour {
-	panic!("{what}, but the list came back empty")
 }
 
 // ---------------------------------------------------------------------------------------

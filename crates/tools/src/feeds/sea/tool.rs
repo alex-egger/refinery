@@ -291,13 +291,11 @@ pub async fn ship_track_in(
 		}
 		Found::Track {
 			name,
+			mmsi,
 			points,
 			attribution,
 			note,
 		} => {
-			let Ask::One { mmsi, .. } = &ask else {
-				unreachable!("a track is asked of one vessel")
-			};
 			out.push_str(&track_text(name, mmsi, points, note.as_deref()));
 			credit(&mut out, attribution);
 		}

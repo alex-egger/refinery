@@ -22,8 +22,22 @@ fn the_arguments_are_checked_before_any_file_is_opened() {
 	assert_eq!(run_wargame_cli(&["--help".to_string()]), ExitCode::SUCCESS);
 }
 
-/// `show` takes the JSON flag and nothing else after the game's name; the flag is read
-/// without opening the memory file, so this says nothing about a game that is not there.
+/// The commands are read from their words alone, so nothing here opens the memory file.
+#[test]
+fn the_commands_are_read_from_their_words() {
+	assert_eq!(command(&["list".to_string()]), Some(Command::List));
+	assert_eq!(
+		command(&["export".to_string(), "1".to_string(), "a.md".to_string()]),
+		Some(Command::Export {
+			game: "1".to_string(),
+			file: "a.md".to_string()
+		})
+	);
+	assert_eq!(command(&["show".to_string()]), None);
+	assert_eq!(command(&["play".to_string()]), None);
+}
+
+/// `show` takes the JSON flag and nothing else after the game's name.
 #[test]
 fn show_takes_the_json_flag_and_nothing_else() {
 	let show = |extra: Option<&str>| {
@@ -31,8 +45,20 @@ fn show_takes_the_json_flag_and_nothing_else() {
 		args.extend(extra.map(str::to_string));
 		args
 	};
-	assert!(wants_json(&show(Some("--json"))));
-	assert!(!wants_json(&show(None)));
-	assert_eq!(run_wargame_cli(&show(Some("--jsonx"))), ExitCode::FAILURE);
-	assert_eq!(run_wargame_cli(&show(Some("extra"))), ExitCode::FAILURE);
+	assert_eq!(
+		command(&show(Some("--json"))),
+		Some(Command::Show {
+			game: "1".to_string(),
+			json: true
+		})
+	);
+	assert_eq!(
+		command(&show(None)),
+		Some(Command::Show {
+			game: "1".to_string(),
+			json: false
+		})
+	);
+	assert_eq!(command(&show(Some("--jsonx"))), None);
+	assert_eq!(command(&show(Some("extra"))), None);
 }

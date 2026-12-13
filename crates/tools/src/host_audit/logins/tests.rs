@@ -20,6 +20,22 @@ fn a_last_listing_is_who_from_when_and_whether_still_on() {
 }
 
 #[test]
+fn a_line_of_another_shape_is_left_out_not_read_past_its_end() {
+	// Seven fields whose third is not a day: the date would begin at the eighth.
+	let odd = "blue pts/2 somewhere Tue Dec 1 10:00:11\n\
+		blue pts/2\n\
+		blue pts/2 10.0.0.8 Mon Nov 30 09:14:02 2026 - down\n";
+	let logins = parse_last(odd);
+	assert_eq!(
+		logins.len(),
+		1,
+		"only the line with a whole date is a login"
+	);
+	assert_eq!(logins[0].began, "Mon Nov 30 09:14:02 2026");
+	assert_eq!(logins[0].from, "10.0.0.8");
+}
+
+#[test]
 fn a_journal_week_is_counted_and_the_acceptances_are_shown() {
 	let journal = "Dec 01 10:00:11 host sshd[912]: Accepted publickey for blue from \
 			192.168.1.44 port 55012 ssh2: ED25519 SHA256:abcdefgh\n\

@@ -135,11 +135,10 @@ fn wrap_rows(text: &str, room: usize, max: usize) -> Vec<String> {
 		if !row.is_empty() && row.chars().count() + 1 + piece.chars().count() > room {
 			rows.push(std::mem::take(&mut row));
 			if rows.len() == max {
-				let last = rows
-					.last_mut()
-					.unwrap_or_else(|| unreachable!("a row was just pushed"));
-				last.pop();
-				last.push('…');
+				if let Some(last) = rows.last_mut() {
+					last.pop();
+					last.push('…');
+				}
 				return rows;
 			}
 		}

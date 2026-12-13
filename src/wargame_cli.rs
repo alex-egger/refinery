@@ -33,17 +33,11 @@ pub fn run_wargame_cli(args: &[String]) -> ExitCode {
 		refinery_base::out::print(&format!("{HELP}\n"));
 		return ExitCode::SUCCESS;
 	}
-	let action = args.first().map(String::as_str).unwrap_or("");
 	// The arguments are checked before the file is opened, so a mistyped command costs nothing.
-	match action {
-		"list" => {}
-		"show" if args.len() == 2 || (args.len() == 3 && args[2] == "--json") => {}
-		"export" if args.len() == 3 => {}
-		_ => {
-			eprintln!("{HELP}");
-			return ExitCode::FAILURE;
-		}
-	}
+	let Some(command) = command(args) else {
+		eprintln!("{HELP}");
+		return ExitCode::FAILURE;
+	};
 	let runtime = match tokio::runtime::Builder::new_current_thread()
 		.enable_all()
 		.build()
@@ -54,7 +48,7 @@ pub fn run_wargame_cli(args: &[String]) -> ExitCode {
 			return ExitCode::FAILURE;
 		}
 	};
-	match runtime.block_on(run_on_file(args)) {
+	match runtime.block_on(run_on_file(command)) {
 		Ok(code) => code,
 		Err(error) => {
 			eprintln!("refinery wargame: {error}");
@@ -63,11 +57,11 @@ pub fn run_wargame_cli(args: &[String]) -> ExitCode {
 	}
 }
 
-async fn run_on_file(args: &[String]) -> Result<ExitCode> {
+async fn run_on_file(command: Command) -> Result<ExitCode> {
 	let host = WORKSPACE_ROOT.to_string_lossy().into_owned();
 	let store = Arc::new(Store::open(&memory_file(), &host).await?);
-	match args.first().map(String::as_str).unwrap_or("") {
-		"list" => {
+	match command {
+		Command::List => {
 			let games = store.recent_games(SHOWN).await.unwrap_or_default();
 			if games.is_empty() {
 				refinery_base::out::print(
@@ -94,11 +88,11 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 			}
 			refinery_base::out::print(&said);
 		}
-		"show" => {
-			let Some(game) = find_game(&store, &args[1]).await? else {
+		Command::Show { game: named, json } => {
+			let Some(game) = find_game(&store, &named).await? else {
 				return Ok(ExitCode::FAILURE);
 			};
-			if wants_json(args) {
+			if json {
 				let text = log::render_game_json(&store, &game)
 					.await
 					.context(format!("cannot render game #{}", game.id))?;
@@ -107,31 +101,61 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 				refinery_base::out::print(&log::render_game(&store, &game).await);
 			}
 		}
-		"export" => {
-			let Some(game) = find_game(&store, &args[1]).await? else {
+		Command::Export { game: named, file } => {
+			let Some(game) = find_game(&store, &named).await? else {
 				return Ok(ExitCode::FAILURE);
 			};
-			log::export_game_file(&store, &game, Path::new(&args[2]))
+			log::export_game_file(&store, &game, Path::new(&file))
 				.await
-				.context(format!("cannot write '{}'", args[2]))?;
-			let kind = if log::is_json_path(Path::new(&args[2])) {
+				.context(format!("cannot write '{file}'"))?;
+			let kind = if log::is_json_path(Path::new(&file)) {
 				"JSON"
 			} else {
 				"Markdown"
 			};
 			refinery_base::out::print(&format!(
 				"wrote {} as {kind} (game #{}, {})\n",
-				args[2], game.id, game.title
+				file, game.id, game.title
 			));
 		}
-		_ => unreachable!("the arguments were checked before the file was opened"),
 	}
 	Ok(ExitCode::SUCCESS)
 }
 
-/// Whether `show` was asked for the JSON log, as `show <id|slug> --json`.
-fn wants_json(args: &[String]) -> bool {
-	args.get(2).is_some_and(|flag| flag == "--json")
+/// What `refinery wargame` was asked to do.
+#[derive(Debug, PartialEq)]
+enum Command {
+	List,
+	/// One game's log, the structured one when `--json` was given.
+	Show {
+		game: String,
+		json: bool,
+	},
+	/// One game's log, written to a file.
+	Export {
+		game: String,
+		file: String,
+	},
+}
+
+/// The command in the arguments, or `None` for what `refinery wargame` does not do.
+fn command(args: &[String]) -> Option<Command> {
+	match (args.first()?.as_str(), args.len()) {
+		("list", _) => Some(Command::List),
+		("show", 2) => Some(Command::Show {
+			game: args[1].clone(),
+			json: false,
+		}),
+		("show", 3) if args[2] == "--json" => Some(Command::Show {
+			game: args[1].clone(),
+			json: true,
+		}),
+		("export", 3) => Some(Command::Export {
+			game: args[1].clone(),
+			file: args[2].clone(),
+		}),
+		_ => None,
+	}
 }
 
 /// The game a name or a number names: a number is a game's number, a word its slug's latest.

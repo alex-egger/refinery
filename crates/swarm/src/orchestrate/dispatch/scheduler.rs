@@ -194,7 +194,12 @@ pub(super) async fn handle_scheduler_with_env(
 			output.convoys = vec![SchedulerConvoyStatus::new(&current)];
 			output.report = Some(report);
 		}
-		_ => unreachable!("scheduler action validated above"),
+		other => {
+			return Err(format!(
+				"unknown scheduler_action `{other}`; expected status, pause, resume, or start"
+			)
+			.into());
+		}
 	}
 	output.render(json_output)
 }

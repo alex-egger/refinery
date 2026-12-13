@@ -66,15 +66,14 @@ pub(super) fn parse_last(text: &str) -> Vec<Login> {
 				return None;
 			}
 			let still_on = line.contains("still logged in");
-			let (from, date_at) = if DAYS.contains(&fields[2]) {
-				(fields[1].to_string(), 2usize)
-			} else {
-				(fields[2].to_string(), 3usize)
-			};
+			// The date begins at the day of the week, after the who and the where. A line with
+			// no day in either place, or too short for the date after it, is of another shape.
+			let date_at = (2..=3).find(|&at| DAYS.contains(&fields[at]))?;
+			let date = fields.get(date_at..date_at + 5)?;
 			Some(Login {
 				who: fields[0].to_string(),
-				from,
-				began: fields[date_at..date_at + 5].join(" "),
+				from: fields[date_at - 1].to_string(),
+				began: date.join(" "),
 				still_on,
 			})
 		})

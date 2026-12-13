@@ -308,12 +308,9 @@ impl AgentHook for BudgetEnforcementHook {
 						RequestPatch::new().active_tools(tools.clone()),
 					);
 				}
-				if is_orchestrator {
+				if let HookScope::Orchestrator { model } = &self.scope {
 					let swarm_cfg = swarm_config_snapshot();
 					let root_mcp = refinery_mcp::root_mcp_exposure();
-					let HookScope::Orchestrator { model } = &self.scope else {
-						unreachable!("orchestrator scope checked above")
-					};
 					let tools = root_allowed_tool_names_for_model(
 						swarm_cfg.mode,
 						&swarm_cfg,

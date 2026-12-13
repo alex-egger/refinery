@@ -267,6 +267,7 @@ pub(super) async fn digitraffic_track(
 	points.sort_by_key(|point| point.seen);
 	Ok(Found::Track {
 		name: known.map(|known| known.name).unwrap_or_default(),
+		mmsi: mmsi.to_string(),
 		points,
 		attribution: Vec::new(),
 		note: (asked < span).then(|| {
