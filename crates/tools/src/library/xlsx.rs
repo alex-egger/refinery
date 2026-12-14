@@ -42,7 +42,7 @@ tool_impl! {
 					"file":{"type":"string","description":"Workspace-relative .xlsx path"},
 					"sheet":{"type":"string","description":"A sheet by its name, or by its number from 1 (default the first)"},
 					"range":{"type":"string","description":"Cells such as B2:D9, columns such as A:C, rows such as 3:10 (default the used range)"},
-					"max_chars":{"type":"integer","description":"The most characters to return (default 24000, max 60000)"}
+					"max_chars":{"type":"integer","description":"Output cap (default 24000, max 60000)"}
 				}}),
 		call: args => xlsx_read_exec(&args),
 	}

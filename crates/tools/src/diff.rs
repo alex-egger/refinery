@@ -64,13 +64,13 @@ impl rig::tool::Tool for WorkspaceDiff {
 				},
 				"stat": {
 					"type": "boolean",
-					"description": "Summary only with line counts (default: false)"
+					"description": "Summary only with line counts"
 				},
 				"context": {
 					"type": "integer",
 					"minimum": 0,
 					"maximum": 10,
-					"description": "Context lines (default: 3)"
+					"description": "Context lines"
 				}
 			}
 		})

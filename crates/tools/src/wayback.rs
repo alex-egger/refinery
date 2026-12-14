@@ -69,7 +69,7 @@ tool_impl! {
 					"url":{"type":"string","description":"The page, as it is written today"},
 					"at":{"type":"string","description":"latest (default), first, or a date such as 2024-01-02 or 20240102030405"},
 					"compare_with":{"type":"string","description":"A second moment: the difference between the two captures is returned"},
-					"max_chars":{"type":"integer","description":"The most characters to return (default 24000, max 60000)"}
+					"max_chars":{"type":"integer","description":"Output cap (default 24000, max 60000)"}
 				}}),
 		call: args => fetch_in(&args, &Wayback::live()).await,
 	}

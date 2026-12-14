@@ -60,10 +60,10 @@ tool_impl! {
 		description: "Analysis of competing hypotheses: open a matrix over a question, add evidence rows that \
 				 each cite a stored source, rate every cell from -2 very consistent to +2 very \
 				 inconsistent, and show totals each hypothesis's inconsistencies — the lowest total \
-				 leads, and a rating is the analyst's judgement, written down to be argued with, never a \
-				 verdict that a hypothesis is true. The method names no one a suspect on open evidence.",
+				 leads. A rating is the analyst's judgement, written down to be argued with, never a \
+				 verdict that a hypothesis is true.",
 		parameters: json!({"type":"object","required":["action"],"properties":{
-					"action":{"type":"string","description":"open, evidence, rate or show"},
+					"action":{"type":"string","enum":["open","evidence","rate","show"]},
 					"question":{"type":"string","description":"For open: the question the hypotheses compete over"},
 					"hypotheses":{"type":"array","items":{"type":"string"},"description":"For open: two to eight hypotheses, one line each"},
 					"matrix":{"type":"integer","description":"The matrix's number, as open named it; show takes the latest when omitted"},

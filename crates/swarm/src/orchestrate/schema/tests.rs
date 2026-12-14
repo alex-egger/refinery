@@ -3,37 +3,24 @@ use rig::tool::Tool;
 use super::*;
 
 #[test]
-fn tasks_role_schema_exposes_canonical_names_and_all_aliases() {
+fn tasks_role_schema_exposes_the_canonical_names_without_the_aliases() {
 	let params = SwarmOrchestrate.parameters();
 	let role = &params["properties"]["tasks"]["items"]["properties"]["role"];
-	let listed: Vec<&str> = role["enum"]
-		.as_array()
-		.expect("role enum")
-		.iter()
-		.map(|value| value.as_str().expect("string enum value"))
-		.collect();
-	assert_eq!(listed.len(), ROLE_ALIASES.len(), "schema enum is stale");
-	for &(alias, _) in ROLE_ALIASES {
-		assert!(listed.contains(&alias), "schema enum missing `{alias}`");
-	}
+	assert_eq!(role["enum"], json!(CANONICAL_ROLE_NAMES));
 
 	let description = role["description"].as_str().expect("role description");
-	for &canonical in CANONICAL_ROLE_NAMES {
-		assert!(
-			description.contains(canonical),
-			"schema description missing canonical `{canonical}`"
-		);
-	}
-	for &(alias, role) in ROLE_ALIASES {
-		if alias != role.as_str() {
-			assert!(
-				description.contains(alias),
-				"schema description missing alias `{alias}`"
-			);
-		}
-	}
 	assert!(description.contains("defaults to polecat"));
 	assert!(description.contains("rejected"));
+	for &canonical in CANONICAL_ROLE_NAMES {
+		if canonical == "polecat" {
+			// The default is named because it is the one fact the enum does not carry.
+			continue;
+		}
+		assert!(
+			!description.contains(canonical),
+			"description restates canonical `{canonical}`; the enum already names it"
+		);
+	}
 }
 
 #[test]

@@ -38,14 +38,13 @@ tool_impl! {
 		name: "image_gen",
 		args: ImageGenArgs,
 		description: "Draw an image into the workspace as a PNG and give its path. You do not see the result, \
-				 so say what you asked for, not what it shows. `engine` \"local\" is SD-Turbo on this \
-				 machine: free, private, 512 px, about fifteen seconds. \"cloud\" is the provider's image \
-				 model: sharper, about one US cent. Default: cloud where the provider has one, else \
-				 local.",
+				 so say what to draw, not what it shows. `engine` \"local\" is SD-Turbo here: free, \
+				 private, 512 px, about fifteen seconds; \"cloud\" is the provider's model: sharper, \
+				 about one US cent. Default: cloud where the provider has one, else local.",
 		parameters: json!({"type":"object","required":["prompt"],"properties":{
 					"prompt":{"type":"string","description":"What to draw, as a short caption"},
 					"path":{"type":"string","description":"PNG path under the workspace. Default images/<prompt>.png"},
-					"engine":{"type":"string","enum":["local","cloud"],"description":"local: SD-Turbo on this machine. cloud: the provider's image model"},
+					"engine":{"type":"string","enum":["local","cloud"]},
 					"aspect":{"type":"string","enum":["square","landscape","portrait"],"description":"Default square"}
 				}}),
 		context: ctx,

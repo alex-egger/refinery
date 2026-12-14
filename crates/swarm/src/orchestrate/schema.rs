@@ -5,7 +5,7 @@ use rig::tool::ToolExecutionError;
 use serde_json::json;
 
 use super::{args::SwarmOrchestrateArgs, dispatch::handle_swarm_orchestrate};
-use refinery_base::role_launch::{CANONICAL_ROLE_NAMES, ROLE_ALIASES};
+use refinery_base::role_launch::CANONICAL_ROLE_NAMES;
 
 pub struct SwarmOrchestrate;
 
@@ -13,21 +13,13 @@ tool_impl! {
 	SwarmOrchestrate {
 		name: "swarm_orchestrate",
 		args: SwarmOrchestrateArgs,
-		description: "Manage Git-native Convoys, worktrees, Refinery merges, escalations, health, config, integration status, and process-local schedulers. Read output is compact by default; summary_only:false gives full detail. `prune` and `config` are Mayor-only.",
+		description: "Manage Git-native Convoys, worktrees, Refinery merges, escalations, health, config, integration status, and process-local schedulers. `prune` and `config` are Mayor-only.",
 		parameters: {
-			let role_enum: Vec<&str> = ROLE_ALIASES.iter().map(|(alias, _)| *alias).collect();
-					let role_aliases = ROLE_ALIASES
-						.iter()
-						.filter(|(alias, role)| *alias != role.as_str())
-						.map(|(alias, _)| *alias)
-						.collect::<Vec<_>>()
-						.join(", ");
-					let role_description = format!(
-						"Task role: canonical {}; aliases {}. Omitted/blank defaults to polecat; unknown values are rejected.",
-						CANONICAL_ROLE_NAMES.join(", "),
-						role_aliases
-					);
-					json!({
+			// The enum carries the canonical names; the resolver still answers to the aliases,
+			// and a refusal names the canonical ones at the moment it is needed.
+			let role_description =
+					"Task role; omitted/blank defaults to polecat; unknown values are rejected.";
+				json!({
 								"type": "object",
 								"required": ["action"],
 								"properties": {
@@ -35,10 +27,10 @@ tool_impl! {
 										"type": "string",
 										"enum": ["create", "formula", "formulas", "list", "show", "dispatch", "refinery", "escalations", "resolve_escalation", "health", "worktrees", "prune", "config", "scheduler", "status"]
 									},
-									"convoy_id": { "type": "string", "description": "Convoy ID for show/dispatch/refinery and scheduler controls; optional for scheduler status (e.g. convoy-1)" },
+									"convoy_id": { "type": "string", "description": "Convoy ID for show, dispatch, refinery and the scheduler controls" },
 									"scheduler_action": { "type": "string", "enum": ["status", "pause", "resume", "start"], "description": "Scheduler operation (defaults to status); mutations require convoy_id, status may list all" },
 									"title": { "type": "string" },
-									"goal": { "type": "string", "description": "Overall Convoy or formula goal" },
+									"goal": { "type": "string" },
 									"tasks": {
 										"type": "array",
 										"description": "DAG task specifications for action=create",
@@ -51,7 +43,7 @@ tool_impl! {
 												"prompt": { "type": "string" },
 												"role": {
 													"type": "string",
-													"enum": role_enum,
+													"enum": CANONICAL_ROLE_NAMES,
 													"description": role_description
 												},
 												"depends_on": { "type": "array", "items": { "type": "string" } },

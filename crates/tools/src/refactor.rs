@@ -80,7 +80,7 @@ impl rig::tool::Tool for RefactorRename {
 				},
 				"path": {
 					"type": "string",
-					"description": "Workspace scope (default: '.')"
+					"description": "Workspace scope (default '.')"
 				},
 				"glob": {
 					"type": "string",
@@ -88,20 +88,20 @@ impl rig::tool::Tool for RefactorRename {
 				},
 				"word_boundary": {
 					"type": "boolean",
-					"description": "Require identifier boundaries (default: true)"
+					"description": "Require identifier boundaries"
 				},
 				"code_only": {
 					"type": "boolean",
-					"description": "Skip comments and string literals in .rs files (default: true)"
+					"description": "Skip comments and string literals in .rs files"
 				},
 				"dry_run": {
 					"type": "boolean",
-					"description": "Preview without writing (default: false)"
+					"description": "Preview without writing"
 				},
 				"verify": {
 					"type": "string",
 					"enum": ["none", "check"],
-					"description": "Post-rename check: 'check' runs fmt + check (default: 'none')"
+					"description": "'check' runs fmt + check after the rename"
 				}
 			}
 		})

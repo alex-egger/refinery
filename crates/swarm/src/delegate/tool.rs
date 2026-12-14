@@ -118,7 +118,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"background": {
 					"type": "boolean",
-					"description": "Run without blocking (default false)"
+					"description": "Run without blocking"
 				},
 				"status_filter": {
 					"type": "string",
@@ -127,11 +127,11 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"limit": {
 					"type": "integer",
-					"description": "Max records to list (default: 15)"
+					"description": "Max records to list"
 				},
 				"json_output": {
 					"type": "boolean",
-					"description": "Structured JSON (default false)"
+					"description": "Structured JSON"
 				},
 				"summary_only": {
 					"type": "boolean",
@@ -139,7 +139,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"task": {
 					"type": "string",
-					"description": "Task prompt for single subagent"
+					"description": "Prompt of the single subagent"
 				},
 				"role": {
 					"type": "string",
@@ -148,7 +148,7 @@ impl rig::tool::Tool for DelegateTask {
 				},
 				"model": {
 					"type": "string",
-					"description": "Model override; blank uses the role default"
+					"description": "Blank uses the role default"
 				},
 				"max_turns": {
 					"type": "integer",
@@ -159,7 +159,6 @@ impl rig::tool::Tool for DelegateTask {
 					"description": "Token budget before the final synthesis"
 				},
 				"max_cost_usd": {
-					"type": "number",
 					"type": "number",
 					"description": "USD budget before the final synthesis"
 				},

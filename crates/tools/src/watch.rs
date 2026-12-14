@@ -74,17 +74,15 @@ tool_impl! {
 		args: WatchArgs,
 		description: "Watch a source, not a person: a feed, a page, or a search or gdelt query, read again \
 				 every so often, with what is new since the last run kept and returned. The gdelt kind \
-				 also keeps a volume line, how many articles matched, by day. Surveillance here means \
-				 watching what a source publishes; a watch stores what a source published and says \
-				 nothing about who read it. Every run says which source answered and when, and a feed is \
-				 what receivers heard.",
+				 also keeps a volume line, how many articles matched, by day. A watch stores what a \
+				 source published and says nothing about who read it.",
 		parameters: json!({"type":"object","required":["action"],"properties":{
-					"action":{"type":"string","description":"add, list, run or remove"},
+					"action":{"type":"string","enum":["add","list","run","remove"]},
 					"name":{"type":"string","description":"The watch's name, for add, run and remove"},
-					"kind":{"type":"string","enum":["feed","page","search","gdelt"],"description":"feed: an RSS or Atom feed; page: a page compared with its last copy; search: the web searched; gdelt: the news GDELT sees (add)"},
+					"kind":{"type":"string","enum":["feed","page","search","gdelt"],"description":"page: compared with its last copy; gdelt: the news GDELT sees (add)"},
 					"target":{"type":"string","description":"A feed's or a page's address, or the words a search asks (add)"},
 					"site":{"type":"string","description":"Only this domain, such as example.com, for a search or a gdelt watch (add)"},
-					"ask":{"type":"boolean","description":"Hand the new items to a collector leaf to filter (not built in this step)"},
+					"ask":{"type":"boolean","description":"Reserved; the call refuses for now"},
 					"interval_minutes":{"type":"integer","description":"Minutes between runs; 15 unless asked, 1440 at most (add)"}
 				}}),
 		call: args => watch_in(

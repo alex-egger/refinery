@@ -285,7 +285,12 @@ fn patch_schema_advertises_expected_rev_and_revision_reporting() {
 	);
 	let required = schema["required"].as_array().expect("required array");
 	assert!(required.iter().all(|v| v != "expected_rev"));
-	assert!(PatchLines.description().contains("expected_rev"));
+	assert!(
+		schema["properties"]["expected_rev"]["description"]
+			.as_str()
+			.is_some_and(|description| description.contains("mismatch")),
+		"expected_rev must still say what a mismatch does"
+	);
 }
 
 #[test]

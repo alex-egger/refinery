@@ -43,9 +43,8 @@ tool_impl! {
 		name: "commit_host_patch",
 		args: CommitHostPatchArgs,
 		description: "Land the CURRENT primary host workspace's changes as ONE user-requested commit. Root-only: \
-				 refused in isolated worktrees, delegated/scoped workers, and Mayor turns. Runs mandatory \
-				 full cargo_verify, saves a full checkpoint, then commits only this workspace's dirty paths; \
-				 unrelated staged sibling changes are preserved or refused.",
+				 refused in isolated worktrees, delegated/scoped workers, and Mayor turns. Runs a full \
+				 cargo_verify, saves a checkpoint, and commits only this workspace's dirty paths.",
 		parameters: serde_json::json!({
 					"type": "object",
 					"required": ["message"],

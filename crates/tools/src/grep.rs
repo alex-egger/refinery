@@ -27,14 +27,14 @@ const MAX_GREP_LINE_CHARS: usize = 200;
 	name = "grep",
 	description = "Regex search across workspace files returning 'file:LINE#HASH|match' anchors; opt-in compact mode emits only 'path:LINE#HASH' anchors for read_file follow-up.",
 	params(
-		pattern = "Regex pattern to search for",
-		path = "Workspace file or directory scope (default: '.')",
-		glob = "Optional file glob filter (e.g. '*.rs')",
-		context = "Surrounding context lines 0..=10 (default: 0; ignored in compact mode)",
-		case_insensitive = "Case-insensitive flag (default: false)",
-		files_only = "Return only matching filenames (default: false)",
-		max_matches = "Max matches 1..=200 (default: 50)",
-		compact = "Emit only 'path:LINE#HASH' anchors with no snippet or context, ideal for read_file/patch_lines follow-up (default: false)"
+		pattern = "Regex to search for",
+		path = "Workspace file or directory scope (default '.')",
+		glob = "File glob filter, as '*.rs'",
+		context = "Context lines 0..=10; ignored in compact mode",
+		case_insensitive = "Match case-insensitively",
+		files_only = "Return only matching filenames",
+		max_matches = "Max matches 1..=200 (default 50)",
+		compact = "Only 'path:LINE#HASH' anchors, no snippet or context, for read_file/patch_lines follow-up"
 	)
 )]
 // Each parameter here is one field of the tool's JSON schema, named individually by the

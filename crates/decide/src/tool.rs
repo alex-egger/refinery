@@ -110,30 +110,27 @@ tool_impl! {
 	Decide {
 		name: "decide",
 		args: DecideArgs,
-		description: "Weigh a decision in the memory file and keep it there: open a question with its \
-				 options, name the criteria and their weights, score every option against every \
-				 criterion from 1 to 5 with the reason for the score, file the risks with their \
-				 likelihood, impact and mitigation, and record the decision points that would reopen \
-				 the decision — one of them can become a watch. show gives the weighted totals, the \
-				 matrix, the register and the points. A pair nobody scored is left out of the totals, \
-				 never read as a zero. A score is an argument written down with its reason, and not a \
-				 measurement.",
+		description: "Weigh a decision in the memory file: open a question with its options, name the \
+				 criteria and their weights, score every option against every criterion from 1 to 5 \
+				 with the reason, file the risks, and record the decision points that would reopen \
+				 it — one can become a watch. show gives the totals, the matrix, the register and \
+				 the points. A pair nobody scored is left out of the totals, never read as a zero.",
 		parameters: json!({"type":"object","required":["action"],"properties":{
-					"action":{"type":"string","description":"open, criterion, score, risk, decision_point or show"},
+					"action":{"type":"string","enum":["open","criterion","score","risk","decision_point","show"]},
 					"question":{"type":"string","description":"For open: the question the decision weighs"},
 					"options":{"type":"array","items":{"type":"string"},"description":"For open: two to eight options, one line each. For decision_point: the options it would then hold"},
-					"name":{"type":"string","description":"For criterion: the criterion's name, one line"},
-					"weight":{"type":"number","description":"For criterion: a positive weight; the answer says the share of the whole it holds"},
+					"name":{"type":"string","description":"For criterion: its name, one line"},
+					"weight":{"type":"number","description":"For criterion: a positive weight"},
 					"option":{"type":"string","description":"For score: the option, named as open held it"},
 					"criterion":{"type":"string","description":"For score: the criterion, named as criterion named it"},
 					"score":{"type":"integer","description":"For score: 1 barely counts for the option on this criterion, 5 counts fully"},
-					"reason":{"type":"string","description":"For score: why the option reads as it does — a score is never taken without one"},
+					"reason":{"type":"string","description":"For score: why the option reads as it does; a score is never taken without one"},
 					"text":{"type":"string","description":"For risk: the risk, one line"},
-					"likelihood":{"type":"string","description":"For risk: how likely it is, in the words the register keeps"},
+					"likelihood":{"type":"string","description":"For risk: how likely, in the words the register keeps"},
 					"impact":{"type":"string","description":"For risk: what it costs if it lands"},
 					"mitigation":{"type":"string","description":"For risk: what is done about it beforehand"},
 					"trigger":{"type":"string","description":"For decision_point: what would reopen the decision, one line"},
-					"watch":{"type":"boolean","description":"For decision_point: true names a search watch to run for the trigger, named for the decision"},
+					"watch":{"type":"boolean","description":"For decision_point: also open a search watch for the trigger, named for the decision"},
 					"decision":{"type":"integer","description":"The decision's number, as open named it; the latest when omitted"}
 				}}),
 		call: args => decide_in(&args, open_store()).await,

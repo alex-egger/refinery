@@ -408,8 +408,8 @@ async fn run_live_cargo_verify_pipeline(
 #[rig::rig_tool(
 	description = "Run cargo fmt + check + test. Short-circuits on error or marks '[workspace verified ✓]'.",
 	params(
-		auto_fmt = "Run fmt first (default: true)",
-		clippy = "Run clippy instead of check (default: false)",
+		auto_fmt = "Run fmt first (default true)",
+		clippy = "Run clippy instead of check",
 		filter = "Optional test filter"
 	)
 )]

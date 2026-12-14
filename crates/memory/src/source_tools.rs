@@ -112,7 +112,7 @@ tool_impl! {
 					"id":{"type":"integer","description":"A source's number, as [S12] names it"},
 					"unit":{"type":"integer","description":"A unit of it by its number, as a search named it"},
 					"query":{"type":"string","description":"Words: the unit that matches them best is read instead"},
-					"max_chars":{"type":"integer","description":"The most characters to return (default 24000, max 60000)"}
+					"max_chars":{"type":"integer","description":"Output cap (default 24000, max 60000)"}
 				}}),
 		call: args => {
 			let store = open_store().ok_or_else(|| ToolExecutionError::other(closed_reason()))?;

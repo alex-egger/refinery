@@ -33,8 +33,7 @@ impl rig::tool::Tool for CheckpointWorkspace {
 	type Output = String;
 
 	fn description(&self) -> String {
-		"Workspace snapshot manager: 'save', 'restore' (revert changes), 'list', or 'diff'."
-			.to_string()
+		"Workspace snapshots; restore reverts changes.".to_string()
 	}
 
 	fn parameters(&self) -> Value {
@@ -42,23 +41,19 @@ impl rig::tool::Tool for CheckpointWorkspace {
 			"type": "object",
 			"required": ["action"],
 			"properties": {
-				"action": {
-					"type": "string",
-					"enum": ["save", "restore", "list", "diff"],
-					"description": "Action: save, restore, list, diff"
-				},
+				"action": { "type": "string", "enum": ["save", "restore", "list", "diff"] },
 				"name": {
 					"type": "string",
 					"description": "Optional checkpoint name (default: auto on save, latest on restore/diff)"
 				},
 				"note": {
 					"type": "string",
-					"description": "Optional note on save"
+					"description": "Note on save"
 				},
 				"files": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "Optional file paths to track"
+					"description": "File paths to track"
 				}
 			}
 		})

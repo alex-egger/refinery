@@ -47,7 +47,7 @@ tool_impl! {
 	ImageRead {
 		name: "image_read",
 		args: ImageReadArgs,
-		description: "What is in an image file of the workspace: a photo, a screenshot, a scan, a diagram. On a provider it makes one call of the session's model with the picture and the question, and a call is spent; its answer is what the model says it sees, which can be wrong. With the model on this machine a small vision model beside it reads the picture, fetched on the first call.",
+		description: "What is in an image file of the workspace: a photo, a screenshot, a scan, a diagram. On a provider one call of the session's model is spent, and the answer is what the model says it sees, which can be wrong. Locally a small vision model beside the session reads it, fetched on the first call.",
 		parameters: json!({"type":"object","required":["file"],"properties":{
 					"file":{"type":"string","description":"An image in the workspace"},
 					"question":{"type":"string","description":"What to look at, when the question is a narrow one"}

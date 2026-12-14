@@ -71,7 +71,7 @@ tool_impl! {
 		description: "Search the web. Backends: auto (Brave or Tavily when a key is set in [keys], else DuckDuckGo), duckduckgo, wikipedia, arxiv, gdelt, brave, tavily. A hit is not a source: fetch it with web_fetch to cite it.",
 		parameters: json!({"type":"object","required":["query"],"properties":{
 					"query":{"type":"string","description":"What to search for, in 1..500 characters"},
-					"backend":{"type":"string","enum":["auto","duckduckgo","wikipedia","arxiv","gdelt","brave","tavily"],"description":"Which source to ask (default auto)"},
+					"backend":{"type":"string","enum":["auto","duckduckgo","wikipedia","arxiv","gdelt","brave","tavily"],"description":"Which source to ask"},
 					"site":{"type":"string","description":"Only this domain, such as example.com"},
 					"days":{"type":"integer","description":"Only results from the last N days, where the source can tell"},
 					"limit":{"type":"integer","description":"The most results to return (default 8, max 25)"}

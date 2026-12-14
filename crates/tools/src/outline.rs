@@ -77,7 +77,7 @@ impl rig::tool::Tool for FileOutline {
 				"files": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "List of paths to outline in one call (max 12; deduped in first-seen order; excess files trigger a truncation hint)"
+					"description": "Paths to outline in one call (max 12)"
 				},
 				"max_depth": {
 					"type": "integer",
@@ -87,7 +87,7 @@ impl rig::tool::Tool for FileOutline {
 				},
 				"symbol": {
 					"type": "string",
-					"description": "Optional symbol to locate definitions and references"
+					"description": "Symbol whose definitions and references to locate"
 				}
 			}
 		})

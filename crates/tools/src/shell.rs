@@ -112,7 +112,7 @@ tool_impl! {
 					"required": ["command"],
 					"properties": {
 						"command": { "type": "string", "description": "Exact command for /bin/sh -c (cmd /C on Windows)" },
-						"cwd": { "type": "string", "description": "Workspace-relative working directory (default '.')" },
+						"cwd": { "type": "string", "description": "Workspace-relative working directory" },
 						"timeout_secs": { "type": "integer", "minimum": 1, "maximum": 300, "description": "How long the command may run, in seconds (default 60)" }
 					}
 				}),

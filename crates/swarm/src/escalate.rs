@@ -52,7 +52,7 @@ tool_impl! {
 	EscalateBlocker {
 		name: "escalate_blocker",
 		args: EscalateBlockerArgs,
-		description: "Escalate a blocking decision to the Mayor/Lead when the task contract conflicts with existing code or exceeds your scope. Records a structured escalation with your current subagent/Convoy/task/branch context and immediately ends this worker turn; do not call other tools afterward.",
+		description: "Escalate a blocking decision to the Mayor/Lead when the task contract conflicts with existing code or exceeds your scope. Records an escalation with your context and immediately ends this worker turn; call nothing afterward.",
 		parameters: json!({
 					"type": "object",
 					"required": ["summary", "details"],
@@ -72,7 +72,7 @@ tool_impl! {
 						},
 						"json_output": {
 							"type": "boolean",
-							"description": "Prefix the turn-stop signal to a JSON escalation record (default: false)"
+							"description": "Prefix the turn-stop signal to a JSON escalation record"
 						}
 					}
 				}),
