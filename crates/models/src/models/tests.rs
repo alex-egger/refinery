@@ -69,7 +69,7 @@ fn serve(body: Arc<Vec<u8>>) -> (String, Arc<AtomicUsize>) {
 }
 
 fn sha256(body: &[u8]) -> String {
-	hex(ring::digest::digest(&SHA256, body).as_ref())
+	refinery_base::sha256_hex(body)
 }
 
 /// `body` as a pinned file of a model, served on this machine.

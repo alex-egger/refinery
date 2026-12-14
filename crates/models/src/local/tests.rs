@@ -205,9 +205,3 @@ fn a_log_line_loses_its_colour() {
 	assert_eq!(plain("plain"), "plain");
 	assert_eq!(plain("\u{1b}"), "");
 }
-
-#[test]
-fn a_checksum_prints_the_way_the_release_does() {
-	assert_eq!(hex(&[0xde, 0xad, 0xbe, 0xef]), "deadbeef");
-	assert_eq!(hex(&[]), "");
-}

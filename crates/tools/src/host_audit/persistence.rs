@@ -184,9 +184,9 @@ pub(super) fn parse_key_line(line: &str) -> Option<(String, String, String)> {
 		return None;
 	}
 	let decoded = refinery_base::base64::decode(blob).ok()?;
-	let digest = ring::digest::digest(&ring::digest::SHA256, &decoded);
+	let digest = refinery_base::sha256(&decoded);
 	// OpenSSH writes the fingerprint unpadded.
-	let fingerprint = refinery_base::base64::encode(digest.as_ref())
+	let fingerprint = refinery_base::base64::encode(&digest)
 		.trim_end_matches('=')
 		.to_string();
 	Some((format!("SHA256:{fingerprint}"), key_type, comment))

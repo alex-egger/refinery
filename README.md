@@ -55,7 +55,7 @@ The model that runs on your own hardware has no build for an Intel Mac, and the 
 pictures has none for an Intel Mac or for Linux on Arm, so on those machines bring an API key.
 
 To build from source you need a Rust toolchain that supports edition 2024. The only C in
-the build is `ring` and the SQLite that sqlx brings, both built by the compiler a standard Rust
+the build is `aws-lc` and the SQLite that sqlx brings, both built by the compiler a standard Rust
 install already comes with, so there is nothing else to install on Linux, macOS, or Windows.
 
 ```bash
@@ -297,9 +297,9 @@ approval gate's blind spot under a subagent.
   swarm's own four and the decision tool, in the crates above. Over them stand the tool lists and
   the registry, the terminal, the agent and the lab, and the application at the root is the
   command line alone, which starts them; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the
-  map. Edition 2024, on tokio, 168k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,501 tests, and CI runs the gate on Linux,
-  macOS and Windows. The nineteenth crate is `rsdk-v1`, a shorter way to run commands and to walk
+  map. Edition 2024, on tokio, 168k lines. The only C in the build is `aws-lc` and the copy of
+  SQLite that comes with sqlx. 1,501 tests, and CI runs the gate on Linux, macOS and Windows.
+  The nineteenth crate is `rsdk-v1`, a shorter way to run commands and to walk
   paths, which stands on none of the others and is used by none yet. The twentieth is `gui`, the
   native window beside the terminal, built with `just gui`: its renderer is an optional
   dependency that the gate and the terminal's binary never build, and
@@ -315,7 +315,7 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
 
 - **5 ms to start, 14 MB of memory.** `refinery swarm --headless '{"action":"health"}'` starts, reads its state and exits
   in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The release binary on
-  Linux x86_64 is 37.9 MB (36.2 MiB), measured with `just release`; the static builds a tagged
+  Linux x86_64 is 40.1 MB (38.2 MiB), measured with `just release`; the static builds a tagged
   release publishes are not measured here.
 - **The harness stays out of a tool call's way.** Mounting the tool registry took 184 µs in the recorded bench run,
   reading the largest file 0.29 ms, a grep at its cap of 200 matches 0.7 ms, pruning a 400-message

@@ -85,7 +85,7 @@ impl ServerCertVerifier for ReadAnything {
 	}
 
 	fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-		rustls::crypto::ring::default_provider()
+		refinery_base::tls_provider()
 			.signature_verification_algorithms
 			.supported_schemes()
 	}
@@ -280,10 +280,19 @@ async fn handshake(
 ) -> Result<(Vec<CertificateDer<'static>>, Option<&'static str>), ToolExecutionError> {
 	let addresses = resolve_public(host, port).await?;
 	refinery_base::install_tls_provider();
-	let config = rustls::ClientConfig::builder()
-		.dangerous()
-		.with_custom_certificate_verifier(Arc::new(ReadAnything))
-		.with_no_client_auth();
+	// The provider and the protocol versions are named here, and not asked of the process: a
+	// builder that does that is deprecated since rustls 0.23.49.
+	let config =
+		rustls::ClientConfig::builder_with_provider(Arc::new(refinery_base::tls_provider()))
+			.with_safe_default_protocol_versions()
+			.map_err(|error| {
+				ToolExecutionError::other(format!(
+					"TLS could not be set up for the read: {error}"
+				))
+			})?
+			.dangerous()
+			.with_custom_certificate_verifier(Arc::new(ReadAnything))
+			.with_no_client_auth();
 	let connector = TlsConnector::from(Arc::new(config));
 	let server_name = match ip {
 		Some(ip) => ServerName::IpAddress(rustls::pki_types::IpAddr::from(ip)),

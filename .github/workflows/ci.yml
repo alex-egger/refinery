@@ -133,7 +133,7 @@ jobs:
       # RUSTSEC-2026-0187 is lopdf 0.31.0, reached only through printpdf 0.7, which refinery uses
       # to write PDFs it has generated itself. The reader of untrusted PDFs is pdf-extract, on
       # lopdf 0.42. printpdf has no compatible upgrade: 0.13 is a rewrite that pulls in
-      # rust-fontconfig, a C library, which would break the "only ring and SQLite are C" build.
+      # rust-fontconfig, a C library, which would break the "only aws-lc and SQLite are C" build.
       - name: Audit
         run: cargo audit --ignore RUSTSEC-2026-0187
 
@@ -218,7 +218,7 @@ jobs:
         run: cargo test -p refinery-gui --features blitz --locked
 
   # The two Linux targets the release builds that no job above touches: musl for x86_64 and
-  # arm64. `check` still compiles the C in `ring` and SQLite for the target, so each needs that
+  # arm64. `check` still compiles the C in `aws-lc` and SQLite for the target, so each needs that
   # target's C compiler. musl.cc's cross toolchains are not reachable from GitHub's runners, so
   # x86_64 takes the distribution's and arm64 takes `cross`, which builds in a container that
   # carries it.
@@ -247,8 +247,8 @@ jobs:
         with:
           key: cross-${{ matrix.target }}
 
-      # The runner's own `cc` cannot link against musl, and the C in `ring` and SQLite would be
-      # compiled for glibc: both the compiler and the linker are named for the target.
+      # The runner's own `cc` cannot link against musl, and the C in `aws-lc` and SQLite would
+      # be compiled for glibc: both the compiler and the linker are named for the target.
       - name: Install the musl compiler
         if: matrix.musl
         run: |

@@ -57,7 +57,7 @@ clap_complete = "4.6.12"
 crossterm = "0.29.0"
 
 # The memory file the `refinery memory` command reads and keeps: one SQLite file, bundled, so it
-# needs the C compiler `ring` already needs. No TLS is built: nothing here leaves the machine.
+# needs the C compiler `aws-lc` already needs. No TLS is built: nothing here leaves the machine.
 sqlx = { version = "0.9.1", default-features = false, features = [
   "runtime-tokio",
   "tls-none",

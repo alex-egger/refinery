@@ -64,6 +64,14 @@ the machine with the workspace.
 `cargo audit` runs in CI with one advisory ignored: **RUSTSEC-2026-0187**, lopdf 0.31.0, reached
 only through printpdf 0.7, which refinery uses to *write* PDFs it has generated itself. The reader
 of untrusted PDFs is pdf-extract, on lopdf 0.42. printpdf has no compatible upgrade: 0.13 is a
-rewrite that pulls in `rust-fontconfig`, a C library, which would break the "only `ring` and
+rewrite that pulls in `rust-fontconfig`, a C library, which would break the "only `aws-lc` and
 SQLite are C" build. The ignore is revisited when printpdf ships an upgrade that keeps that
 property.
+
+## The TLS in the build
+
+Every HTTPS connection refinery makes goes through rustls on `aws-lc-rs`, the provider rustls
+leads with and the only one of its two that supports post-quantum key exchange. The other is
+`ring`, whose default provider rustls has deprecated since 0.23.48 for want of it. The library
+is built from its own source in every build, so the binary needs no crypto library from the
+system: `.cargo/config.toml` keeps `aws-lc-sys` from linking one it may find installed.

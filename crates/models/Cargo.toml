@@ -11,7 +11,6 @@ serde_json = "1.0.154"
 toml = "1.2.2"
 rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "charset", "http2", "json", "multipart", "stream", "system-proxy", "gzip", "brotli", "deflate"] }
-ring = "0.17"
 futures = "0.3.34"
 bytes = "1"
 http = "1"

@@ -491,11 +491,7 @@ fn may_be_pdf(content_type: &str, path: &str) -> bool {
 }
 
 pub fn hex(bytes: &[u8]) -> String {
-	ring::digest::digest(&ring::digest::SHA256, bytes)
-		.as_ref()
-		.iter()
-		.map(|byte| format!("{byte:02x}"))
-		.collect()
+	refinery_base::sha256_hex(bytes)
 }
 #[cfg(test)]
 mod tests;

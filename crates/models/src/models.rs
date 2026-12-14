@@ -22,15 +22,14 @@ use std::{
 	},
 };
 
-use ring::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
 
 use crate::fetch::{self, Pinned};
 
-use refinery_base::Error;
 pub(crate) use refinery_base::cache_dir;
 use refinery_base::error::Context as _;
+use refinery_base::{Digest, Error, Sha256};
 
 /// What a model is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -469,7 +468,7 @@ async fn sums_to(path: &Path, sha256: &str) -> bool {
 	let Ok(mut file) = tokio::fs::File::open(path).await else {
 		return false;
 	};
-	let mut context = Context::new(&SHA256);
+	let mut context = Sha256::new();
 	let mut block = vec![0; 1024 * 1024];
 	loop {
 		let read = match file.read(&mut block).await {
@@ -481,7 +480,7 @@ async fn sums_to(path: &Path, sha256: &str) -> bool {
 		}
 		context.update(&block[..read]);
 	}
-	hex(context.finish().as_ref()) == sha256
+	hex(context.finalize().as_ref()) == sha256
 }
 
 fn hex(bytes: &[u8]) -> String {

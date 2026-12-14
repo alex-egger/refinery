@@ -586,8 +586,7 @@ async fn fetch_and_unpack(
 		.map_err(unreachable)?;
 	let bytes = response.bytes().await.map_err(unreachable)?;
 	// The engine is some tens of megabytes, small enough to hold in memory while it is checked.
-	let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
-	if hex(digest.as_ref()) != checksum {
+	if refinery_base::sha256_hex(&bytes) != checksum {
 		return Err(
 			"the mistral.rs engine did not match the checksum its release reports, so it was not installed".into(),
 		);
@@ -613,10 +612,6 @@ async fn fetch_and_unpack(
 		return Err(format!("could not unpack the engine: `tar` exited with {status}").into());
 	}
 	Ok(())
-}
-
-fn hex(bytes: &[u8]) -> String {
-	bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]

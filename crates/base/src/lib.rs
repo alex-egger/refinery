@@ -15,12 +15,18 @@
 pub type BoxedFuture<'a, T> =
 	std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 
-/// Make `ring` the process-wide rustls cryptography provider. The crate builds its TLS on
-/// `ring` (see `Cargo.toml`), and every HTTP client, rig's included, needs the provider
-/// installed before it is built. Idempotent; `main` calls it, and so does every place that
-/// builds a client.
+/// The cryptography provider every TLS connection in this build uses: `aws-lc-rs`, the one
+/// rustls leads with and the only one of its two that supports post-quantum key exchange. The
+/// crate builds its TLS on it (see `Cargo.toml`).
+pub fn tls_provider() -> rustls::crypto::CryptoProvider {
+	rustls::crypto::aws_lc_rs::default_provider()
+}
+
+/// Make [`tls_provider`] the process-wide one. Every HTTP client, rig's included, needs the
+/// provider installed before it is built. Idempotent; `main` calls it, and so does every place
+/// that builds a client.
 pub fn install_tls_provider() {
-	let _ = rustls::crypto::ring::default_provider().install_default();
+	let _ = tls_provider().install_default();
 }
 
 mod autonomy;
@@ -40,6 +46,8 @@ pub mod dotenv;
 /// sentence that says what was being done.
 pub mod error;
 pub use error::{AnyError, Error, ErrorKind, Result};
+mod hash;
+pub use hash::{Digest, Sha256, sha256, sha256_hex};
 mod json;
 pub use json::json_serialized_len;
 pub mod keys;

@@ -7,9 +7,8 @@ use std::{
 };
 
 use futures::StreamExt;
-use refinery_base::Error;
 use refinery_base::error::Context as _;
-use ring::digest::{Context, SHA256};
+use refinery_base::{Digest, Error, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
 
 /// How long to wait for the next bytes of a download before trying the request again.
@@ -109,7 +108,7 @@ async fn fetch(
 		)
 		.into());
 	}
-	if hex(digest.finish().as_ref()) != pinned.sha256 {
+	if hex(digest.finalize().as_ref()) != pinned.sha256 {
 		let _ = std::fs::remove_file(&part);
 		return Err(format!(
 			"{} did not match the checksum its release reports, so it was not kept",
@@ -153,7 +152,7 @@ async fn pull(
 	pinned: &Pinned<'_>,
 	part: &Path,
 	told: &mut (dyn FnMut(u64, u64) + Send),
-) -> Result<Context, Error> {
+) -> Result<Sha256, Error> {
 	let mut request = client.get(pinned.url);
 	let mut file = tokio::fs::OpenOptions::new()
 		.read(true)
@@ -169,7 +168,7 @@ async fn pull(
 		file.set_len(0).await?;
 		have = 0;
 	}
-	let mut context = Context::new(&SHA256);
+	let mut context = Sha256::new();
 	let mut last_told = have;
 	if have > 0 {
 		file.seek(SeekFrom::Start(0)).await?;
@@ -193,7 +192,7 @@ async fn pull(
 	let restarted = have > 0 && response.status() != reqwest::StatusCode::PARTIAL_CONTENT;
 	if restarted {
 		file.set_len(0).await?;
-		context = Context::new(&SHA256);
+		context = Sha256::new();
 	}
 	file.seek(SeekFrom::End(0)).await?;
 	let mut stream = response.bytes_stream();
@@ -227,8 +226,8 @@ async fn pull(
 async fn sum_of(
 	file: &mut tokio::fs::File,
 	have: u64,
-	mut context: Context,
-) -> Result<Context, Error> {
+	mut context: Sha256,
+) -> Result<Sha256, Error> {
 	let mut left = have;
 	let mut block = vec![0; BLOCK];
 	while left > 0 {
