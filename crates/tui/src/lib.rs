@@ -21,6 +21,7 @@
 //! - `composer`: Modal Vim + Readline multiline prompt editor.
 //! - `deck`: The status deck over the input box: activity, backoff, context.
 //! - `draw`: The frame itself: header, transcript tail, live region, deck, input box, and status line.
+//! - [`front_end`]: The seam the agent loop speaks through: `FrontEnd`, with the terminal its first implementation.
 //! - `first_run`: The screen that asks what to fetch when there is no model on this machine yet.
 //! - [`host`]: What the terminal shows of the work behind it, asked of the runtime that built it.
 //! - `layout`: Pure geometry for one frame: the row budgets and bottom-anchored layout.
@@ -40,6 +41,7 @@ mod composer;
 mod deck;
 mod draw;
 mod first_run;
+mod front_end;
 pub mod host;
 mod layout;
 mod mascot;
@@ -54,6 +56,7 @@ mod workbench;
 pub use boot::{BannerFacts, BootState};
 pub use composer::{Composer, ComposerAction, Sources, VimMode};
 pub use first_run::{FirstRun, FirstRunAnswer, Offer};
+pub use front_end::FrontEnd;
 pub use render::format_tool_result_lines;
 pub use scrollback::TurnFooter;
 pub use secret::{SecretAnswer, SecretPrompt, api_key_prompt};
