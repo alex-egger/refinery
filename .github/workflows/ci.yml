@@ -5,7 +5,9 @@
 # ships on a `v*` tag alone. The last job checks the two Linux targets
 # the release builds and nothing else here touches, so one that stopped compiling fails on the
 # push rather than on the tag; the Mac job checks Apple silicon on the runner it already has. A
-# run that a newer push to the same ref has superseded is cancelled, not left to finish.
+# run that a newer push to the same ref has superseded is cancelled, not left to finish. The
+# `gui` job is the window, which no job above builds: Blitz reaches its crate only through the
+# `blitz` feature the binary requires.
 name: CI
 
 on:
@@ -170,6 +172,50 @@ jobs:
       # covered. There are no benches and no examples, so `--all-targets` would add nothing to it.
       - name: Test
         run: cargo test --workspace --locked
+
+  # The window, which no job above builds: Blitz reaches its crate only through the `blitz`
+  # feature the binary requires, so the gate runs without it. The check and the gate's clippy
+  # line run on the three systems the desktop job runs; the tests on Linux alone, the crate's
+  # tests being pure builders that no window and no GPU serve.
+  gui:
+    name: gui (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            test: true
+          # The desktop job's runners and targets: the Intel Mac image, which checks Apple
+          # silicon through the target, and Windows.
+          - os: macos-15-intel
+            target: aarch64-apple-darwin
+          - os: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Apple silicon, on the runner that is already here, and first: it is the cheaper way for
+      # a broken commit to fail.
+      - name: Check Apple silicon
+        if: matrix.target
+        run: cargo check -p refinery-gui --features blitz --all-targets --locked --target ${{ matrix.target }}
+
+      - name: Check
+        run: cargo check -p refinery-gui --features blitz --all-targets --locked
+
+      - name: Clippy
+        run: cargo clippy -p refinery-gui --features blitz --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+
+      - name: Test
+        if: matrix.test
+        run: cargo test -p refinery-gui --features blitz --locked
 
   # The two Linux targets the release builds that no job above touches: musl for x86_64 and
   # arm64. `check` still compiles the C in `ring` and SQLite for the target, so each needs that
