@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "stage": "first hosted run",
+  "budget_usd": 0.62,
+  "smoke": {
+    "candidate": "smoke-cheap-single",
+    "planned_trials": 1,
+    "verified_trials": 0,
+    "cost_usd": 0.002092,
+    "cost_per_trial_usd": 0.002092,
+    "p50_latency_ms": 55258,
+    "p95_latency_ms": 55258
+  },
+  "comparison": {
+    "single": {
+      "candidate": "hosted-single-cheap",
+      "complete": true,
+      "host_unchanged": true,
+      "planned_trials": 30,
+      "verified_trials": 1,
+      "failed_trials": 29,
+      "infrastructure_trials": 0,
+      "scope_violation_trials": 29,
+      "cost_usd": 0.067856,
+      "cost_reported_trials": 30,
+      "total_tokens": 3549974,
+      "total_turns": 358
+    },
+    "convoy": {
+      "partial": true,
+      "trials_completed": 10,
+      "trials_planned": 30,
+      "verified_trials": 0,
+      "deadline_deaths": 10,
+      "cost_usd": 0.012981,
+      "first_attempt_cost_usd": 0.00433,
+      "comparator_verdict": "none: the arm is incomplete by decision, so lab compare refuses the pair; the deadline is the finding"
+    }
+  },
+  "stage_total_cost_usd": 0.087259
+}
