@@ -200,3 +200,65 @@ fn mayor_allowlist_excludes_direct_write_and_heavy_cargo_tools() {
 		);
 	}
 }
+
+/// A degraded session is offered the repository's tools the way one outside a repository is:
+/// through the same gate `root_allowed_tool_names_for_model` asks, so the two ways of running
+/// without them cannot drift apart.
+#[test]
+fn a_degraded_session_is_offered_no_convoy_tool() {
+	let _cleared = ClearOnDrop;
+	let swarm = SwarmConfig::default();
+	refinery_tools::workspace::repo::degrade_session("test".to_string());
+
+	let tools = root_allowed_tool_names_for_model(
+		OrchestratorMode::Standard,
+		&swarm,
+		&[],
+		&ModelSpec::Kimi,
+	);
+	for name in GIT_REQUIRED_TOOL_NAMES {
+		assert!(
+			!tools.contains(&(*name).to_string()),
+			"a degraded session is offered {name}"
+		);
+	}
+
+	// The same list answers for the Mayor's allowlist too.
+	let tools = root_allowed_tool_names_for_model(
+		OrchestratorMode::Mayor,
+		&swarm,
+		&[],
+		&ModelSpec::Kimi,
+	);
+	for name in GIT_REQUIRED_TOOL_NAMES {
+		assert!(
+			!tools.contains(&(*name).to_string()),
+			"a degraded Mayor is offered {name}"
+		);
+	}
+
+	// And once the session is not degraded, the tools are offered again.
+	refinery_tools::workspace::repo::clear_degraded_for_tests();
+	let tools = root_allowed_tool_names_for_model(
+		OrchestratorMode::Standard,
+		&swarm,
+		&[],
+		&ModelSpec::Kimi,
+	);
+	for name in GIT_REQUIRED_TOOL_NAMES {
+		assert!(
+			tools.contains(&(*name).to_string()),
+			"a plain session lost {name}"
+		);
+	}
+}
+
+/// Puts the degraded state back, even when an assert above panicked, so tests run side by
+/// side do not see each other's session.
+struct ClearOnDrop;
+
+impl Drop for ClearOnDrop {
+	fn drop(&mut self) {
+		refinery_tools::workspace::repo::clear_degraded_for_tests();
+	}
+}

@@ -39,11 +39,27 @@ pub struct RecoveryReport {
 	pub(crate) completed: usize,
 	pub(crate) escalated: usize,
 	pub(crate) failed: usize,
+	/// Why this session runs without its convoy state: persistence could not be set up — the
+	/// lock is held by another harness process, or the snapshot cannot be read — and the
+	/// session was degraded instead of refused. The reason names the file. `None` when the
+	/// session is not degraded.
+	pub degraded: Option<String>,
 }
 
 impl RecoveryReport {
 	/// Short, actionable lines for permanent TUI scrollback.
 	pub fn tui_lines(&self) -> Vec<String> {
+		if let Some(reason) = &self.degraded {
+			return vec![
+				"Convoys, worktrees and the Refinery are off for this session: the convoy state \
+				 could not be opened."
+					.to_string(),
+				reason.clone(),
+				"Nothing was written to the snapshot or the lock; the chat, the memory and every \
+				 tool that needs no convoy state keep working."
+					.to_string(),
+			];
+		}
 		let mut lines = vec![format!(
 			"Convoy state: durable v{} at `{}` · convoys {} · escalations {} · requeued running {} · pending {} · ready_for_refinery {} · completed {} · escalated {} · failed {}",
 			self.version,
@@ -71,9 +87,11 @@ impl RecoveryReport {
 	}
 
 	/// No convoys, nothing requeued, nothing repaired: the report has nothing to say beyond
-	/// that, so the TUI does not spend a block on it.
+	/// that, so the TUI does not spend a block on it. A degraded session always has something
+	/// to say: why the convoy state is missing.
 	pub fn is_quiet(&self) -> bool {
-		self.convoys == 0
+		self.degraded.is_none()
+			&& self.convoys == 0
 			&& self.escalations == 0
 			&& self.requeued_running == 0
 			&& !self.counters_repaired
@@ -146,6 +164,49 @@ pub fn initialize_from_workspace() -> Result<RecoveryReport, Error> {
 	initialize(&layout.git_common_dir)
 }
 
+/// The report of a session that starts without its convoy state. The reason says what could
+/// not be set up and names the file; the attempt failed before the snapshot was read and no
+/// manager was installed, so nothing was written.
+pub fn degraded_report(reason: String) -> RecoveryReport {
+	RecoveryReport {
+		version: SNAPSHOT_VERSION,
+		degraded: Some(reason),
+		..RecoveryReport::default()
+	}
+}
+
+/// Initialize for this repository, or degrade the session when that fails. An interactive
+/// session has somebody to tell: it runs without convoys, worktrees and the Refinery — the
+/// way it would outside a repository — and its report carries the reason, which names the
+/// lock file or the snapshot and the error. Nothing was written to either. An unattended run
+/// has nobody to tell, so it refuses through [`initialize`] instead and never calls this.
+pub fn initialize_or_degrade(git_common_dir: &Path) -> RecoveryReport {
+	match initialize(git_common_dir) {
+		Ok(report) => report,
+		Err(error) => {
+			degrade_session(format!("the convoy state could not be opened: {error}"))
+		}
+	}
+}
+
+/// [`initialize_or_degrade`] for the active workspace, for the interactive boot.
+pub fn initialize_from_workspace_degraded() -> RecoveryReport {
+	match crate::worktree::resolve_repo_layout(&refinery_tools::workspace::WORKSPACE_ROOT) {
+		Ok(layout) => initialize_or_degrade(&layout.git_common_dir),
+		Err(error) => degrade_session(format!(
+			"the convoy state could not be opened: cannot resolve Git repository for Convoy \
+			 persistence: {error}"
+		)),
+	}
+}
+
+/// Mark the session degraded, tell the gate that withholds the repository-backed tools, and
+/// return the report that carries the reason.
+fn degrade_session(reason: String) -> RecoveryReport {
+	refinery_tools::workspace::repo::degrade_session(reason.clone());
+	degraded_report(reason)
+}
+
 /// Acquire the repo lock, load and validate the snapshot, recover Running tasks, and install the
 /// durable store. A corrupt/unsupported snapshot or a held lock fails startup without writing.
 pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, Error> {
@@ -189,6 +250,7 @@ pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, Error>
 		path: Some(snapshot_path.display().to_string()),
 		version: SNAPSHOT_VERSION,
 		fresh,
+		degraded: None,
 		convoys: store.convoys.len(),
 		escalations: store.escalations.len(),
 		requeued_running,

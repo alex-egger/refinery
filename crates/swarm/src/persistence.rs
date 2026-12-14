@@ -26,7 +26,8 @@ pub(crate) use manager::is_initialized;
 #[cfg(test)]
 pub(crate) use manager::reset_for_tests;
 pub use manager::{
-	PersistenceHealth, RecoveryReport, health, health_error, initialize_from_workspace,
+	PersistenceHealth, RecoveryReport, degraded_report, health, health_error,
+	initialize_from_workspace, initialize_from_workspace_degraded, initialize_or_degrade,
 	persist_snapshot,
 };
 pub(crate) use schema::ConvoyStore;

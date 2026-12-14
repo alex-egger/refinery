@@ -139,7 +139,9 @@ pub fn root_allowed_tool_names_for_model(
 	root_mcp: &[String],
 	model: &ModelSpec,
 ) -> Vec<String> {
-	let git = refinery_tools::workspace::repo::workspace_is_git_repo();
+	// One gate for both ways a session runs without the repository's tools: outside a
+	// repository, and degraded because the convoy state could not be opened at boot.
+	let git = refinery_tools::workspace::repo::git_backed_features_available();
 	let images = refinery_image::available();
 	root_tools(mode, swarm, root_mcp, model, git, images)
 }

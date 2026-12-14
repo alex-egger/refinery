@@ -12,16 +12,32 @@ fn the_model_on_this_machine_is_told_of_pictures_the_way_its_tools_are() {
 	);
 }
 use super::{
-	LOCAL_SEEING, LOCAL_SYSTEM_PROMPT, NO_GIT_SECTION, SYSTEM_PROMPT,
-	compose_orchestrator_prompt, local_prompt, session_prompt_for,
+	DEGRADED_SESSION_SECTION, LOCAL_SEEING, LOCAL_SYSTEM_PROMPT, NO_GIT_SECTION,
+	SYSTEM_PROMPT, compose_orchestrator_prompt, local_prompt, session_prompt_for,
 };
 use refinery_base::dotenv::Env;
 use refinery_base::{OrchestratorMode, SwarmConfig};
 use refinery_swarm::MAYOR_SYSTEM_PROMPT;
 use refinery_toolpack::native_count;
 
+/// The prompt sections hang off the session's degraded state, a global, so the tests that
+/// read or set it run one at a time.
+static PROMPT_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Puts the degraded state back, even when an assert above panicked, so tests run side by
+/// side do not see each other's session.
+struct ClearOnDrop;
+
+impl Drop for ClearOnDrop {
+	fn drop(&mut self) {
+		refinery_tools::workspace::repo::clear_degraded_for_tests();
+	}
+}
+
 #[test]
 fn the_model_on_this_machine_gets_the_short_prompt_and_no_git_gets_a_note() {
+	let _serial = PROMPT_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	let _cleared = ClearOnDrop;
 	let local = Env::from_toml_str("provider = \"local\"").unwrap();
 	// The short contract, with its line about pictures; no git note on this one.
 	assert_eq!(session_prompt_for(&local, true), local_prompt());
@@ -34,6 +50,22 @@ fn the_model_on_this_machine_gets_the_short_prompt_and_no_git_gets_a_note() {
 	let without_git = session_prompt_for(&cloud, false);
 	assert!(without_git.starts_with(&with_git));
 	assert!(without_git.ends_with(NO_GIT_SECTION));
+}
+
+/// A degraded session's prompt does not claim the directory is outside a repository when it
+/// is one: it says the convoys are off for this session, and the tools with them.
+#[test]
+fn a_degraded_session_tells_the_model_the_convoys_are_off_for_the_session() {
+	let _serial = PROMPT_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	let _cleared = ClearOnDrop;
+	refinery_tools::workspace::repo::degrade_session("test".to_string());
+
+	let cloud = Env::from_toml_str("personal = \"sk-ok\"").unwrap();
+	let prompt = session_prompt_for(&cloud, false);
+	assert!(prompt.ends_with(DEGRADED_SESSION_SECTION));
+	assert!(!prompt.ends_with(NO_GIT_SECTION));
+	assert!(prompt.contains("# Convoys off this session"));
+	assert!(prompt.contains("The workspace is a git repository"));
 }
 
 #[test]

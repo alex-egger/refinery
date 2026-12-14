@@ -150,11 +150,18 @@ pub(super) async fn handle_slash_command(
 		}
 		ParsedCommand::Swarm(command, arg) => {
 			// Convoys, worktrees and the Refinery all land through git. Outside a repository
-			// there is nothing for these to act on.
-			if !refinery_swarm::worktree::workspace_is_git_repo() {
-				ctx.tui.commit_error(&format!(
-					"/{command} needs a git repository, and this directory is not in one"
-				))?;
+			// there is nothing for these to act on, and a session whose convoy state could not
+			// be opened has none to act on either.
+			if !refinery_tools::workspace::repo::git_backed_features_available() {
+				let why = match refinery_tools::workspace::repo::session_degraded() {
+					Some(reason) => {
+						format!("convoys are off for this session: {reason}")
+					}
+					None => {
+						"needs a git repository, and this directory is not in one".to_string()
+					}
+				};
+				ctx.tui.commit_error(&format!("/{command} {why}"))?;
 				Ok(SlashOutcome::Continue)
 			} else {
 				done(super::swarm_commands::handle_swarm_command(command, arg, ctx.tui).await)

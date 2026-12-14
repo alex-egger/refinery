@@ -7,7 +7,7 @@ use std::{
 
 use super::recovery::requeue_running_tasks;
 use super::{
-	ConvoyStore, SNAPSHOT_VERSION, initialize, reset_for_tests,
+	ConvoyStore, SNAPSHOT_VERSION, initialize, initialize_or_degrade, reset_for_tests,
 	schema::{SNAPSHOT_FILE_NAME, SnapshotFile, write_snapshot_atomic},
 };
 // Only the Unix harness takes the repo lock, so the names it needs are imported there.
@@ -24,6 +24,16 @@ use crate::{
 };
 
 static TEST_SERIAL: Mutex<()> = Mutex::new(());
+
+/// A test that degraded the session clears it on the way out, panicking or not, so tests run
+/// side by side do not see each other's degraded state.
+struct DegradeGuard;
+
+impl Drop for DegradeGuard {
+	fn drop(&mut self) {
+		refinery_tools::workspace::repo::clear_degraded_for_tests();
+	}
+}
 
 struct TestRepo {
 	_dir: PathBuf,
@@ -366,6 +376,102 @@ fn repo_lock_excludes_a_second_harness() {
 		.expect("lock thread");
 	let error = result.expect_err("second lock rejected");
 	assert!(error.to_string().contains("another refinery"), "{error}");
+	reset_for_tests();
+}
+
+/// An interactive session has somebody to tell: with the repo lock held by this test, the boot
+/// degrades the session instead of refusing it, and the reason names the lock file. Nothing
+/// was written to the snapshot, and the tools the gate withholds are withheld.
+#[cfg(unix)]
+#[test]
+fn a_held_lock_degrades_the_session_instead_of_refusing_it() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	let _degraded = DegradeGuard;
+	reset_for_tests();
+	let repo = TestRepo::new();
+	let lock_path = repo.lock_path();
+	let _lock = acquire_repo_lock(&lock_path).expect("the test holds the lock");
+
+	let report = initialize_or_degrade(&repo.common_dir);
+
+	let reason = report.degraded.clone().expect("the session is degraded");
+	assert!(
+		reason.contains("another refinery harness process"),
+		"{reason}"
+	);
+	assert!(
+		reason.contains(lock_path.display().to_string().as_str()),
+		"{reason}"
+	);
+	assert!(!report.fresh, "nothing was created for the session");
+	assert_eq!(report.convoys, 0);
+	assert!(
+		!repo.snapshot_path().exists(),
+		"a degraded session writes no snapshot"
+	);
+	// The notice says what is off, and repeats the reason with the file in it.
+	assert!(
+		report
+			.tui_lines()
+			.iter()
+			.any(|line| line.contains("off for this session")),
+		"{:?}",
+		report.tui_lines()
+	);
+	assert!(
+		report.tui_lines().iter().any(|line| line.contains(&reason)),
+		"{:?}",
+		report.tui_lines()
+	);
+	// The tools that need the convoy state are withheld through the same gate as outside a
+	// repository.
+	assert!(refinery_tools::workspace::repo::session_degraded().is_some());
+	assert!(!refinery_tools::workspace::repo::git_backed_features_available());
+	reset_for_tests();
+}
+
+/// A snapshot that cannot be read degrades the session instead of refusing it, and the reason
+/// names the file and the error. The bytes stay as they were, and the strict entry point —
+/// what an unattended run refuses through — still refuses the very same state.
+#[test]
+fn a_corrupt_snapshot_degrades_the_session_instead_of_refusing_it() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	let _degraded = DegradeGuard;
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init");
+	let path = repo.snapshot_path();
+	let corrupt = b"{ not valid json".to_vec();
+	fs::write(&path, &corrupt).expect("corrupt snapshot");
+	reset_for_tests();
+
+	let report = initialize_or_degrade(&repo.common_dir);
+
+	let reason = report.degraded.clone().expect("the session is degraded");
+	assert!(reason.contains("malformed convoy snapshot"), "{reason}");
+	assert!(
+		reason.contains(path.display().to_string().as_str()),
+		"{reason}"
+	);
+	assert_eq!(
+		fs::read(&path).expect("bytes"),
+		corrupt,
+		"nothing overwrote it"
+	);
+	assert!(
+		!refinery_tools::workspace::repo::git_backed_features_available(),
+		"the degraded session is offered no convoy tool"
+	);
+
+	// The same state refuses the strict entry point unchanged: an unattended run has nobody
+	// to tell, so nothing can be degraded there.
+	reset_for_tests();
+	let error = initialize(&repo.common_dir).expect_err("the strict boot refuses");
+	assert!(
+		error.to_string().contains("malformed convoy snapshot"),
+		"{error}"
+	);
+	assert_eq!(fs::read(&path).expect("bytes"), corrupt);
 	reset_for_tests();
 }
 

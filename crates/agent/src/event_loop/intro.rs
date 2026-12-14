@@ -125,7 +125,21 @@ impl AgentLoop {
 		}
 		if let Some(report) = self.recovery_report.take() {
 			let health_error = persistence::health_error();
-			if report.is_quiet() && health_error.is_none() {
+			if report.degraded.is_some() {
+				// The session runs without its convoy state: say why, with the file the
+				// failure named, and what is off for the rest of it.
+				let mut lines: Vec<Line> = report
+					.tui_lines()
+					.into_iter()
+					.map(|text| Line::from(muted(text)))
+					.collect();
+				if let Some(error) = health_error {
+					lines.push(Line::from(err(format!(
+						"[convoy persistence failure: {error}]"
+					))));
+				}
+				tui.commit_system_note("convoy state degraded", lines)?;
+			} else if report.is_quiet() && health_error.is_none() {
 				tui.commit_note_line(
 					"convoy state",
 					vec![

@@ -78,10 +78,16 @@ impl AgentLoop {
 			}
 			_ => None,
 		};
-		// Fail before any worker can launch if the snapshot is corrupt or the repo is locked by
-		// another harness process; memory-only operation is never treated as durable.
+		// Before any worker can launch: an unattended run refuses a corrupt snapshot or a repo
+		// another harness process holds (`initialize_from_workspace`), and an interactive
+		// session degrades instead — convoys, worktrees and the Refinery off the way they are
+		// outside a repository, the reason on the opening cards, nothing written.
 		let git = workspace_is_git_repo();
-		let recovery_report = Self::initialize_from_workspace()?;
+		let recovery_report = if git {
+			persistence::initialize_from_workspace_degraded()
+		} else {
+			RecoveryReport::default()
+		};
 		// The grants this workspace keeps are read into the rules before the first tool asks. A
 		// file that cannot be parsed is refused — nothing from it is applied — and named on the
 		// first prompt, so the session goes on without it rather than failing.

@@ -54,9 +54,7 @@ use refinery_models::{
 	local::LocalServer,
 	model::{RunKind, builder, client},
 };
-use refinery_swarm::{
-	orchestrator_system_prompt, persistence::RecoveryReport, worktree::workspace_is_git_repo,
-};
+use refinery_swarm::{orchestrator_system_prompt, persistence::RecoveryReport};
 use refinery_tools::permissions::PermissionHook;
 use refinery_tools::workspace::workspace_root;
 
@@ -111,13 +109,32 @@ fn live_orchestrator_prompt() -> String {
 
 /// What the model is told before anything else. The model on this machine gets the short
 /// contract: it cannot hold the full one and its tools at once. Any other model gets the full
-/// one, minus the part about git when there is none.
+/// one, minus the part about git when the repository-backed tools are withheld.
 fn session_prompt(env: &Env) -> String {
-	session_prompt_for(env, workspace_is_git_repo())
+	session_prompt_for(
+		env,
+		refinery_tools::workspace::repo::git_backed_features_available(),
+	)
 }
 
 /// What goes at the end of the prompt when the workspace is not inside a git repository.
 const NO_GIT_SECTION: &str = "\n\n---\n# No git repository\nThis directory is not inside a git repository. `delegate_task`, `swarm_orchestrate` and `commit_host_patch` are not available here, and neither are convoys and the Refinery. Work with the file and shell tools directly.";
+
+/// What goes at the end of the prompt when the session runs degraded: the workspace is a git
+/// repository, but its convoy state could not be opened at start, so this session runs without
+/// the same features. A section of its own, so the model does not call this directory a
+/// non-repository when it is one.
+const DEGRADED_SESSION_SECTION: &str = "\n\n---\n# Convoys off this session\nThe workspace is a git repository, but its convoy state could not be opened at start, so this session runs without `delegate_task`, `swarm_orchestrate` and `commit_host_patch`, and without convoys and the Refinery. Work with the file and shell tools directly.";
+
+/// Which of the two sections names this session's way of running without the repository's
+/// features. One choice for both, so the prompt cannot drift from the tools actually offered.
+fn withheld_tools_section() -> &'static str {
+	if refinery_tools::workspace::repo::session_degraded().is_some() {
+		DEGRADED_SESSION_SECTION
+	} else {
+		NO_GIT_SECTION
+	}
+}
 
 /// What the model on this machine is told of `image_read`, put with its other tools. The vision
 /// model that reads the picture is fetched on the first call.
@@ -143,7 +160,7 @@ fn session_prompt_for(env: &Env, git: bool) -> String {
 	// The skills installed for this workspace, and the ones loaded this run.
 	prompt.push_str(&refinery_skills::prompt_section(&workspace_root()));
 	if !git {
-		prompt.push_str(NO_GIT_SECTION);
+		prompt.push_str(withheld_tools_section());
 	}
 	prompt
 }
