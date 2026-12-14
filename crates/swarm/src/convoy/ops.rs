@@ -242,6 +242,8 @@ pub fn claim_ready_wave(convoy_id: &str) -> Result<Vec<(Convoy, ConvoyTask)>, Er
 			// Running snapshot: callbacks from the previous generation become stale.
 			convoy.tasks[idx].attempt = convoy.tasks[idx].attempt.saturating_add(1);
 			convoy.tasks[idx].status = ConvoyTaskStatus::Running;
+			// The superseded attempt's notes are dropped with it, so they are never delivered.
+			crate::board::drop_task_notes(&convoy.id, &convoy.tasks[idx].id);
 		}
 
 		let snapshot = convoy.clone();

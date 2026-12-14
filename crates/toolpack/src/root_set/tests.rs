@@ -146,6 +146,40 @@ fn the_notes_read_is_offered_where_it_always_was_and_now_in_every_pack_too() {
 	assert!(mayor_allowed_tool_names(&swarm).contains(&"recall".to_string()));
 }
 
+/// The board is a convoy's surface, not the root's: it is in the ceilings for the workers'
+/// sake and in no root list, and the model on this machine holds neither it nor them.
+#[test]
+fn the_board_tools_reach_every_ceiling_and_no_root_list() {
+	let swarm = SwarmConfig::default();
+	for model in [ModelSpec::Kimi, ModelSpec::Cheap, ModelSpec::Local] {
+		let tools = root_tools(OrchestratorMode::Standard, &swarm, &[], &model, true, true);
+		for name in ["post", "board"] {
+			assert!(
+				!tools.iter().any(|tool| tool == name),
+				"{model:?} was offered {name}"
+			);
+		}
+	}
+	for name in ["post", "board"] {
+		assert!(
+			!ROOT_STANDARD_TOOL_NAMES.contains(&name),
+			"the root list took {name}"
+		);
+		assert!(
+			!MAYOR_NATIVE_TOOL_NAMES.contains(&name),
+			"the Mayor list took {name}"
+		);
+		assert!(
+			!mayor_allowed_tool_names(&swarm).contains(&name.to_string()),
+			"the Mayor's names took {name}"
+		);
+		assert!(
+			!profiles::LOCAL.contains(&name),
+			"the local ceiling took {name}"
+		);
+	}
+}
+
 #[test]
 fn mayor_allowlist_excludes_direct_write_and_heavy_cargo_tools() {
 	let cfg = SwarmConfig::default();

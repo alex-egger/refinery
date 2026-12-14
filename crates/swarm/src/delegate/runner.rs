@@ -146,6 +146,13 @@ pub(super) async fn drive_subagent_execution(
 		Err(WorkerFailure::Failed(error)) => WorkerOutcome::Failed(error.clone()),
 		Err(WorkerFailure::Cancelled) => WorkerOutcome::Cancelled,
 	};
+	if matches!(outcome, WorkerOutcome::Cancelled)
+		&& let Some(assignment) = &assignment
+	{
+		// The attempt ended cancelled: its notes are dropped with it, so they never reach
+		// another worker.
+		crate::board::drop_task_notes(&assignment.convoy_id, &assignment.task_id);
+	}
 
 	let git_note = crate::runtime::finish_delegated_worker(
 		task_id,
@@ -338,7 +345,7 @@ async fn drive_subagent_execution_inner(
 	});
 
 	let engine_max_turns = prepared.limits.max_turns.saturating_add(2);
-	let hook = BudgetEnforcementHook::subagent(
+	let mut hook = BudgetEnforcementHook::subagent(
 		active_budget(),
 		prepared.limits,
 		Some(steer_shared.clone()),
@@ -347,6 +354,14 @@ async fn drive_subagent_execution_inner(
 	)
 	.with_active_tools(prepared.exposure_plan.active_tools())
 	.with_goal(prepared.goal.take());
+	// A convoy worker reads its board's notes between turns, after the lead's steering: the
+	// hook appends what the board returns, and nothing reads that block as an instruction.
+	if let Some(assignment) = prepared.convoy_assignment.as_ref() {
+		let convoy = assignment.convoy_id.clone();
+		hook = hook.with_board_notes(Arc::new(move |turn| {
+			crate::board::between_turns(task_id, &convoy, turn)
+		}));
+	}
 	let tool_server = prepared.exposure_plan.build_server();
 	let agent = build_agent_with_hook(
 		env,

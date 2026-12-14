@@ -10,7 +10,7 @@
 use rig::tool::server::ToolServer;
 
 /// The tools the registry above adds, which nothing below can know the type of: the swarm's
-/// four, the `skill` tool and `decide`.
+/// own four and its two board tools, the `skill` tool and `decide`.
 pub const ABOVE_TOOL_NAMES: &[&str] = &[
 	"delegate_task",
 	"swarm_orchestrate",
@@ -18,6 +18,8 @@ pub const ABOVE_TOOL_NAMES: &[&str] = &[
 	"commit_host_patch",
 	"skill",
 	"decide",
+	"post",
+	"board",
 ];
 
 /// Every native tool built in a crate below this one, by type, in the name list's order, each

@@ -77,6 +77,9 @@ enum HookScope {
 		active_tools: Option<Vec<String>>,
 		/// The goal the task was given, for a nudge's closing line and the periodic restatement.
 		goal: Option<String>,
+		/// The convoy board's between-turn reader for this worker, built by the runner when the
+		/// task belongs to a convoy. It returns the capped, fenced block of notes to deliver.
+		board_notes: Option<Arc<dyn Fn(usize) -> String + Send + Sync>>,
 	},
 }
 
@@ -145,6 +148,7 @@ impl BudgetEnforcementHook {
 				on_event,
 				active_tools: None,
 				goal: None,
+				board_notes: None,
 			},
 		}
 	}
@@ -163,6 +167,22 @@ impl BudgetEnforcementHook {
 	pub fn with_goal(mut self, goal: Option<String>) -> Self {
 		if let HookScope::Subagent { goal: slot, .. } = &mut self.scope {
 			*slot = goal.filter(|text| !text.trim().is_empty());
+		}
+		self
+	}
+
+	/// Carry the convoy board's between-turn reader: called with the worker's turn after the
+	/// lead's steering has been appended, it returns the capped, attempt-fenced block of board
+	/// notes to deliver, or an empty string when there is none.
+	pub fn with_board_notes(
+		mut self,
+		notes: Arc<dyn Fn(usize) -> String + Send + Sync>,
+	) -> Self {
+		if let HookScope::Subagent {
+			board_notes: slot, ..
+		} = &mut self.scope
+		{
+			*slot = Some(notes);
 		}
 		self
 	}
@@ -233,6 +253,18 @@ impl BudgetEnforcementHook {
 		notes
 	}
 
+	/// The convoy board's notes for this worker between turns, already capped and fenced by
+	/// the board; empty when this hook carries no board.
+	fn drain_board_notes(&self, turn: usize) -> String {
+		match &self.scope {
+			HookScope::Subagent {
+				board_notes: Some(notes),
+				..
+			} => notes(turn),
+			_ => String::new(),
+		}
+	}
+
 	fn emit_event(&self, ev: BudgetStepEvent) {
 		if let HookScope::Subagent {
 			on_event: Some(cb), ..
@@ -240,6 +272,20 @@ impl BudgetEnforcementHook {
 		{
 			cb(ev);
 		}
+	}
+}
+
+/// Append the between-turn deliveries in the order they govern: the lead's steering first,
+/// then the convoy board's notes, which follow it and never override it.
+fn append_deliveries(state: &mut RunScratchState, steered: &[String], board_notes: &str) {
+	if !steered.is_empty() {
+		notify::append_notice(
+			&mut state.pending_tail_notice,
+			&notify::steering_directive_block(steered),
+		);
+	}
+	if !board_notes.is_empty() {
+		notify::append_notice(&mut state.pending_tail_notice, board_notes);
 	}
 }
 
@@ -306,6 +352,11 @@ impl AgentHook for BudgetEnforcementHook {
 		} else {
 			Vec::new()
 		};
+		let board_notes = if event.turn > 1 {
+			self.drain_board_notes(event.turn)
+		} else {
+			String::new()
+		};
 
 		let session_spent_base = self.shared().session_cost_usd();
 		let is_orchestrator = matches!(self.scope, HookScope::Orchestrator { .. });
@@ -366,11 +417,8 @@ impl AgentHook for BudgetEnforcementHook {
 				return Ok(Some((reason, true)));
 			}
 
-			if !steered.is_empty() {
-				notify::append_notice(
-					&mut state.pending_tail_notice,
-					&notify::steering_directive_block(&steered),
-				);
+			if !steered.is_empty() || !board_notes.is_empty() {
+				append_deliveries(state, &steered, &board_notes);
 			}
 			if let Some(goal) = self.task_goal() {
 				let every_turns = swarm_config_snapshot().goal_restate_turns;

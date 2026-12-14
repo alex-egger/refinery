@@ -72,6 +72,9 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("scratchpad", PermissionClass::Read),
 	// The loop log is run state like the pad, and its read belongs to the steering tools.
 	("ooda", PermissionClass::Read),
+	// A board note is text between agents: it grants, changes and lands nothing, so it never asks.
+	("post", PermissionClass::Read),
+	("board", PermissionClass::Read),
 	("ach", PermissionClass::Write),
 	("decide", PermissionClass::Write),
 	("dossier_add", PermissionClass::Write),
@@ -163,6 +166,8 @@ const VERBS: &[(&str, &str)] = &[
 	("remember", "keep a note"),
 	("scratchpad", "keep working notes in"),
 	("ooda", "record a loop phase in"),
+	("post", "post a note to the convoy board"),
+	("board", "read the convoy board"),
 	("dossier_add", "keep an entity in the dossier with"),
 	("dossier_link", "link two entities in the dossier with"),
 	("dossier_query", "read the neighbourhood of"),

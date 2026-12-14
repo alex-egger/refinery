@@ -94,6 +94,8 @@ macro_rules! native_tools {
 			root_only("remember"),
 			root("scratchpad"),
 			root("ooda"),
+			root("post"),
+			root("board"),
 			root("source_search"),
 			root("source_open"),
 			root("ach"),
@@ -189,6 +191,7 @@ const fn pack_flatten<'a, const N: usize>(parts: &[&'a [&'a str]]) -> [&'a str; 
 /// | `SHELL_ESCALATE` | `shell`, `escalate_blocker` |
 /// | `RUN_MEMORY` | `scratchpad`, `ooda` |
 /// | `NOTES` | `recall` |
+/// | `BOARD` | `post`, `board` |
 macro_rules! pack {
 	($($part:tt),* $(,)?) => {{
 		const PARTS: &[&[&str]] = &[ $( pack!(@ $part) ),* ];
@@ -228,6 +231,9 @@ macro_rules! pack {
 	};
 	(@ NOTES) => {
 		&["recall"]
+	};
+	(@ BOARD) => {
+		&["post", "board"]
 	};
 	(@ $tool:literal) => {
 		&[$tool]

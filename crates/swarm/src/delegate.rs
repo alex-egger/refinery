@@ -84,8 +84,8 @@ mod test_mounting {
 	use rig::tool::server::ToolServer;
 
 	use crate::{
-		EscalateBlocker, delegate::DelegateTask, host_patch::CommitHostPatch,
-		orchestrate::SwarmOrchestrate,
+		EscalateBlocker, board::BoardTool, board::Post, delegate::DelegateTask,
+		host_patch::CommitHostPatch, orchestrate::SwarmOrchestrate,
 	};
 
 	struct Local;
@@ -106,6 +106,12 @@ mod test_mounting {
 			}
 			if name == <refinery_skills::SkillTool as rig::tool::Tool>::NAME {
 				return server.tool(refinery_skills::SkillTool);
+			}
+			if name == <Post as rig::tool::Tool>::NAME {
+				return server.tool(Post);
+			}
+			if name == <BoardTool as rig::tool::Tool>::NAME {
+				return server.tool(BoardTool);
 			}
 			builtin::mount_tool(server, name)
 		}

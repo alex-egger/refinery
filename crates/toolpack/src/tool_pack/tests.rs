@@ -60,6 +60,22 @@ fn every_pack_carries_the_read_half_of_the_notes() {
 	}
 }
 
+/// The board is how a convoy talks: every pack carries `post` and `board`, whatever the role
+/// reads or writes, so any worker can put a finding up and read what the others left.
+#[test]
+fn the_board_reaches_every_pack() {
+	for role in SwarmRole::EVERY.iter() {
+		let names = compiled_names(&pack(role.as_str(), 0, 4));
+		for wanted in ["post", "board"] {
+			assert!(
+				names.iter().any(|name| name == wanted),
+				"{} carries no {wanted}",
+				role.as_str()
+			);
+		}
+	}
+}
+
 #[test]
 fn the_lookups_join_the_packs_they_were_built_for() {
 	let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);

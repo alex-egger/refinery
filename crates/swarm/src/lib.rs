@@ -21,7 +21,9 @@
 //!   a live runtime.
 //! - `prompts`: Orchestrator/role prompts, Mayor tool policy, and escalation signalling.
 //! - `escalate`: Worker `escalate_blocker` tool with turn-stop signalling for the Budget hook.
+//! - [`board`]: The convoy board (`post`, `board`) and what reaches a worker between turns.
 
+pub mod board;
 pub(crate) mod capability;
 pub mod change_spec;
 pub mod contract;
