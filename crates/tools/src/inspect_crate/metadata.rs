@@ -164,6 +164,10 @@ fn host_target_triple() -> Option<String> {
 
 fn cargo_metadata_command(root: &Path) -> Command {
 	let mut cmd = Command::new(configured_cargo());
+	// cargo metadata runs no build script, and still gets the filtered environment like every
+	// other child of the tools.
+	cmd.env_clear();
+	cmd.envs(refinery_base::keys::child_environment());
 	cmd.args(["metadata", "--format-version", "1", "--offline", "--locked"]);
 	// `cargo metadata --offline` needs the source of every package in the resolve
 	// graph, including crates that are only built for other platforms and that a

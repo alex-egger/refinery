@@ -162,6 +162,15 @@ fn webp_size(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
 	}
 }
 
+/// `command` given the filtered environment a child of this run inherits: a clipboard
+/// program needs nothing of this run's keys, and gets only what
+/// [`refinery_base::keys::child_environment`] keeps.
+fn child_of_run(mut command: Command) -> Command {
+	command.env_clear();
+	command.envs(refinery_base::keys::child_environment());
+	command
+}
+
 #[cfg(target_os = "linux")]
 mod platform {
 	//! Wayland's clipboard through `wl-paste`, or X11's through `xclip`.
@@ -170,7 +179,7 @@ mod platform {
 
 	/// What the clipboard offers, each kind on its own line.
 	fn listed(program: &str, list_args: &[&str]) -> Result<String, Error> {
-		let out = Command::new(program)
+		let out = child_of_run(Command::new(program))
 			.args(list_args)
 			.output()
 			.context("{program} could not be started")?;
@@ -219,7 +228,7 @@ mod platform {
 	pub fn read() -> Result<Vec<u8>, Error> {
 		if std::env::var_os("WAYLAND_DISPLAY").is_some() {
 			let kind = image_kind(&listed("wl-paste", &["--list-types"])?)?;
-			let out = Command::new("wl-paste")
+			let out = child_of_run(Command::new("wl-paste"))
 				.args(["--type", &kind])
 				.output()
 				.context("wl-paste could not be started")?;
@@ -228,7 +237,7 @@ mod platform {
 		if std::env::var_os("DISPLAY").is_some() {
 			let listed = listed("xclip", &["-selection", "clipboard", "-t", "TARGETS", "-o"])?;
 			let kind = image_kind(&listed)?;
-			let out = Command::new("xclip")
+			let out = child_of_run(Command::new("xclip"))
 				.args(["-selection", "clipboard", "-t", &kind, "-o"])
 				.output()
 				.context("xclip could not be started")?;
@@ -272,16 +281,20 @@ mod platform {
 	/// The program the script runs in, and how it is given one.
 	#[cfg(target_os = "macos")]
 	fn interpreter(script: &str) -> Command {
-		let mut command = Command::new("osascript");
-		command.arg("-e").arg(script);
-		command
+		child_of_run({
+			let mut command = Command::new("osascript");
+			command.arg("-e").arg(script);
+			command
+		})
 	}
 
 	#[cfg(not(target_os = "macos"))]
 	fn interpreter(script: &str) -> Command {
-		let mut command = Command::new("powershell");
-		command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
-		command
+		child_of_run({
+			let mut command = Command::new("powershell");
+			command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+			command
+		})
 	}
 
 	pub fn read() -> Result<Vec<u8>, Error> {

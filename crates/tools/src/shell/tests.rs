@@ -191,3 +191,71 @@ fn output_is_sanitised_without_cutting_utf8() {
 	assert_eq!(text, "é");
 	assert!(truncated);
 }
+
+/// A command the run holds a key for is not passed to the shell it runs in, read off a real
+/// child's own environment. This machine is unix, and `/usr/bin/env` is where it keeps the
+/// program that prints what it was given.
+#[cfg(unix)]
+#[test]
+fn the_shell_s_child_does_not_inherit_this_run_s_keys() {
+	if !std::path::Path::new("/bin/sh").exists()
+		|| !std::path::Path::new("/usr/bin/env").exists()
+	{
+		return;
+	}
+	// The run's keys are one process-wide set and the test that changes it holds it for its
+	// whole body, so the runtime is built here instead of the guard sitting across an await.
+	// The tests of this file take turns on the one broker and policy, async or not.
+	let _serial = SHELL_TESTS.blocking_lock();
+	let run = |command: &str| {
+		tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap_or_else(|error| panic!("a runtime for one test: {error}"))
+			.block_on(shell_exec(ShellArgs {
+				command: command.to_string(),
+				cwd: None,
+				timeout_secs: Some(5),
+			}))
+	};
+	// The test process cannot set environment variables of its own, so the run's key is given
+	// a value the process already carries: `PATH`. Whatever the shell's child says, it must
+	// not say that value, and an ordinary variable of the same environment must still be there.
+	let carried = std::env::var("PATH").unwrap_or_default();
+	assert!(!carried.is_empty(), "the test process has a PATH");
+	let _turn = refinery_base::keys::TAKEN
+		.lock()
+		.unwrap_or_else(|error| error.into_inner());
+	refinery_base::keys::reset_for_tests();
+	refinery_base::keys::set_for_tests(
+		serde_json::from_str(&format!(
+			r#"{{"brave":"{}"}}"#,
+			carried.replace('\\', "\\\\").replace('"', "\\\"")
+		))
+		.unwrap_or_else(|error| panic!("the stand-in keys: {error}")),
+	);
+
+	install_unattended_policy(UnattendedPolicy::new(vec![ShellGrant {
+		role: None,
+		commands: vec!["/usr/bin/env".to_string()],
+	}]));
+	let _policy = PolicyGuard;
+	let output = run("/usr/bin/env")
+		.unwrap_or_else(|error| panic!("the stand-in command did not run: {error}"));
+	assert!(
+		!output.lines().any(|line| line.starts_with("PATH=")),
+		"the key's value did not travel: {output}"
+	);
+	assert!(
+		!output.contains(&carried),
+		"the value the run holds is not in the child's environment"
+	);
+	assert!(
+		["HOME=", "USER=", "LANG=", "TMPDIR="]
+			.iter()
+			.any(|ordinary| output.contains(ordinary)),
+		"the child still inherits the environment but for the keys: {output}"
+	);
+
+	refinery_base::keys::reset_for_tests();
+}

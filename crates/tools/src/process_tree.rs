@@ -42,7 +42,12 @@ impl Drop for ProcessTree {
 		};
 		#[cfg(unix)]
 		if pid > 1 {
-			let _ = StdCommand::new("kill")
+			// Even the killer is a child the tools started, and none of them is told this
+			// run's keys: [`refinery_base::keys::child_environment`] keeps the rest.
+			let mut kill = StdCommand::new("kill");
+			kill.env_clear();
+			kill.envs(refinery_base::keys::child_environment());
+			let _ = kill
 				.args(["-KILL", "--", &format!("-{pid}")])
 				.stdin(Stdio::null())
 				.stdout(Stdio::null())
@@ -51,7 +56,10 @@ impl Drop for ProcessTree {
 		}
 		#[cfg(windows)]
 		{
-			let _ = StdCommand::new("taskkill")
+			let mut kill = StdCommand::new("taskkill");
+			kill.env_clear();
+			kill.envs(refinery_base::keys::child_environment());
+			let _ = kill
 				.args(["/PID", &pid.to_string(), "/T", "/F"])
 				.stdin(Stdio::null())
 				.stdout(Stdio::null())

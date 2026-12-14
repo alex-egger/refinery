@@ -18,7 +18,11 @@ use super::{RevisionIdentity, WorkspaceVerifySnapshot};
 // ── Git + Workspace Content/Dirty Fingerprinting ─────────────────────────────
 
 fn run_git_bytes(cwd: &Path, args: &[&str]) -> Option<Vec<u8>> {
-	let out = Command::new("git")
+	let mut git = Command::new("git");
+	// The child gets the filtered environment, and the one variable git is set on purpose.
+	git.env_clear();
+	git.envs(refinery_base::keys::child_environment());
+	let out = git
 		.arg("-C")
 		.arg(cwd)
 		.args(args)

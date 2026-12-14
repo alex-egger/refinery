@@ -241,7 +241,12 @@ pub fn head_commit_sha(git_root: &Path) -> Result<String, Error> {
 /// Run a fixed porcelain status command without trimming stdout: `status -z` records may
 /// legitimately start with a leading status space, which generic `run_git` trimming would break.
 fn run_git_status_raw(cwd: &Path, args: &[&str]) -> Result<String, Error> {
-	let out = Command::new("git")
+	let mut git = Command::new("git");
+	// git is not told this run's keys: it inherits only what
+	// [`refinery_base::keys::child_environment`] keeps.
+	git.env_clear();
+	git.envs(refinery_base::keys::child_environment());
+	let out = git
 		.args(args)
 		.current_dir(cwd)
 		.stdin(Stdio::null())

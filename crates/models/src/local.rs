@@ -425,6 +425,11 @@ async fn spawn(
 		.min(MAX_THREADS)
 		.to_string();
 	let mut command = Command::new(engine);
+	// The engine serves this session, and is a child all the same: it is not told this run's
+	// keys, only what [`refinery_base::keys::child_environment`] keeps, and the thread and
+	// cache variables it is set on purpose below.
+	command.env_clear();
+	command.envs(refinery_base::keys::child_environment());
 	command
 		.args(arguments(port, served))
 		.env("RAYON_NUM_THREADS", &threads)
@@ -592,7 +597,11 @@ async fn fetch_and_unpack(
 		.context(format!("could not write {}", download.display()))?;
 	// `tar` unpacks both shapes the release comes in, on every system it is built for.
 	let unzip = if cfg!(windows) { "-xf" } else { "-xzf" };
-	let status = Command::new("tar")
+	let mut tar = Command::new("tar");
+	// Even the unpacker is a child, and gets the filtered environment like the rest.
+	tar.env_clear();
+	tar.envs(refinery_base::keys::child_environment());
+	let status = tar
 		.arg(unzip)
 		.arg(download)
 		.arg("-C")

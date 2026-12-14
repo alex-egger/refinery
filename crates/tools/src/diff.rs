@@ -166,6 +166,10 @@ async fn run_git_diff(
 	let mut cmd = Command::new("git");
 	cmd.current_dir(workspace_root());
 	cmd.kill_on_drop(true);
+	// git diff runs no hook, and still gets the filtered environment like every other child
+	// the tools start.
+	cmd.env_clear();
+	cmd.envs(refinery_base::keys::child_environment());
 	cmd.arg("diff");
 
 	if stat {

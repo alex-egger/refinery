@@ -312,6 +312,11 @@ async fn run_process(
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped())
 		.kill_on_drop(true);
+	// The command runs with the user's privileges, and whatever it starts — a build script, a
+	// test, a tool of its own — reads the shell's environment, so the shell is not told this
+	// run's keys: it inherits only what [`refinery_base::keys::child_environment`] keeps.
+	process.env_clear();
+	process.envs(refinery_base::keys::child_environment());
 	isolate(&mut process);
 	let mut child = process.spawn().map_err(|error| {
 		ToolExecutionError::other(format!("failed to spawn shell: {error}"))

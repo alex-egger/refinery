@@ -12,7 +12,12 @@ pub static GIT_ADMIN_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(())
 
 /// Run a synchronous `git` command in `cwd` and return trimmed stdout on `0` exit status.
 pub fn run_git(cwd: &std::path::Path, args: &[&str]) -> Result<String, Error> {
-	let out = Command::new("git")
+	let mut git = Command::new("git");
+	// git runs hooks and helpers that read its environment, so it is not told this run's keys:
+	// it inherits only what [`refinery_base::keys::child_environment`] keeps.
+	git.env_clear();
+	git.envs(refinery_base::keys::child_environment());
+	let out = git
 		.args(args)
 		.current_dir(cwd)
 		.stdin(Stdio::null())

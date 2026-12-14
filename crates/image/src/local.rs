@@ -209,7 +209,12 @@ pub(crate) async fn draw(prompt: &str, width: u32, height: u32) -> Result<Vec<u8
 		.unwrap_or(1)
 		.min(MAX_THREADS)
 		.to_string();
-	let draw = Command::new(engine_dir.join(BINARY))
+	let mut draw_command = Command::new(engine_dir.join(BINARY));
+	// The engine is a file of ours and a child all the same: it is not told this run's keys,
+	// only what [`refinery_base::keys::child_environment`] keeps.
+	draw_command.env_clear();
+	draw_command.envs(refinery_base::keys::child_environment());
+	let draw = draw_command
 		.arg("-m")
 		.arg(&model)
 		.arg("-p")

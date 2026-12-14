@@ -137,12 +137,12 @@ fn detail_of(error: &str) -> String {
 
 /// One `git` answer in `workspace`, trimmed; `None` when git could not answer.
 fn git(workspace: &str, args: &[&str]) -> Option<String> {
-	let output = std::process::Command::new("git")
-		.arg("-C")
-		.arg(workspace)
-		.args(args)
-		.output()
-		.ok()?;
+	let mut git = std::process::Command::new("git");
+	// git is not told this run's keys: it inherits only what
+	// [`refinery_base::keys::child_environment`] keeps.
+	git.env_clear();
+	git.envs(refinery_base::keys::child_environment());
+	let output = git.arg("-C").arg(workspace).args(args).output().ok()?;
 	if !output.status.success() {
 		return None;
 	}
