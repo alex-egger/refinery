@@ -15,7 +15,9 @@ runs on your hardware and nothing the model sends leaves the machine.
 
 168k lines of Rust across nineteen crates and 1,501 tests. It starts in 5 ms, peaks at 13.2 MiB of
 memory and ships as a 37.9 MB release binary (36.2 MiB). Every figure here was measured on one
-laptop; the method and a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+laptop: the lines, the tests and the binary on 2026-12-14, the rest as recorded in
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md). The repository is in active development, so expect them
+to have moved; they are measured again about once a week, and only then.
 
 ![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
 
