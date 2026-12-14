@@ -41,6 +41,9 @@ pub enum ToWindow {
 	/// The window is to close, as it is when its close button is pressed. Only a driven run
 	/// sends this: it is how a check leaves a session from the window's own door.
 	Close,
+	/// The conversations saved for this workspace, newest first. Asked for by the front-end
+	/// when it is time to ask again; the list is what `/resume` lists.
+	Recents(Vec<Saved>),
 }
 
 /// The boot splash, as the terminal draws it. Before the loop has drawn one it says nothing.
@@ -50,6 +53,20 @@ pub struct Boot {
 	/// How long until the session is ready, once that is known.
 	pub ready_in: Option<Duration>,
 	pub complete: bool,
+}
+
+/// A conversation saved for this workspace, as `/resume` lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Saved {
+	pub id: i64,
+	pub title: String,
+	/// `build`, `design`, or empty.
+	pub mode: String,
+	pub turns: i64,
+	pub tokens: i64,
+	pub cost_usd: f64,
+	/// When it was last written, as the store keeps it.
+	pub updated_at: String,
 }
 
 /// A call that waits for the user.

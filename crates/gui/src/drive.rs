@@ -305,6 +305,7 @@ impl Drive {
 				}
 			}
 			ToWindow::Tick | ToWindow::Close => {}
+			ToWindow::Recents(saved) => println!("gui: {} conversations saved", saved.len()),
 		}
 	}
 }

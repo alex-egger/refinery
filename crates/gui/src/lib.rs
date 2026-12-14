@@ -10,16 +10,19 @@
 //!
 //! Submodules:
 //! - [`items`]: The conversation as the loop commits it: one `Item` per block, plain data.
+//! - [`markdown`]: The model's text as Markdown, read into what the page draws.
 //! - [`status`]: The facts of the deck and the status line, as plain data.
 //! - [`link`]: The two channels between the loop's thread and the window's. Behind the feature.
 //! - [`front`]: `GuiFrontEnd`, the front-end the loop speaks to. Behind the feature.
 //! - [`page`]: The page the window shows. Behind the feature.
 //! - [`style`]: The page's colours and its style strings. Behind the feature.
 //! - [`drive`]: A session driven from a file, for a check with nobody at the window. Behind the feature.
+//! - [`recents`]: When to ask again for the conversations saved for this workspace. Behind the feature.
 
 use std::sync::atomic::AtomicBool;
 
 pub mod items;
+pub mod markdown;
 pub mod status;
 
 #[cfg(feature = "blitz")]
@@ -30,6 +33,8 @@ pub mod front;
 pub mod link;
 #[cfg(feature = "blitz")]
 pub mod page;
+#[cfg(feature = "blitz")]
+pub mod recents;
 #[cfg(feature = "blitz")]
 pub mod style;
 

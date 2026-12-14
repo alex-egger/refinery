@@ -21,12 +21,16 @@ blitz = [
   "dep:tokio",
   "dep:futures-channel",
   "dep:futures-util",
+  "dep:refinery-memory",
 ]
 
 [dependencies]
 refinery-tui = { path = "../tui" }
 ratatui = "0.30.2"
 serde_json = "1.0.154"
+# The model's text is Markdown, and the page draws it as that: the same parser the terminal
+# renders Markdown with, so nothing new is built.
+pulldown-cmark = "0.13.6"
 
 # Pinned with `=` on purpose: the alpha line moves fast, so a bump is a change someone makes
 # on purpose (docs/BLITZ.md). `default-features` stays off because the crate's `net` feature
@@ -45,11 +49,14 @@ refinery-agent = { path = "../agent", optional = true }
 refinery-base = { path = "../base", optional = true }
 refinery-compaction = { path = "../compaction", optional = true }
 refinery-tools = { path = "../tools", optional = true }
+# The conversations saved for this workspace, for the window's list of them.
+refinery-memory = { path = "../memory", optional = true }
 # The window answers the loop with the events a terminal would have produced, so it names the
 # terminal's event type; nothing here reads a keyboard.
 crossterm = { version = "0.29.0", optional = true }
-# The loop's input is a tokio channel, because the loop reads it on its own runtime.
-tokio = { version = "1.54.1", features = ["sync"], optional = true }
+# The loop's input is a tokio channel, because the loop reads it on its own runtime; the
+# window asks that runtime for work of its own, a list of the saved conversations.
+tokio = { version = "1.54.1", features = ["rt", "sync"], optional = true }
 # What the loop's thread tells the window: the receiver is polled by the page, so it is the
 # futures channel a Dioxus coroutine takes.
 futures-channel = { version = "0.3.34", optional = true }

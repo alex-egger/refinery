@@ -79,6 +79,8 @@ pub fn app() -> Element {
 	// the prompt itself is over before the window has drawn it once.
 	let mut secret_note = use_signal(|| false);
 	let mut first_run = use_signal(|| None::<Vec<String>>);
+	let mut recents = use_signal(Vec::<crate::link::Saved>::new);
+
 	let mut boot = use_signal(|| Some(Boot::default()));
 	let mut draft = use_signal(String::new);
 	let mut now = use_signal(Instant::now);
@@ -128,6 +130,7 @@ pub fn app() -> Element {
 						}
 					}
 					ToWindow::FirstRun(lines) => first_run.set(Some(lines)),
+					ToWindow::Recents(saved) => recents.set(saved),
 					ToWindow::Close => {
 						closing.set(true);
 						window.request_redraw();
