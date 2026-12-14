@@ -189,3 +189,24 @@ fn every_exposed_name_is_a_mounted_native_tool() {
 		}
 	}
 }
+
+#[test]
+fn no_prompt_names_a_model_of_a_provider() {
+	// Which model a role runs on is the configuration's to say. A prompt that names one is
+	// wrong for everyone configured otherwise, and wrong again when a preset is retired.
+	let presets = [
+		ModelSpec::Cheap,
+		ModelSpec::Hy4,
+		ModelSpec::Glm,
+		ModelSpec::Kimi,
+	];
+	for prompt in [SYSTEM_PROMPT, LOCAL_SYSTEM_PROMPT, MAYOR_SYSTEM_PROMPT] {
+		for model in &presets {
+			let id = model.as_str();
+			assert!(!prompt.contains(id), "a prompt names the model `{id}`");
+			// The name under the provider's slash, so a prompt cannot name it half way.
+			let bare = id.rsplit('/').next().unwrap_or(id);
+			assert!(!prompt.contains(bare), "a prompt names the model `{bare}`");
+		}
+	}
+}
