@@ -221,6 +221,10 @@ pub(super) async fn dispatch_command<'a, 'b>(
 			*pending_mcp = Some(session::McpToggle::Off(target));
 			Ok(session::SessionAction::Continue)
 		}
+		Ok(session::SessionAction::AllowMcp(target)) => {
+			*pending_mcp = Some(session::McpToggle::Allow(target));
+			Ok(session::SessionAction::Continue)
+		}
 		other => other,
 	}
 }

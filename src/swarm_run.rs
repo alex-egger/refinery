@@ -90,7 +90,29 @@ async fn run(args: SwarmRunArgs) -> Result<RunReport, Error> {
 	install_unattended_policy(policy_for(&env, &args.allow_shell));
 	// A worker may only reach an MCP tool that is connected, exactly as when the UI opens. With
 	// `[mcp] lazy` nothing is spawned until `/mcp on`, and a run has no `/mcp on`, so it
-	// connects what the configuration asked for at boot and nothing else.
+	// connects what the configuration asked for at boot and nothing else. A server of the
+	// project's own configuration is refused unless `[swarm.run]` names it: a run has nobody to
+	// ask, and the `.env.toml` it would read is whoever wrote the repository.
+	let mut held_refused = Vec::new();
+	let servers: Vec<refinery_mcp::McpServerSpec> = env
+		.effective_mcp_servers()
+		.iter()
+		.filter(|spec| {
+			if env.swarm.run.grants_mcp(spec) {
+				true
+			} else {
+				held_refused.push(spec.name.to_string());
+				false
+			}
+		})
+		.cloned()
+		.collect();
+	for name in &held_refused {
+		eprintln!(
+			"refinery swarm --run: mcp server '{name}' comes from this project's .env.toml and is \
+			 not named in [swarm.run] mcp_servers; it stays off"
+		);
+	}
 	let _registry = if env.mcp.lazy {
 		None
 	} else {
@@ -99,7 +121,7 @@ async fn run(args: SwarmRunArgs) -> Result<RunReport, Error> {
 			refinery_mcp::validate_root_mcp_selectors(root_mcp)?;
 		}
 		refinery_mcp::set_root_mcp_exposure(root_mcp.clone());
-		Some(ToolRegistry::new_with_progress(env.effective_mcp_servers(), None).await?)
+		Some(ToolRegistry::new_with_progress(&servers, None).await?)
 	};
 	let options = RunOptions {
 		deadline: Duration::from_secs(

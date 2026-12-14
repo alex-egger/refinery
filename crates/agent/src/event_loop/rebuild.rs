@@ -34,6 +34,9 @@ impl AgentLoop {
 				session::McpToggle::Off(target) => {
 					("mcp off", None, self.off_mcp(&target).await)
 				}
+				session::McpToggle::Allow(target) => {
+					("mcp allow", None, self.allow_mcp(&target).await)
+				}
 			};
 			if let Some(working) = working {
 				tui.commit_system_note(title, vec![Line::from(working)])?;

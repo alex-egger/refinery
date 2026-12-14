@@ -17,6 +17,7 @@ pub(crate) enum SlashOutcome {
 	SwitchModel(ModelSpec),
 	DiscoverMcp(String),
 	OffMcp(String),
+	AllowMcp(String),
 	Steer(String),
 	QueueEdit,
 	/// The prompt that takes an API key, which the loop shows until it is answered.

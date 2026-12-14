@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::*;
 
 #[test]
@@ -20,4 +22,117 @@ fn a_key_that_came_back_in_an_answer_is_taken_out() {
 	);
 	reset_for_tests();
 	assert!(keys().named().is_empty());
+}
+
+#[test]
+fn the_secret_values_are_the_lookup_keys_and_the_provider_s_key() {
+	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
+	reset_for_tests();
+	assert!(secret_values().is_empty());
+
+	let env = Env::from_toml_str(
+		r#"
+			personal = "sk-provider-00000007"
+			[keys]
+			brave = "BSAabcdef0123456789"
+		"#,
+	)
+	.unwrap();
+	configure(&env);
+	let secrets = secret_values();
+	assert!(secrets.contains(&"sk-provider-00000007".to_string()));
+	assert!(secrets.contains(&"BSAabcdef0123456789".to_string()));
+
+	// The word the model on this machine runs under is not a secret, and a key too short to
+	// hide is treated as none, here as in `Keys::redact`.
+	let local = Env::from_toml_str("personal = \"local\"").unwrap();
+	configure(&local);
+	assert!(!secret_values().contains(&"local".to_string()));
+	assert!(secret_values().is_empty());
+	reset_for_tests();
+}
+
+#[test]
+fn a_child_keeps_an_ordinary_variable_of_the_environment() {
+	let secrets = ["sk-provider-key-0001".to_string()];
+	assert!(child_env_keeps(&secrets, "PATH", "/usr/bin"));
+	assert!(child_env_keeps(&secrets, "MY_TOOL_TOKEN", "tool-own-token"));
+	// Nothing is known about this run: nothing is taken out by value.
+	assert!(child_env_keeps(&[], "MY_KEY", "sk-provider-key-0001"));
+}
+
+#[test]
+fn a_child_never_inherits_a_key_by_name_whatever_its_value() {
+	// A variable with one of the key names is taken out even when it holds something else, so
+	// a child cannot ask the harness to pass a key along under a provider's name.
+	for name in [
+		"REFINERY_API_KEY",
+		"OPENAI_API_KEY",
+		"ANTHROPIC_API_KEY",
+		"GEMINI_API_KEY",
+		"GOOGLE_API_KEY",
+	] {
+		assert!(!child_env_keeps(&[], name, "not-even-a-key"), "{name}");
+	}
+}
+
+#[test]
+fn a_child_never_inherits_a_run_s_key_by_value_under_another_name() {
+	let secrets = [
+		"sk-provider-key-0001".to_string(),
+		"brave-key-0000009".to_string(),
+	];
+	// Whatever a key was exported as, its value is what the child is read against.
+	assert!(!child_env_keeps(
+		&secrets,
+		"MY_EXPORTED_KEY",
+		"sk-provider-key-0001"
+	));
+	assert!(!child_env_keeps(
+		&secrets,
+		"SEARCH_KEY",
+		"brave-key-0000009"
+	));
+	// A value that only contains a key is not the key: exact values are matched.
+	assert!(child_env_keeps(
+		&secrets,
+		"PROMPT",
+		"say sk-provider-key-0001 back"
+	));
+}
+
+#[test]
+fn the_child_environment_is_whole_but_for_the_keys() {
+	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
+	reset_for_tests();
+	// With nothing configured, everything this run has is a child's to inherit, under the key
+	// names alone.
+	let mut plain = HashMap::new();
+	plain.insert("PATH".to_string(), "/usr/bin".to_string());
+	plain.insert("OPENAI_API_KEY".to_string(), "harmless-here".to_string());
+	let child = child_environment_from(plain.clone());
+	assert!(child.contains(&("PATH".to_string(), "/usr/bin".to_string())));
+	assert!(!child.iter().any(|(name, _)| name == "OPENAI_API_KEY"));
+
+	// With a run's keys read, a variable that carries one is taken out by value too.
+	let env = Env::from_toml_str("personal = \"sk-provider-key-0001\"").unwrap();
+	configure(&env);
+	plain.insert(
+		"MY_EXPORTED_KEY".to_string(),
+		"sk-provider-key-0001".to_string(),
+	);
+	let child = child_environment_from(plain);
+	assert!(!child.iter().any(|(name, _)| name == "MY_EXPORTED_KEY"));
+	assert!(!child.iter().any(|(name, _)| name == "OPENAI_API_KEY"));
+	assert!(child.contains(&("PATH".to_string(), "/usr/bin".to_string())));
+	reset_for_tests();
+}
+
+/// [`child_environment`] reads the process; this reads `from` instead, so the test needs no
+/// process and no other test's environment.
+fn child_environment_from(from: HashMap<String, String>) -> Vec<(String, String)> {
+	let secrets = secret_values();
+	from.into_iter()
+		.filter(|(name, value)| child_env_keeps(&secrets, name, value))
+		.collect()
 }

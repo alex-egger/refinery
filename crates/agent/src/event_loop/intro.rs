@@ -29,6 +29,7 @@ impl AgentLoop {
 			workspace: workspace_name,
 			model: self.active_model.as_str(),
 			provider: &self.env.provider_line(),
+			endpoint: &self.env.endpoint_line(),
 			native_tool_count: native_active,
 			total_tool_count: tool_names.len(),
 			mcp_connected: &self.registry.mcp_connected,
@@ -42,6 +43,19 @@ impl AgentLoop {
 					"nothing was started; /mcp lists the servers and /mcp on [server|*] starts one",
 				)],
 			)?;
+		}
+		// A server the workspace's own configuration brought waits for the user's ok in either
+		// MCP mode, and this is where the session asks, with the whole command in the open.
+		let held = refinery_mcp::hold::held();
+		if !held.is_empty() {
+			let mut lines: Vec<Line> = held
+				.iter()
+				.map(|spec| Line::from(refinery_mcp::hold::question(spec)))
+				.collect();
+			lines.push(Line::from(
+				"nothing from this project's files runs until you say so; /mcp allow * allows every held one",
+			));
+			tui.commit_system_note("mcp server held", lines)?;
 		}
 		if self.env.provider == Provider::Local {
 			let server = if self

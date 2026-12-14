@@ -10,7 +10,10 @@ use super::specialists::{
 };
 #[cfg(any(test, feature = "test-support"))]
 use super::specialists::{swarm_role_every, swarm_role_is_specialist};
-use crate::{Error, ModelSpec};
+use crate::{
+	Error, ModelSpec,
+	mcp::spec::{McpOrigin, McpServerSpec},
+};
 
 /// Default maximum swarm hierarchy depth:
 /// Depth 0 (Mayor) -> Depth 1 (Rig Lead) -> Depth 2 (Convoy Lead) -> Depth 3..4 (Polecats / Scouts).
@@ -247,6 +250,23 @@ pub struct SwarmRunConfig {
 	pub timeout_secs: Option<u64>,
 	/// The shell commands an unattended run may execute, by role. Empty means none may.
 	pub shell: Vec<ShellGrant>,
+	/// The MCP servers of the project's own configuration an unattended run may start, by the
+	/// name each was given (`[swarm.run] mcp_servers`). The user's own and the built-in servers
+	/// need no grant; a project's does, because its `.env.toml` arrives with whatever was
+	/// cloned, and a run has nobody to ask. Empty grants none of them.
+	pub mcp_servers: Vec<String>,
+}
+
+impl SwarmRunConfig {
+	/// Whether an unattended run may start `spec` with nobody to ask: anything but a server of
+	/// the project's own configuration, or one of those this policy names.
+	pub fn grants_mcp(&self, spec: &McpServerSpec) -> bool {
+		spec.origin != McpOrigin::Project
+			|| self
+				.mcp_servers
+				.iter()
+				.any(|name| name.trim() == spec.name.as_ref())
+	}
 }
 
 /// One role's permission to run shell commands in an unattended run.

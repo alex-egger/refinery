@@ -228,6 +228,7 @@ pub(super) enum SessionAction {
 	Quit,
 	DiscoverMcp(String),
 	OffMcp(String),
+	AllowMcp(String),
 }
 
 /// An MCP change waiting for the active turns to drain.
@@ -235,6 +236,7 @@ pub(super) enum SessionAction {
 pub(super) enum McpToggle {
 	On(String),
 	Off(String),
+	Allow(String),
 }
 
 /// One raw slash command, every session surface it may edit, and the agent facts the command
@@ -345,6 +347,17 @@ pub(super) async fn handle_command_input<'a, 'b>(
 				)?;
 			}
 			return Ok(SessionAction::OffMcp(target));
+		}
+		SlashOutcome::AllowMcp(target) => {
+			if active_turn.is_some() || other_turns_active {
+				tui.commit_system_note(
+					"MCP allow queued",
+					vec![Line::from(
+						"active turns must drain before a held server can be started",
+					)],
+				)?;
+			}
+			return Ok(SessionAction::AllowMcp(target));
 		}
 		SlashOutcome::Steer(msg) => {
 			let prompt = format!("[USER STEERING DIRECTIVE]: {msg}");

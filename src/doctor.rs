@@ -42,7 +42,12 @@ pub(crate) struct EngineFact {
 pub(crate) struct Facts {
 	pub provider: Provider,
 	pub source: String,
+	/// Whether the key and the address came from the workspace's own file, which a session
+	/// cannot tell from any other file until it is said.
+	pub source_is_project: bool,
 	pub model: String,
+	/// Where the model's requests are sent, as the session says it.
+	pub endpoint: String,
 	/// Why the configuration did not read, when it did not.
 	pub config_error: Option<String>,
 	pub places: Vec<KeyPlace>,
@@ -60,11 +65,21 @@ pub(crate) struct Facts {
 /// engine.
 pub(crate) fn gather() -> Facts {
 	let probe = refinery_base::dotenv::probe();
-	let (provider, source, model, config_error) = match Env::new() {
-		Ok(env) => (env.provider, env.source, env.model.to_string(), None),
+	let (provider, source, source_is_project, model, endpoint, config_error) = match Env::new()
+	{
+		Ok(env) => (
+			env.provider,
+			env.source.clone(),
+			env.source_is_project,
+			env.model.to_string(),
+			env.endpoint_line(),
+			None,
+		),
 		Err(error) => (
 			Provider::Local,
 			"the configuration did not read".to_string(),
+			false,
+			"—".to_string(),
 			"—".to_string(),
 			Some(error.to_string()),
 		),
@@ -74,7 +89,9 @@ pub(crate) fn gather() -> Facts {
 	Facts {
 		provider,
 		source,
+		source_is_project,
 		model,
+		endpoint,
 		config_error,
 		places: probe.places,
 		chosen: probe.chosen,
@@ -113,6 +130,9 @@ pub(crate) fn report(facts: &Facts) -> Vec<String> {
 		&format!("{} · {}", facts.provider, facts.source),
 	));
 	lines.push(field("model", &facts.model));
+	// Where the model's requests are sent, and which file chose that, so a project's own
+	// `.env.toml` cannot point a session anywhere without the report saying so.
+	lines.push(field("endpoint", &facts.endpoint));
 	lines.push(field("config file", &config_line(facts)));
 	lines.push(String::new());
 	lines.push("where a key is looked for — the first place that holds one wins:".to_string());
@@ -210,6 +230,12 @@ pub(crate) fn warnings(facts: &Facts) -> Vec<String> {
 	let mut out = Vec::new();
 	if let Some(error) = &facts.config_error {
 		out.push(format!("the configuration did not read: {error}"));
+	}
+	if facts.source_is_project {
+		out.push(format!(
+			"the key and the address come from {}: a project's own file decides where this session's requests are sent",
+			facts.source
+		));
 	}
 	if let Some(chosen) = facts.chosen {
 		for place in facts.places.iter().skip(chosen + 1).filter(|p| p.holds) {

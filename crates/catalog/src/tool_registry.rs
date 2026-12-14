@@ -132,12 +132,25 @@ impl ToolRegistry {
 			)
 			.into());
 		}
+		// A server the run holds is answered with the question the session asks, not with a
+		// spawn attempt the hub would then refuse: the user is told what the project's file
+		// wants to run and how to allow it.
+		if !all
+			&& let Some(spec) = self
+				.mcp_specs
+				.iter()
+				.find(|spec| matches(spec) && refinery_mcp::hold::needs_approval(spec))
+		{
+			return Err(refinery_mcp::hold::question(spec).into());
+		}
 
 		let selected = self
 			.mcp_specs
 			.iter()
 			.filter(|spec| matches(spec))
 			.filter(|spec| !spec.disabled)
+			// Held ones are left where they are, so the summary counts what could be attempted.
+			.filter(|spec| !refinery_mcp::hold::needs_approval(spec))
 			.filter(|spec| {
 				!self
 					.mcp_tools_by_server

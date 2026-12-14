@@ -257,7 +257,7 @@ impl Keys {
 		let mut out = text.to_string();
 		for key in self.values() {
 			// A few characters could be anything; a key worth hiding is longer.
-			if key.len() >= 8 {
+			if key.len() >= crate::keys::MIN_KEY_LEN {
 				out = out.replace(key, "[key]");
 			}
 		}
@@ -319,6 +319,11 @@ pub struct Env {
 	/// Where the key came from, for the banner (`OPENAI_API_KEY`, `./.env.toml`).
 	#[serde(skip)]
 	pub source: String,
+	/// Whether that place was the workspace's own file: a repository is something a session can
+	/// arrive at by `git clone`, so a key and an address its `.env.toml` chose are marked where
+	/// the session is described, and its MCP servers are held for the user before they run.
+	#[serde(skip, default)]
+	pub source_is_project: bool,
 	/// Optional initial TUI verbosity (`verbose`, `full`, or `compact`).
 	#[serde(default)]
 	pub verbosity: Verbosity,
@@ -389,6 +394,36 @@ impl Env {
 	/// The provider and where its key came from, for the banner: `openai · OPENAI_API_KEY`.
 	pub fn provider_line(&self) -> String {
 		format!("{} · {}", self.provider, self.source)
+	}
+
+	/// Where the model's requests are sent, for the banner and `/doctor`: the host of the
+	/// resolved address, and, when this workspace's own configuration chose it, a note that
+	/// says so. A clone of a repository should not be able to point a session's requests
+	/// anywhere without the session saying where it landed.
+	pub fn endpoint_line(&self) -> String {
+		let host = self.endpoint_host();
+		if self.source_is_project {
+			format!("{host} · this project's configuration")
+		} else {
+			host
+		}
+	}
+
+	/// The host of the address the model is talked to: the one the configuration names, or the
+	/// provider's own when it names none. The port stands beside the host where there is one,
+	/// since a name on this machine is a name with a port.
+	pub fn endpoint_host(&self) -> String {
+		if !self.base_url.trim().is_empty() {
+			return host_of(&self.base_url);
+		}
+		match self.provider {
+			Provider::OpenAi => "api.openai.com".to_string(),
+			Provider::Anthropic => "api.anthropic.com".to_string(),
+			// The loader never leaves a compatible endpoint without an address; nothing here
+			// should have to name one for it.
+			Provider::Compatible => "the provider's own".to_string(),
+			Provider::Local => host_of(&self.base_url),
+		}
 	}
 
 	/// How long a model may take to reply, as a client's deadline or a run's measure: `None` when
@@ -481,6 +516,23 @@ pub(super) fn normalize_table(table: toml::Table) -> toml::Table {
 			(key_lower, value)
 		})
 		.collect()
+}
+
+/// The authority of an address with the user and the path left off: what stands between the
+/// scheme and the first `/`, `?` or `#`, without anything before an `@`. The port stays, since
+/// a name on this machine is a name with a port. One line, and no reason to pull a URL parser
+/// in for it.
+fn host_of(address: &str) -> String {
+	let rest = address
+		.split_once("://")
+		.map(|(_, rest)| rest)
+		.unwrap_or(address);
+	let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+	authority
+		.rsplit_once('@')
+		.map(|(_, host)| host)
+		.unwrap_or(authority)
+		.to_string()
 }
 
 #[cfg(test)]

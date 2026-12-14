@@ -3,8 +3,9 @@
 //! Model Context Protocol (MCP) child-process client hub.
 //!
 //! The parts: [`spec`] is the declarative spec of a server and the built-in defaults, `hub`
-//! spawns the servers and holds the connections, `catalog` keeps the shared catalog and
-//! decides who sees which of the advertised tools.
+//! spawns the servers and holds the connections, `hold` keeps the ones that wait for the
+//! user's ok, and `catalog` keeps the shared catalog and decides who sees which of the
+//! advertised tools.
 
 pub use catalog::validate_root_mcp_selectors;
 pub use catalog::{
@@ -16,6 +17,8 @@ pub use hub::{McpBootEvent, McpHub};
 pub use spec::McpServerSpec;
 
 mod catalog;
+/// The servers that wait for the user's ok before their first start in a run.
+pub mod hold;
 mod hub;
 use refinery_base::spec;
 

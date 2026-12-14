@@ -88,6 +88,10 @@ impl AgentLoop {
 		let _ = refinery_tools::permissions::load();
 		update_swarm_config(|config| *config = env.swarm.clone());
 		refinery_compaction::GLOBAL_COMPACTION.replace(env.compaction.clone());
+		// A server of the workspace's own configuration waits for the user's ok before its
+		// first start in this run, in either MCP mode; the hub reads this where it would spawn,
+		// and the opening cards ask for it by name.
+		refinery_mcp::hold::install(env.effective_mcp_servers());
 		let registry = if env.mcp.lazy {
 			ToolRegistry::new_lazy(env.effective_mcp_servers())
 		} else {
@@ -142,9 +146,41 @@ impl AgentLoop {
 		}
 		self.registry.rebuild_root_server();
 		self.agent = build_with_live_prompt(&self.env, &self.active_model, &self.registry);
-		Ok(format!(
+		let mut line = format!(
 			"attempted {} server(s) · connected {} · discovered {} tool schema(s)",
 			summary.attempted, summary.connected, summary.tools
-		))
+		);
+		// A server still held was not attempted: say what waits, so `/mcp on *` does not look
+		// like it forgot one.
+		let held = refinery_mcp::hold::held();
+		if !held.is_empty() {
+			let names = held
+				.iter()
+				.map(|spec| spec.name.to_string())
+				.collect::<Vec<_>>()
+				.join(", ");
+			line.push_str(&format!(
+				"; held for your ok: {names} (/mcp allow [server|*])"
+			));
+		}
+		Ok(line)
+	}
+
+	/// The user allowed a held server for this run: take it out of the held set, then connect it
+	/// the way `/mcp on` does.
+	pub(super) async fn allow_mcp(&mut self, target: &str) -> Result<String> {
+		let allowed = refinery_mcp::hold::allow(target);
+		if allowed.is_empty() {
+			return Ok(format!(
+				"nothing is held for '{target}'; /mcp lists what is off"
+			));
+		}
+		let names = allowed
+			.iter()
+			.map(|spec| spec.name.to_string())
+			.collect::<Vec<_>>()
+			.join(", ");
+		let summary = self.discover_mcp(target).await?;
+		Ok(format!("allowed for this run: {names} · {summary}"))
 	}
 }

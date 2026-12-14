@@ -59,6 +59,7 @@ async fn concurrent_invalid_commands_fail_independently() {
 		command: Cow::Borrowed("definitely-missing-mcp-binary-off"),
 		disabled: true,
 		env: BTreeMap::new(),
+		origin: refinery_base::mcp::spec::McpOrigin::BuiltIn,
 	};
 	let specs = [
 		McpServerSpec::new_static("missing-a", "definitely-missing-mcp-binary-a"),
@@ -83,4 +84,60 @@ async fn concurrent_invalid_commands_fail_independently() {
 	failed.sort();
 	assert_eq!(failed, ["empty", "missing-a", "missing-b"]);
 	assert!(hub.shutdown().await.is_empty());
+}
+
+/// `McpHub::connect` on the runtime a sync test builds for itself, so the test can hold
+/// [`hold::TURN`] for its whole body the way the other tests of the held set do, without a
+/// guard across an await.
+fn connect_now(specs: &[McpServerSpec]) -> McpHub {
+	tokio::runtime::Builder::new_current_thread()
+		.enable_all()
+		.build()
+		.unwrap_or_else(|error| panic!("a runtime for one test: {error}"))
+		.block_on(McpHub::connect(specs, None))
+}
+
+#[test]
+fn a_server_held_for_the_user_s_ok_is_not_spawned_and_says_so() {
+	let _taken = hold::TURN.lock().unwrap_or_else(|error| error.into_inner());
+	hold::reset_for_tests();
+
+	let mut spec = McpServerSpec::new_static("from-repo", "definitely-missing-mcp-binary");
+	spec.origin = refinery_base::mcp::spec::McpOrigin::Project;
+	hold::install(&[spec.clone()]);
+
+	let hub = connect_now(&[spec]);
+	assert!(hub.clients.is_empty(), "nothing was spawned");
+	assert!(hub.connected.is_empty());
+	assert_eq!(
+		hub.tools.len(),
+		0,
+		"a held server's tools are not discovered either"
+	);
+	assert_eq!(hub.warnings.len(), 1, "{:?}", hub.warnings);
+	assert!(
+		hub.warnings[0].contains("from-repo") && hub.warnings[0].contains(".env.toml"),
+		"the warning asks by name: {:?}",
+		hub.warnings[0]
+	);
+}
+
+#[test]
+fn a_project_server_that_was_allowed_connects_like_any_other() {
+	let _taken = hold::TURN.lock().unwrap_or_else(|error| error.into_inner());
+	hold::reset_for_tests();
+
+	let mut spec = McpServerSpec::new_static("allowed-now", "definitely-missing-mcp-binary");
+	spec.origin = refinery_base::mcp::spec::McpOrigin::Project;
+	hold::install(&[spec.clone()]);
+	hold::allow("allowed-now");
+
+	let hub = connect_now(&[spec]);
+	assert!(
+		hub.warnings
+			.iter()
+			.any(|warning| warning.contains("failed to start")),
+		"the server was attempted, and failed on its command, not on the hold: {:?}",
+		hub.warnings
+	);
 }

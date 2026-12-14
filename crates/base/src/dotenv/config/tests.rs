@@ -427,3 +427,45 @@ fn parses_disabled_servers_env_vars_and_defaults() {
 	.unwrap();
 	assert!(disabled_all.effective_mcp_servers().is_empty());
 }
+
+#[test]
+fn the_endpoint_line_names_where_requests_go_and_marks_a_project_file() {
+	let named = Env::from_toml_str(
+		r#"
+			personal = "sk-test"
+			or_url = "https://gateway.example.test/v1"
+			"#,
+	)
+	.unwrap();
+	assert_eq!(named.endpoint_host(), "gateway.example.test");
+	assert_eq!(named.endpoint_line(), "gateway.example.test");
+
+	// A workspace's own file chose the address, and the line says so: a clone of a repository
+	// must not be able to point a session's requests anywhere without the session saying where
+	// it landed.
+	let mut project = named.clone();
+	project.source = "./.env.toml".to_string();
+	project.source_is_project = true;
+	assert_eq!(
+		project.endpoint_line(),
+		"gateway.example.test · this project's configuration"
+	);
+
+	// With no address the provider's own is where the requests go.
+	let provider_own = Env::from_toml_str(r#"personal = "sk-ant-abcdefghijklmnop""#).unwrap();
+	assert_eq!(provider_own.endpoint_host(), "api.anthropic.com");
+}
+
+#[test]
+fn the_host_of_an_address_leaves_the_credentials_and_the_path_off() {
+	assert_eq!(
+		super::host_of("https://api.openai.com/v1"),
+		"api.openai.com"
+	);
+	assert_eq!(
+		super::host_of("http://user:pw@127.0.0.1:8000/v1"),
+		"127.0.0.1:8000"
+	);
+	assert_eq!(super::host_of("http://localhost:8080"), "localhost:8080");
+	assert_eq!(super::host_of("host.test"), "host.test");
+}

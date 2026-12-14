@@ -47,7 +47,9 @@ fn with_a_key() -> Facts {
 	Facts {
 		provider: Provider::OpenAi,
 		source: "OPENAI_API_KEY".to_string(),
+		source_is_project: false,
 		model: "gpt-5.4-mini".to_string(),
+		endpoint: "api.openai.com".to_string(),
 		config_error: None,
 		places,
 		chosen: Some(4),
@@ -249,4 +251,33 @@ fn the_headline_is_the_one_line_setup_opens_with() {
 		headline(&with_a_key()),
 		"answering openai · OPENAI_API_KEY · model gpt-5.4-mini"
 	);
+}
+
+#[test]
+fn the_report_names_where_requests_are_sent_and_marks_a_project_file() {
+	let facts = with_a_key();
+	assert!(
+		text(&facts).contains("endpoint      api.openai.com"),
+		"the report says where the model's requests are sent: {}",
+		text(&facts)
+	);
+
+	let mut project = facts.clone();
+	project.source = "./.env.toml".to_string();
+	project.source_is_project = true;
+	project.endpoint = "gateway.example.test · this project's configuration".to_string();
+	let shown = text(&project);
+	assert!(
+		shown.contains("gateway.example.test · this project's configuration"),
+		"the endpoint a project file chose is marked: {shown}"
+	);
+	assert!(
+		warnings(&project)
+			.iter()
+			.any(|warning| warning.contains("./.env.toml")
+				&& warning.contains("project's own file")),
+		"the report points at a credential that comes from the project's own file: {:?}",
+		warnings(&project)
+	);
+	assert!(warnings(&facts).is_empty(), "{:?}", warnings(&facts));
 }

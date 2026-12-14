@@ -22,7 +22,7 @@ use refinery_base::{
 	dotenv::{Env, Provider},
 };
 use refinery_catalog::workspace_display_name;
-use refinery_mcp::McpBootEvent;
+use refinery_mcp::{McpBootEvent, McpServerSpec};
 use refinery_models::models::{self, Kind, Model};
 use refinery_tui::cards::err;
 use refinery_tui::{BootState, FRAME, FirstRun, FirstRunAnswer, InlineTui, Offer};
@@ -209,15 +209,21 @@ impl AgentLoop {
 				.collect();
 
 			let workspace_name = workspace_display_name();
+			// The hold is installed before the splash is drawn, so the servers it lists are the
+			// ones that may start: a server of the workspace's own configuration waits for the
+			// user's ok, and the opening cards ask for it once the session is up.
+			refinery_mcp::hold::install(env.effective_mcp_servers());
+			let starting: Vec<McpServerSpec> = env
+				.effective_mcp_servers()
+				.iter()
+				.filter(|spec| !refinery_mcp::hold::needs_approval(spec))
+				.cloned()
+				.collect();
 			let mut boot_state = BootState::new(
 				env.model.to_string(),
 				env.provider_line(),
 				workspace_name.clone(),
-				if env.mcp.lazy {
-					&[]
-				} else {
-					env.effective_mcp_servers()
-				},
+				if env.mcp.lazy { &[] } else { &starting },
 			);
 			let (mcp_tx, mut mcp_rx) = mpsc::unbounded_channel();
 			let (model_tx, mut model_rx) = mpsc::unbounded_channel();
