@@ -27,7 +27,7 @@ members = [
   "crates/wargame",
   "crates/catalog",
   "crates/agent",
-  "crates/lab", "crates/rsdk-v1",
+  "crates/lab", "crates/gui", "crates/rsdk-v1",
 ]
 
 # Versions inlined verbatim from the former parent workspace's
