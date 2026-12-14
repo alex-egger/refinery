@@ -30,6 +30,7 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = pack![
 	"skill",
 	"recall",
 	"remember",
+	"scratchpad",
 	SOURCES,
 	"ach",
 	"decide",
@@ -57,6 +58,7 @@ pub fn mayor_allowed_tool_names(cfg: &SwarmConfig) -> Vec<String> {
 		"skill",
 		"recall",
 		"remember",
+		"scratchpad",
 		"grep",
 		"find_symbol",
 		"ast_query",
@@ -113,6 +115,7 @@ pub const MAYOR_NATIVE_TOOL_NAMES: &[&str] = pack![
 	"skill",
 	"recall",
 	"remember",
+	"scratchpad",
 	"pdf_read",
 ];
 

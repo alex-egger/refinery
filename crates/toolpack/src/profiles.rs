@@ -54,6 +54,7 @@ const FULL: &[&str] = pack![
 	"skill",
 	"recall",
 	"remember",
+	"scratchpad",
 	SOURCES,
 	"ach",
 	"decide",
@@ -115,6 +116,7 @@ const COMPACT: &[&str] = pack![
 	"skill",
 	"recall",
 	"remember",
+	"scratchpad",
 	"web_search",
 	"wayback_fetch",
 	"wayback_lookup",
@@ -149,6 +151,7 @@ const MINIMAL: &[&str] = pack![
 	"skill",
 	"recall",
 	"remember",
+	"scratchpad",
 	"pdf_read",
 	"image_gen",
 ];

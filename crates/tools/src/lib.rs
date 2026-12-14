@@ -53,6 +53,9 @@
 //! - [`approval`]: what the user has been asked, and their answer, for a call that waits on them.
 //! - [`permissions`]: what each tool does, and whether it asks before it runs.
 //! - [`unattended`]: what an unattended run may execute through `shell` with nobody to ask.
+//! - [`run_state`]: who a run's own state belongs to, and where a finished task's share is
+//!   dropped.
+//! - [`scratchpad`]: one caller's private working memory for its run (`scratchpad`).
 
 pub mod ach;
 pub mod advisory;
@@ -89,8 +92,10 @@ mod process_tree;
 pub mod public_record;
 pub mod refactor;
 pub mod rss;
+pub mod run_state;
 pub mod sam;
 pub mod sanctions;
+pub mod scratchpad;
 pub mod search;
 pub mod session;
 pub mod shell;

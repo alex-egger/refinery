@@ -110,6 +110,9 @@ pub(super) async fn drive_subagent_execution(
 	let verification_tracker = context.verify.clone();
 	let (inner_result, elapsed_ms) =
 		with_task_workspace(context, drive_subagent_execution_inner(prepared, env)).await;
+	// The task is over, however it ended: its pad dies with it, so the run's own memory of a
+	// finished worker never lingers.
+	refinery_tools::run_state::release_task(task_id);
 	let verification = verification_tracker.worker_evidence_at(&verification_root);
 	let budget_stop = get_subagent_record(task_id).and_then(|r| r.budget_exhausted);
 

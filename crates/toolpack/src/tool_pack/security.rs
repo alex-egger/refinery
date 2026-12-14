@@ -4,6 +4,7 @@
 /// what the public sources say of an indicator.
 pub(super) const CYBER_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	"grep",
 	"csv_profile",
 	"dns_lookup",
@@ -22,6 +23,7 @@ pub(super) const CYBER_TOOLS: &[&str] = pack![
 /// behind the user's approval.
 pub(super) const BLUE_TEAM_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	"grep",
 	"host_audit",
 	"advisory_lookup",

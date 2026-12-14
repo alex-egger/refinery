@@ -268,7 +268,8 @@ fn root_defaults_legacy_expose_all() {
 	assert!(allowed.contains(&"read_file".to_string()));
 	assert!(allowed.contains(&"image_gen".to_string()));
 	assert!(allowed.contains(&"image_read".to_string()));
-	assert_eq!(allowed.len(), 39);
+	assert!(allowed.contains(&"scratchpad".to_string()));
+	assert_eq!(allowed.len(), 40);
 
 	// With nothing to draw with, the image tool goes and nothing else does: reading a
 	// picture needs no engine.
@@ -280,7 +281,7 @@ fn root_defaults_legacy_expose_all() {
 		true,
 		false,
 	);
-	assert_eq!(no_images.len(), 38);
+	assert_eq!(no_images.len(), 39);
 	assert!(!no_images.contains(&"image_gen".to_string()));
 	assert!(no_images.contains(&"image_read".to_string()));
 }

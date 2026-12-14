@@ -68,6 +68,8 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("skill", PermissionClass::Read),
 	("recall", PermissionClass::Read),
 	("remember", PermissionClass::Write),
+	// The pad is the caller's own run memory: it reaches nothing outside the run, so it never asks.
+	("scratchpad", PermissionClass::Read),
 	("ach", PermissionClass::Write),
 	("decide", PermissionClass::Write),
 	("dossier_add", PermissionClass::Write),
@@ -157,6 +159,7 @@ const VERBS: &[(&str, &str)] = &[
 	("skill", "load"),
 	("recall", "look up earlier notes with"),
 	("remember", "keep a note"),
+	("scratchpad", "keep working notes in"),
 	("dossier_add", "keep an entity in the dossier with"),
 	("dossier_link", "link two entities in the dossier with"),
 	("dossier_query", "read the neighbourhood of"),

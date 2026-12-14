@@ -3,6 +3,7 @@
 // Orders mirror the pre-compiler registries exactly (lead.rs and tools.rs).
 pub(super) const LEAD_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	CODE_READ,
 	"find_symbol",
 	"delegate_task",
@@ -14,6 +15,7 @@ pub(super) const LEAD_TOOLS: &[&str] = pack![
 
 pub(super) const POLECAT_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	CODE_READ,
 	"inspect_crate",
 	"find_symbol",
@@ -33,6 +35,7 @@ pub(super) const POLECAT_TOOLS: &[&str] = pack![
 
 pub(super) const RESEARCH_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	CODE_READ,
 	"find_symbol",
 	"inspect_crate",
@@ -45,6 +48,7 @@ pub(super) const RESEARCH_TOOLS: &[&str] = pack![
 // `shell`: a subagent's command waits for the user's approval in the same way the root's does.
 pub(super) const ANALYST_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	"grep",
 	"csv_profile",
 	"web_fetch",
@@ -55,6 +59,7 @@ pub(super) const ANALYST_TOOLS: &[&str] = pack![
 
 pub(super) const QUANT_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	"grep",
 	"csv_profile",
 	WEB_SOURCES,
@@ -68,6 +73,7 @@ pub(super) const MANUFACTURING_TOOLS: &[&str] = QUANT_TOOLS;
 
 pub(super) const OSINT_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	"web_search",
 	WEB,
 	"dns_lookup",
@@ -91,6 +97,7 @@ pub(super) const OSINT_TOOLS: &[&str] = pack![
 /// numbers.
 pub(super) const CFO_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	"grep",
 	TABLES,
 	"pdf_read",
@@ -101,6 +108,7 @@ pub(super) const CFO_TOOLS: &[&str] = pack![
 
 /// A collector searches, reads and keeps. Nothing here writes to the workspace.
 pub(super) const COLLECTOR_TOOLS: &[&str] = pack![
+	RUN_MEMORY,
 	"read_directory",
 	"web_search",
 	"web_fetch",
@@ -118,6 +126,7 @@ pub(super) const COLLECTOR_TOOLS: &[&str] = pack![
 /// and the reference.
 pub(super) const RUST_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	CODE_READ,
 	"find_symbol",
 	"ast_query",
@@ -130,14 +139,20 @@ pub(super) const RUST_TOOLS: &[&str] = pack![
 
 /// A Python project read and checked: the files, a command for the linters and the tests,
 /// and the documentation.
-pub(super) const PYTHON_TOOLS: &[&str] =
-	pack![FILESYSTEM, CODE_READ, WEB_SOURCES, SHELL_ESCALATE,];
+pub(super) const PYTHON_TOOLS: &[&str] = pack![
+	RUN_MEMORY,
+	FILESYSTEM,
+	CODE_READ,
+	WEB_SOURCES,
+	SHELL_ESCALATE,
+];
 
 /// Who is paid into doing what, and a campaign as the record describes it: the filings, the
 /// awards and a table of one's own, a mail's headers and its indicators, and the ATT&CK
 /// techniques the pattern names.
 pub(super) const INCENTIVES_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	"grep",
 	TABLES,
 	"pdf_read",
@@ -160,6 +175,7 @@ pub(super) const INCENTIVES_TOOLS: &[&str] = pack![
 /// suite, a script behind the user's approval, and the documentation.
 pub(super) const FIRST_PRINCIPLES_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
 	CODE_READ,
 	"find_symbol",
 	"ast_query",

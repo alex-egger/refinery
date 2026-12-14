@@ -83,6 +83,43 @@ fn every_tool_the_model_on_this_machine_may_be_offered_is_on_the_root_list() {
 	}
 }
 
+/// `scratchpad` is a run's own memory: it reaches nothing outside the run, so every root is
+/// offered it, the Mayor's list holds it, and the model on this machine keeps its ceiling
+/// exactly as it was.
+#[test]
+fn the_scratchpad_is_offered_to_the_roots_and_withheld_from_the_local_model() {
+	let swarm = SwarmConfig::default();
+	let models = [
+		ModelSpec::Kimi,
+		ModelSpec::Glm,
+		ModelSpec::Cheap,
+		ModelSpec::Hy4,
+		ModelSpec::Custom("probe".to_string()),
+	];
+	for model in &models {
+		let tools = root_tools(OrchestratorMode::Standard, &swarm, &[], model, true, true);
+		assert!(
+			tools.iter().any(|tool| tool == "scratchpad"),
+			"{model:?} is not offered scratchpad"
+		);
+	}
+	assert!(MAYOR_NATIVE_TOOL_NAMES.contains(&"scratchpad"));
+	assert!(
+		mayor_allowed_tool_names(&swarm).contains(&"scratchpad".to_string()),
+		"the Mayor's names lost scratchpad"
+	);
+	assert!(!profiles::LOCAL.contains(&"scratchpad"));
+	let local = root_tools(
+		OrchestratorMode::Standard,
+		&swarm,
+		&[],
+		&ModelSpec::Local,
+		true,
+		true,
+	);
+	assert!(!local.iter().any(|tool| tool == "scratchpad"));
+}
+
 #[test]
 fn mayor_allowlist_excludes_direct_write_and_heavy_cargo_tools() {
 	let cfg = SwarmConfig::default();
