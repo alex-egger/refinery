@@ -1,6 +1,8 @@
 # The same gate as `just verify`, on Linux, plus the tests on macOS and Windows: the TUI is
 # meant to run on all three. The Linux gate is one job a check, so the four run side by side
-# and a slow test no longer holds up the format check. The last job checks the two Linux targets
+# and a slow test no longer holds up the format check. One job builds the release profile on
+# every push, since `cargo test` compiles the dev profile only and release.yml builds what
+# ships on a `v*` tag alone. The last job checks the two Linux targets
 # the release builds and nothing else here touches, so one that stopped compiling fails on the
 # push rather than on the tag; the Mac job checks Apple silicon on the runner it already has. A
 # run that a newer push to the same ref has superseded is cancelled, not left to finish.
@@ -87,6 +89,26 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+  # What ships is the release profile, and until now only release.yml built it, on a `v*` tag:
+  # a commit that stopped the release build compiling was found at release time. `--locked`
+  # refuses a commit whose Cargo.lock was left behind, and the lock key keeps this job's cache
+  # beside the others instead of under them.
+  release:
+    name: build (ubuntu, release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+
+      - name: Build what ships
+        run: cargo build --release --locked
+
   audit:
     name: audit (ubuntu)
     runs-on: ubuntu-latest
@@ -100,8 +122,11 @@ jobs:
         with:
           key: audit
 
+      # Pinned to the newest cargo-audit on crates.io (checked when this changed; 2026-12), so
+      # the auditor does not change under the gate. To bump it: look up the newest version on
+      # crates.io, set it here, and run the audit job once on a branch before merging.
       - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
+        run: cargo install cargo-audit --version 0.23.0 --locked
 
       # RUSTSEC-2026-0187 is lopdf 0.31.0, reached only through printpdf 0.7, which refinery uses
       # to write PDFs it has generated itself. The reader of untrusted PDFs is pdf-extract, on
