@@ -4,7 +4,7 @@ use refinery_base::{ModelSpec, witness::WitnessVerdict};
 
 use super::{
 	BudgetEnforcementHook, BudgetStepEvent, RunScratchState, SharedBudget, SubagentRunLimits,
-	append_deliveries, append_goal_restatement, take_tail_notice,
+	append_cost_warnings, append_deliveries, append_goal_restatement, take_tail_notice,
 };
 use refinery_tools::session::{SessionScope, with_session_scope};
 
@@ -236,4 +236,82 @@ fn a_witness_verdict_that_speaks_reaches_the_run_s_telemetry() {
 	};
 	let verdict = rx.blocking_recv().expect("a verdict is sent");
 	assert_eq!(verdict, format!("nudge: {nudge}"));
+}
+
+#[test]
+fn at_eighty_nine_percent_of_the_cap_nothing_is_said() {
+	let mut state = RunScratchState::default();
+	append_cost_warnings(&mut state, Some((0.89, 1.0)), Some((0.89, 1.0)));
+	assert!(
+		state.pending_tail_notice.is_none(),
+		"no warning below ninety"
+	);
+	assert!(!state.task_cost_warned);
+	assert!(!state.session_cost_warned);
+}
+
+#[test]
+fn at_ninety_percent_of_the_task_s_cap_what_is_left_is_said_once() {
+	let mut state = RunScratchState::default();
+	append_cost_warnings(&mut state, Some((0.90, 1.0)), None);
+	let notice = state
+		.pending_tail_notice
+		.as_deref()
+		.expect("a warning at ninety percent");
+	assert!(notice.contains("task DOLLAR BUDGET AT 90%"), "{notice}");
+	assert!(notice.contains("$0.9000 of $1.00 spent"), "{notice}");
+	assert!(notice.contains("$0.10 left"), "{notice}");
+	assert!(notice.contains("Finish the task and report"), "{notice}");
+	assert!(state.task_cost_warned);
+
+	// The notice is drained into the next dispatch, as `on_dispatch` does, and the turn after
+	// it says nothing more: one warning for the run.
+	assert!(take_tail_notice(&mut state).is_some());
+	append_cost_warnings(&mut state, Some((0.95, 1.0)), None);
+	assert!(
+		state.pending_tail_notice.is_none(),
+		"the warning is said once for the run"
+	);
+	assert!(!state.session_cost_warned);
+}
+
+#[test]
+fn the_session_s_cap_warns_at_ninety_percent_too() {
+	let mut state = RunScratchState::default();
+	// Well under the task's cap, but the session is nearly spent.
+	append_cost_warnings(&mut state, Some((0.10, 1.0)), Some((9.25, 10.0)));
+	let notice = state
+		.pending_tail_notice
+		.as_deref()
+		.expect("a session warning");
+	assert!(notice.contains("session DOLLAR BUDGET AT 90%"), "{notice}");
+	assert!(notice.contains("$9.2500 of $10.00 spent"), "{notice}");
+	assert!(notice.contains("$0.75 left"), "{notice}");
+	assert!(state.session_cost_warned);
+	assert!(!state.task_cost_warned);
+
+	assert!(take_tail_notice(&mut state).is_some());
+	append_cost_warnings(&mut state, Some((0.10, 1.0)), Some((9.90, 10.0)));
+	assert!(
+		state.pending_tail_notice.is_none(),
+		"the session's warning is said once for the run"
+	);
+}
+
+#[test]
+fn both_caps_over_ninety_say_both_and_the_task_s_first() {
+	let mut state = RunScratchState::default();
+	append_cost_warnings(&mut state, Some((0.95, 1.0)), Some((9.40, 10.0)));
+	let notice = state
+		.pending_tail_notice
+		.as_deref()
+		.expect("both warnings in one notice");
+	let task_at = notice
+		.find("task DOLLAR BUDGET")
+		.expect("the task's warning");
+	let session_at = notice
+		.find("session DOLLAR BUDGET")
+		.expect("the session's warning");
+	assert!(task_at < session_at, "{notice}");
+	assert!(state.task_cost_warned && state.session_cost_warned);
 }

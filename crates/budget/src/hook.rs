@@ -43,6 +43,11 @@ pub(crate) struct RunScratchState {
 	/// The pending tail notice already says the goal, so neither another nudge nor the
 	/// periodic restatement says it again before this notice reaches the model.
 	pub(crate) goal_in_pending_notice: bool,
+	/// Whether this run has already been told it passed ninety percent of its dollar cap: said
+	/// once, for the task's cap.
+	pub(crate) task_cost_warned: bool,
+	/// Whether this run has already been told it passed ninety percent of the session's cap.
+	pub(crate) session_cost_warned: bool,
 	/// Whether this run has already said that its hosted calls report no price: said once.
 	pub(crate) unpriced_warned: bool,
 	pub(crate) witness: WitnessState,
@@ -313,6 +318,42 @@ fn append_nudge(state: &mut RunScratchState, nudge: &str, goal: Option<&str>) {
 	notify::append_notice(&mut state.pending_tail_notice, &text);
 }
 
+/// Append the ninety-percent dollar warnings the run has not said yet: one for the task's own
+/// dollar cap and one for the session's, each said once, each naming what is left in dollars.
+///
+/// The notice rides the same pending tail the soft landing's synthesis notice and the steering
+/// directives use, so it reaches the model between turns; a dollar cap itself is read before
+/// each step and can be overshot by at most one call, which is exactly why the worker hears
+/// about it at ninety percent instead.
+fn append_cost_warnings(
+	state: &mut RunScratchState,
+	task: Option<(f64, f64)>,
+	session: Option<(f64, f64)>,
+) {
+	if let Some((used, cap)) = task
+		&& !state.task_cost_warned
+		&& cap > 0.0
+		&& used >= 0.9 * cap
+	{
+		notify::append_notice(
+			&mut state.pending_tail_notice,
+			&notify::cost_warning("task", used, cap),
+		);
+		state.task_cost_warned = true;
+	}
+	if let Some((used, cap)) = session
+		&& !state.session_cost_warned
+		&& cap > 0.0
+		&& used >= 0.9 * cap
+	{
+		notify::append_notice(
+			&mut state.pending_tail_notice,
+			&notify::cost_warning("session", used, cap),
+		);
+		state.session_cost_warned = true;
+	}
+}
+
 /// Append the standalone goal restatement on the turns the config asks for, unless the
 /// pending notice already carries the goal, so a turn says it at most once.
 fn append_goal_restatement(
@@ -430,6 +471,13 @@ impl AgentHook for BudgetEnforcementHook {
 			if !steered.is_empty() || !board_notes.is_empty() {
 				append_deliveries(state, &steered, &board_notes);
 			}
+			// The caps above stop a run; these only say: one notice each, once a run passes
+			// ninety percent of a dollar cap, naming what is left while there is time to wrap up.
+			append_cost_warnings(
+				state,
+				max_cost_usd.map(|cap| (state.cost_usd, cap)),
+				max_session_cost_usd.map(|cap| (live_session_cost, cap)),
+			);
 			if let Some(goal) = self.task_goal() {
 				let every_turns = swarm_config_snapshot().goal_restate_turns;
 				append_goal_restatement(state, event.turn, Some(goal), every_turns);

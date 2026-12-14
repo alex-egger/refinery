@@ -35,6 +35,16 @@ pub(super) fn session_spend_reason(live_cost: f64, cap: f64) -> String {
 	format!("session spend budget reached (${live_cost:.4} / ${cap:.2})")
 }
 
+/// Said once when a run has spent ninety percent of a dollar cap: how much is left, and to
+/// finish and report. `what` names the cap the dollars belong to, as `task` or `session`.
+pub(super) fn cost_warning(what: &str, used: f64, cap: f64) -> String {
+	let left = (cap - used).max(0.0);
+	format!(
+		"[{what} DOLLAR BUDGET AT 90% — FINISH AND REPORT]: ${used:.4} of ${cap:.2} spent, \
+		 ${left:.2} left. Finish the task and report now."
+	)
+}
+
 /// Said once for a run whose hosted model priced nothing: what that does to the run's dollar
 /// total and to the cap that watches it. A model on this machine prices nothing because
 /// nobody charges for it, so its runs keep quiet.
