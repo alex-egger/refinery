@@ -33,6 +33,7 @@ fn convoy_with_evidence(evidence: Vec<EvidenceReceipt>) -> Convoy {
 			autonomy: None,
 			tool_policy: None,
 			evidence,
+			process_groups: Vec::new(),
 		}],
 		created_at_secs: 0,
 		history: Vec::new(),

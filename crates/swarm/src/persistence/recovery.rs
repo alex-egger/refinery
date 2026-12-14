@@ -1,8 +1,13 @@
-//! Startup recovery: counter repair and requeueing of Running tasks.
+//! Startup recovery: counter repair, the groups a killed run left behind, and requeueing of
+//! Running tasks.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::convoy::{ConvoyTaskHistory, ConvoyTaskStatus, TaskFeedbackKind};
+use refinery_tools::process_tree::{RecordedGroup, SpawnGroup, end_recorded_group};
+
+use crate::convoy::{
+	ConvoyTaskHistory, ConvoyTaskStatus, ProcessGroupRecord, TaskFeedbackKind,
+};
 
 use super::schema::ConvoyStore;
 
@@ -90,4 +95,57 @@ pub(super) fn requeue_running_tasks(store: &mut ConvoyStore) -> usize {
 		}
 	}
 	requeued
+}
+
+/// What ending the recorded groups did: how many were ended, how many belong to a session
+/// that is still alive, and how many records left the snapshot for good.
+pub(super) struct GroupRecovery {
+	pub ended: usize,
+	pub kept_alive: usize,
+	pub cleared: usize,
+}
+
+/// End the process groups a killed run's workers left behind, and drop the records that can
+/// never be acted on again. A record whose session is still alive — another terminal's
+/// workers — stays on its task, so a later restart can still end it when that session is
+/// gone. The group is only signalled when the record matches what /proc says now: the same
+/// boot, the same leader start, a session no longer alive.
+pub(super) fn end_orphaned_groups(store: &mut ConvoyStore) -> GroupRecovery {
+	let mut stats = GroupRecovery {
+		ended: 0,
+		kept_alive: 0,
+		cleared: 0,
+	};
+	for convoy in &mut store.convoys {
+		for task in &mut convoy.tasks {
+			if task.process_groups.is_empty() {
+				continue;
+			}
+			let mut kept = Vec::new();
+			for record in task.process_groups.drain(..) {
+				match end_recorded(&record) {
+					RecordedGroup::Ended => stats.ended += 1,
+					RecordedGroup::SessionAlive => {
+						stats.kept_alive += 1;
+						kept.push(record);
+					}
+					RecordedGroup::IdReused | RecordedGroup::EarlierBoot => {}
+				}
+			}
+			stats.cleared += task.process_groups.len();
+			task.process_groups = kept;
+		}
+	}
+	stats
+}
+
+/// The record's own facts, as the tools crate weighs them.
+fn end_recorded(record: &ProcessGroupRecord) -> RecordedGroup {
+	end_recorded_group(&SpawnGroup {
+		pgid: record.pgid,
+		leader_start_ticks: record.leader_start_ticks,
+		boot_id: record.boot_id.clone(),
+		session_pid: record.session_pid,
+		session_start_ticks: record.session_start_ticks,
+	})
 }

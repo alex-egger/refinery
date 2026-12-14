@@ -10,13 +10,14 @@ use std::{
 
 use serde::Serialize;
 
-use crate::convoy::ConvoyTaskStatus;
+use crate::convoy::{ConvoyTaskStatus, MAX_RECORDED_GROUPS, ProcessGroupRecord};
 use refinery_base::Error;
 use refinery_base::paths::CanonicalizeExt;
+use refinery_tools::process_tree::SpawnGroup;
 
 use super::{
 	lock::{LOCK_FILE_NAME, RepoLock, acquire_repo_lock},
-	recovery::{count_status, repair_counters, requeue_running_tasks},
+	recovery::{count_status, end_orphaned_groups, repair_counters, requeue_running_tasks},
 	schema::{
 		ConvoyStore, SNAPSHOT_FILE_NAME, SNAPSHOT_VERSION, SnapshotFile, load_snapshot,
 		write_snapshot_atomic,
@@ -34,6 +35,8 @@ pub struct RecoveryReport {
 	pub(crate) escalations: usize,
 	pub(crate) requeued_running: usize,
 	pub(crate) counters_repaired: bool,
+	/// Process groups a killed run's workers left behind, ended at this start.
+	pub(crate) ended_process_groups: usize,
 	pub(crate) pending: usize,
 	pub(crate) ready_for_refinery: usize,
 	pub(crate) completed: usize,
@@ -79,6 +82,12 @@ impl RecoveryReport {
 		if self.counters_repaired {
 			lines.push("ID counters advanced past existing IDs to avoid reuse.".to_string());
 		}
+		if self.ended_process_groups > 0 {
+			lines.push(format!(
+				"Ended {} process group(s) that a killed run's workers left behind.",
+				self.ended_process_groups
+			));
+		}
 		lines.push(
 			"Next: `swarm_orchestrate(action:\"list\")` to review · `action:\"dispatch\", convoy_id:\"...\"` to launch · `action:\"refinery\"` to merge. Nothing was auto-dispatched or auto-refined."
 				.to_string(),
@@ -86,14 +95,15 @@ impl RecoveryReport {
 		lines
 	}
 
-	/// No convoys, nothing requeued, nothing repaired: the report has nothing to say beyond
-	/// that, so the TUI does not spend a block on it. A degraded session always has something
-	/// to say: why the convoy state is missing.
+	/// No convoys, nothing requeued, nothing repaired, no group ended: the report has nothing
+	/// to say beyond that, so the TUI does not spend a block on it. A degraded session always
+	/// has something to say: why the convoy state is missing.
 	pub fn is_quiet(&self) -> bool {
 		self.degraded.is_none()
 			&& self.convoys == 0
 			&& self.escalations == 0
 			&& self.requeued_running == 0
+			&& self.ended_process_groups == 0
 			&& !self.counters_repaired
 	}
 }
@@ -207,6 +217,37 @@ fn degrade_session(reason: String) -> RecoveryReport {
 	degraded_report(reason)
 }
 
+/// What a worker's spawn guard reports: a group its tool started, recorded with the convoy
+/// task the context named, so the restart after a kill knows what to end. The newest record
+/// wins when the cap is reached. A task the store has lost is recorded nowhere, and nothing
+/// of the spawn is held against it.
+fn record_worker_group(convoy_id: &str, task_id: &str, attempt: u64, group: &SpawnGroup) {
+	let recorded_at_secs = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map(|since| since.as_secs())
+		.unwrap_or(0);
+	let record = ProcessGroupRecord {
+		boot_id: group.boot_id.clone(),
+		pgid: group.pgid,
+		leader_start_ticks: group.leader_start_ticks,
+		session_pid: group.session_pid,
+		session_start_ticks: group.session_start_ticks,
+		recorded_at_secs,
+	};
+	// Fenced against the attempt the worker runs: a spawn a stale generation reported is
+	// recorded nowhere, and its guard still ends it when the worker is cancelled.
+	let _ = crate::convoy::update_current_convoy_task(convoy_id, task_id, attempt, |task| {
+		task.process_groups.push(record);
+		let overflow = task
+			.process_groups
+			.len()
+			.saturating_sub(MAX_RECORDED_GROUPS);
+		if overflow > 0 {
+			task.process_groups.drain(..overflow);
+		}
+	});
+}
+
 /// Acquire the repo lock, load and validate the snapshot, recover Running tasks, and install the
 /// durable store. A corrupt/unsupported snapshot or a held lock fails startup without writing.
 pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, Error> {
@@ -243,6 +284,9 @@ pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, Error>
 			true,
 		),
 	};
+	// The groups a killed run's workers left behind are ended here, before anything else can
+	// look at the state, and their stale records leave the snapshot.
+	let groups = end_orphaned_groups(&mut store);
 	let counters_repaired = repair_counters(&mut store);
 	let requeued_running = requeue_running_tasks(&mut store);
 	let report = RecoveryReport {
@@ -255,6 +299,7 @@ pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, Error>
 		escalations: store.escalations.len(),
 		requeued_running,
 		counters_repaired,
+		ended_process_groups: groups.ended,
 		pending: count_status(&store, ConvoyTaskStatus::Pending),
 		ready_for_refinery: count_status(&store, ConvoyTaskStatus::ReadyForRefinery),
 		completed: count_status(&store, ConvoyTaskStatus::Completed),
@@ -263,10 +308,14 @@ pub(crate) fn initialize(git_common_dir: &Path) -> Result<RecoveryReport, Error>
 	};
 
 	// Establish the file on first boot and persist recovery changes. Never auto-dispatch here.
-	if fresh || requeued_running > 0 || counters_repaired {
+	if fresh || requeued_running > 0 || counters_repaired || groups.cleared > 0 {
 		write_snapshot_atomic(&snapshot_path, &SnapshotFile::from(&store))?;
 	}
 
+	// From here on, a group a worker's tool starts is recorded with its task, so the restart
+	// after a kill knows what to end. Only a durable store installs a recorder: a memory-only
+	// one has nothing to survive.
+	refinery_tools::process_tree::install_group_recorder(record_worker_group);
 	crate::convoy::state::install_durable_store(store);
 	*guard = Some(Manager {
 		_lock: lock,

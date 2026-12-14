@@ -1,6 +1,7 @@
 use std::{
 	fs,
 	path::{Path, PathBuf},
+	process::{Child, Command, Stdio},
 	sync::Mutex,
 	thread,
 };
@@ -15,10 +16,10 @@ use super::{
 use super::lock::{LOCK_FILE_NAME, acquire_repo_lock};
 use crate::{
 	convoy::{
-		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, EscalationInput, TaskFeedbackKind,
-		claim_ready_wave, collect_refinery_candidates, convoy_paused, create_convoy,
-		current_convoy_task, get_convoy, list_convoys, list_escalations, record_escalation,
-		set_convoy_paused, update_convoy_task,
+		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, EscalationInput,
+		ProcessGroupRecord, TaskFeedbackKind, claim_ready_wave, collect_refinery_candidates,
+		convoy_paused, create_convoy, current_convoy_task, get_convoy, list_convoys,
+		list_escalations, record_escalation, set_convoy_paused, update_convoy_task,
 	},
 	worktree::{resolve_repo_layout, tests::init_temp_git_repo},
 };
@@ -569,5 +570,205 @@ fn the_snapshot_is_readable_by_its_owner_alone() {
 		.mode()
 		& 0o777;
 	assert_eq!(mode, 0o600, "the snapshot is the user's alone");
+	reset_for_tests();
+}
+
+/// A child in a process group of its own, the way a worker's tools spawn one.
+#[cfg(unix)]
+fn spawn_group_sleeper() -> Child {
+	let mut command = Command::new("sleep");
+	command
+		.arg("120")
+		.stdin(Stdio::null())
+		.stdout(Stdio::null())
+		.stderr(Stdio::null());
+	use std::os::unix::process::CommandExt as _;
+	command.process_group(0);
+	command.spawn().expect("sleeper spawns")
+}
+
+/// What /proc says about a live process, for a record.
+#[cfg(unix)]
+fn start_ticks(pid: u32) -> u64 {
+	refinery_tools::process_tree::start_ticks_of(pid).expect("a live process has a start time")
+}
+
+/// A session that is genuinely gone: a process the test started and ended, with the start
+/// time /proc reported while it lived.
+#[cfg(unix)]
+fn gone_session() -> (u32, u64) {
+	let mut gone = Command::new("true")
+		.stdin(Stdio::null())
+		.stdout(Stdio::null())
+		.stderr(Stdio::null())
+		.spawn()
+		.expect("true spawns");
+	let pid = gone.id();
+	let start = start_ticks(pid);
+	gone.wait().expect("true ends");
+	(pid, start)
+}
+
+/// Whether /proc still names the child.
+#[cfg(unix)]
+fn child_alive(child: &Child) -> bool {
+	std::path::Path::new(&format!("/proc/{}", child.id())).exists()
+}
+
+/// Puts the recorder slot back, even when an assert above panicked: the tests that ran an
+/// `initialize` leave it installed, and tests run side by side must not record into each
+/// other's stores.
+#[cfg(unix)]
+struct RecorderCleared;
+
+#[cfg(unix)]
+impl Drop for RecorderCleared {
+	fn drop(&mut self) {
+		refinery_tools::process_tree::clear_group_recorder_for_tests();
+	}
+}
+
+/// The group a killed run's worker left behind is ended at the next start, its record leaves
+/// the snapshot, and the report says so.
+#[cfg(unix)]
+#[test]
+fn a_killed_run_s_group_is_ended_at_the_next_start() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	let _recorder = RecorderCleared;
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init");
+	let convoy = create_convoy("Killed", "goal", vec![spec("one")]).expect("create");
+
+	let mut sleeper = spawn_group_sleeper();
+	let pgid = sleeper.id();
+	let leader_start = start_ticks(pgid);
+	let (dead_pid, dead_start) = gone_session();
+	update_convoy_task(&convoy.id, "one", |task| {
+		task.process_groups.push(ProcessGroupRecord {
+			boot_id: refinery_tools::process_tree::boot_id().to_string(),
+			pgid,
+			leader_start_ticks: leader_start,
+			session_pid: dead_pid,
+			session_start_ticks: dead_start,
+			recorded_at_secs: 1,
+		});
+	});
+	reset_for_tests();
+
+	let report = initialize(&repo.common_dir).expect("the next start recovers");
+	assert_eq!(report.ended_process_groups, 1, "{report:?}");
+	// A signalled child lingers as a zombie until it is reaped, so the answer is the wait.
+	let mut ended = false;
+	for _ in 0..50 {
+		if sleeper.try_wait().expect("wait").is_some() {
+			ended = true;
+			break;
+		}
+		thread::sleep(std::time::Duration::from_millis(20));
+	}
+	assert!(ended, "the recorded group was ended at the next start");
+	let restored = get_convoy(&convoy.id).expect("convoy");
+	assert!(
+		restored.tasks[0].process_groups.is_empty(),
+		"the acted record left the snapshot"
+	);
+	reset_for_tests();
+}
+
+/// A record whose session is still alive — another terminal's workers — is left alone, and
+/// stays on the task for a later start to answer for.
+#[cfg(unix)]
+#[test]
+fn a_live_session_s_group_is_left_alone() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	let _recorder = RecorderCleared;
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init");
+	let convoy = create_convoy("Alive", "goal", vec![spec("one")]).expect("create");
+
+	let mut sleeper = spawn_group_sleeper();
+	let pgid = sleeper.id();
+	update_convoy_task(&convoy.id, "one", |task| {
+		task.process_groups.push(ProcessGroupRecord {
+			boot_id: refinery_tools::process_tree::boot_id().to_string(),
+			pgid,
+			leader_start_ticks: start_ticks(pgid),
+			// The session is this very test process, which is alive.
+			session_pid: std::process::id(),
+			session_start_ticks: start_ticks(std::process::id()),
+			recorded_at_secs: 1,
+		});
+	});
+	reset_for_tests();
+
+	let report = initialize(&repo.common_dir).expect("restart");
+	assert_eq!(report.ended_process_groups, 0, "{report:?}");
+	assert!(
+		child_alive(&sleeper),
+		"a live session's group is not touched"
+	);
+	let restored = get_convoy(&convoy.id).expect("convoy");
+	assert_eq!(
+		restored.tasks[0].process_groups.len(),
+		1,
+		"the record stays for a later start"
+	);
+	sleeper.kill().expect("the test's own sleeper ends");
+	sleeper.wait().expect("reaped");
+	reset_for_tests();
+}
+
+/// A record from before the last boot, and one whose leader start no longer matches, are
+/// left alone: an id the system has given to an unrelated process is never signalled.
+#[cfg(unix)]
+#[test]
+fn an_earlier_boot_or_a_reused_leader_is_left_alone() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	let _recorder = RecorderCleared;
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("init");
+	let convoy =
+		create_convoy("Reused", "goal", vec![spec("one"), spec("two")]).expect("create");
+
+	let mut sleeper = spawn_group_sleeper();
+	let pgid = sleeper.id();
+	let (dead_pid, dead_start) = gone_session();
+	update_convoy_task(&convoy.id, "one", |task| {
+		task.process_groups.push(ProcessGroupRecord {
+			boot_id: "00000000-0000-0000-0000-000000000000".to_string(),
+			pgid,
+			leader_start_ticks: start_ticks(pgid),
+			session_pid: dead_pid,
+			session_start_ticks: dead_start,
+			recorded_at_secs: 1,
+		});
+	});
+	update_convoy_task(&convoy.id, "two", |task| {
+		task.process_groups.push(ProcessGroupRecord {
+			boot_id: refinery_tools::process_tree::boot_id().to_string(),
+			pgid,
+			// One tick past what /proc says, as a reused id would not match.
+			leader_start_ticks: start_ticks(pgid).saturating_add(1),
+			session_pid: dead_pid,
+			session_start_ticks: dead_start,
+			recorded_at_secs: 1,
+		});
+	});
+	reset_for_tests();
+
+	let report = initialize(&repo.common_dir).expect("restart");
+	assert_eq!(report.ended_process_groups, 0, "{report:?}");
+	assert!(child_alive(&sleeper), "an unmatched id is never signalled");
+	let restored = get_convoy(&convoy.id).expect("convoy");
+	assert!(
+		restored.tasks[0].process_groups.is_empty()
+			&& restored.tasks[1].process_groups.is_empty(),
+		"records that can never be acted on leave the snapshot"
+	);
+	sleeper.kill().expect("the test's own sleeper ends");
+	sleeper.wait().expect("reaped");
 	reset_for_tests();
 }

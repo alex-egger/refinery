@@ -109,6 +109,7 @@ pub fn create_convoy(
 					autonomy: Some(s.autonomy.unwrap_or(AutonomyEnvelope::default())),
 					tool_policy: s.tool_policy,
 					evidence: Vec::new(),
+					process_groups: Vec::new(),
 				}
 			})
 			.collect();

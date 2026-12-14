@@ -91,7 +91,7 @@ pub mod osint_lookup;
 pub mod outline;
 pub mod pdf;
 pub mod permissions;
-mod process_tree;
+pub mod process_tree;
 pub mod public_record;
 pub mod refactor;
 pub mod rss;

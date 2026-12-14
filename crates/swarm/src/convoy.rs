@@ -28,7 +28,7 @@ pub use prompt::compose_convoy_task_prompt;
 pub use types::ConvoyUpdateRejected;
 pub use types::{
 	Convoy, ConvoyAssignment, ConvoyTask, ConvoyTaskHistory, ConvoyTaskSpec, ConvoyTaskStatus,
-	EscalationRecord, TaskFeedbackKind,
+	EscalationRecord, MAX_RECORDED_GROUPS, ProcessGroupRecord, TaskFeedbackKind,
 };
 pub use validation::{touch_paths_overlap, validate_convoy_specs};
 

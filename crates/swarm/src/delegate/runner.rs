@@ -127,6 +127,8 @@ pub(super) async fn drive_subagent_execution(
 	if let Some(assignment) = &assignment {
 		context.convoy_id = Some(assignment.convoy_id.clone());
 		context.convoy_task_id = Some(assignment.task_id.clone());
+		// A spawn's process-group record is fenced against the attempt it belongs to.
+		context.convoy_attempt = Some(assignment.attempt);
 	}
 	if let Some(worktree) = &task_worktree {
 		context.branch = Some(worktree.branch.clone());

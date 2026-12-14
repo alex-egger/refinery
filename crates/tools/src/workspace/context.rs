@@ -29,6 +29,9 @@ pub struct SwarmTaskContext {
 	pub task_id: Option<usize>,
 	pub convoy_id: Option<String>,
 	pub convoy_task_id: Option<String>,
+	/// The attempt this worker runs, so a spawn's record is fenced against the task it is
+	/// written to. `None` when the worker is no convoy task's.
+	pub convoy_attempt: Option<u64>,
 	pub branch: Option<String>,
 	pub tool_policy: Option<super::policy::TaskToolPolicy>,
 	/// The role this task was launched as, for a policy that grants commands by role.
@@ -47,6 +50,7 @@ impl SwarmTaskContext {
 			task_id: None,
 			convoy_id: None,
 			convoy_task_id: None,
+			convoy_attempt: None,
 			branch: None,
 			tool_policy: None,
 			role: None,
