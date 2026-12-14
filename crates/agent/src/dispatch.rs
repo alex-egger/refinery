@@ -27,6 +27,7 @@ fn try_handle_workbench_command(
 	let before_active = tui.workbench().active_id();
 	let before_output = tui.output_session();
 	let before_len = tui.workbench().tabs().len();
+	let before_unread = tui.workbench().unread_total();
 	// What a jump could reach before the command runs: nothing, when no other tab waits.
 	let waited_elsewhere = tui.workbench().waiting_elsewhere();
 	let inherited_verbosity = sessions
@@ -99,6 +100,13 @@ fn try_handle_workbench_command(
 	let after_active = tui.workbench().active_id();
 	if before_output != after_active || tui.output_session() != after_active {
 		tui.set_output_session(after_active);
+	}
+	// The switch is where the taken-up tab's unread mark is cleared, so the window title the
+	// notice raised is settled here too: the count still unread, or the name when nothing is.
+	// With the bell off, a notice never raised a title, and nothing is written to settle one.
+	let unread = tui.workbench().unread_total();
+	if tui.bell_enabled() && (before_active != after_active || before_unread != unread) {
+		tui.settle_unread_title(unread)?;
 	}
 	if session::is_tab_new_command(raw) && tui.workbench().tabs().len() == before_len {
 		tui.commit_error("could not create tab: the Workbench tab limit has been reached")?;

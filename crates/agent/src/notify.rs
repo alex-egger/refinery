@@ -43,7 +43,7 @@ pub(super) fn route_subagent_notification(
 		&mut state.session_cached_tokens,
 	)?;
 	if renders {
-		mark_unread_if_background(tui, origin);
+		mark_unread_if_background(tui, origin)?;
 	}
 	Ok(())
 }

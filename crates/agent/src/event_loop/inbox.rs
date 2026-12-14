@@ -95,7 +95,7 @@ pub(super) fn swarm_job(
 			if let Some(tab) = sessions.iter_mut().find(|tab| tab.id == origin) {
 				tab.record_usage(tokens, cost);
 			}
-			mark_unread_if_background(tui, origin);
+			mark_unread_if_background(tui, origin)?;
 		} else {
 			let active_id = tui.workbench().active_id();
 			tui.set_output_session(active_id);

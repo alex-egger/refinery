@@ -104,7 +104,7 @@ pub(super) fn cancel_active_turn(
 			state.queued_prompts.clear();
 			conversation::save(state);
 		}
-		mark_unread_if_background(tui, session_id);
+		mark_unread_if_background(tui, session_id)?;
 		Ok(true)
 	})
 }

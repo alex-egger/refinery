@@ -76,7 +76,7 @@ use crossterm::{
 		PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 	},
 	execute,
-	terminal::{disable_raw_mode, enable_raw_mode, size as terminal_size},
+	terminal::{SetTitle, disable_raw_mode, enable_raw_mode, size as terminal_size},
 };
 use ratatui::{Terminal, TerminalOptions, Viewport, backend::CrosstermBackend, buffer::Cell};
 use tokio::sync::mpsc;
@@ -85,6 +85,10 @@ use refinery_base::Result;
 
 const DEFAULT_VIEWPORT_HEIGHT: u16 = 27;
 const INSERT_CHUNK_MAX_ROWS: u16 = 8;
+
+/// The window title when nothing is unread: the application's name alone. A notice raises the
+/// title to carry the unread count, and this is what it goes back to.
+const APP_TITLE: &str = "refinery";
 
 /// Rows the window always gives up when idle: the header's rule, the deck's two, two borders,
 /// one text row, and one status row. The header is a row taller when the tabs stand on it.
@@ -129,6 +133,9 @@ pub struct InlineTui {
 	/// When the last turn landed; the border sweep runs from here.
 	sweep_at: Option<Instant>,
 	idle_ticks: u64,
+	/// Whether a turn finishing in a tab that is not on screen may ring the terminal bell. The
+	/// configuration is read once at boot and is not re-read while the session runs.
+	bell_enabled: bool,
 }
 
 impl InlineTui {
@@ -183,6 +190,7 @@ impl InlineTui {
 			context_limit: None,
 			sweep_at: None,
 			idle_ticks: 0,
+			bell_enabled: true,
 		})
 	}
 
@@ -334,6 +342,45 @@ impl InlineTui {
 			})?;
 		}
 		Ok(())
+	}
+
+	/// The window title for `unread` turns: the application's name alone when nothing is unread,
+	/// the count beside it otherwise, so a title raised by a notice says what it is waiting for.
+	fn unread_title(unread: usize) -> String {
+		if unread == 0 {
+			APP_TITLE.to_string()
+		} else {
+			format!("{APP_TITLE} · {unread} unread")
+		}
+	}
+
+	/// The notice for a turn that finished in a tab that is not on screen: the terminal bell,
+	/// then a window title that carries the unread count. The bell is written first, so a
+	/// terminal that cannot take a title still rings.
+	pub fn ring_background_notice(&mut self, unread: usize) -> Result<()> {
+		let mut stdout = io::stdout();
+		stdout.write_all(b"\x07")?;
+		stdout.flush()?;
+		execute!(stdout, SetTitle(Self::unread_title(unread)))?;
+		Ok(())
+	}
+
+	/// The window title after the unread count moved — a tab was taken up, or its unread mark
+	/// went away with it. The count still waiting is kept in the title; with nothing left, the
+	/// application's name goes back up. Nothing rings here.
+	pub fn settle_unread_title(&mut self, unread: usize) -> Result<()> {
+		execute!(io::stdout(), SetTitle(Self::unread_title(unread)))?;
+		Ok(())
+	}
+
+	/// Whether a turn finishing in a tab that is not on screen may ring the terminal bell.
+	pub fn bell_enabled(&self) -> bool {
+		self.bell_enabled
+	}
+
+	/// Set [`Self::bell_enabled`] from the configuration. Read once, at boot.
+	pub fn set_bell_enabled(&mut self, enabled: bool) {
+		self.bell_enabled = enabled;
 	}
 }
 

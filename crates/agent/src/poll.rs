@@ -114,7 +114,7 @@ fn handle_turn_poll_scoped(
 					&formatted,
 				)?;
 				conversation::save(&sessions[session_index]);
-				mark_unread_if_background(tui, session_id);
+				mark_unread_if_background(tui, session_id)?;
 			}
 		}
 		TurnPollEvent::Stream(stream_item) => match stream_item {
@@ -151,7 +151,7 @@ fn handle_turn_poll_scoped(
 						&formatted,
 					)?;
 					conversation::save(&sessions[session_index]);
-					mark_unread_if_background(tui, session_id);
+					mark_unread_if_background(tui, session_id)?;
 				}
 			}
 			None => {
@@ -168,7 +168,7 @@ fn handle_turn_poll_scoped(
 					&mut state.queued_prompts,
 					&mut state.auto_verify_used,
 				)?;
-				mark_unread_if_background(tui, session_id);
+				mark_unread_if_background(tui, session_id)?;
 			}
 		},
 	}

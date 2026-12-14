@@ -336,6 +336,9 @@ impl AgentLoop {
 		boot_elapsed: Duration,
 		init: Vec<String>,
 	) -> Result<()> {
+		// The bell is read once, before anything is written to the terminal: the configuration is
+		// not re-read while the session runs.
+		tui.set_bell_enabled(self.env.tui.bell);
 		let setup::Setup {
 			swarm_session,
 			mut sessions,

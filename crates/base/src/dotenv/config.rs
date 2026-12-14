@@ -125,6 +125,24 @@ impl Default for WatchConfig {
 	}
 }
 
+/// What a session may put into the terminal around its frames (`[tui]` in a config file). Read
+/// once at boot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct TuiConfig {
+	/// The bell when a turn finishes in a tab that is not on screen, so a terminal that is
+	/// somewhere else says so; the unread count travels in the window title until the tab is
+	/// taken up. Off, the tab still counts its unread turns, and nothing is written to the
+	/// terminal for them.
+	pub bell: bool,
+}
+
+impl Default for TuiConfig {
+	fn default() -> Self {
+		Self { bell: true }
+	}
+}
+
 /// What a wargame runs to. A game spends on every turn and every side; the caps are what stop
 /// it, and the game says so when it stops there.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -349,6 +367,9 @@ pub struct Env {
 	/// How often the loop runs the watches that are due (`[watch]` in a config file).
 	#[serde(default)]
 	pub watch: WatchConfig,
+	/// What the session may put into the terminal around its frames (`[tui]` in a config file).
+	#[serde(default)]
+	pub tui: TuiConfig,
 }
 
 /// Ten minutes: how long a model may take to reply, [`Env::reply_timeout`], unless the
