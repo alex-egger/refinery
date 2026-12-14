@@ -252,7 +252,8 @@ impl Keys {
 	}
 
 	/// `text` with every key of this set that is in it taken out. A source that refuses a
-	/// request sometimes says the key back.
+	/// request sometimes says the key back. The provider's key is redacted with this set too,
+	/// by [`crate::keys::redacted`], which is the one entry the session's own record reads.
 	pub fn redact(&self, text: &str) -> String {
 		let mut out = text.to_string();
 		for key in self.values() {

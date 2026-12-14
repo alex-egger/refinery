@@ -136,3 +136,27 @@ fn child_environment_from(from: HashMap<String, String>) -> Vec<(String, String)
 		.filter(|(name, value)| child_env_keeps(&secrets, name, value))
 		.collect()
 }
+
+#[test]
+fn the_provider_s_key_is_redacted_like_any_lookup_key_s() {
+	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
+	reset_for_tests();
+	set_for_tests(serde_json::from_str(r#"{"brave":"BSAabcdef0123456789"}"#).unwrap());
+	set_provider_key_for_tests("sk-provider-000000007");
+	assert_eq!(
+		redacted("401 from the provider: key sk-provider-000000007 is wrong"),
+		"401 from the provider: key [key] is wrong"
+	);
+	// The two kinds answer as one set, wherever the key was said.
+	assert_eq!(
+		redacted("BSAabcdef0123456789 and sk-provider-000000007"),
+		"[key] and [key]"
+	);
+	// A key that is not set adds nothing: the words stand as they were.
+	set_provider_key_for_tests("");
+	assert_eq!(
+		redacted("sk-provider-000000007 stands"),
+		"sk-provider-000000007 stands"
+	);
+	reset_for_tests();
+}

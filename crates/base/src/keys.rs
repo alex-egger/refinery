@@ -16,7 +16,7 @@ static KEYS: RwLock<Option<Arc<Keys>>> = RwLock::new(None);
 static PROVIDER_KEY: RwLock<Option<Arc<String>>> = RwLock::new(None);
 
 /// A key shorter than this is treated as no key at all, here and in [`Keys::redact`]: a few
-/// characters could be anything, and filtering by one would drop half a shell's variables.
+/// characters could be anything, and matching by one would drop half a shell's variables.
 pub(crate) const MIN_KEY_LEN: usize = 8;
 
 /// Read the configuration, once. Before that, and in a run that was never configured, there are
@@ -99,16 +99,43 @@ pub fn child_environment() -> Vec<(String, String)> {
 		.collect()
 }
 
-/// `text` with every key of this run that is in it taken out. A source that refuses a request
-/// sometimes says the key back.
+/// `text` with every key of this run that is in it taken out: the lookup keys of this run, and
+/// the provider's key, one set for what the session keeps. A source that refuses a request
+/// sometimes says the key back, so a key is taken out wherever it was said — in a tool's
+/// answer as in a call's arguments.
 pub fn redacted(text: &str) -> String {
-	keys().redact(text)
+	let mut out = keys().redact(text);
+	// The provider's key stands beside the lookup keys and is taken out the same way; it never
+	// reaches a lookup, but it comes back in what a shell said or a refusal echoed.
+	let provider = PROVIDER_KEY
+		.read()
+		.unwrap_or_else(|error| error.into_inner())
+		.clone();
+	if let Some(key) = provider.as_deref().filter(|key| key.len() >= MIN_KEY_LEN) {
+		out = out.replace(key, "[key]");
+	}
+	out
 }
 
-/// The caller holds [`TAKEN`], from before it sets the keys until after it has read them.
+/// The caller holds [`TAKEN`], from before it sets the keys until after it has read them. The
+/// stand-in run has no provider's key; [`set_provider_key_for_tests`] gives it one.
 #[cfg(any(test, feature = "test-support"))]
 pub fn set_for_tests(keys: Keys) {
 	*KEYS.write().unwrap_or_else(|error| error.into_inner()) = Some(Arc::new(keys));
+	*PROVIDER_KEY
+		.write()
+		.unwrap_or_else(|error| error.into_inner()) = None;
+}
+
+/// The caller holds [`TAKEN`]. The provider's key of the stand-in run; a key too short to hide
+/// is treated as none, as [`configure`] treats one.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_provider_key_for_tests(key: &str) {
+	let key = key.trim().to_string();
+	*PROVIDER_KEY
+		.write()
+		.unwrap_or_else(|error| error.into_inner()) =
+		(key.len() >= MIN_KEY_LEN).then(|| Arc::new(key));
 }
 
 /// The caller holds [`TAKEN`].

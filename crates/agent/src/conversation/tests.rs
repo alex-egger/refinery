@@ -245,3 +245,36 @@ async fn a_forgotten_conversation_is_not_written_to_again(pool: SqlitePool) {
 	assert!(store.conversations(10).await.unwrap().is_empty());
 	refinery_memory::reset_for_tests();
 }
+
+#[test]
+fn the_provider_s_key_that_came_back_in_what_was_said_is_not_kept_either() {
+	let _turn = refinery_base::keys::TAKEN
+		.lock()
+		.unwrap_or_else(|error| error.into_inner());
+	refinery_base::keys::reset_for_tests();
+	refinery_base::keys::set_provider_key_for_tests("sk-provider-000000007");
+	// The key the provider says back comes in a tool's result, as a `shell` call's `env` dump
+	// or a 401 body that echoes the header would carry it.
+	let mut state = tab(vec![
+		Message::user("what is in the environment?"),
+		Message::tool_result(
+			ProviderCallId::new("call-1").unwrap().into(),
+			ToolName::new("shell").unwrap(),
+			"OPENAI_API_KEY=sk-provider-000000007\nHOME=/home/seneca",
+		),
+		Message::assistant("the key sk-provider-000000007 is set"),
+	]);
+
+	let first = kept(&state).unwrap();
+	assert!(
+		!first.messages.contains("sk-provider-"),
+		"{}",
+		first.messages
+	);
+	assert_eq!(first.messages.matches("[key]").count(), 2);
+	// The title is redacted from the same set.
+	state.title = "sk-provider-000000007".to_string();
+	let kept = kept(&state).unwrap();
+	assert_eq!(kept.title, "[key]");
+	refinery_base::keys::reset_for_tests();
+}

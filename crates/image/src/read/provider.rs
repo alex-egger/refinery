@@ -105,7 +105,9 @@ pub(super) async fn asked_of_provider(
 			"the model {} answered with something this does not read ({}): {}",
 			session.model,
 			error,
-			session.redact(&http::first_words(&answer.body, 200)),
+			// The one set of this run's keys: this session's own is in it, and a service that
+			// refuses a request sometimes says the key back.
+			refinery_base::keys::redacted(&http::first_words(&answer.body, 200)),
 		))
 	})?;
 	let said = said(session.shape, &found);
@@ -195,7 +197,7 @@ fn refused(session: &Session, answer: &http::Answer) -> ToolExecutionError {
 		"the model {} answered {}: {}",
 		session.model,
 		answer.status,
-		session.redact(&http::first_words(&answer.body, 200)),
+		refinery_base::keys::redacted(&http::first_words(&answer.body, 200)),
 	))
 }
 
@@ -271,12 +273,5 @@ fn spent(session: &Session, usage: Option<Usage>) -> String {
 	)
 }
 
-impl Session {
-	/// `text` with this session's own key taken out: a service that refuses a request
-	/// sometimes says the key back.
-	fn redact(&self, text: &str) -> String {
-		text.replace(&self.api_key, "[key]")
-	}
-}
 #[cfg(test)]
 mod tests;
