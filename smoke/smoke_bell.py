@@ -20,18 +20,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import smoke  # noqa: E402
 
 # What listens in the namespace beside the binary, answering a chat completion `delay` after it
-# is asked, so the second tab can be left behind first. The answer is one from a chat-completions
-# endpoint, as an OpenAI-shaped server gives it, copied from the model crate's own tests.
+# is asked, so the second tab can be left behind first. A turn asks the model for an event
+# stream and refuses a reply that is not one, so the answer is one, shaped as an OpenAI-shaped
+# server sends it: a frame with the reply and its finish reason, then the end of the stream.
 FAKE_SERVER = """
 import socket
 import time
 
 DELAY = {delay}
 ANSWER = (
-    '{{"id":"chatcmpl-1","object":"chat.completion","created":1700000000,"model":"m",'
-    '"choices":[{{"index":0,"message":{{"role":"assistant","content":"fine"}},'
+    'data: {{"id":"chatcmpl-1","object":"chat.completion.chunk","created":1700000000,"model":"m",'
+    '"choices":[{{"index":0,"delta":{{"role":"assistant","content":"fine"}},'
     '"finish_reason":"stop"}}],"usage":{{"prompt_tokens":1,"completion_tokens":1,'
-    '"total_tokens":2}}}}'
+    '"total_tokens":2}}}}\\n\\n'
+    'data: [DONE]\\n\\n'
 ).encode()
 
 listener = socket.socket()
@@ -43,7 +45,7 @@ while True:
     stream.recv(65536)
     time.sleep(DELAY)
     head = (
-        "HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\n"
+        "HTTP/1.1 200 OK\\r\\nContent-Type: text/event-stream\\r\\nCache-Control: no-cache\\r\\n"
         f"Content-Length: {{len(ANSWER)}}\\r\\nConnection: close\\r\\n\\r\\n"
     ).encode()
     stream.sendall(head + ANSWER)
@@ -138,6 +140,12 @@ def main() -> int:
         (
             "with the bell off, the tab is counted all the same",
             "+1" in smoke.words(told_off),
+        ),
+        # Anything that lands in a tab rings its bell, an error as much as a reply. So the
+        # reply has to be on the tab's screen, and no error.
+        (
+            "the tab's turn ended in a reply, not an error",
+            "llm request error" not in smoke.words(told_on),
         ),
     ]
     for what, ok in checks:
