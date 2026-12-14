@@ -97,6 +97,50 @@ async fn sticky_preflight_error_rejects_config_without_changing_it() {
 	);
 }
 
+/// A mode that the config actually changes asks the session loop to build the agent again, so
+/// the Mayor contract arrives (or leaves) the preamble at the switch; a config that names the
+/// mode it is already in asks for nothing.
+#[tokio::test]
+async fn a_mode_change_asks_for_a_rebuild_and_unchanged_mode_does_not() {
+	let original = swarm_config_snapshot().mode;
+	let target = match original {
+		refinery_base::OrchestratorMode::Mayor => "standard",
+		refinery_base::OrchestratorMode::Standard => "mayor",
+	};
+	assert!(
+		!crate::take_agent_rebuild_request(),
+		"a stale rebuild request was left over"
+	);
+
+	handle_with_health(args(json!({ "action": "config", "mode": target })), || {
+		sample_health(true, 0, None)
+	})
+	.await
+	.expect("config applies");
+	assert!(
+		crate::take_agent_rebuild_request(),
+		"the switch asks for the agent to be built again"
+	);
+	assert!(
+		!crate::take_agent_rebuild_request(),
+		"the request is taken once"
+	);
+
+	handle_with_health(args(json!({ "action": "config", "mode": target })), || {
+		sample_health(true, 0, None)
+	})
+	.await
+	.expect("config applies again");
+	assert!(
+		!crate::take_agent_rebuild_request(),
+		"the same mode again is not a change"
+	);
+
+	// Back the way the test found it; a direct snapshot write does not go through `apply`,
+	// so it sets no rebuild request.
+	refinery_base::update_swarm_config(|config| config.mode = original);
+}
+
 #[tokio::test]
 async fn non_json_output_uses_health_read_after_the_action() {
 	let before = sample_health(true, 2, None);

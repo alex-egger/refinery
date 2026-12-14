@@ -1,7 +1,7 @@
 //! Orchestrator/subagent prompt contracts, Mayor tool policy, and escalation signalling.
 
 use refinery_base::specialists::{for_each_specialist, specialist_lookup};
-use refinery_base::{SwarmConfig, SwarmRole};
+use refinery_base::{OrchestratorMode, SwarmConfig, SwarmRole};
 use refinery_skills::{
 	AERIAL_PLATFORMS, AEROSPACE_ENGINEERING, ARSENAL_OS_ANALYSIS, BUILD_CHAIN_ANALYSIS,
 	CFO_STRATEGY, CI_ANALYSIS, COLLECTION, COUNTERAIR_ANALYSIS, CYBER_REVIEW, DATA_ANALYSIS,
@@ -18,9 +18,23 @@ use refinery_tools::data_env;
 /// Dedicated system prompt instructing the Mayor (Depth 0) on Gas Town N-tier swarm orchestration.
 pub static MAYOR_SYSTEM_PROMPT: &str = include_str!("../mayor_system.md");
 
-/// Compose the stable orchestrator preamble. The Mayor contract is conditional so `config mode`
-/// can switch policy dynamically without rebuilding the provider agent.
+/// Compose the stable orchestrator preamble. A session that starts in standard mode carries
+/// only the note that says how to switch; the whole Mayor contract, about 790 tokens, is put
+/// into the preamble at the switch itself, so it binds only sessions that go mayor and cannot
+/// be dropped by compaction once it is there. The runtime tool gate follows the live config
+/// either way, so a switch changes policy at once and the rebuild only catches the prompt up.
 pub fn orchestrator_system_prompt(base: &str, startup: &SwarmConfig) -> String {
+	if startup.mode == OrchestratorMode::Standard {
+		return format!(
+			"{base}\n\n---\n# Mayor mode\n\
+			 Runtime mode is available through `swarm_orchestrate(action: 'config')`; startup mode: `standard`. \
+			 The base operating contract above governs. \
+			 Switch to `mayor` with `swarm_orchestrate(action: 'config', mode: 'mayor')`: \
+			 the Mayor contract is put into this preamble at the switch, and from then on its rules bind \
+			 and write and heavy Cargo tools are withheld. \
+			 Switch back to `standard` the same way to return to the base contract."
+		);
+	}
 	format!(
 		"{base}\n\n---\n# Conditional Mayor / Meta-Orchestrator Contract\n\
 		 Runtime mode is available through `swarm_orchestrate(action: 'config')`. Startup mode: `{}`.\n\

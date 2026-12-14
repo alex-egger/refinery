@@ -56,6 +56,14 @@ impl AgentLoop {
 			state.dirty = true;
 		}
 
+		// A `swarm_orchestrate(action: 'config')` changed the mode while a turn ran. Once no
+		// turn is active the agent is built again, so the Mayor contract arrives (or leaves)
+		// the preamble at the switch itself.
+		if refinery_swarm::take_agent_rebuild_request() {
+			self.agent = build_with_live_prompt(&self.env, &self.active_model, &self.registry);
+			state.dirty = true;
+		}
+
 		if let Some(new_model) = state.pending_model_switch.take() {
 			// The previous iteration's SessionTurn vector is empty and dropped before this
 			// mutable rebuild. No stream can retain a borrow of the old agent.

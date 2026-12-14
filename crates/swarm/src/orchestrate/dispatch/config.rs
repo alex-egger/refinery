@@ -1,7 +1,7 @@
 //! The global swarm config: applying the requested overrides, and rendering the result.
 
 use refinery_base::Error;
-use refinery_base::{OrchestratorMode, update_swarm_config};
+use refinery_base::{OrchestratorMode, swarm_config_snapshot, update_swarm_config};
 
 use super::super::args::SwarmOrchestrateArgs;
 use super::wants_compact;
@@ -28,6 +28,9 @@ pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, Error> {
 				.ok_or_else(|| format!("unknown orchestrator mode `{raw}`"))
 		})
 		.transpose()?;
+	// The composed prompt follows the mode, so a change asks the session loop to build the
+	// agent again once no turn borrows it: the Mayor contract arrives (or leaves) there.
+	let previous_mode = swarm_config_snapshot().mode;
 	let config = update_swarm_config(|config| {
 		if let Some(mode) = requested_mode {
 			config.mode = mode;
@@ -57,6 +60,9 @@ pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, Error> {
 			config.worker_mcp_ceiling = value.clone();
 		}
 	});
+	if config.mode != previous_mode {
+		crate::request_agent_rebuild();
+	}
 	if !wants_compact(args) {
 		return serde_json::to_string_pretty(&config)
 			.map_err(|e| e.to_string())

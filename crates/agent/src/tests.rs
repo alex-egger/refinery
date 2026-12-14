@@ -47,7 +47,7 @@ fn the_card_counts_the_native_tools_a_model_can_call() {
 }
 
 #[test]
-fn rebuild_prompt_composition_keeps_both_contracts_in_every_mode() {
+fn rebuild_prompt_composition_keeps_the_base_and_the_mode_it_started_in() {
 	// Pure composition: no global config writes, so this cannot race other tests.
 	for mode in [OrchestratorMode::Standard, OrchestratorMode::Mayor] {
 		let prompt = compose_orchestrator_prompt(&SwarmConfig {
@@ -59,13 +59,23 @@ fn rebuild_prompt_composition_keeps_both_contracts_in_every_mode() {
 			"base contract lost in {mode:?}"
 		);
 		assert!(
-			prompt.contains("# Conditional Mayor / Meta-Orchestrator Contract"),
-			"conditional contract lost in {mode:?}"
+			prompt.contains("swarm_orchestrate(action: 'config'"),
+			"the way to switch modes lost in {mode:?}"
 		);
-		assert!(
+		assert_eq!(
 			prompt.contains(MAYOR_SYSTEM_PROMPT),
-			"Mayor rules lost in {mode:?}"
+			mode == OrchestratorMode::Mayor,
+			"the Mayor contract belongs only in a mayor prompt ({mode:?})"
 		);
-		assert!(prompt.contains(&format!("Startup mode: `{}`", mode.as_str())));
 	}
+	let standard = compose_orchestrator_prompt(&SwarmConfig::default());
+	assert!(
+		standard.contains("mode: 'mayor'"),
+		"a standard prompt must say how to switch"
+	);
+	let mayor = SwarmConfig {
+		mode: OrchestratorMode::Mayor,
+		..SwarmConfig::default()
+	};
+	assert!(compose_orchestrator_prompt(&mayor).contains("Startup mode: `mayor`"));
 }

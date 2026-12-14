@@ -99,10 +99,10 @@ pub(crate) fn withheld<'a>(
 }
 
 /// Tools the Mayor contract names as belonging to someone else. `orchestrator_system_prompt`
-/// appends that contract in both modes and it describes the whole swarm: what a Polecat runs in
-/// its worktree, what the Refinery runs, what a specialist may reach for. Those mentions are not
-/// instructions to the reader, so they are exempt. Anything else the contract names must be a
-/// tool the Mayor is actually given.
+/// appends that contract to a mayor session's prompt and it describes the whole swarm: what a
+/// Polecat runs in its worktree, what the Refinery runs, what a specialist may reach for. Those
+/// mentions are not instructions to the reader, so they are exempt. Anything else the contract
+/// names must be a tool the Mayor is actually given.
 const MAYOR_CONTRACT_FOREIGN_TOOLS: &[&str] = &[
 	"cargo_test",   // the Refinery's per-task acceptance filter
 	"cargo_verify", // a Polecat's verification, and the Refinery's
