@@ -100,7 +100,7 @@ fn text_or_file_says_what_is_wrong_with_the_call() {
 	assert!(read.starts_with("[package]"), "{}", &read[..40]);
 	let outside = text_or_file(None, Some("/etc/hostname")).unwrap_err();
 	assert!(
-		outside.to_string().contains("outside workspace"),
+		outside.to_string().contains("outside the workspace"),
 		"{outside}"
 	);
 	let missing = text_or_file(None, Some("no-such-file.txt")).unwrap_err();

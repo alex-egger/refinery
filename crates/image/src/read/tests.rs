@@ -101,7 +101,13 @@ async fn a_picture_outside_the_workspace_is_refused() {
 	.await
 	.expect_err("refused")
 	.to_string();
-	assert!(said.contains("outside workspace"), "{said}");
+	// The refusal says which boundary was crossed and never adds the workspace's own
+	// absolute path; the path as it was given may appear.
+	assert!(said.contains("resolves outside"), "{said}");
+	assert!(
+		!said.contains(&workspace.path().display().to_string()),
+		"{said}"
+	);
 }
 
 #[tokio::test]

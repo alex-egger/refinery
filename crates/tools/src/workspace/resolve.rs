@@ -73,9 +73,16 @@ pub fn resolve_workspace_path(raw: &str) -> Result<PathBuf, ToolExecutionError> 
 	}
 
 	if !resolved.starts_with(&active_root) {
+		// The refusal stays in the workspace's own terms: the path as it was given, and which
+		// boundary it crossed. An absolute path of the host would tell whoever led the model
+		// here who and where its user is.
+		let boundary = if super::is_isolated_worktree() {
+			"the task's worktree"
+		} else {
+			"the workspace"
+		};
 		return Err(ToolExecutionError::permission_denied(format!(
-			"path '{trimmed}' resolves outside workspace '{}'",
-			active_root.display()
+			"path '{trimmed}' resolves outside {boundary}"
 		)));
 	}
 
@@ -100,10 +107,11 @@ fn canonical_rel_in_root(root: &Path, resolved: &Path) -> Result<String, ToolExe
 	match resolved.strip_prefix(root) {
 		Ok(rel) if rel.as_os_str().is_empty() => Ok(".".to_string()),
 		Ok(rel) => Ok(rel.to_string_lossy().replace('\\', "/")),
+		// Said in the workspace's own words too: where the path sits inside the workspace,
+		// never the absolute paths of the task's root or the host's home beside it.
 		Err(_) => Err(ToolExecutionError::permission_denied(format!(
-			"path '{}' resolves outside workspace '{}'",
-			resolved.display(),
-			root.display()
+			"path '{}' resolves outside this task's own root",
+			display_relative(resolved)
 		))),
 	}
 }

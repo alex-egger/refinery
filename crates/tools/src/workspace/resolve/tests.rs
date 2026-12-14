@@ -7,6 +7,63 @@ fn workspace_sandbox_rejects_parent_escape_and_allows_nested_targets() {
 	assert!(inside.starts_with(&*WORKSPACE_ROOT));
 }
 
+/// The home directory and the workspace's absolute path must not appear in a refusal: a model
+/// that was led here by a page learns from them who and where the user is.
+fn assert_no_host_path_in(refusal: &str, given: &str, boundary: &str) {
+	let home = std::env::var("HOME").unwrap_or_default();
+	assert!(
+		refusal.contains(given),
+		"the refusal does not name the path as it was given: {refusal}"
+	);
+	assert!(
+		refusal.contains(boundary),
+		"the refusal does not name the boundary it crossed: {refusal}"
+	);
+	let root = WORKSPACE_ROOT.display().to_string();
+	assert!(
+		!refusal.contains(&root),
+		"the refusal leaks the workspace's absolute path: {refusal}"
+	);
+	if !home.is_empty() {
+		assert!(
+			!refusal.contains(&home),
+			"the refusal leaks the home directory: {refusal}"
+		);
+	}
+}
+
+#[test]
+fn a_root_refusal_says_outside_the_workspace_and_names_no_host_path() {
+	for given in ["/etc/passwd", "../outside.txt"] {
+		let refusal = resolve_workspace_path(given).err().unwrap().to_string();
+		assert_no_host_path_in(&refusal, given, "outside the workspace");
+	}
+}
+
+#[tokio::test]
+async fn a_workers_refusal_says_outside_the_worktree_and_names_no_host_path() {
+	let nanos = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.unwrap()
+		.as_nanos();
+	let worktree =
+		std::env::temp_dir().join(format!("loop_refusal_{}_{nanos}", std::process::id()));
+	fs::create_dir_all(&worktree).unwrap();
+	let ctx = SwarmTaskContext::new_root(1, 4).with_worktree(worktree.clone());
+	with_task_workspace(ctx, async {
+		for given in ["/etc/passwd", "../outside.txt"] {
+			let refusal = resolve_workspace_path(given).err().unwrap().to_string();
+			assert_no_host_path_in(&refusal, given, "outside the task's worktree");
+			assert!(
+				!refusal.contains(&worktree.display().to_string()),
+				"the refusal leaks the worktree's absolute path: {refusal}"
+			);
+		}
+	})
+	.await;
+	let _ = fs::remove_dir_all(&worktree);
+}
+
 #[test]
 fn secret_guard_blocks_credentials_and_allows_templates() {
 	assert!(is_secret_path(Path::new(".env")));
