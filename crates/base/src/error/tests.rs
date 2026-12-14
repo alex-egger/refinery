@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::keys::{reset_for_tests, set_for_tests};
+use crate::keys::{TAKEN, reset_for_tests, set_for_tests};
 use io::ErrorKind as Reported;
 
 #[test]
@@ -223,6 +223,7 @@ fn what_came_from_a_typed_source_is_sorted_by_what_it_was() {
 
 #[test]
 fn redaction_covers_the_sentence_and_lets_the_cause_go() {
+	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
 	reset_for_tests();
 	set_for_tests(serde_json::from_str(r#"{"brave":"BSAabcdef0123456789"}"#).unwrap());
 	let error = Error::context(

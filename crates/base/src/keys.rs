@@ -28,19 +28,21 @@ pub fn redacted(text: &str) -> String {
 	keys().redact(text)
 }
 
+/// The caller holds [`TAKEN`], from before it sets the keys until after it has read them.
 #[cfg(any(test, feature = "test-support"))]
 pub fn set_for_tests(keys: Keys) {
-	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
 	*KEYS.write().unwrap_or_else(|error| error.into_inner()) = Some(Arc::new(keys));
 }
 
+/// The caller holds [`TAKEN`].
 #[cfg(any(test, feature = "test-support"))]
 pub fn reset_for_tests() {
-	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
 	*KEYS.write().unwrap_or_else(|error| error.into_inner()) = None;
 }
 
-/// The one set of keys is shared by every test, so those that change it take turns.
+/// The one set of keys is shared by every test, so those that change it take turns. A test
+/// holds this from before it sets the keys until after it has read them: two writes that each
+/// held it alone let one test's reset land between another's set and its first read.
 #[cfg(any(test, feature = "test-support"))]
 pub static TAKEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 

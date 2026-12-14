@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn a_key_that_came_back_in_an_answer_is_taken_out() {
+	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
 	reset_for_tests();
 	assert_eq!(
 		redacted("key sk-abcdef0123456789 here"),
