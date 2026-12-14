@@ -40,7 +40,9 @@ These are published in the README's [Known gaps](README.md#known-gaps) and are k
   interactive session, every tool but `shell` proceeds without asking.
 - Workspace confinement is path canonicalization and policy checks, not an OS sandbox. `shell` runs
   with your own privileges.
-- The USD budget cap is skipped when the provider reports no cost.
+- The USD budget cap sees only what the provider prices, so it still fails open. It no longer
+  does so in silence: a call with no reported cost is kept in the ledger as unpriced, said once
+  for a hosted model, and counted beside every dollar total.
 
 ## What a kept grant is
 
