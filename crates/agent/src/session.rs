@@ -13,6 +13,7 @@ use crate::{
 		CommandCtx, ParsedCommand, SlashOutcome, handle_paste_command, handle_slash_command,
 		parse_slash_command,
 	},
+	conversation::Conversation,
 	mentions::shell_preamble,
 	mode::Mode,
 	turn::ActiveTurn,
@@ -54,6 +55,8 @@ pub(super) struct SessionState {
 	pub auto_verify_used: bool,
 	pub pending_bg_wakeups: Vec<usize>,
 	pub announced_bg_wakeups: HashSet<usize>,
+	/// The tab's conversation as the memory file keeps it, so that `/resume` can take it up.
+	pub conversation: Conversation,
 }
 
 impl SessionState {
@@ -77,6 +80,7 @@ impl SessionState {
 			auto_verify_used: false,
 			pending_bg_wakeups: Vec::new(),
 			announced_bg_wakeups: HashSet::new(),
+			conversation: Conversation::new(),
 		}
 	}
 
@@ -253,6 +257,7 @@ pub(super) struct CommandInput<'a, 'b> {
 	pub pending_secret: &'b mut Option<refinery_tui::SecretPrompt>,
 	pub other_turns_active: bool,
 	pub active_turn: &'b mut Option<ActiveTurn<'a>>,
+	pub conversation: &'b mut Conversation,
 }
 
 /// Dispatch a slash command and apply its session-level effect (quit, deferred model
@@ -278,6 +283,7 @@ pub(super) async fn handle_command_input<'a, 'b>(
 		pending_secret,
 		other_turns_active,
 		active_turn,
+		conversation,
 	} = input;
 	// `/paste` reads an image for the draft, which only this caller has in reach.
 	if let ParsedCommand::Paste(arg) = parse_slash_command(raw) {
@@ -296,6 +302,7 @@ pub(super) async fn handle_command_input<'a, 'b>(
 			mcp_connected,
 			mcp_stopped,
 			queued_prompts: &mut *queued_prompts,
+			conversation: &mut *conversation,
 		};
 		handle_slash_command(raw, &mut ctx).await?
 	};

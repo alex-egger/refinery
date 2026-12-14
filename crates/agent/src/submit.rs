@@ -8,7 +8,7 @@ use refinery_tools::session::with_session_scope_sync;
 use refinery_tui::{InlineTui, SessionId};
 
 use super::{
-	commands, context, events,
+	commands, context, conversation, events,
 	mode::Mode,
 	session,
 	turn::ActiveTurn,
@@ -102,6 +102,7 @@ pub(super) fn cancel_active_turn(
 				.turn
 				.cancel(tui, &mut state.messages, state.verbosity)?;
 			state.queued_prompts.clear();
+			conversation::save(state);
 		}
 		mark_unread_if_background(tui, session_id);
 		Ok(true)

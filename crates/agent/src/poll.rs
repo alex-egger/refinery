@@ -7,7 +7,7 @@ use refinery_tools::session::{with_session_scope, with_session_scope_sync};
 use refinery_tui::{InlineTui, SessionId};
 
 use super::{
-	session,
+	conversation, session,
 	turn::{OwnShellOutcome, StreamErrorDisposition, TurnPollEvent, poll_active_turn},
 	turns::SessionTurn,
 	verification,
@@ -113,6 +113,7 @@ fn handle_turn_poll_scoped(
 					&mut sessions[session_index].messages,
 					&formatted,
 				)?;
+				conversation::save(&sessions[session_index]);
 				mark_unread_if_background(tui, session_id);
 			}
 		}
@@ -149,6 +150,7 @@ fn handle_turn_poll_scoped(
 						&mut sessions[session_index].messages,
 						&formatted,
 					)?;
+					conversation::save(&sessions[session_index]);
 					mark_unread_if_background(tui, session_id);
 				}
 			}
@@ -160,6 +162,7 @@ fn handle_turn_poll_scoped(
 				session_turn
 					.turn
 					.finish(tui, &mut state.messages, state.verbosity)?;
+				conversation::save(state);
 				verification::maybe_enqueue_verification_gate(
 					tui,
 					&mut state.queued_prompts,

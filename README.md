@@ -13,8 +13,8 @@ whose file access stays inside the workspace, and git-worktree-native swarms who
 your branch only after passing a verified merge queue. An API key is optional. With none, the model
 runs on your hardware and nothing the model sends leaves the machine.
 
-165k lines of Rust across eighteen crates and 1,467 tests. It starts in 5 ms, peaks at 13.2 MiB of
-memory and ships as a 37.8 MB release binary (36.1 MiB). Every figure here was measured on one
+168k lines of Rust across eighteen crates and 1,496 tests. It starts in 5 ms, peaks at 13.2 MiB of
+memory and ships as a 38.0 MB release binary (36.2 MiB). Every figure here was measured on one
 laptop; the method and a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
@@ -213,6 +213,11 @@ approval gate's blind spot under a subagent.
   notes that match a tab's first prompt go in front of it, marked as possibly stale. `/memory`
   lists them and removes one; the model can save and change a note, and only you can remove one.
   Every query is checked against the real schema at compile time. [docs/MEMORY.md](docs/MEMORY.md)
+- **Conversations that come back.** Each tab's conversation — the prompts, the model's answers and
+  its calls — is kept in the same file as it goes, and `/resume` lists what this workspace saved
+  and takes one up again where it left off; `refinery resume <id>` does the same from a shell. A
+  picture is left out and a line stands where it was, the run's keys never reach the file, and
+  `[memory] conversations = false` saves none. [docs/MEMORY.md](docs/MEMORY.md)
 - **A ledger of what a run took.** Every model call and every tool call is counted per agent:
   tokens, cost, latency, how the call ended, and how many times you were asked. `/usage` shows this
   tab's; `refinery memory stats` shows the whole file's.
@@ -284,14 +289,14 @@ approval gate's blind spot under a subagent.
   Every crate root carries `#![forbid(unsafe_code)]`, so the compiler refuses it, not a
   convention. The base holds what every crate needs: paths, keys, configuration, retries, the
   one error type, the model presets, the roles, the class of a tool. The memory crate holds the SQLite file, the
-  notes, the ledger and the sources, and the seven tools the model works them with. The tools
+  notes, the ledger, the sources and the conversations, and the seven tools the model works them with. The tools
   crate holds sixty-one of the seventy-six native tools and the approval broker. The other
   fifteen are each in the crate that drives them: the two image tools, the skill tool, the
   swarm's own four and the decision tool, in the crates above. Over them stand the tool lists and
   the registry, the terminal, the agent and the lab, and the application at the root is the
   command line alone, which starts them; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the
-  map. Edition 2024, on tokio, 165k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,467 tests, and CI runs the gate on Linux,
+  map. Edition 2024, on tokio, 168k lines. The only C in the build is
+  `ring` and the copy of SQLite that comes with sqlx. 1,496 tests, and CI runs the gate on Linux,
   macOS and Windows.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
@@ -304,7 +309,7 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
 
 - **5 ms to start, 14 MB of memory.** `refinery swarm --headless '{"action":"health"}'` starts, reads its state and exits
   in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The release binary on
-  Linux x86_64 is 37.8 MB (36.1 MiB), measured with `just release`; the static builds a tagged
+  Linux x86_64 is 38.0 MB (36.2 MiB), measured with `just release`; the static builds a tagged
   release publishes are not measured here.
 - **The harness stays out of a tool call's way.** Mounting the tool registry took 184 µs in the recorded bench run,
   reading the largest file 0.29 ms, a grep at its cap of 200 matches 0.7 ms, pruning a 400-message
@@ -372,7 +377,11 @@ This is an early project and these are real:
   included. MCP servers are off at launch now, but the built-in set still includes an unpinned
   `npx …@latest` if you turn it on.
 - A saved note is the model's word for it. Nothing checks a note before it goes in front of a later
-  prompt beyond the warning that it may be stale, and the file holds the notes in plain text.
+  prompt beyond the warning that it may be stale, and the file holds the notes in plain text — and
+  the conversations too, prompts and answers as they were said, with a key of the run taken out and
+  nothing else. Anyone who can read that file can read what was said; `[memory]
+  conversations = false` saves none from then on, and what was saved before stays until
+  `/resume forget <id>` removes it.
 - The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.
 - Subagent prompts have no timeout, and the stream watchdog pauses while a tool runs. The HTTP
   clients are bounded: the tools' two stop at thirty seconds, a download that sends nothing
@@ -415,7 +424,7 @@ This is an early project and these are real:
 - [TUI: keybindings, commands, and request resilience](docs/TUI.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Skills: the built-in methods, and your own](docs/SKILLS.md)
-- [Memory: saved notes, the ledger, and `refinery memory`](docs/MEMORY.md)
+- [Memory: saved notes, the ledger, the conversations, and `refinery memory`](docs/MEMORY.md)
 - [Development and the verification gate](docs/DEVELOPMENT.md)
 - [Benchmarks: what is timed, and a recorded run](docs/BENCHMARKS.md)
 - [Security: how to report a vulnerability, and what is a documented limitation](SECURITY.md)

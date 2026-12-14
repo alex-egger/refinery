@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM conversations WHERE id = ?1 AND workspace = ?2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1cb8f98bdf9e1f76afd46c7cf86a4cfc4d486bb3402e3005ca53fafb6ca5de57"
+}

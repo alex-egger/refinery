@@ -14,13 +14,15 @@
 //! - `mentions`: `@path` in a prompt as the model reads it, and the `$` shell line.
 //!
 //! The loop's own code lives in `boot` and `event_loop`, with the helpers it reaches in
-//! `turns`, `workbench_sync`, `dispatch`, `submit`, `poll`, `notify`, and `draw`.
+//! `turns`, `workbench_sync`, `dispatch`, `submit`, `poll`, `notify`, and `draw`. A tab's
+//! conversation is kept in the memory file by `conversation`, and `resume` takes one up again.
 
 mod boot;
 mod commands;
 mod completion_feed;
 mod context;
 pub mod context_estimate;
+mod conversation;
 mod dispatch;
 mod draw;
 mod event_loop;
@@ -30,6 +32,7 @@ mod mentions;
 mod mode;
 mod notify;
 mod poll;
+mod resume;
 mod session;
 mod submit;
 mod swarm_commands;

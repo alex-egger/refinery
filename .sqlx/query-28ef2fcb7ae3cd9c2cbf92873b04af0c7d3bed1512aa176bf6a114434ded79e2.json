@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tSELECT id, title, mode, turns, tokens, cost_usd, updated_at\n\t\t\tFROM conversations\n\t\t\tWHERE workspace = ?1\n\t\t\tORDER BY updated_at DESC, id DESC\n\t\t\tLIMIT ?2\n\t\t\t",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "conversations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "conversations",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "mode",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "conversations",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "name": "turns",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "conversations",
+            "name": "turns"
+          }
+        }
+      },
+      {
+        "name": "tokens",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "conversations",
+            "name": "tokens"
+          }
+        }
+      },
+      {
+        "name": "cost_usd",
+        "ordinal": 5,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "conversations",
+            "name": "cost_usd"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "conversations",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "28ef2fcb7ae3cd9c2cbf92873b04af0c7d3bed1512aa176bf6a114434ded79e2"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\t\t\tUPDATE conversations\n\t\t\t\t\tSET title = ?3, revision = ?4, mode = ?5, turns = ?6, tokens = ?7,\n\t\t\t\t\t    cost_usd = ?8, messages = ?9, updated_at = ?10\n\t\t\t\t\tWHERE id = ?1 AND workspace = ?2 AND revision < ?4\n\t\t\t\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "f4629155567eb3d08a6acd99c412ed90ee8bb7b900aeaa07212d9fc6cdcbbfda"
+}

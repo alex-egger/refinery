@@ -10,7 +10,8 @@ use refinery_tools::session::with_session_scope;
 use refinery_tui::{InlineTui, SecretPrompt};
 
 use super::{
-	session, swarm_commands,
+	commands::{ParsedCommand, parse_slash_command},
+	resume, session, swarm_commands,
 	turns::{SessionTurn, restore_session_turn, take_session_turn, turn_index},
 	workbench_sync::{commit_tab_list, sync_tab_metadata, sync_workbench_sessions},
 };
@@ -159,6 +160,11 @@ pub(super) async fn dispatch_command<'a, 'b>(
 	if try_handle_workbench_command(raw, tui, sessions, turns)? {
 		return Ok(session::SessionAction::Continue);
 	}
+	// `/resume` reads the file and lands a conversation in a tab, which only here can reach.
+	if let ParsedCommand::Resume(arg) = parse_slash_command(raw) {
+		resume::handle(resume::ask(arg), tui, sessions, turns).await?;
+		return Ok(session::SessionAction::Continue);
+	}
 
 	// Existing command helpers operate on one Option. Temporarily move only the visible tab's
 	// turn out of the vector, then restore it on both success and error without cancellation.
@@ -177,6 +183,7 @@ pub(super) async fn dispatch_command<'a, 'b>(
 				agent,
 				tui: &mut *tui,
 				messages: &mut state.messages,
+				conversation: &mut state.conversation,
 				verbosity: &mut state.verbosity,
 				mode: &mut state.mode,
 				current_model,

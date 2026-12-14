@@ -88,18 +88,24 @@ impl Default for McpConfig {
 	}
 }
 
-/// Whether the memory file is kept. It holds the notes the model chose to save and a ledger of
-/// what each run cost, in one SQLite file; never a prompt or a file's contents.
+/// Whether the memory file is kept, and what goes into it: the notes the model chose to save, a
+/// ledger of what each run cost, and each tab's conversation, in one SQLite file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct MemoryConfig {
 	/// On until `enabled = false`. Turning it off leaves the file as it is.
 	pub enabled: bool,
+	/// Whether each tab's conversation is kept, so that `/resume` can take it up again. It is the
+	/// one thing in the file that holds prompts and replies, in plain text.
+	pub conversations: bool,
 }
 
 impl Default for MemoryConfig {
 	fn default() -> Self {
-		Self { enabled: true }
+		Self {
+			enabled: true,
+			conversations: true,
+		}
 	}
 }
 
