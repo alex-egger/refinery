@@ -22,6 +22,18 @@ gui-verify:
 	cargo clippy -p refinery-gui --features blitz --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 	cargo test -p refinery-gui --features blitz --locked
 
+# The window's check drives the real binary with a session behind it: in a network namespace of
+# its own, against a chat-completions server in the same namespace, with a file taking the steps
+# a person at the window would take. The window really opens, twice, for a few seconds each, on
+# the desktop of whoever runs this, so it needs a display; like the checks below it stays
+# outside `cargo test` and the gate. A debug build will do.
+gui-smoke: gui
+	#!/bin/sh
+	set -eu
+	scratch="$(mktemp -d "${TMPDIR:-/tmp}/refinery-smoke-gui.XXXXXX")"
+	trap 'rm -rf "$scratch"' EXIT INT TERM
+	python3 -B smoke/smoke_gui.py target/debug/refinery-gui "$scratch/gui"
+
 # The three terminal checks in smoke/ drive the real binary through a pty, in a network
 # namespace of its own, so they need a release binary, python3, and a user namespace
 # (`unshare --map-root-user --net`). They stay outside `cargo test` and the gate for that reason.
