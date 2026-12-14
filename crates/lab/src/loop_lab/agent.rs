@@ -18,9 +18,11 @@ use refinery_swarm::{
 	tool_exposure::TaskToolPolicy,
 };
 
-/// Version 2 carries the optional convoy topology and the trial's deadline, so a convoy child
-/// can stop in time to report instead of being killed mid-convoy with nothing to show.
-pub(crate) const LAB_AGENT_REQUEST_VERSION: u32 = 2;
+/// Version 3 carries the run's tool switches, so the child installs them before any offer list
+/// is built. Version 2 carried the optional convoy topology and the trial's deadline, so a
+/// convoy child can stop in time to report instead of being killed mid-convoy with nothing to
+/// show.
+pub(crate) const LAB_AGENT_REQUEST_VERSION: u32 = 3;
 const MAX_PROMPT_CHARS: usize = 32_768;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -41,6 +43,13 @@ pub(crate) struct AgentRequest {
 	/// delegate worker.
 	#[serde(default)]
 	pub topology: Option<CandidateTopology>,
+	/// Tools every offer list of this run goes without. One of this and `keep_only`, never
+	/// both.
+	#[serde(default)]
+	pub leave_out: Option<Vec<String>>,
+	/// The only tools any offer list of this run keeps.
+	#[serde(default)]
+	pub keep_only: Option<Vec<String>>,
 }
 
 impl AgentRequest {
@@ -70,8 +79,25 @@ impl AgentRequest {
 			let mut topology = topology.clone();
 			topology.validate()?;
 		}
+		refinery_toolpack::switches::ToolSwitches::new(
+			self.leave_out.as_deref(),
+			self.keep_only.as_deref(),
+		)?;
 		Ok(())
 	}
+}
+
+/// Install the request's tool switches in this process. The lab-agent child calls this once,
+/// right after the request is read, so every offer list it goes on to build — the root's, a
+/// hosted worker's, the model on this machine's — is already subtracted. A request that names
+/// an unknown tool is an error here, before anything is offered.
+pub(crate) fn install_request_switches(request: &AgentRequest) -> Result<(), Error> {
+	let switches = refinery_toolpack::switches::ToolSwitches::new(
+		request.leave_out.as_deref(),
+		request.keep_only.as_deref(),
+	)?;
+	refinery_toolpack::switches::set(Some(switches));
+	Ok(())
 }
 
 /// Execute one bounded worker in the current fixture process. Credentials are discovered from
@@ -79,6 +105,9 @@ impl AgentRequest {
 /// a topology runs a convoy instead; everything else is today's single delegate worker.
 pub(crate) async fn execute_agent_request(request: AgentRequest) -> AgentTelemetry {
 	if let Err(error) = request.validate() {
+		return failed_telemetry(&request, error.to_string());
+	}
+	if let Err(error) = install_request_switches(&request) {
 		return failed_telemetry(&request, error.to_string());
 	}
 	if let Err(error) = AgentLoop::initialize_from_workspace() {

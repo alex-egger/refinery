@@ -13,15 +13,19 @@ fn request() -> AgentRequest {
 		allowed_paths: vec!["src/lib.rs".to_string()],
 		timeout_secs: 0,
 		topology: None,
+		leave_out: None,
+		keep_only: None,
 	}
 }
 
 #[test]
 fn an_old_request_version_is_refused_and_the_current_one_carries_a_topology() {
-	let mut old = request();
-	old.schema_version = 1;
-	let error = old.validate().unwrap_err();
-	assert!(error.to_string().contains("version"), "{error}");
+	for stale in [1, 2] {
+		let mut old = request();
+		old.schema_version = stale;
+		let error = old.validate().unwrap_err();
+		assert!(error.to_string().contains("version"), "{error}");
+	}
 
 	let mut convoy = request();
 	convoy.topology = Some(CandidateTopology {
@@ -67,6 +71,36 @@ fn a_topology_carried_over_json_round_trips_exactly() {
 		serde_json::from_str(&serde_json::to_string(&request()).unwrap()).unwrap();
 	assert!(bare.topology.is_none());
 	assert_eq!(bare.timeout_secs, 0);
+}
+
+#[test]
+fn a_request_whose_switches_name_an_unknown_tool_is_refused_before_any_provider_work() {
+	let mut switched = request();
+	switched.leave_out = Some(vec!["grep".to_string(), "not_a_tool".to_string()]);
+	let error = switched.validate().unwrap_err();
+	assert!(error.to_string().contains("not_a_tool"), "{error}");
+
+	let mut both = request();
+	both.leave_out = Some(vec!["grep".to_string()]);
+	both.keep_only = Some(vec!["read_file".to_string()]);
+	let error = both.validate().unwrap_err();
+	assert!(error.to_string().contains("one of them"), "{error}");
+
+	// A well-formed request installs its switches and nothing else: with none named, the run
+	// is unswitched.
+	install_request_switches(&request()).unwrap();
+	assert_eq!(
+		refinery_toolpack::switches::apply(vec!["grep".to_string()]),
+		vec!["grep".to_string()]
+	);
+	let mut left_out = request();
+	left_out.leave_out = Some(vec!["grep".to_string()]);
+	install_request_switches(&left_out).unwrap();
+	assert!(
+		refinery_toolpack::switches::apply(vec!["grep".to_string()]).is_empty(),
+		"grep survived a run that left it out"
+	);
+	refinery_toolpack::switches::set(None);
 }
 
 #[test]

@@ -284,6 +284,8 @@ fn execute_trial_at(
 		allowed_paths: case.allowed_paths.clone(),
 		topology: candidate.topology.clone(),
 		timeout_secs: suite.timeout_secs,
+		leave_out: candidate.leave_out.clone(),
+		keep_only: candidate.keep_only.clone(),
 	};
 	let agent_execution = worker::run(&request, &repo, timeout, should_run_agent, executor);
 	let mut agent_stdout_log = String::new();

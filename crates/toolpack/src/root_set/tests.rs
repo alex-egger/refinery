@@ -1,5 +1,10 @@
 use super::*;
 
+// The switches a lab run installs are process state: these list tests and the switch tests of
+// `switches` run in this same binary, and every one of them takes this lock, so no list is
+// ever built under the other's switches.
+static SERIES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The analysis tools the registry mounts at the root are root tools: `/ach` tells the user
 /// to ask for the `ach` tool, the docs tell a run of the model's own to weigh a decision
 /// with `decide`, and `watch` keeps a source read again on its own. They ride the ceilings
@@ -7,6 +12,7 @@ use super::*;
 /// stays as it was designed, and the Mayor list keeps its own.
 #[test]
 fn the_standard_root_list_offers_ach_decide_and_watch_to_the_ceilings_that_hold_them() {
+	let _serial = SERIES.lock().unwrap();
 	let swarm = SwarmConfig::default();
 	let models = [
 		ModelSpec::Kimi,
@@ -46,6 +52,7 @@ fn the_standard_root_list_offers_ach_decide_and_watch_to_the_ceilings_that_hold_
 /// `image_read` sat mounted and in the ceilings without being offered.
 #[test]
 fn every_tool_the_model_on_this_machine_may_be_offered_is_on_the_root_list() {
+	let _serial = SERIES.lock().unwrap();
 	for name in profiles::LOCAL {
 		assert!(
 			ROOT_STANDARD_TOOL_NAMES.contains(name),

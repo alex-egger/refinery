@@ -222,6 +222,14 @@ pub(crate) struct CandidateConfig {
 	/// fixture workspace with this topology, and the trial's telemetry is the convoy's whole.
 	#[serde(default)]
 	pub topology: Option<CandidateTopology>,
+	/// Tools every offer list of this run goes without. One of this and [`Self::keep_only`],
+	/// never both: they are two ways to say the same subtraction.
+	#[serde(default)]
+	pub leave_out: Option<Vec<String>>,
+	/// The only tools any offer list of this run keeps, over what each seat would have been
+	/// offered anyway.
+	#[serde(default)]
+	pub keep_only: Option<Vec<String>>,
 }
 
 impl CandidateConfig {
@@ -258,6 +266,22 @@ impl CandidateConfig {
 		if let Some(topology) = self.topology.as_mut() {
 			topology.validate()?;
 		}
+		refinery_toolpack::switches::ToolSwitches::new(
+			self.leave_out.as_deref(),
+			self.keep_only.as_deref(),
+		)?;
+		for names in self.leave_out.iter_mut().chain(self.keep_only.iter_mut()) {
+			for name in &mut *names {
+				*name = name.trim().to_string();
+			}
+			names.sort();
+			names.dedup();
+		}
+		// An empty leave_out subtracts nothing, so it is no switch at all: one representation
+		// keeps a candidate's fingerprint equal to the same candidate written without the list.
+		if self.leave_out.as_ref().is_some_and(Vec::is_empty) {
+			self.leave_out = None;
+		}
 		Ok(())
 	}
 
@@ -280,6 +304,8 @@ impl CandidateConfig {
 				None => json!(Value::Null),
 			},
 		);
+		canonical.insert("leave_out".to_string(), json!(normalized.leave_out));
+		canonical.insert("keep_only".to_string(), json!(normalized.keep_only));
 		let encoded = serde_json::to_string(&canonical)?;
 		Ok(content_revision(&encoded))
 	}

@@ -10,7 +10,7 @@ use std::{
 use serde_json::{Value, json};
 
 use super::{
-	agent::{AgentRequest, run_lab_agent},
+	agent::{AgentRequest, install_request_switches, run_lab_agent},
 	compare::{CompareOptions, compare_reports},
 	ledger,
 	model::{LabRunReport, parse_lab_run_report_json, validate_report},
@@ -222,6 +222,11 @@ pub fn run_lab_agent_cli() -> i32 {
 		Ok(request) => request,
 		Err(error) => return cli_error((2, format!("invalid agent request: {error}"))),
 	};
+	// The switches go in before anything else runs, so no offer list this process builds —
+	// the root's, a hosted worker's, the model on this machine's — is ever unswitched.
+	if let Err(error) = install_request_switches(&request) {
+		return cli_error((2, format!("invalid agent request: {error}")));
+	}
 	match run_lab_agent(request) {
 		Ok(telemetry) => match serde_json::to_string_pretty(&telemetry) {
 			Ok(json) => {

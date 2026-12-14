@@ -12,6 +12,7 @@
 //! Submodules:
 //! - [`profiles`]: intersection-only native tool ceilings for model presets.
 //! - [`root_set`]: the Standard and Mayor ceilings and the root allowlists.
+//! - [`switches`]: what one lab run leaves out or keeps only, subtracted from every list.
 //! - [`tool_pack`]: the deterministic compiler of a role and a depth into tool names.
 //! - [`mounting`]: giving a server the native tool a name stands for.
 
@@ -243,10 +244,12 @@ macro_rules! pack {
 pub mod mounting;
 pub mod profiles;
 pub mod root_set;
+pub mod switches;
 pub mod tool_pack;
 
 pub use root_set::{
 	GIT_REQUIRED_TOOL_NAMES, MAYOR_NATIVE_TOOL_NAMES, mayor_allowed_tool_names, native_count,
 	root_allowed_tool_names_for_model, root_tools,
 };
+pub use switches::ToolSwitches;
 pub use tool_pack::{CompiledToolPack, ToolPackRequest, compile};

@@ -363,3 +363,109 @@ fn complete_reports_require_full_case_repetition_coverage() {
 		.unwrap_err();
 	assert!(error.to_string().contains("distinct cases"), "{error}");
 }
+
+#[test]
+fn a_candidate_s_tool_switches_are_load_time_errors_or_a_different_fingerprint() {
+	let switched = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = ["web_fetch", "web_search"]
+"#,
+	)
+	.expect("valid switched candidate");
+	let plain = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+"#,
+	)
+	.expect("valid plain candidate");
+	// The switch is part of what a delta is attributed to: same name and model, a different
+	// set of offered tools, a different fingerprint.
+	assert_ne!(
+		switched.fingerprint().unwrap(),
+		plain.fingerprint().unwrap()
+	);
+	let reordered = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = ["web_search", "web_fetch"]
+"#,
+	)
+	.expect("valid switched candidate");
+	assert_eq!(
+		switched.fingerprint().unwrap(),
+		reordered.fingerprint().unwrap()
+	);
+
+	let unknown = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = ["not_a_tool"]
+"#,
+	)
+	.unwrap_err();
+	assert!(unknown.to_string().contains("not_a_tool"), "{unknown}");
+
+	let both = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = ["web_fetch"]
+keep_only = ["read_file"]
+"#,
+	)
+	.unwrap_err();
+	assert!(both.to_string().contains("one of them"), "{both}");
+
+	let keeps_nothing = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+keep_only = []
+"#,
+	)
+	.unwrap_err();
+	assert!(
+		keeps_nothing.to_string().contains("would offer nothing"),
+		"{keeps_nothing}"
+	);
+
+	// An empty leave_out is no switch at all, so it fingerprints as the plain candidate.
+	let subtracts_nothing = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = []
+"#,
+	)
+	.expect("empty switch normalizes away");
+	assert_eq!(
+		subtracts_nothing.fingerprint().unwrap(),
+		plain.fingerprint().unwrap()
+	);
+}

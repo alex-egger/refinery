@@ -194,7 +194,9 @@ pub fn root_tools(
 	if !images {
 		tools.retain(|name| name != "image_gen");
 	}
-	tools
+	// The last word is the run's own: what a lab run switched out is offered nowhere, so the
+	// subtraction is the final step of every list this crate finishes.
+	super::switches::apply(tools)
 }
 
 #[cfg(test)]
