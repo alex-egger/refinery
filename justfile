@@ -10,6 +10,18 @@ verify:
 release: verify
 	cargo build --release --locked
 
+# The window: Blitz is an optional dependency behind the `blitz` feature its binary requires,
+# so the gate (`verify`) runs the gui crate without it, and a build of the window is a command
+# of its own.
+gui:
+	cargo build -p refinery-gui --features blitz --locked
+	@echo "the binary is target/debug/refinery-gui"
+
+gui-verify:
+	cargo check -p refinery-gui --features blitz --all-targets --locked
+	cargo clippy -p refinery-gui --features blitz --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+	cargo test -p refinery-gui --features blitz --locked
+
 # The three terminal checks in smoke/ drive the real binary through a pty, in a network
 # namespace of its own, so they need a release binary, python3, and a user namespace
 # (`unshare --map-root-user --net`). They stay outside `cargo test` and the gate for that reason.
