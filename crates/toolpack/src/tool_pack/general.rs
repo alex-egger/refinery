@@ -10,6 +10,7 @@ pub(super) const LEAD_TOOLS: &[&str] = pack![
 	"find_symbol",
 	"delegate_task",
 	"swarm_orchestrate",
+	"ask_worker",
 	"escalate_blocker",
 	WEB,
 	"pdf_read",

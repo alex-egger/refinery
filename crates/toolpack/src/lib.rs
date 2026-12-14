@@ -96,6 +96,7 @@ macro_rules! native_tools {
 			root("ooda"),
 			root("post"),
 			root("board"),
+			root("ask_worker"),
 			root("source_search"),
 			root("source_open"),
 			root("ach"),

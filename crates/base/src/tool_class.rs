@@ -75,6 +75,9 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	// A board note is text between agents: it grants, changes and lands nothing, so it never asks.
 	("post", PermissionClass::Read),
 	("board", PermissionClass::Read),
+	// A question is steered at another agent, like the delegation and the swarm tools it sits
+	// beside in the lead pack.
+	("ask_worker", PermissionClass::Run),
 	("ach", PermissionClass::Write),
 	("decide", PermissionClass::Write),
 	("dossier_add", PermissionClass::Write),

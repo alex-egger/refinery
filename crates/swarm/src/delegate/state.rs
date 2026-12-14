@@ -206,7 +206,9 @@ pub(super) static QUEUED_SUBAGENTS: AtomicUsize = AtomicUsize::new(0);
 pub(super) static ACTIVE_SUBAGENTS: AtomicUsize = AtomicUsize::new(0);
 pub(super) static COMPLETED_SUBAGENTS: AtomicUsize = AtomicUsize::new(0);
 pub(super) static FAILED_SUBAGENTS: AtomicUsize = AtomicUsize::new(0);
-pub(super) static SUBAGENT_RECORDS: RwLock<Vec<SubagentRecord>> = RwLock::new(Vec::new());
+/// The registry itself, crate-visible so the board's tests can install a record and take it
+/// back out; the write guard keeps every mutation inside this module.
+pub(crate) static SUBAGENT_RECORDS: RwLock<Vec<SubagentRecord>> = RwLock::new(Vec::new());
 const MAX_SUBAGENT_RECORDS: usize = 2000;
 
 pub(super) fn register_subagent_record(record: SubagentRecord) {

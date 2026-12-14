@@ -462,9 +462,9 @@ fn servers_on_and_off_are_listed_apart() {
 /// names are mounted at the root alone, and nothing is pack-only, exactly as at base.
 #[test]
 fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
-	assert_eq!(NATIVE_TOOL_COUNT, 80);
-	assert_eq!(NATIVE_TOOL_SCHEMA_BYTES.len(), 80);
-	assert_eq!(root_tool_server(Vec::new()).snapshot().names().count(), 80);
+	assert_eq!(NATIVE_TOOL_COUNT, 81);
+	assert_eq!(NATIVE_TOOL_SCHEMA_BYTES.len(), 81);
+	assert_eq!(root_tool_server(Vec::new()).snapshot().names().count(), 81);
 	for name in ROOT_NATIVE_TOOL_NAMES {
 		assert!(
 			native_tool_schema_bytes(name).is_some(),
@@ -475,7 +475,7 @@ fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
 
 	const ROOT_ONLY: [&str; 3] = ["commit_host_patch", "remember", "image_gen"];
 	let pack_mountable: &[&str] = native_tools!(pack_names, _, _);
-	assert_eq!(pack_mountable.len(), 77);
+	assert_eq!(pack_mountable.len(), 78);
 	for name in &ROOT_ONLY {
 		assert!(!pack_mountable.contains(name), "{name} has a mount arm");
 		assert!(ROOT_NATIVE_TOOL_NAMES.contains(name));
@@ -594,6 +594,7 @@ fn compiled_names_match_server_snapshot_for_each_kind() {
 		find_symbol::FindSymbol::NAME,
 		delegate::DelegateTask::NAME,
 		SwarmOrchestrate::NAME,
+		refinery_swarm::board::AskWorker::NAME,
 		EscalateBlocker::NAME,
 		web::WebFetch::NAME,
 		web::DocsSearch::NAME,

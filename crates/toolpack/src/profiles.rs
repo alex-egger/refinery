@@ -58,6 +58,7 @@ const FULL: &[&str] = pack![
 	"ooda",
 	"post",
 	"board",
+	"ask_worker",
 	SOURCES,
 	"ach",
 	"decide",
@@ -123,6 +124,7 @@ const COMPACT: &[&str] = pack![
 	"ooda",
 	"post",
 	"board",
+	"ask_worker",
 	"web_search",
 	"wayback_fetch",
 	"wayback_lookup",
@@ -161,6 +163,7 @@ const MINIMAL: &[&str] = pack![
 	"ooda",
 	"post",
 	"board",
+	"ask_worker",
 	"pdf_read",
 	"image_gen",
 ];

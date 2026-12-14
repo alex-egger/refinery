@@ -112,6 +112,7 @@ macro_rules! native_tools {
 				root(refinery_tools::ooda::Ooda),
 				above(refinery_swarm::board::Post),
 				above(refinery_swarm::board::BoardTool),
+				above(refinery_swarm::board::AskWorker),
 				root(refinery_memory::SourceSearch),
 				root(refinery_memory::SourceOpen),
 				root(refinery_tools::ach::Ach),

@@ -76,6 +76,26 @@ fn the_board_reaches_every_pack() {
 	}
 }
 
+/// `ask_worker` is a lead's instrument, beside the delegation tools it sits beside: the lead
+/// pack carries it, and no worker's or specialist's does.
+#[test]
+fn the_ask_goes_to_the_lead_pack_only() {
+	assert!(pack("lead", 0, 4).names.contains(&"ask_worker"));
+	for role in ["polecat", "research"] {
+		assert!(
+			!pack(role, 0, 4).names.contains(&"ask_worker"),
+			"{role} carries ask_worker"
+		);
+	}
+	for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
+		assert!(
+			!pack(role.as_str(), 0, 4).names.contains(&"ask_worker"),
+			"{} carries ask_worker",
+			role.as_str()
+		);
+	}
+}
+
 #[test]
 fn the_lookups_join_the_packs_they_were_built_for() {
 	let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);

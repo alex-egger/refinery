@@ -27,6 +27,8 @@ const MAX_NOTES_PER_TURN: usize = 5;
 const MAX_DELIVERY_CHARS: usize = 2_000;
 /// The most characters one `board` read returns; older notes wait behind a narrower read.
 const MAX_BOARD_READ_CHARS: usize = 8_000;
+/// The most questions open on one convoy's board at once.
+const MAX_ASKS_PER_CONVOY: usize = 50;
 
 /// What a note is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,11 +127,52 @@ impl Note {
 	}
 }
 
+/// One lead's question to one worker, held until it is answered or it expires.
+#[derive(Debug, Clone)]
+struct Question {
+	id: usize,
+	asker_task: usize,
+	asker_role: String,
+	target_task: usize,
+	text: String,
+	/// The worker turn the answer is due by; none means no deadline.
+	due_by_turn: Option<usize>,
+	/// Delivered to its worker between turns, so it is not said twice.
+	delivered: bool,
+	state: QuestionState,
+}
+
+impl Question {
+	/// The line one turn delivers to its worker, with the deadline said when there is one.
+	fn delivered_line(&self) -> String {
+		let due = self.due_by_turn.map_or_else(String::new, |due| {
+			format!(", answer by turn {due} with `post`, kind \"answer\"")
+		});
+		format!(
+			"(question from {} #{}{}): {}",
+			self.asker_role, self.asker_task, due, self.text
+		)
+	}
+}
+
+/// Where a question stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuestionState {
+	/// Waiting to be delivered, or delivered and waiting for its answer.
+	Waiting,
+	/// An answer came back as a note on the board.
+	Answered,
+	/// Its deadline passed with no answer, or its worker's attempt ended.
+	Expired,
+}
+
 /// One convoy's board, held for the run.
 #[derive(Debug, Default)]
 struct ConvoyBoard {
 	next_id: usize,
 	notes: Vec<Note>,
+	next_question_id: usize,
+	questions: Vec<Question>,
 }
 
 /// Every board of this run, by convoy. A call holds the guard only across its few lines of
@@ -268,6 +311,16 @@ pub(crate) fn post(
 		author_convoy_task: convoy_task.to_string(),
 		read_by: BTreeSet::new(),
 	});
+	// An answer on the board closes the question it answers, so its asker is not told it
+	// expired.
+	if kind == Kind::Answer {
+		for question in &mut board.questions {
+			if question.state == QuestionState::Waiting && question.target_task == author_task
+			{
+				question.state = QuestionState::Answered;
+			}
+		}
+	}
 	let held = board.notes.len();
 	Ok(format!(
 		"post #{id} on the board of {convoy_id} ({}). The board holds {held} of {MAX_POSTS_PER_CONVOY} notes.",
@@ -397,20 +450,142 @@ pub(crate) fn read(
 	Ok(out)
 }
 
-/// The notes one worker reads between turns, as one block: at most five notes and 2,000
-/// characters of them, the rest left unread for `board`. The budget hook calls this through
-/// the closure the runner builds, after the lead's steering has been appended, and appends
-/// what comes back untouched: the block is text, and nothing reads it as an instruction. An
-/// ended attempt's notes were dropped when the attempt ended.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AskWorkerArgs {
+	/// The worker of your convoy to ask.
+	pub task_id: usize,
+	/// What you want to know, in a sentence or two.
+	pub question: String,
+	/// The worker turn the answer is due by; after it the question expires unsent.
+	#[serde(default)]
+	pub by_turn: Option<usize>,
+}
+
+pub struct AskWorker;
+
+tool_impl! {
+	AskWorker {
+		name: "ask_worker",
+		args: AskWorkerArgs,
+		description: "Put one question to a worker of your convoy, with an optional deadline in its turns. The question reaches the worker between turns and the answer comes back as a note on the board (`post`, kind \"answer\"); your turn goes on and nobody waits.",
+		parameters: json!({"type":"object","properties":{
+					"task_id":{"type":"integer","description":"The worker of your convoy to ask"},
+					"question":{"type":"string","description":"What you want to know, in a sentence or two"},
+					"by_turn":{"type":"integer","description":"The worker turn the answer is due by; after it the question expires unsent"}
+				},"required":["task_id","question"]}),
+		call: args => {
+			let (convoy_id, asker_task, ctx) = caller_convoy()?;
+			let role = ctx.role.clone().unwrap_or_else(|| "lead".to_string());
+			ask(&args, &convoy_id, asker_task, &role)
+		},
+	}
+}
+
+/// The tool's answer for one asker, so a test can bring its own board.
+pub(crate) fn ask(
+	args: &AskWorkerArgs,
+	convoy_id: &str,
+	asker_task: usize,
+	asker_role: &str,
+) -> Result<String, ToolExecutionError> {
+	let text = args.question.trim();
+	if text.is_empty() {
+		return Err(ToolExecutionError::other(
+			"ask_worker needs the `question`: what you want to know",
+		));
+	}
+	if args.by_turn == Some(0) {
+		return Err(ToolExecutionError::other(
+			"a deadline is a worker turn of at least one",
+		));
+	}
+	let coming = text.chars().count();
+	if coming > MAX_POST_CHARS {
+		return Err(ToolExecutionError::other(format!(
+			"a question of {coming} characters does not fit the board: a note holds {MAX_POST_CHARS} at most, {over} over the cap",
+			over = coming - MAX_POST_CHARS
+		)));
+	}
+	let target = args.task_id;
+	if crate::delegate::get_subagent_record(target).is_none() {
+		return Err(ToolExecutionError::other(format!(
+			"no task #{target} is known to this run, so there is no worker to ask"
+		)));
+	}
+	let text = keys::redacted(text);
+	let mut boards = boards();
+	let board = boards.entry(convoy_id.to_string()).or_default();
+	let open = board
+		.questions
+		.iter()
+		.filter(|question| question.state == QuestionState::Waiting)
+		.count();
+	if open >= MAX_ASKS_PER_CONVOY {
+		return Err(ToolExecutionError::other(format!(
+			"the board of {convoy_id} holds its {MAX_ASKS_PER_CONVOY} open questions; nothing more fits this run"
+		)));
+	}
+	board.next_question_id += 1;
+	let id = board.next_question_id;
+	board.questions.push(Question {
+		id,
+		asker_task,
+		asker_role: asker_role.to_string(),
+		target_task: target,
+		text,
+		due_by_turn: args.by_turn,
+		delivered: false,
+		state: QuestionState::Waiting,
+	});
+	let due = args
+		.by_turn
+		.map_or_else(String::new, |due| format!(", due by turn {due}"));
+	Ok(format!(
+		"question #{id} put to worker #{target}{due}. Nobody waits: the answer comes back as a note on the board (`post`, kind \"answer\")."
+	))
+}
+
+/// The notes one worker reads between turns, as one block: its lead's open questions first,
+/// then the board's notes — at most five notes and 2,000 characters of them, the rest left
+/// unread for `board`. A question of the reader's whose deadline passed without an answer is
+/// reported as expired here, once. The budget hook calls this through the closure the runner
+/// builds, after the lead's steering has been appended, and appends what comes back
+/// untouched: the block is text, and nothing reads it as an instruction. An ended attempt's
+/// notes were dropped when the attempt ended.
 pub(crate) fn between_turns(reader: usize, convoy_id: &str, turn: usize) -> String {
-	let _ = turn;
 	let mut boards = boards();
 	let Some(board) = boards.get_mut(convoy_id) else {
 		return String::new();
 	};
 	let mut lines: Vec<String> = Vec::new();
+	// A question whose deadline passed without an answer is told to its asker once.
+	for question in &mut board.questions {
+		if question.state == QuestionState::Waiting
+			&& question.asker_task == reader
+			&& question.due_by_turn.is_some_and(|due| turn > due)
+		{
+			question.state = QuestionState::Expired;
+			if let Some(due) = question.due_by_turn {
+				lines.push(format!(
+					"your question #{} to worker #{} expired after turn {due} with no answer",
+					question.id, question.target_task
+				));
+			}
+		}
+	}
+	// A question waiting for its worker is delivered once, before its deadline passes.
+	for question in &mut board.questions {
+		if question.state == QuestionState::Waiting
+			&& !question.delivered
+			&& question.target_task == reader
+			&& question.due_by_turn.is_none_or(|due| turn <= due)
+		{
+			question.delivered = true;
+			lines.push(question.delivered_line());
+		}
+	}
 	let mut taken: Vec<usize> = Vec::new();
-	let mut chars = 0usize;
+	let mut chars = lines.iter().map(|line| line.chars().count()).sum::<usize>();
 	for note in board
 		.notes
 		.iter()
@@ -451,6 +626,18 @@ pub(crate) fn drop_task_notes(convoy_id: &str, convoy_task: &str) {
 		board
 			.notes
 			.retain(|note| note.author_convoy_task != convoy_task);
+	}
+}
+
+/// Expire every question put to one worker: called when its attempt ends cancelled, so a
+/// question no one can answer is not held open for the run.
+pub(crate) fn expire_questions_for_target(convoy_id: &str, target: usize) {
+	if let Some(board) = boards().get_mut(convoy_id) {
+		for question in &mut board.questions {
+			if question.target_task == target && question.state == QuestionState::Waiting {
+				question.state = QuestionState::Expired;
+			}
+		}
 	}
 }
 

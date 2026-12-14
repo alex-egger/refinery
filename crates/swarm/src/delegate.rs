@@ -84,8 +84,8 @@ mod test_mounting {
 	use rig::tool::server::ToolServer;
 
 	use crate::{
-		EscalateBlocker, board::BoardTool, board::Post, delegate::DelegateTask,
-		host_patch::CommitHostPatch, orchestrate::SwarmOrchestrate,
+		EscalateBlocker, board::AskWorker, board::BoardTool, board::Post,
+		delegate::DelegateTask, host_patch::CommitHostPatch, orchestrate::SwarmOrchestrate,
 	};
 
 	struct Local;
@@ -112,6 +112,9 @@ mod test_mounting {
 			}
 			if name == <BoardTool as rig::tool::Tool>::NAME {
 				return server.tool(BoardTool);
+			}
+			if name == <AskWorker as rig::tool::Tool>::NAME {
+				return server.tool(AskWorker);
 			}
 			builtin::mount_tool(server, name)
 		}
@@ -157,6 +160,10 @@ pub use spec::SubagentSpec;
 pub(crate) use spec::{discard_unspawned_subagent, prepare_subagent, spawn_subagent};
 #[cfg(test)]
 pub(crate) use spec::{reset_test_launch_probe, test_drive_starts, test_spawn_calls};
+/// The registry, for the tests of the crates' own modules that install a record and take it
+/// back out.
+#[cfg(test)]
+pub(crate) use state::SUBAGENT_RECORDS;
 pub use state::{
 	SubagentNotification, SubagentRecord, active_subagent_count, completed_subagent_count,
 	failed_subagent_count, get_subagent_record, list_subagent_records, queued_subagent_count,

@@ -297,3 +297,189 @@ fn a_note_is_never_delivered_back_to_its_own_author() {
 	let block = between_turns(924, "board-own", 2);
 	assert!(block.is_empty(), "{block}");
 }
+
+/// A record for the target a test asks for, taken while the counters' lock is held, so the
+/// pool's own tests are not looking at it.
+fn install_target(id: usize) {
+	let _guard = crate::delegate::COUNTER_TEST_LOCK
+		.lock()
+		.unwrap_or_else(|error| error.into_inner());
+	let mut guard = crate::delegate::SUBAGENT_RECORDS
+		.write()
+		.unwrap_or_else(|error| error.into_inner());
+	guard.push(crate::delegate::SubagentRecord {
+		id,
+		role: "polecat".to_string(),
+		status: "running".to_string(),
+		..Default::default()
+	});
+}
+
+fn remove_target(id: usize) {
+	let mut guard = crate::delegate::SUBAGENT_RECORDS
+		.write()
+		.unwrap_or_else(|error| error.into_inner());
+	guard.retain(|record| record.id != id);
+}
+
+fn ask_args(target: usize, question: &str, by_turn: Option<usize>) -> AskWorkerArgs {
+	AskWorkerArgs {
+		task_id: target,
+		question: question.to_string(),
+		by_turn,
+	}
+}
+
+#[test]
+fn an_ask_reaches_its_worker_between_turns_and_nobody_waits() {
+	let asker = 910_050;
+	let target = 910_051;
+	install_target(target);
+	let said = ask(
+		&ask_args(target, "what did the log say about the gate?", Some(5)),
+		"board-ask",
+		asker,
+		"lead",
+	)
+	.unwrap();
+	assert!(said.contains("question #1 put to worker #910051"), "{said}");
+	assert!(said.contains("due by turn 5"), "{said}");
+	assert!(said.contains("Nobody waits"), "{said}");
+	let block = between_turns(target, "board-ask", 2);
+	assert!(
+		block.contains(
+			"(question from lead #910050, answer by turn 5 with `post`, kind \"answer\")"
+		),
+		"{block}"
+	);
+	assert!(
+		block.contains("what did the log say about the gate?"),
+		"{block}"
+	);
+	let again = between_turns(target, "board-ask", 3);
+	assert!(!again.contains("what did the log say"), "{again}");
+	remove_target(target);
+}
+
+#[test]
+fn a_question_past_its_deadline_expires_and_is_reported_to_its_asker() {
+	let asker = 910_052;
+	let target = 910_053;
+	install_target(target);
+	ask(
+		&ask_args(target, "are the anchors fresh?", Some(1)),
+		"board-expire",
+		asker,
+		"lead",
+	)
+	.unwrap();
+	let to_worker = between_turns(target, "board-expire", 2);
+	assert!(!to_worker.contains("are the anchors fresh"), "{to_worker}");
+	let to_asker = between_turns(asker, "board-expire", 2);
+	assert!(
+		to_asker.contains(
+			"your question #1 to worker #910053 expired after turn 1 with no answer"
+		),
+		"{to_asker}"
+	);
+	let once_more = between_turns(asker, "board-expire", 3);
+	assert!(!once_more.contains("expired"), "{once_more}");
+	remove_target(target);
+}
+
+#[test]
+fn an_answer_on_the_board_closes_its_question() {
+	let asker = 910_054;
+	let target = 910_055;
+	install_target(target);
+	ask(
+		&ask_args(target, "which module holds the lock?", None),
+		"board-answer",
+		asker,
+		"lead",
+	)
+	.unwrap();
+	let delivered = between_turns(target, "board-answer", 2);
+	assert!(
+		delivered.contains("which module holds the lock?"),
+		"{delivered}"
+	);
+	post(
+		&post_args("answer", "the ledger module holds it"),
+		"board-answer",
+		"convoy-task-answer",
+		target,
+		"polecat",
+	)
+	.unwrap();
+	let to_asker = between_turns(asker, "board-answer", 9);
+	assert!(!to_asker.contains("expired"), "{to_asker}");
+	assert!(
+		to_asker.contains("the ledger module holds it"),
+		"{to_asker}"
+	);
+	remove_target(target);
+}
+
+#[test]
+fn an_ask_without_a_question_or_with_a_deadline_of_zero_is_refused() {
+	let said = ask(
+		&ask_args(910_056, "   ", None),
+		"board-refuse",
+		910_057,
+		"lead",
+	)
+	.unwrap_err()
+	.to_string();
+	assert!(said.contains("needs the `question`"), "{said}");
+	let said = ask(
+		&ask_args(910_056, "a question", Some(0)),
+		"board-refuse",
+		910_057,
+		"lead",
+	)
+	.unwrap_err()
+	.to_string();
+	assert!(said.contains("a worker turn of at least one"), "{said}");
+}
+
+#[test]
+fn an_ask_of_a_task_this_run_does_not_know_is_refused() {
+	let said = ask(
+		&ask_args(9_999_999, "a question", None),
+		"board-unknown",
+		910_058,
+		"lead",
+	)
+	.unwrap_err()
+	.to_string();
+	assert!(
+		said.contains("no task #9999999 is known to this run"),
+		"{said}"
+	);
+}
+
+#[test]
+fn the_fiftieth_open_question_fills_the_asks_and_the_next_is_refused() {
+	let target = 910_059;
+	install_target(target);
+	for _ in 0..MAX_ASKS_PER_CONVOY {
+		ask(
+			&ask_args(target, "a question", None),
+			"board-asks",
+			910_060,
+			"lead",
+		)
+		.unwrap();
+	}
+	let said = ask(
+		&ask_args(target, "one too many", None),
+		"board-asks",
+		910_060,
+		"lead",
+	)
+	.unwrap_err()
+	.to_string();
+	assert!(said.contains("holds its 50 open questions"), "{said}");
+	remove_target(target);
+}

@@ -150,8 +150,9 @@ pub(super) async fn drive_subagent_execution(
 		&& let Some(assignment) = &assignment
 	{
 		// The attempt ended cancelled: its notes are dropped with it, so they never reach
-		// another worker.
+		// another worker, and its questions expire, for no one can answer them now.
 		crate::board::drop_task_notes(&assignment.convoy_id, &assignment.task_id);
+		crate::board::expire_questions_for_target(&assignment.convoy_id, task_id);
 	}
 
 	let git_note = crate::runtime::finish_delegated_worker(
