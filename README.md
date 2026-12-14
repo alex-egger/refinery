@@ -440,7 +440,7 @@ This is an early project and these are real:
 
 Deep dives: [Swarm Operator Runbook](docs/SWARM_RUNBOOK.md) ·
 [One Swarm foundation](docs/ONE_SWARM_FOUNDATION.md) · [ProofPatch](docs/PROOFPATCH.md) ·
-[Loop Lab](docs/LOOP_LAB.md) ·
+[Loop Lab](docs/LOOP_LAB.md) · [Blitz, the window beside the terminal: what was found](docs/BLITZ.md) ·
 [Local swarm](docs/LOCAL_SWARM.md) · [Local swarm concurrency](docs/LOCAL_SWARM_CONCURRENCY.md)
 
 ## License
