@@ -9,10 +9,11 @@ use super::super::SwarmOrchestrate;
 use super::*;
 use crate::contract::{EvidenceKind, EvidenceReceipt};
 use crate::convoy::{
-	ConvoyTaskSpec, create_convoy, list_convoys, state::set_test_store_mode,
-	try_update_convoy_task,
+	ConvoyTaskSpec, EscalationInput, create_convoy, list_convoys, list_escalations,
+	record_escalation, state::set_test_store_mode, try_update_convoy_task,
 };
 use refinery_base::swarm_config_snapshot;
+use refinery_tools::workspace::{SwarmTaskContext, with_task_workspace};
 
 const CREATE_TITLE: &str = "dispatch-preflight-create-sentinel";
 const CONFIG_SENTINEL: &str = "dispatch-preflight-config-sentinel";
@@ -282,4 +283,87 @@ fn status_reports_dirty_host_fixture_and_does_not_claim_landing() {
 	);
 	assert_ne!(clean_value["host"]["landing_state"], "landed");
 	let _ = fs::remove_dir_all(&repo_root);
+}
+
+/// An escalation to resolve, raised by task `raiser` with no convoy behind it: resolving it
+/// touches the store and nothing else.
+fn an_escalation_raised_by(raiser: usize) -> usize {
+	record_escalation(EscalationInput {
+		subagent_id: Some(raiser),
+		convoy_id: None,
+		convoy_task_id: None,
+		branch: None,
+		summary: "blocked on the reviewer's answer".to_string(),
+		details: "the fixture escalation".to_string(),
+		options: vec!["wait for another lead".to_string()],
+	})
+	.id
+}
+
+/// The task context of a lead, the way delegation installs it.
+fn a_lead(task_id: usize) -> SwarmTaskContext {
+	let mut ctx = SwarmTaskContext::new_root(1, 4);
+	ctx.task_id = Some(task_id);
+	ctx
+}
+
+/// A lead that raised an escalation may not settle it: being able to resolve its own blocker
+/// would make the escalation a suggestion.
+#[tokio::test]
+async fn the_lead_that_raised_an_escalation_cannot_resolve_it() {
+	let id = an_escalation_raised_by(7);
+	with_task_workspace(a_lead(7), async {
+		let error = escalations::resolve(&args(json!({
+			"action": "resolve_escalation",
+			"escalation_id": id,
+			"resolution": "call it done"
+		})))
+		.await
+		.expect_err("the raiser is refused");
+		assert!(
+			error
+				.to_string()
+				.contains("may not resolve its own escalation"),
+			"{error}"
+		);
+	})
+	.await;
+	let record = list_escalations(false)
+		.into_iter()
+		.find(|record| record.id == id)
+		.expect("the escalation is still there");
+	assert!(
+		!record.resolved,
+		"the refusal must not settle the escalation"
+	);
+}
+
+#[tokio::test]
+async fn another_lead_resolves_the_escalation() {
+	let id = an_escalation_raised_by(7);
+	with_task_workspace(a_lead(8), async {
+		let output = escalations::resolve(&args(json!({
+			"action": "resolve_escalation",
+			"escalation_id": id,
+			"resolution": "the reviewer answered: go on"
+		})))
+		.await
+		.expect("another lead resolves it");
+		assert!(output.contains("Resolved escalation"), "{output}");
+	})
+	.await;
+}
+
+#[tokio::test]
+async fn the_interactive_root_resolves_any_escalation() {
+	let id = an_escalation_raised_by(7);
+	// No task context stands behind this caller: it is the user's own session.
+	let output = escalations::resolve(&args(json!({
+		"action": "resolve_escalation",
+		"escalation_id": id,
+		"resolution": "the user answers it here"
+	})))
+	.await
+	.expect("the interactive root resolves it");
+	assert!(output.contains("Resolved escalation"), "{output}");
 }

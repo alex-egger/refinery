@@ -50,6 +50,24 @@ pub(super) async fn resolve(args: &SwarmOrchestrateArgs) -> Result<String, Error
 		.ok_or_else(|| "`escalation_id` is required".to_string())?;
 	let resolution = required(args.resolution.as_deref(), "resolution")?;
 	let requeue = args.requeue.unwrap_or(false);
+	// The task that raised an escalation is not the one that settles it: a lead that could
+	// resolve its own blocker was never really blocked. Another lead's escalation goes
+	// through, and so does anything the interactive root resolves - that session is the
+	// user's own, and no task context stands behind it.
+	let raiser = list_escalations(false)
+		.iter()
+		.find(|record| record.id == id)
+		.and_then(|record| record.subagent_id);
+	let caller = refinery_tools::workspace::current_task_context()
+		.as_ref()
+		.and_then(|ctx| ctx.task_id);
+	if raiser.is_some() && raiser == caller {
+		return Err(format!(
+			"escalation #{id} was raised by this task, and a task may not resolve its own \
+			 escalation; another lead or the user resolves it"
+		)
+		.into());
+	}
 	let record = resolve_escalation(id, resolution, requeue)?;
 	let mut output = format!("Resolved escalation #{id}.");
 	if requeue && let Some(convoy_id) = record.convoy_id {
