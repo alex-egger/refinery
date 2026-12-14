@@ -73,6 +73,13 @@ pub fn is_protected_rel(rel: &str) -> bool {
 		.any(|dir| normalized == *dir || normalized.starts_with(&format!("{dir}/")))
 }
 
+/// Whether a path component names the git directory, read without regard to case: a
+/// filesystem that reads it the same way takes `.GIT` for `.git`, so the guard does too.
+fn is_git_name(name: &OsStr) -> bool {
+	name.to_str()
+		.is_some_and(|name| name.eq_ignore_ascii_case(".git"))
+}
+
 /// Whether a resolved path under `root` lands in a git directory: the root's own `.git`, a
 /// `.git` in any subdirectory (a nested repository or a submodule), or — in a linked worktree —
 /// the real directory the `.git` pointer file names. Decided on the path as the resolver
@@ -84,7 +91,7 @@ fn in_git_dir(root: &Path, resolved: &Path) -> bool {
 	};
 	if rel
 		.components()
-		.any(|component| component.as_os_str() == OsStr::new(".git"))
+		.any(|component| is_git_name(component.as_os_str()))
 	{
 		return true;
 	}
@@ -178,9 +185,7 @@ fn reaches_git_dir_as_spelled(raw: &str) -> bool {
 			Component::RootDir | Component::Prefix(_) => segments.clear(),
 		}
 	}
-	segments
-		.iter()
-		.any(|segment| *segment == OsStr::new(".git"))
+	segments.iter().any(|segment| is_git_name(segment))
 }
 
 #[cfg(test)]
@@ -264,6 +269,11 @@ mod tests {
 		assert!(!reaches_git_dir_as_spelled(".gitignore"));
 		assert!(!reaches_git_dir_as_spelled("github\\workflows\\ci.yml"));
 		assert!(!reaches_git_dir_as_spelled("src\\main.rs"));
+		// The name is read without regard to case: a filesystem that does the same would take
+		// `.GIT` for `.git`.
+		assert!(reaches_git_dir_as_spelled(".GIT/config"));
+		assert!(reaches_git_dir_as_spelled("sub\\.Git\\config"));
+		assert!(!reaches_git_dir_as_spelled(".gitignore"));
 	}
 
 	#[test]
@@ -290,6 +300,11 @@ mod tests {
 			&canonical.join(".git/loop/permissions.json")
 		));
 		assert!(in_git_dir(&canonical, &canonical.join("sub/.git/config")));
+		// Read without regard to case, so a filesystem that does the same is no way around.
+		assert!(in_git_dir(
+			&canonical,
+			&canonical.join(".GIT/hooks/pre-commit")
+		));
 
 		// Ordinary names are not: a dotfile, a same-looking directory, the root itself.
 		assert!(!in_git_dir(&canonical, &canonical.join(".gitignore")));
