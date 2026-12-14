@@ -82,6 +82,10 @@ impl AgentLoop {
 		// another harness process; memory-only operation is never treated as durable.
 		let git = workspace_is_git_repo();
 		let recovery_report = Self::initialize_from_workspace()?;
+		// The grants this workspace keeps are read into the rules before the first tool asks. A
+		// file that cannot be parsed is refused — nothing from it is applied — and named on the
+		// first prompt, so the session goes on without it rather than failing.
+		let _ = refinery_tools::permissions::load();
 		update_swarm_config(|config| *config = env.swarm.clone());
 		refinery_compaction::GLOBAL_COMPACTION.replace(env.compaction.clone());
 		let registry = if env.mcp.lazy {

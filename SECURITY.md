@@ -42,6 +42,16 @@ These are published in the README's [Known gaps](README.md#known-gaps) and are k
   with your own privileges.
 - The USD budget cap is skipped when the provider reports no cost.
 
+## What a kept grant is
+
+`/permissions always <tool>` writes a grant into `<git-common-dir>/loop/permissions.json`, beside
+the Convoy state, and every start there reads it back into the rules. The file holds tool names and
+nothing else — never a key, never an argument, never a path — and a file that cannot be parsed is
+refused by name rather than half-applied. `shell` is never kept, in the file or by any other means:
+a command is arbitrary, so no command is greenlit for all time. The file sits inside the git
+directory itself, so it is never part of a clone's tree and never committed, and it never leaves
+the machine with the workspace.
+
 ## Accepted advisories
 
 `cargo audit` runs in CI with one advisory ignored: **RUSTSEC-2026-0187**, lopdf 0.31.0, reached

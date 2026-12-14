@@ -1,10 +1,13 @@
-//! What each tool does to a workspace, and what the user has said about it this run.
+//! What each tool does to a workspace, and what the user has said about it.
 //!
 //! [`PermissionHook`] asks the user before any of them runs, unless they have already answered
-//! for that tool. An answer holds for the run; it is never written to disk.
+//! for that tool. An answer holds for the run and is never written down. A grant the user keeps
+//! explicitly, with `/permissions always <tool>`, is written to the workspace's file
+//! ([`store`]) and holds from one start to the next.
 //!
 //! The parts: the base's `tool_class` says what each tool is (its class, its verb), rules
-//! holds the answers of this run, summary the one line about a call's arguments.
+//! holds the answers of this run and the grants that are kept, store the file the kept grants
+//! live in, summary the one line about a call's arguments.
 
 use std::time::Duration;
 
@@ -15,14 +18,24 @@ use rig::{
 };
 
 mod rules;
+mod store;
 mod summary;
 
 pub use refinery_base::{Group, PermissionClass, SHELL, class_of, verb};
-pub use rules::{Rule, answer, answered, class_rule, forget, rule_for};
+pub use rules::{Rule, answer, answered, class_rule, forget, kept, rule_for};
+pub use store::{always, grants_path, load, take_back, take_back_all, take_notice};
 use summary::summary;
 
 use crate::workspace::{current_interactive_session, current_task_context};
 use refinery_memory::ToolMarks;
+
+/// The answers and the grant file are one table for the whole process, so the tests that change
+/// them take turns on this lock.
+#[cfg(test)]
+pub(crate) fn rules_turn() -> std::sync::MutexGuard<'static, ()> {
+	static TAKE_TURNS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+	TAKE_TURNS.lock().unwrap_or_else(|error| error.into_inner())
+}
 
 use super::approval::{ApprovalDecision, approve_tool_requests, request_tool_approval};
 

@@ -105,6 +105,10 @@ impl AgentLoop {
 		if let Some(reason) = refinery_memory::take_notice() {
 			tui.commit_system_note("memory", vec![Line::from(reason)])?;
 		}
+		// A grant file this start refused is named once, here, where every other note is.
+		if let Some(reason) = refinery_tools::permissions::take_notice() {
+			tui.commit_system_note("permissions", vec![Line::from(reason)])?;
+		}
 		if let Some(report) = self.recovery_report.take() {
 			let health_error = persistence::health_error();
 			if report.is_quiet() && health_error.is_none() {
