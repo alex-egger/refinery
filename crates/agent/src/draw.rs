@@ -33,6 +33,7 @@ pub(super) fn draw_active_session(
 			verbosity: state.verbosity,
 			session_cost: state.session_cost,
 			max_session_cost_usd: state.scope.budget.snapshot().max_session_cost_usd,
+			session_unpriced: state.scope.budget.session_unpriced_requests(),
 			session_tokens: state.session_tokens,
 			session_cached_tokens: state.session_cached_tokens,
 			queued_prompts: state.queued_prompts.len(),

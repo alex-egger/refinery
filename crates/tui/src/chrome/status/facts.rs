@@ -69,7 +69,11 @@ pub(super) fn session_facts(
 			muted,
 		));
 	}
-	let spend = spend_label(effective_cost, status.max_session_cost_usd);
+	let spend = spend_label(
+		effective_cost,
+		status.max_session_cost_usd,
+		status.session_unpriced,
+	);
 	if !spend.is_empty() {
 		facts.push(Span::styled(spend, spend_style));
 	}

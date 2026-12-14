@@ -2,10 +2,10 @@
 //! model.
 
 use refinery_base::error::Context as _;
-use refinery_base::tool_impl;
+use refinery_base::{ToolCostUsd, tool_impl};
 use std::path::{Path, PathBuf};
 
-use rig::tool::ToolExecutionError;
+use rig::tool::{ToolContext, ToolExecutionError};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -48,11 +48,15 @@ tool_impl! {
 					"engine":{"type":"string","enum":["local","cloud"],"description":"local: SD-Turbo on this machine. cloud: the provider's image model"},
 					"aspect":{"type":"string","enum":["square","landscape","portrait"],"description":"Default square"}
 				}}),
-		call: args => draw(args).await,
+		context: ctx,
+		call: args => draw(ctx, args).await,
 	}
 }
 
-async fn draw(args: ImageGenArgs) -> Result<String, ToolExecutionError> {
+async fn draw(
+	ctx: &mut ToolContext,
+	args: ImageGenArgs,
+) -> Result<String, ToolExecutionError> {
 	let prompt = args.prompt.trim();
 	if prompt.is_empty() {
 		return Err(ToolExecutionError::other("prompt cannot be empty"));
@@ -63,8 +67,18 @@ async fn draw(args: ImageGenArgs) -> Result<String, ToolExecutionError> {
 	)?;
 	let (dest, path) = target(args.path.as_deref(), prompt)?;
 	let drawn = crate::draw(&plan, prompt).await?;
+	publish_price(ctx, &drawn);
 	write(&dest, &drawn.png)?;
 	Ok(report(&path, &plan, &drawn))
+}
+
+/// Say what the drawing charged on the call itself, so the ledger's row for it carries the
+/// price instead of only the result line. A drawing that cost nothing to know publishes
+/// nothing, and the row keeps no cost.
+pub(crate) fn publish_price(ctx: &mut ToolContext, drawn: &Drawing) {
+	if let Some(usd) = drawn.cost_usd {
+		let _ = ctx.insert_result(ToolCostUsd(usd));
+	}
 }
 
 /// `images/<prompt>.png`: the prompt's first words, as a file name.

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n\t\t\tSELECT model, count(*) AS \"calls: i64\", sum(cost_usd) AS \"cost: f64\"\n\t\t\tFROM model_requests\n\t\t\tGROUP BY model\n\t\t\tORDER BY sum(cost_usd) DESC, model\n\t\t\t",
+  "query": "\n\t\t\tSELECT model,\n\t\t\t       count(*) AS \"calls: i64\",\n\t\t\t       sum(cost_usd) AS \"cost: f64\",\n\t\t\t       sum((cost_reported = 0)\n\t\t\t           OR (cost_reported IS NULL AND cost_usd = 0.0)) AS \"unpriced: i64\"\n\t\t\tFROM model_requests\n\t\t\tGROUP BY model\n\t\t\tORDER BY sum(cost_usd) DESC, model\n\t\t\t",
   "describe": {
     "columns": [
       {
@@ -25,6 +25,12 @@
         "ordinal": 2,
         "type_info": "Float",
         "origin": "Expression"
+      },
+      {
+        "name": "unpriced: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -33,8 +39,9 @@
     "nullable": [
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "6302bd4d71e6b7bd3c15934a39fe264983b279895f304d740b0f6cf1953e1bba"
+  "hash": "5addd79acae2334ceff2508e7022430e2f10244b4995f66194222da8d4fd66b6"
 }

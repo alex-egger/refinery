@@ -84,6 +84,8 @@ pub struct StatusSnapshot<'a> {
 	pub verbosity: Verbosity,
 	pub session_cost: f64,
 	pub max_session_cost_usd: Option<f64>,
+	/// Model calls of this session that carry no price, so the dollars are not the whole.
+	pub session_unpriced: u64,
 	pub session_tokens: u64,
 	pub session_cached_tokens: u64,
 	pub queued_prompts: usize,

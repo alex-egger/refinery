@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use crate::worker_result::{StructuredWorkerResult, concise_summary};
+use refinery_base::accounting::unpriced_note;
 use refinery_tools::workspace::WorkerVerificationEvidence;
 use rig::tool::ToolExecutionError;
 use serde::Serialize;
@@ -50,6 +51,8 @@ pub struct SubagentManifest {
 	pub cached_tokens: u64,
 	pub cost_usd: f64,
 	pub cost_reported: bool,
+	/// How many turns named no price, so `cost_usd` is a sum of the turns that did.
+	pub unpriced_calls: u64,
 	pub retries: u32,
 	pub owns: Vec<String>,
 	pub reads: Vec<String>,
@@ -161,6 +164,7 @@ impl SubagentManifest {
 			cached_tokens: r.cached_tokens,
 			cost_usd: r.cost_usd,
 			cost_reported: r.cost_reported || r.cost_usd > 0.0,
+			unpriced_calls: r.unpriced_calls,
 			retries: r.retries,
 			owns: r.owns.clone(),
 			reads: r.reads.clone(),
@@ -205,7 +209,11 @@ pub(super) fn record_meta(r: &SubagentRecord) -> Vec<String> {
 		.map(|value| value.to_string())
 		.unwrap_or_else(|| "?".to_string());
 	let spend = if r.cost_reported || r.cost_usd > 0.0 {
-		format!("spend: ${:.5}", r.cost_usd)
+		format!(
+			"spend: ${:.5}{}",
+			r.cost_usd,
+			unpriced_note(r.unpriced_calls)
+		)
 	} else {
 		"spend: unavailable".to_string()
 	};

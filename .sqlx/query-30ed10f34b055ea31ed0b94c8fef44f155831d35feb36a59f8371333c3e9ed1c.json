@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n\t\t\tSELECT agent, model,\n\t\t\t       count(*) AS \"calls: i64\",\n\t\t\t       sum(input_tokens) AS \"input: i64\",\n\t\t\t       sum(output_tokens) AS \"output: i64\",\n\t\t\t       sum(reasoning_tokens) AS \"reasoning: i64\",\n\t\t\t       sum(cached_tokens) AS \"cached: i64\",\n\t\t\t       sum(cost_usd) AS \"cost: f64\"\n\t\t\tFROM model_requests\n\t\t\tWHERE session_id = ?1\n\t\t\tGROUP BY agent, model\n\t\t\tORDER BY agent, model\n\t\t\t",
+  "query": "\n\t\t\tSELECT agent, model,\n\t\t\t       count(*) AS \"calls: i64\",\n\t\t\t       sum(input_tokens) AS \"input: i64\",\n\t\t\t       sum(output_tokens) AS \"output: i64\",\n\t\t\t       sum(reasoning_tokens) AS \"reasoning: i64\",\n\t\t\t       sum(cached_tokens) AS \"cached: i64\",\n\t\t\t       sum(cost_usd) AS \"cost: f64\",\n\t\t\t       sum((cost_reported = 0)\n\t\t\t           OR (cost_reported IS NULL AND cost_usd = 0.0)) AS \"unpriced: i64\"\n\t\t\tFROM model_requests\n\t\t\tWHERE session_id = ?1\n\t\t\tGROUP BY agent, model\n\t\t\tORDER BY agent, model\n\t\t\t",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,12 @@
         "ordinal": 7,
         "type_info": "Float",
         "origin": "Expression"
+      },
+      {
+        "name": "unpriced: i64",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -73,8 +79,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "bfe70160e4dadca4cf41b59ae6235c6c92c768f3d96cb408370913ef87b9e629"
+  "hash": "30ed10f34b055ea31ed0b94c8fef44f155831d35feb36a59f8371333c3e9ed1c"
 }

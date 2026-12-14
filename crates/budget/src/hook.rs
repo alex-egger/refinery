@@ -26,7 +26,7 @@ use refinery_compaction::{
 };
 
 use super::{
-	accounting::{estimate_arc_history_tokens, step_usage},
+	accounting::{estimate_arc_history_tokens, step_usage, unpriced},
 	config::SharedBudget,
 	limits::{BudgetStepEvent, SubagentRunLimits},
 	notify,
@@ -40,7 +40,24 @@ pub(crate) struct RunScratchState {
 	pub(crate) synthesis_dispatched: bool,
 	pub(crate) exhausted_reason: Option<String>,
 	pub(crate) pending_tail_notice: Option<String>,
+	/// Whether this run has already said that its hosted calls report no price: said once.
+	pub(crate) unpriced_warned: bool,
 	pub(crate) witness: WitnessState,
+}
+
+/// Whether this turn is the one that says a hosted call priced nothing: the run's first, on
+/// a hosted model. The flag it leaves behind keeps the saying to once per run, and a model
+/// on this machine never says anything, because nobody charges for it.
+pub(crate) fn warn_unpriced_once(
+	state: &mut RunScratchState,
+	model: &ModelSpec,
+	turn_unpriced: bool,
+) -> bool {
+	if !turn_unpriced || !model.is_hosted() || state.unpriced_warned {
+		return false;
+	}
+	state.unpriced_warned = true;
+	true
 }
 
 enum HookScope {
@@ -49,6 +66,9 @@ enum HookScope {
 	},
 	Subagent {
 		limits: SubagentRunLimits,
+		/// The model this worker's calls go to: a hosted one that prices nothing is warned
+		/// about, the one on this machine is not.
+		model: ModelSpec,
 		steer_rx: Option<Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<String>>>>,
 		on_event: Option<Arc<dyn Fn(BudgetStepEvent) + Send + Sync>>,
 		active_tools: Option<Vec<String>>,
@@ -103,17 +123,19 @@ impl BudgetEnforcementHook {
 	}
 
 	/// Build a subagent hook with explicit per-task limits, optional live steering channel,
-	/// and step telemetry callback.
+	/// step telemetry callback, and the model its calls go to.
 	pub fn subagent(
 		shared: Arc<SharedBudget>,
 		limits: SubagentRunLimits,
 		steer_rx: Option<Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<String>>>>,
 		on_event: Option<Arc<dyn Fn(BudgetStepEvent) + Send + Sync>>,
+		model: ModelSpec,
 	) -> Self {
 		Self {
 			binding: BudgetBinding::Fixed(shared),
 			scope: HookScope::Subagent {
 				limits,
+				model,
 				steer_rx,
 				on_event,
 				active_tools: None,
@@ -468,11 +490,24 @@ impl AgentHook for BudgetEnforcementHook {
 	) -> ModelTurnAction {
 		let summary = TurnUsageSummary::from_usage(&event.usage);
 		let (step_tokens, step_cost) = step_usage(&summary);
+		let model = match &self.scope {
+			HookScope::Orchestrator { model } => model,
+			HookScope::Subagent { model, .. } => model,
+		};
 
 		ctx.scratchpad().update(|state: &mut RunScratchState| {
 			state.tokens_used = state.tokens_used.saturating_add(step_tokens);
 			if step_cost.is_finite() && step_cost > 0.0 {
 				state.cost_usd += step_cost;
+			}
+			// A call that names no price is not in the run's dollar total and cannot reach the
+			// cap, so the session is told once, and every such call is counted for the totals.
+			if unpriced(&summary) {
+				self.shared().record_unpriced_request();
+				if warn_unpriced_once(state, model, true) {
+					self.shared()
+						.set_unpriced_notice(notify::unpriced_notice(model.as_str()));
+				}
 			}
 		});
 

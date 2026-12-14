@@ -43,6 +43,10 @@
 /// A tool that holds state names its receiver too, as `call: (self, args) => ...`, so the body
 /// can reach the fields it was built with.
 ///
+/// A tool that says something about its own call — what it cost, say — names the call's
+/// context with a `context:` line, as `context: ctx`, and the body reaches it as
+/// `&mut ToolContext`: whatever it publishes there rides beside the result to the hooks.
+///
 /// What a call does is compiled once, in the crate that defines the tool: the compiler compiles
 /// an async body again in every crate that awaits it, and a tool is awaited from more than one
 /// (the registry, the tool pack, the agent). `call` holds the body behind a trait object, so
@@ -72,6 +76,20 @@ macro_rules! tool_impl {
 	) => {
 		$crate::tool_impl!(@expand $ty, $name, $args, $desc, $params, $recv, $arg, $body);
 	};
+	(
+		$ty:ty {
+			name: $name:literal,
+			args: $args:ty,
+			description: $desc:expr,
+			parameters: $params:expr,
+			context: $ctx:ident,
+			call: $arg:ident => $body:expr $(,)?
+		}
+	) => {
+		$crate::tool_impl!(
+			@expand_with_context $ty, $name, $args, $desc, $params, $ctx, $arg, $body
+		);
+	};
 	(@expand $ty:ty, $name:literal, $args:ty, $desc:expr, $params:expr, $recv:ident, $arg:ident, $body:expr) => {
 		$crate::tool_chain!($ty, |$recv, $arg| $body);
 
@@ -98,6 +116,41 @@ macro_rules! tool_impl {
 			}
 	}
 };
+	(@expand_with_context $ty:ty, $name:literal, $args:ty, $desc:expr, $params:expr, $ctx:ident, $arg:ident, $body:expr) => {
+		impl $ty {
+			#[doc(hidden)]
+			fn call_chain<'a>(
+				&'a self,
+				$ctx: &'a mut ::rig::tool::ToolContext,
+				$arg: <$ty as ::rig::tool::Tool>::Args,
+			) -> $crate::BoxedFuture<'a, Result<String, ::rig::tool::ToolExecutionError>> {
+				::std::boxed::Box::pin(async move { $body })
+			}
+		}
+
+		impl ::rig::tool::Tool for $ty {
+			const NAME: &'static str = $name;
+			type Error = ::rig::tool::ToolExecutionError;
+			type Args = $args;
+			type Output = String;
+
+			fn description(&self) -> String {
+				($desc).to_string()
+			}
+
+			fn parameters(&self) -> ::serde_json::Value {
+				$params
+			}
+
+			async fn call(
+				&self,
+				ctx: &mut ::rig::tool::ToolContext,
+				args: Self::Args,
+			) -> Result<Self::Output, Self::Error> {
+				self.call_chain(ctx, args).await
+			}
+		}
+	};
 }
 
 /// Gives a tool the one copy of what a call does, when its `Tool` impl is written out by hand.

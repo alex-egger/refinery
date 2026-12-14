@@ -264,3 +264,39 @@ fn the_size_is_read_from_the_png_header() {
 	assert_eq!(png_size(b"\x89PNG\r\n\x1a\n"), None);
 	assert_eq!(png_size(b"not a png"), None);
 }
+
+#[test]
+fn a_drawn_price_is_published_on_the_call_and_an_unpriced_one_publishes_nothing() {
+	let priced = Drawing {
+		png: Vec::new(),
+		width: 1024,
+		height: 1024,
+		cost_usd: Some(0.010),
+		square: false,
+		seconds: 1.0,
+	};
+	let mut ctx = ToolContext::new();
+	generate::publish_price(&mut ctx, &priced);
+	assert_eq!(
+		ctx.result::<ToolCostUsd>().unwrap(),
+		Some(ToolCostUsd(0.010)),
+		"what the service charged rides on the call"
+	);
+
+	// The local engine charges nothing and nothing prices it: no cost is published, and the
+	// ledger's row for the call keeps none.
+	let unpriced = Drawing {
+		png: Vec::new(),
+		width: 512,
+		height: 512,
+		cost_usd: None,
+		square: false,
+		seconds: 1.0,
+	};
+	let mut ctx = ToolContext::new();
+	generate::publish_price(&mut ctx, &unpriced);
+	assert!(ctx.result::<ToolCostUsd>().unwrap().is_none());
+}
+
+use refinery_base::ToolCostUsd;
+use rig::tool::ToolContext;

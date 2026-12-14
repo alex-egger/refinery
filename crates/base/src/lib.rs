@@ -65,6 +65,8 @@ pub mod shipped;
 pub use shipped::{BUGS, invariant, shipped_pattern};
 mod tool_class;
 pub use tool_class::{CLASSES, Group, PermissionClass, SHELL, class_of, verb};
+pub mod tool_cost;
+pub use tool_cost::ToolCostUsd;
 mod tool_impl;
 mod usage;
 pub use usage::TurnUsageSummary;

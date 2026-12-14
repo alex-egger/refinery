@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use ratatui::text::Line;
 
 use refinery_base::Result;
+use refinery_base::accounting::unpriced_note;
 use refinery_memory::{
 	AttemptRecord, Note, Opened, Store, counted, date_of, open, preamble, take_notice, times,
 };
@@ -179,7 +180,11 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 			accent(format!("{:<14} ", spent.agent)),
 			dim(format!("{:<24} ", spent.model)),
 			body(text),
-			body(format!("   ${:.4}", spent.cost)),
+			body(format!(
+				"   ${:.4}{}",
+				spent.cost,
+				unpriced_note(spent.unpriced.max(0) as u64)
+			)),
 		]));
 	}
 	for ran in &usage.ran {
@@ -215,10 +220,11 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 	}
 	if let Ok(all) = store.lifetime().await {
 		lines.push(Line::from(muted(format!(
-			"every run in this file: {} with model calls · {} · ${:.4} · {}, {} refused",
+			"every run in this file: {} with model calls · {} · ${:.4}{} · {}, {} refused",
 			counted(all.sessions, "session"),
 			counted(all.calls, "call"),
 			all.cost,
+			unpriced_note(all.unpriced.max(0) as u64),
 			counted(all.tools.max(0), "tool call"),
 			all.denied
 		))));

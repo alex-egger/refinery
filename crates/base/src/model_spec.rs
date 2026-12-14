@@ -58,6 +58,14 @@ impl ModelSpec {
 			Self::Custom(id) => id.as_str(),
 		}
 	}
+
+	/// Whether this model runs somewhere else and its calls are billed there: every model but
+	/// the one on this machine. A hosted model that reports no cost for a call is saying
+	/// nothing, which is worth a warning; the local one reports no cost because nobody
+	/// charges for it.
+	pub fn is_hosted(&self) -> bool {
+		!matches!(self, Self::Local)
+	}
 }
 
 impl fmt::Display for ModelSpec {

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "\n\t\t\tSELECT\n\t\t\t\t(SELECT count(DISTINCT session_id) FROM model_requests) AS \"sessions: i64\",\n\t\t\t\t(SELECT count(*) FROM model_requests) AS \"calls: i64\",\n\t\t\t\t(SELECT coalesce(sum(input_tokens), 0) FROM model_requests) AS \"input: i64\",\n\t\t\t\t(SELECT coalesce(sum(output_tokens), 0) FROM model_requests) AS \"output: i64\",\n\t\t\t\t(SELECT coalesce(sum(cost_usd), 0.0) FROM model_requests) AS \"cost: f64\",\n\t\t\t\t(SELECT count(*) FROM tool_runs) AS \"tools: i64\",\n\t\t\t\t(SELECT count(*) FROM tool_runs WHERE outcome = 'denied') AS \"denied: i64\"\n\t\t\t",
+  "query": "\n\t\t\tSELECT\n\t\t\t\t(SELECT count(DISTINCT session_id) FROM model_requests) AS \"sessions: i64\",\n\t\t\t\t(SELECT count(*) FROM model_requests) AS \"calls: i64\",\n\t\t\t\t(SELECT coalesce(sum(input_tokens), 0) FROM model_requests) AS \"input: i64\",\n\t\t\t\t(SELECT coalesce(sum(output_tokens), 0) FROM model_requests) AS \"output: i64\",\n\t\t\t\t(SELECT coalesce(sum(cost_usd), 0.0) FROM model_requests) AS \"cost: f64\",\n\t\t\t\t(SELECT coalesce(sum((cost_reported = 0)\n\t\t\t\t                      OR (cost_reported IS NULL AND cost_usd = 0.0)), 0)\n\t\t\t\t FROM model_requests) AS \"unpriced: i64\",\n\t\t\t\t(SELECT count(*) FROM tool_runs) AS \"tools: i64\",\n\t\t\t\t(SELECT count(*) FROM tool_runs WHERE outcome = 'denied') AS \"denied: i64\"\n\t\t\t",
   "describe": {
     "columns": [
       {
@@ -34,14 +34,20 @@
         "origin": "Expression"
       },
       {
-        "name": "tools: i64",
+        "name": "unpriced: i64",
         "ordinal": 5,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
-        "name": "denied: i64",
+        "name": "tools: i64",
         "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "denied: i64",
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": "Expression"
       }
@@ -56,8 +62,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "18b95c39039295d73d04268a0358f38b8be037c4411b7b62d99be345d548137d"
+  "hash": "9c9cc10f885d1a63b5423fb3167437b947fa7c8e4677a658f556ea3e1a971468"
 }

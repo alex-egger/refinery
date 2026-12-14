@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Semaphore, broadcast};
 
 use crate::worker_result::StructuredWorkerResult;
-use refinery_base::TurnUsageSummary;
+use refinery_base::{TurnUsageSummary, accounting::unpriced};
 use refinery_budget::DEFAULT_SUBAGENT_MAX_TURNS;
 use refinery_tools::workspace::{WorkerVerificationEvidence, WorkerVerificationState};
 
@@ -46,6 +46,10 @@ pub struct SubagentRecord {
 	/// Whether at least one provider response included a real cost field (including a reported zero).
 	#[serde(default)]
 	pub cost_reported: bool,
+	/// How many of the worker's turns named no price at all, so `cost_usd` is not the whole of
+	/// what the worker took.
+	#[serde(default)]
+	pub unpriced_calls: u64,
 	#[serde(default)]
 	pub retries: u32,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -325,6 +329,9 @@ pub(super) fn record_turn_telemetry(
 		r.cost_reported |= usage
 			.turn_cost
 			.is_some_and(|cost| cost.is_finite() && cost >= 0.0);
+		if unpriced(usage) {
+			r.unpriced_calls += 1;
+		}
 		r.elapsed_ms = elapsed_ms;
 	}
 	(delta_tokens, delta_cached_tokens, delta_cost_usd)

@@ -49,6 +49,17 @@ async fn stats_count_the_notes_and_the_runs(pool: SqlitePool) {
 		)
 		.await
 		.unwrap();
+	// The second call named no price, so the totals say how many they leave out.
+	store
+		.model_request(
+			session,
+			"root",
+			"z-ai/glm-5.3",
+			&TurnUsageSummary::default(),
+			std::time::Duration::ZERO,
+		)
+		.await
+		.unwrap();
 	let text = flat(&stats_text(&store).await);
 	assert!(text.contains("file: "), "{text}");
 	assert!(
@@ -60,12 +71,41 @@ async fn stats_count_the_notes_and_the_runs(pool: SqlitePool) {
 		"{text}"
 	);
 	assert!(
-		text.contains("1 session with model calls · 1 call · 2,000 in · 400 out · $0.0123"),
+		text.contains(
+			"1 session with model calls · 2 calls · 2,000 in · 400 out · $0.0123, and 1 call with no price",
+		),
 		"{text}"
 	);
 	assert!(
-		text.contains("0 tool calls, 0 refused by model: z-ai/glm-5.3 1 call $0.0123"),
+		text.contains(
+			"0 tool calls, 0 refused by model: z-ai/glm-5.3 2 calls $0.0123, and 1 call with no price",
+		),
 		"{text}"
+	);
+}
+
+#[sqlx::test(migrations = "crates/memory/migrations")]
+async fn a_total_with_every_call_priced_prints_just_the_dollars(pool: SqlitePool) {
+	let store = app(pool);
+	let session = store.session(Some(1)).await.unwrap();
+	store
+		.model_request(
+			session,
+			"root",
+			"z-ai/glm-5.3",
+			&TurnUsageSummary {
+				turn_cost: Some(0.0123),
+				..Default::default()
+			},
+			std::time::Duration::ZERO,
+		)
+		.await
+		.unwrap();
+	let text = flat(&stats_text(&store).await);
+	assert!(text.contains("$0.0123"), "{text}");
+	assert!(
+		!text.contains("with no price"),
+		"a priced total says nothing about prices: {text}"
 	);
 }
 

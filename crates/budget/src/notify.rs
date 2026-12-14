@@ -35,6 +35,16 @@ pub(super) fn session_spend_reason(live_cost: f64, cap: f64) -> String {
 	format!("session spend budget reached (${live_cost:.4} / ${cap:.2})")
 }
 
+/// Said once for a run whose hosted model priced nothing: what that does to the run's dollar
+/// total and to the cap that watches it. A model on this machine prices nothing because
+/// nobody charges for it, so its runs keep quiet.
+pub(super) fn unpriced_notice(model: &str) -> String {
+	format!(
+		"the provider reported no price for a call on {model}; this run's dollar total leaves \
+		 such calls out, and the session cap cannot see them"
+	)
+}
+
 /// Tail notice injected into the final synthesis completion when soft landing is enabled.
 pub(super) fn synthesis_notice(reason: &str, steered: &[String]) -> String {
 	let mut notice = format!(

@@ -13,6 +13,7 @@ fn snapshot<'a>(queued_items: &'a [String]) -> StatusSnapshot<'a> {
 		verbosity: Verbosity::Verbose,
 		session_cost: 0.00412,
 		max_session_cost_usd: None,
+		session_unpriced: 0,
 		session_tokens: 12_405,
 		session_cached_tokens: 0,
 		queued_prompts: 1,
@@ -114,10 +115,19 @@ fn a_waiting_ruling_takes_the_hints_place_until_the_table_is_ruled() {
 
 #[test]
 fn spend_label_shows_the_cap_when_set() {
-	assert_eq!(spend_label(0.5, None), "$0.5000");
-	assert_eq!(spend_label(0.5, Some(5.0)), "$0.5000/$5.00");
+	assert_eq!(spend_label(0.5, None, 0), "$0.5000");
+	assert_eq!(spend_label(0.5, Some(5.0), 0), "$0.5000/$5.00");
 	// Nothing spent and no cap to measure it against: no figure at all.
-	assert_eq!(spend_label(0.0, None), "");
-	assert_eq!(spend_label(0.0, Some(5.0)), "$0.0000/$5.00");
+	assert_eq!(spend_label(0.0, None, 0), "");
+	assert_eq!(spend_label(0.0, Some(5.0), 0), "$0.0000/$5.00");
 	assert_eq!(short_model("moonshotai/kimi-k3.1-pro"), "kimi-k3.1-pro");
+}
+
+#[test]
+fn spend_label_counts_the_calls_the_dollars_leave_out_and_stays_short() {
+	assert_eq!(spend_label(0.5, None, 3), "$0.5000 +3");
+	assert_eq!(spend_label(0.5, Some(5.0), 12), "$0.5000/$5.00 +12");
+	// A session on a hosted model that priced nothing still has something to say.
+	assert_eq!(spend_label(0.0, None, 1), "$0.0000 +1");
+	assert_eq!(spend_label(0.0, Some(5.0), 2), "$0.0000/$5.00 +2");
 }

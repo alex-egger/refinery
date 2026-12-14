@@ -1,8 +1,11 @@
 use std::sync::Arc;
 
+use refinery_base::ModelSpec;
+
 use super::{
 	BudgetConfig, BudgetEnforcementHook, MAX_SUBAGENT_TURNS_CEILING, SharedBudget,
-	hook::RunScratchState, parse_token_budget, parse_turn_limit, parse_usd_budget,
+	hook::{RunScratchState, warn_unpriced_once},
+	parse_token_budget, parse_turn_limit, parse_usd_budget,
 };
 
 #[test]
@@ -143,4 +146,43 @@ fn budget_captures_effective_active_tools_and_soft_landing_clears() {
 	// On soft landing, active tools is set to empty:
 	shared.set_effective_active_tools(Vec::new());
 	assert_eq!(shared.effective_active_tools(), Some(vec![]));
+}
+
+#[test]
+fn the_unpriced_notice_names_the_model_and_what_the_total_leaves_out() {
+	let notice = crate::notify::unpriced_notice(ModelSpec::Kimi.as_str());
+	assert!(notice.contains("kimi-k3.1-pro"), "{notice}");
+	assert!(notice.contains("no price"), "{notice}");
+	assert!(
+		notice.contains("the session cap cannot see them"),
+		"{notice}"
+	);
+}
+
+#[test]
+fn an_unpriced_turn_warns_once_for_a_hosted_model_and_never_for_a_local_one() {
+	let hosted = ModelSpec::Kimi;
+	let local = ModelSpec::Local;
+	let mut pad = rig::agent::Scratchpad::default();
+	let says = |pad: &mut rig::agent::Scratchpad, model: &ModelSpec, unpriced: bool| {
+		pad.update(|state: &mut RunScratchState| warn_unpriced_once(state, model, unpriced))
+	};
+	assert!(
+		says(&mut pad, &hosted, true),
+		"the first unpriced call says so"
+	);
+	assert!(
+		!says(&mut pad, &hosted, true),
+		"the second one is quiet for the run"
+	);
+	assert!(
+		!says(&mut pad, &hosted, false),
+		"a priced call says nothing"
+	);
+
+	let mut pad = rig::agent::Scratchpad::default();
+	assert!(
+		!says(&mut pad, &local, true),
+		"the model on this machine is never warned"
+	);
 }

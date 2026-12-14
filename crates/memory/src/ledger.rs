@@ -18,10 +18,12 @@ use rig::{
 		RunSettled, RunStart, RunStartAction, Scratchpad, SettledOutcome, StepEventKind,
 	},
 	effect::{Answered, EffectId, EffectKind},
+	tool::ToolContext,
 };
 
 use refinery_base::{
-	ModelSpec, SHELL, TurnUsageSummary, class_of, session::current_interactive_session,
+	ModelSpec, SHELL, ToolCostUsd, TurnUsageSummary, class_of,
+	session::current_interactive_session,
 };
 
 use super::{Outcome, Store, fail, now, open_store};
@@ -36,6 +38,9 @@ pub struct Spent {
 	pub reasoning: i64,
 	pub cached: i64,
 	pub cost: f64,
+	/// How many of the calls carry no price at all, so the dollars next to them are not the
+	/// whole of what they took.
+	pub unpriced: i64,
 }
 
 /// How one agent's tool calls ended in one session.
@@ -68,6 +73,9 @@ pub struct Lifetime {
 	pub input: i64,
 	pub output: i64,
 	pub cost: f64,
+	/// How many calls in the file say no price was reported for them, so `cost` is not the
+	/// whole of what they took.
+	pub unpriced: i64,
 	pub tools: i64,
 	pub denied: i64,
 }
@@ -77,6 +85,8 @@ pub struct ByModel {
 	pub model: String,
 	pub calls: i64,
 	pub cost: f64,
+	/// How many of the model's calls carry no price.
+	pub unpriced: i64,
 }
 
 /// One settled run, as it is written.
@@ -177,6 +187,8 @@ pub(crate) struct ToolCall<'a> {
 	pub asked_user: bool,
 	/// `None` when the call was refused before it could start.
 	pub duration: Option<Duration>,
+	/// What the tool's own run charged, when the tool priced itself; `None` when nobody did.
+	pub cost: Option<f64>,
 }
 
 impl Store {
@@ -207,7 +219,7 @@ impl Store {
 		Ok(row.id)
 	}
 
-	/// One model call: what it took.
+	/// One model call: what it took, and whether the provider priced it at all.
 	pub async fn model_request(
 		&self,
 		session: i64,
@@ -220,8 +232,8 @@ impl Store {
 			r#"
 			INSERT INTO model_requests
 				(session_id, agent, model, input_tokens, output_tokens, reasoning_tokens,
-				 cached_tokens, cost_usd, latency_ms, recorded_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+				 cached_tokens, cost_usd, cost_reported, latency_ms, recorded_at)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
 			"#,
 			session,
 			agent,
@@ -231,6 +243,7 @@ impl Store {
 			usage.reasoning_tokens.unwrap_or(0) as i64,
 			usage.cached_tokens.unwrap_or(0) as i64,
 			usage.turn_cost.unwrap_or(0.0),
+			usage.turn_cost.is_some(),
 			millis(latency),
 			now()
 		)
@@ -244,8 +257,9 @@ impl Store {
 		sqlx::query!(
 			r#"
 			INSERT INTO tool_runs
-				(session_id, agent, tool, class, outcome, asked_user, duration_ms, recorded_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+				(session_id, agent, tool, class, outcome, asked_user, duration_ms, cost_usd,
+				 recorded_at)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
 			"#,
 			session,
 			call.agent,
@@ -254,6 +268,7 @@ impl Store {
 			call.outcome as Outcome,
 			call.asked_user,
 			call.duration.map(millis),
+			call.cost,
 			now()
 		)
 		.execute(&self.pool)
@@ -270,6 +285,8 @@ impl Store {
 	}
 
 	async fn usage_chain(&self, session: i64) -> sqlx::Result<Usage> {
+		// A call is unpriced when its row says so, or when it was written before the column
+		// was kept and its cost of 0 may stand for a price nobody reported.
 		let spent = sqlx::query_as!(
 			Spent,
 			r#"
@@ -279,7 +296,9 @@ impl Store {
 			       sum(output_tokens) AS "output: i64",
 			       sum(reasoning_tokens) AS "reasoning: i64",
 			       sum(cached_tokens) AS "cached: i64",
-			       sum(cost_usd) AS "cost: f64"
+			       sum(cost_usd) AS "cost: f64",
+			       sum((cost_reported = 0)
+			           OR (cost_reported IS NULL AND cost_usd = 0.0)) AS "unpriced: i64"
 			FROM model_requests
 			WHERE session_id = ?1
 			GROUP BY agent, model
@@ -341,6 +360,9 @@ impl Store {
 				(SELECT coalesce(sum(input_tokens), 0) FROM model_requests) AS "input: i64",
 				(SELECT coalesce(sum(output_tokens), 0) FROM model_requests) AS "output: i64",
 				(SELECT coalesce(sum(cost_usd), 0.0) FROM model_requests) AS "cost: f64",
+				(SELECT coalesce(sum((cost_reported = 0)
+				                      OR (cost_reported IS NULL AND cost_usd = 0.0)), 0)
+				 FROM model_requests) AS "unpriced: i64",
 				(SELECT count(*) FROM tool_runs) AS "tools: i64",
 				(SELECT count(*) FROM tool_runs WHERE outcome = 'denied') AS "denied: i64"
 			"#,
@@ -413,7 +435,11 @@ impl Store {
 		sqlx::query_as!(
 			ByModel,
 			r#"
-			SELECT model, count(*) AS "calls: i64", sum(cost_usd) AS "cost: f64"
+			SELECT model,
+			       count(*) AS "calls: i64",
+			       sum(cost_usd) AS "cost: f64",
+			       sum((cost_reported = 0)
+			           OR (cost_reported IS NULL AND cost_usd = 0.0)) AS "unpriced: i64"
 			FROM model_requests
 			GROUP BY model
 			ORDER BY sum(cost_usd) DESC, model
@@ -512,6 +538,16 @@ fn outcome_of(outcome: &Result<Answered, rig::ErrorReport>) -> Outcome {
 	}
 }
 
+/// What the tool published about what its own run cost, when it priced itself. A tool that
+/// prices nothing publishes nothing, and the row keeps no cost, the same as a refusal.
+fn published_cost(context: Option<&ToolContext>) -> Option<f64> {
+	context?
+		.result::<ToolCostUsd>()
+		.ok()
+		.flatten()
+		.map(|cost| cost.0)
+}
+
 // ---------------------------------------------------------------------------------------
 // The hook
 // ---------------------------------------------------------------------------------------
@@ -568,8 +604,8 @@ impl LedgerHook {
 		}
 	}
 
-	/// One tool call.
-	async fn tool_call(&self, mark: ToolMark, outcome: Outcome) {
+	/// One tool call, carrying what the tool priced its own run at, when it did.
+	async fn tool_call(&self, mark: ToolMark, outcome: Outcome, cost: Option<f64>) {
 		let Some((store, session)) = self.row().await else {
 			return;
 		};
@@ -592,6 +628,7 @@ impl LedgerHook {
 					outcome,
 					asked_user: asked,
 					duration: took,
+					cost,
 				},
 			)
 			.await
@@ -642,7 +679,7 @@ impl LedgerHook {
 	/// The calls a hook refused since the last look. They get no outcome of their own.
 	async fn write_refused(&self, pad: &Scratchpad) {
 		for mark in ToolMarks::waiting(pad) {
-			self.tool_call(mark, Outcome::Denied).await;
+			self.tool_call(mark, Outcome::Denied, None).await;
 		}
 	}
 }
@@ -683,7 +720,12 @@ impl AgentHook for LedgerHook {
 
 	async fn on_outcome(&self, ctx: &HookContext, event: OutcomeEvent<'_>) -> OutcomeAction {
 		if let Some(mark) = ToolMarks::took(ctx.scratchpad(), event.id) {
-			self.tool_call(mark, outcome_of(event.outcome)).await;
+			self.tool_call(
+				mark,
+				outcome_of(event.outcome),
+				published_cost(event.tool_context()),
+			)
+			.await;
 		}
 		OutcomeAction::proceed()
 	}

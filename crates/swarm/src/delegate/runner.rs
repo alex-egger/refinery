@@ -340,6 +340,7 @@ async fn drive_subagent_execution_inner(
 		prepared.limits,
 		Some(steer_shared.clone()),
 		Some(on_step),
+		model_spec.clone(),
 	)
 	.with_active_tools(prepared.exposure_plan.active_tools());
 	let tool_server = prepared.exposure_plan.build_server();
@@ -552,6 +553,7 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 		brief.limits.clone(),
 		Some(Arc::clone(&steer_shared)),
 		Some(Arc::clone(&on_step)),
+		model_spec.clone(),
 	);
 	let mut server = rig::tool::server::ToolServer::new();
 	for tool in brief.extra_tools {

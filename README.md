@@ -383,7 +383,10 @@ This is an early project and these are real:
   nothing else. Anyone who can read that file can read what was said; `[memory]
   conversations = false` saves none from then on, and what was saved before stays until
   `/resume forget <id>` removes it.
-- The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.
+- The USD budget cap sees only what the provider prices, so it still fails open — but no longer
+  in silence: a call with no reported cost is kept in the ledger as unpriced and counted, the
+  first one in a run on a hosted model is called out once, and every dollar total names the calls
+  it leaves out. The cap cannot count what it is not told.
 - A subagent's whole run has no timeout, only a deadline on each request to the model: a reply
   that sends nothing for ten minutes is given up (`reply_timeout`), and the run is asked once
   more and then fails. The stream watchdog pauses while a tool runs. The HTTP clients are
@@ -394,8 +397,9 @@ This is an early project and these are real:
 - The image engine has builds for Linux on x86_64 (glibc 2.38 or newer), Apple silicon, and Windows
   on x86_64, with none for an Intel Mac or for Linux on Arm; the model engine has none for an Intel
   Mac. Only the Linux builds have been run here; the others come from the same pinned releases,
-  unchecked. An image's price is on its result line but not in the session's spend, and the cloud
-  path was rehearsed against a stand-in rather than a paid API.
+  unchecked. An image's price is on its result line and on the call's row in the ledger, though
+  the session's dollar total and the cap still do not see it, and the cloud path was rehearsed
+  against a stand-in rather than a paid API.
 - **Some sites refuse scripts.** A page that answers a browser and not a script comes back as a
   sentence that says so, with the way around it that refinery has — save the page and add it to
   the library — and refinery does not work around a block.
