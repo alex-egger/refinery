@@ -13,7 +13,7 @@ use crate::{
 use refinery_base::Result;
 use refinery_tools::approval::resolve_approval;
 use refinery_tui::{
-	ComposerAction, InlineTui, KeyRoute, SecretAnswer,
+	ComposerAction, FrontEnd, KeyRoute, SecretAnswer,
 	cards::{body, dim},
 };
 
@@ -21,7 +21,7 @@ use refinery_tui::{
 pub(super) async fn handle_term_event<'a>(
 	agent: &'a AgentLoop,
 	ev: Event,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<session::SessionState>,
 	active_turns: &mut Vec<SessionTurn<'a>>,
 	state: &mut LoopState,
@@ -64,7 +64,7 @@ pub(super) async fn handle_term_event<'a>(
 async fn handle_key<'a>(
 	agent: &'a AgentLoop,
 	key: KeyEvent,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<session::SessionState>,
 	active_turns: &mut Vec<SessionTurn<'a>>,
 	state: &mut LoopState,
@@ -125,7 +125,7 @@ async fn handle_composer_action<'a>(
 	agent: &'a AgentLoop,
 	action: ComposerAction,
 	composer_key: ComposerKey,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<session::SessionState>,
 	active_turns: &mut Vec<SessionTurn<'a>>,
 	state: &mut LoopState,
@@ -175,7 +175,7 @@ async fn submit_input<'a>(
 	agent: &'a AgentLoop,
 	input: String,
 	session_index: usize,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<session::SessionState>,
 	active_turns: &mut Vec<SessionTurn<'a>>,
 	state: &mut LoopState,
@@ -229,7 +229,11 @@ async fn submit_input<'a>(
 
 /// While a key is being typed, every key is the prompt's: none of them reach the composer or
 /// the workbench. The answer is saved here, and the session goes back to what it was.
-fn answer_secret(key: KeyEvent, tui: &mut InlineTui, state: &mut LoopState) -> Result<bool> {
+fn answer_secret(
+	key: KeyEvent,
+	tui: &mut dyn FrontEnd,
+	state: &mut LoopState,
+) -> Result<bool> {
 	let Some(prompt) = state.pending_secret.as_mut() else {
 		return Ok(false);
 	};
@@ -270,7 +274,7 @@ fn answer_secret(key: KeyEvent, tui: &mut InlineTui, state: &mut LoopState) -> R
 async fn dispatch<'a>(
 	agent: &'a AgentLoop,
 	raw: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<session::SessionState>,
 	active_turns: &mut Vec<SessionTurn<'a>>,
 	state: &mut LoopState,

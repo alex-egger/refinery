@@ -5,7 +5,7 @@ use ratatui::text::Line;
 use super::{super::AgentLoop, state::LoopState};
 use crate::{build_with_live_prompt, session};
 use refinery_base::Result;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::{accent_bold, body};
 
 impl AgentLoop {
@@ -13,7 +13,7 @@ impl AgentLoop {
 	/// outer iteration, while no turn borrows the agent.
 	pub(super) async fn apply_pending_rebuilds(
 		&mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		state: &mut LoopState,
 	) -> Result<()> {
 		// A model may have been put on this machine by a job, or taken off by a command: what

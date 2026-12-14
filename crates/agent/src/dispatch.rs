@@ -7,7 +7,7 @@ use rig::Agent;
 use refinery_base::ModelSpec;
 use refinery_base::{Result, dotenv::Provider};
 use refinery_tools::session::with_session_scope;
-use refinery_tui::{InlineTui, SecretPrompt};
+use refinery_tui::{FrontEnd, SecretPrompt};
 
 use super::{
 	commands::{ParsedCommand, parse_slash_command},
@@ -20,7 +20,7 @@ use super::{
 /// command is not a Workbench verb. Close is validated before Workbench can remove any state.
 fn try_handle_workbench_command(
 	raw: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<session::SessionState>,
 	turns: &mut Vec<SessionTurn<'_>>,
 ) -> Result<bool> {
@@ -132,7 +132,7 @@ fn try_handle_workbench_command(
 pub(super) struct CommandDispatch<'a, 'b> {
 	pub raw: &'b str,
 	pub agent: &'a Agent,
-	pub tui: &'b mut InlineTui,
+	pub tui: &'b mut dyn FrontEnd,
 	pub sessions: &'b mut Vec<session::SessionState>,
 	pub turns: &'b mut Vec<SessionTurn<'a>>,
 	pub current_model: &'b ModelSpec,

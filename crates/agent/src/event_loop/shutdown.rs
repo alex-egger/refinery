@@ -8,14 +8,14 @@ use super::super::AgentLoop;
 use crate::{conversation, session, swarm_commands};
 use refinery_base::Result;
 use refinery_tools::approval::set_approval_listener;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 
 impl AgentLoop {
 	/// Close the session: nothing left waiting may be answered, nothing started keeps running,
 	/// and the tabs add up to one summary.
 	pub(super) async fn finish_session(
 		&mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		sessions: &[session::SessionState],
 	) -> Result<()> {
 		// Anything still waiting is refused on the way out.

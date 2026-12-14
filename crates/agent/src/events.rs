@@ -11,7 +11,7 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::{session, swarm_commands};
 use refinery_base::Result;
 use refinery_swarm::delegate::{SubagentNotification, SubagentRecord, get_subagent_record};
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::{dim, muted, ok, warn};
 
 /// Cadence for reconciling terminal background records while the live stream is closed.
@@ -151,7 +151,7 @@ pub(super) fn resync_background_wakeups(
 /// avoid spinning on immediate `RecvError::Closed` results.
 pub(super) fn handle_subagent_stream_error(
 	error: RecvError,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 ) -> Result<bool> {
 	let (title, message, still_open) = match error {
 		RecvError::Lagged(skipped) => (
@@ -203,7 +203,7 @@ fn role_of(id: usize) -> Option<String> {
 /// completion IDs plus accounting deltas.
 pub(super) fn handle_subagent_notification(
 	notif: SubagentNotification,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	pending_bg_wakeups: &mut Vec<usize>,
 	session_cost: &mut f64,
 	session_tokens: &mut u64,
@@ -288,7 +288,7 @@ pub(super) fn handle_subagent_notification(
 
 /// Render a deferred swarm job result delivered over its unbounded sink.
 pub(super) fn handle_swarm_job(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	job: swarm_commands::SwarmJobMessage,
 	session: u64,
 ) -> Result<(u64, f64)> {

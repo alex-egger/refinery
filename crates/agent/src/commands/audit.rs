@@ -34,7 +34,7 @@ use refinery_tools::{
 	workspace::{current_interactive_session, workspace_root},
 };
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{TEXT_BODY, TEXT_DIM},
 };
 
@@ -220,7 +220,7 @@ fn parse(arg: &str) -> (Vec<&'static str>, String) {
 
 /// `/audit` prints the usage when it is bare, commits its one line when it runs, and starts
 /// the job on the real runner.
-pub(super) async fn handle_audit_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_audit_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let arg = arg.trim();
 	if arg.is_empty() {
 		return tui.commit_system_note("audit", usage_lines());
@@ -242,7 +242,7 @@ pub(super) async fn handle_audit_command(tui: &mut InlineTui, arg: &str) -> Resu
 /// runner it is given. The runner rides the job by its `Arc`, because the job outlives the
 /// command that started it.
 async fn start<R: AuditRunner>(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	arg: &str,
 	runner: &std::sync::Arc<R>,
 ) -> Result<()> {

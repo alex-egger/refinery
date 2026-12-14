@@ -4,10 +4,10 @@ use ratatui::text::Line;
 
 use refinery_base::Result;
 use refinery_tools::workspace::workspace_root;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::{accent, body, dim, err, muted};
 
-pub(super) fn handle_skills_command(tui: &mut InlineTui) -> Result<()> {
+pub(super) fn handle_skills_command(tui: &mut dyn FrontEnd) -> Result<()> {
 	let found = refinery_skills::discover(&workspace_root());
 	let loaded = refinery_skills::loaded_names();
 	let mut lines: Vec<Line> = Vec::new();

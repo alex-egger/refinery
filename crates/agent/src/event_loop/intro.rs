@@ -10,14 +10,14 @@ use refinery_models::{local::LocalServer, models};
 use refinery_swarm::{persistence, worktree::workspace_is_git_repo};
 use refinery_toolpack::native_count;
 use refinery_tui::cards::{body, err, muted};
-use refinery_tui::{BannerFacts, InlineTui};
+use refinery_tui::{BannerFacts, FrontEnd};
 
 impl AgentLoop {
 	/// Say what this session is: the model, the tools it can call, and the state of the
 	/// workspace it landed in.
 	pub(super) fn commit_opening_cards(
 		&mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		workspace_name: &str,
 		boot_elapsed: Duration,
 		tool_names: &[String],

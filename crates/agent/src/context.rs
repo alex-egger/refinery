@@ -5,7 +5,7 @@ use rig::message::Message;
 
 use crate::commands;
 use refinery_base::Result;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::muted;
 
 /// Compact or prune conversation history when it crosses configured context watermarks.
@@ -13,7 +13,7 @@ use refinery_tui::cards::muted;
 /// Called immediately before starting a turn so every prompt sees a bounded context.
 pub(super) fn enforce_context_watermarks(
 	messages: &mut Vec<Message>,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 ) -> Result<()> {
 	let cfg = refinery_compaction::GLOBAL_COMPACTION.snapshot();
 	if !cfg.auto_enabled {

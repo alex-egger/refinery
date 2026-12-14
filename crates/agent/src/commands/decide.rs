@@ -9,13 +9,13 @@ use refinery_base::Result;
 use refinery_decide::{RealLeaves, run_job, slug};
 use refinery_memory::{Opened, open, take_notice};
 use refinery_tools::session::{SessionScope, spawn_with_session_scope};
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::{body, dim, err};
 
 /// `/decide <question>` commits one line and starts the run: three leaves in the background,
 /// the report under `decisions/`, and the result delivered here when it lands. A bare
 /// `/decide` prints the usage.
-pub(super) async fn handle_decide_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_decide_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let question = arg.trim();
 	if question.is_empty() {
 		return usage(tui);
@@ -61,7 +61,7 @@ fn started_lines(question: &str) -> Vec<Line<'static>> {
 }
 
 /// What a bare `/decide` says.
-fn usage(tui: &mut InlineTui) -> Result<()> {
+fn usage(tui: &mut dyn FrontEnd) -> Result<()> {
 	tui.commit_system_note(
 		"decide",
 		vec![

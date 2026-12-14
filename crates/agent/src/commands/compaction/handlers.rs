@@ -12,7 +12,7 @@ use refinery_compaction::{
 	CompactionMode, GLOBAL_COMPACTION, PruneOptions, estimate_messages_tokens,
 	prune_messages_in_place_with_options,
 };
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 
 use super::profile::commit_prune_result;
 
@@ -24,7 +24,7 @@ mod settings;
 /// message-count and token-target compaction.
 pub(crate) fn handle_compact_command(
 	arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	messages: &mut Vec<Message>,
 ) -> Result<()> {
 	let arg = arg.trim();
@@ -55,7 +55,7 @@ pub(crate) fn handle_compact_command(
 /// Handle `/prune`: in-place compression without dropping messages.
 pub(crate) fn handle_prune_command(
 	arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	messages: &mut [Message],
 ) -> Result<()> {
 	let arg = arg.trim();

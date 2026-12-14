@@ -12,7 +12,7 @@ use rig::message::{AssistantContent, Message, UserContent};
 use refinery_base::Result;
 use refinery_tui::cards::{body, dim, muted};
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{ACCENT_OK, BRAND_VIOLET, FLAME, TEXT_BRIGHT},
 };
 
@@ -24,7 +24,7 @@ mod context;
 
 pub(super) fn handle_history_command(
 	arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	messages: &[Message],
 ) -> Result<()> {
 	if messages.is_empty() {
@@ -54,7 +54,7 @@ pub(super) fn handle_history_command(
 
 /// The context breakdown: what the context holds, what compaction would save, and the budget.
 pub(super) fn handle_context_command(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	messages: &[Message],
 	model: &refinery_base::ModelSpec,
 ) -> Result<()> {

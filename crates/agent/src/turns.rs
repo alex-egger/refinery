@@ -1,7 +1,7 @@
 //! The turns a session is running, and the scope each one belongs to.
 
 use refinery_tools::session::SessionScope;
-use refinery_tui::{InlineTui, SessionId};
+use refinery_tui::{FrontEnd, SessionId};
 
 use super::{session, turn::ActiveTurn};
 
@@ -18,7 +18,7 @@ pub(super) struct ScopedTurn<T> {
 pub(super) type SessionTurn<'a> = ScopedTurn<ActiveTurn<'a>>;
 
 pub(super) fn active_session_index(
-	tui: &InlineTui,
+	tui: &dyn FrontEnd,
 	sessions: &[session::SessionState],
 ) -> Option<usize> {
 	let active = tui.workbench().active_id();

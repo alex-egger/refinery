@@ -4,7 +4,7 @@ use futures::future::select_all;
 
 use refinery_base::Result;
 use refinery_tools::session::{with_session_scope, with_session_scope_sync};
-use refinery_tui::{InlineTui, SessionId};
+use refinery_tui::{FrontEnd, SessionId};
 
 use super::{
 	conversation, session,
@@ -40,7 +40,7 @@ pub(super) async fn poll_session_turns(
 pub(super) fn handle_turn_poll(
 	index: usize,
 	event: TurnPollEvent,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	turns: &mut Vec<SessionTurn<'_>>,
 	dirty: &mut bool,
@@ -57,7 +57,7 @@ pub(super) fn handle_turn_poll(
 fn handle_turn_poll_scoped(
 	index: usize,
 	event: TurnPollEvent,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	turns: &mut Vec<SessionTurn<'_>>,
 	dirty: &mut bool,

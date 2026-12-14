@@ -5,7 +5,7 @@ use rig::Agent;
 use crate::mentions::shell_preamble;
 use refinery_base::Result;
 use refinery_tools::session::with_session_scope_sync;
-use refinery_tui::{InlineTui, SessionId};
+use refinery_tui::{FrontEnd, SessionId};
 
 use super::{
 	commands, context, conversation, events,
@@ -22,7 +22,7 @@ use super::{
 pub(super) fn submit_prompt<'a>(
 	input: String,
 	agent: &'a Agent,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	turns: &mut Vec<SessionTurn<'a>>,
 	model_switch_pending: bool,
@@ -73,7 +73,7 @@ pub(super) fn submit_prompt<'a>(
 /// A tab's first prompt goes to the model with the notes earlier sessions left that match it.
 pub(super) async fn recall_for_first_prompt(
 	input: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 ) -> Result<()> {
 	let Some(index) = active_session_index(tui, sessions) else {
@@ -87,7 +87,7 @@ pub(super) async fn recall_for_first_prompt(
 }
 
 pub(super) fn cancel_active_turn(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	turns: &mut Vec<SessionTurn<'_>>,
 	session_id: SessionId,
@@ -110,7 +110,7 @@ pub(super) fn cancel_active_turn(
 }
 
 pub(super) fn retry_active_turn(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	turns: &mut [SessionTurn<'_>],
 	session_id: SessionId,
 ) {
@@ -126,7 +126,7 @@ pub(super) fn retry_active_turn(
 
 pub(super) fn start_queued_turns<'a>(
 	agent: &'a Agent,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	turns: &mut Vec<SessionTurn<'a>>,
 	model_switch_pending: bool,

@@ -3,10 +3,10 @@
 use ratatui::text::Line;
 
 use refinery_base::Result;
-use refinery_tui::{InlineTui, cards::warn};
+use refinery_tui::{FrontEnd, cards::warn};
 
 /// Cancel by id, or everything when the target is `all`, or say what the subcommand takes.
-pub(super) fn run(sub: &str, tui: &mut InlineTui) -> Result<()> {
+pub(super) fn run(sub: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	let target = sub.strip_prefix("cancel").unwrap_or("").trim();
 	if target.eq_ignore_ascii_case("all") {
 		let cnt = refinery_swarm::delegate::cancel_all_subagents();

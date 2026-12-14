@@ -6,7 +6,7 @@ use rig::message::Message;
 
 use refinery_base::ModelSpec;
 use refinery_base::{Result, dotenv::Provider};
-use refinery_tui::{InlineTui, Verbosity};
+use refinery_tui::{FrontEnd, Verbosity};
 
 use crate::{conversation::Conversation, mode::Mode};
 mod ach;
@@ -54,7 +54,7 @@ pub(super) use self::{
 
 /// The session state a slash command may read or change while it runs.
 pub(super) struct CommandCtx<'a> {
-	pub tui: &'a mut InlineTui,
+	pub tui: &'a mut dyn FrontEnd,
 	pub messages: &'a mut Vec<Message>,
 	pub verbosity: &'a mut Verbosity,
 	pub current_model: &'a ModelSpec,

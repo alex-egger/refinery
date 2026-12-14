@@ -12,14 +12,14 @@ use refinery_tools::{
 	session::{SessionScope, spawn_with_session_scope},
 	workspace::{atomic_write_file, current_interactive_session, workspace_root},
 };
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::body;
 
 /// `/redteam <file | text>`: a file of the workspace or the text as given, attacked by four
 /// briefed leaves, one stance each, and ranked by a synthesis into `redteam/<slug>.md`. The
 /// work runs as a background job under the tab's session scope; its card lands when it is
 /// done, with the report's path and the ranked claims.
-pub(super) fn handle_redteam_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) fn handle_redteam_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let target = match resolve_target(arg) {
 		Ok(target) => target,
 		Err(message) => return tui.commit_error(&message.to_string()),

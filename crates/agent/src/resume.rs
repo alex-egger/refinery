@@ -4,7 +4,7 @@ use ratatui::text::Line;
 use refinery_base::{Error, Result};
 use refinery_memory::{Listed, Opened, Store, counted, date_of, open};
 use refinery_tui::cards::{accent, body, dim, err, muted};
-use refinery_tui::{InlineTui, theme::format_tokens};
+use refinery_tui::{FrontEnd, theme::format_tokens};
 use rig::message::{Message, UserContent};
 
 use crate::{
@@ -50,7 +50,7 @@ pub(super) fn ask(arg: &str) -> Ask<'_> {
 /// screen when that tab has said nothing yet, and in a tab of its own otherwise.
 pub(super) async fn handle(
 	ask: Ask<'_>,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<SessionState>,
 	turns: &mut Vec<SessionTurn<'_>>,
 ) -> Result<()> {
@@ -68,7 +68,7 @@ pub(super) async fn handle(
 	}
 }
 
-async fn list(store: &Store, tui: &mut InlineTui) -> Result<()> {
+async fn list(store: &Store, tui: &mut dyn FrontEnd) -> Result<()> {
 	let saved = refused(
 		store.conversations(LISTED).await,
 		"the conversations could not be listed",
@@ -96,7 +96,7 @@ async fn list(store: &Store, tui: &mut InlineTui) -> Result<()> {
 async fn forget(
 	store: &Store,
 	arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &[SessionState],
 ) -> Result<()> {
 	let Ok(id) = arg.parse::<i64>() else {
@@ -121,7 +121,7 @@ async fn forget(
 async fn take_up(
 	store: &Store,
 	arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<SessionState>,
 	turns: &mut Vec<SessionTurn<'_>>,
 ) -> Result<()> {
@@ -323,7 +323,7 @@ fn unsaved() -> Option<Line<'static>> {
 }
 
 /// Memory is off for this run, and this is why.
-fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
+fn off(tui: &mut dyn FrontEnd, reason: &str) -> Result<()> {
 	tui.commit_system_note("resume", vec![Line::from(err(reason.to_string()))])
 }
 

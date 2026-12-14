@@ -18,7 +18,7 @@ use refinery_tools::permissions::{
 };
 use refinery_tui::cards::{body, bright, err, ok};
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{ACCENT_ERR, ACCENT_OK, TEXT_DIM, TEXT_MUTED, class_color},
 };
 
@@ -239,13 +239,13 @@ fn kept_line() -> Line<'static> {
 	Line::from(spans)
 }
 
-fn show(tui: &mut InlineTui, tool_names: &[String]) -> Result<()> {
+fn show(tui: &mut dyn FrontEnd, tool_names: &[String]) -> Result<()> {
 	tui.commit_system_note("permissions", build_lines(tool_names))
 }
 
 pub(super) fn handle_permissions_command(
 	raw_arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	tool_names: &[String],
 ) -> Result<()> {
 	let arg = raw_arg.trim();

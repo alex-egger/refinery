@@ -9,12 +9,12 @@ use refinery_base::Error;
 use refinery_base::Result;
 use refinery_memory::{Neighbour, RelationLine, counted, resolve_entity};
 use refinery_tools::workspace::resolve_workspace_path;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::muted;
 
 /// `/dossier export <file>.md [<name>]`.
 pub(super) async fn export(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	store: &std::sync::Arc<refinery_memory::Store>,
 	rest: &str,
 ) -> Result<()> {

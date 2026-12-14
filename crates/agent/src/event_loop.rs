@@ -25,7 +25,7 @@ use refinery_catalog::workspace_display_name;
 use refinery_mcp::{McpBootEvent, McpServerSpec};
 use refinery_models::models::{self, Kind, Model};
 use refinery_tui::cards::err;
-use refinery_tui::{BootState, FRAME, FirstRun, FirstRunAnswer, InlineTui, Offer};
+use refinery_tui::{BootState, FRAME, FirstRun, FirstRunAnswer, FrontEnd, InlineTui, Offer};
 
 use super::{
 	AgentLoop, build_with_live_prompt,
@@ -90,7 +90,7 @@ fn offers_of(here: impl Fn(&'static Model) -> bool) -> Vec<Offer> {
 
 /// The screen that asks which models to fetch, or for a key instead, shown until it is answered.
 async fn ask_which_models(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	term_rx: &mut mpsc::UnboundedReceiver<Event>,
 ) -> Result<FirstRunAnswer> {
 	let mut ask = FirstRun::new(offers_of(models::installed));
@@ -147,17 +147,32 @@ impl AgentLoop {
 	/// `refinery <state>` opens in. They run in the main tab, in order, and whatever they start
 	/// is polled like any other turn.
 	pub fn run_with(init: Vec<String>) -> Result<()> {
+		Self::run_with_front_end(init, || {
+			InlineTui::new().map(|tui| Box::new(tui) as Box<dyn FrontEnd>)
+		})
+	}
+
+	/// The loop with a front-end of the caller's making: the same boot, first run, splash and
+	/// session as [`Self::run_with`], said to the front-end through the trait. `make` runs on
+	/// the loop thread, at the point where the terminal would be entered and after the
+	/// configuration is read, so the front-end need not be `Send`; what entering and leaving
+	/// its own hardware takes — raw mode, the panic hook, the restore — stays with its type.
+	pub fn run_with_front_end(
+		init: Vec<String>,
+		make: impl FnOnce() -> Result<Box<dyn FrontEnd>>,
+	) -> Result<()> {
 		let rt = Runtime::new()?;
 		rt.block_on(async {
-			// Validate the configuration before entering raw mode so config errors exit cleanly.
-			// It is read again when a key is pasted on the first run, so that start uses it.
+			// Validate the configuration before entering the front-end so config errors exit
+			// cleanly. It is read again when a key is pasted on the first run, so that start
+			// uses it.
 			let mut env = Env::new()?;
 			// A game's default cap and its white cell read what this run booted with.
 			refinery_wargame::tabs::install_env(env.clone());
 			// Which models are on this machine, read once: the tools the model is offered follow it.
 			models::refresh();
-			let mut tui = InlineTui::new()?;
-			let mut term_rx = tui.spawn_event_reader();
+			let mut front_end = make()?;
+			let mut term_rx = front_end.spawn_event_reader();
 
 			// The session answers through the model on this machine, and no chat model is here or
 			// chosen to be: ask which models to fetch, and keep the answer.
@@ -166,7 +181,7 @@ impl AgentLoop {
 				&& !models::chats().any(models::installed)
 				&& !models::chats().any(|model| chosen.wants(model))
 			{
-				match ask_which_models(&mut tui, &mut term_rx).await? {
+				match ask_which_models(front_end.as_mut(), &mut term_rx).await? {
 					FirstRunAnswer::Fetch(ids) => {
 						for model in models::MODELS
 							.iter()
@@ -190,7 +205,7 @@ impl AgentLoop {
 					FirstRunAnswer::NotNow => {
 						// The screen is let go first, so this is said to a terminal in its own state.
 						drop(term_rx);
-						drop(tui);
+						drop(front_end);
 						println!(
 							"No model was chosen, so there is nothing here to answer with.\n\
 							 Run `refinery setup` to paste an API key or fetch a model, and \
@@ -237,7 +252,7 @@ impl AgentLoop {
 			let mut initialized: Option<Self> = None;
 
 			while !boot_state.is_complete() {
-				tui.draw_boot(&boot_state, boot_start.elapsed())?;
+				front_end.draw_boot(&boot_state, boot_start.elapsed())?;
 
 				tokio::select! {
 					res = &mut init_fut, if initialized.is_none() => {
@@ -263,7 +278,7 @@ impl AgentLoop {
 							return Ok(());
 						};
 						match ev {
-							Event::Resize(_, _) => tui.handle_resize(),
+							Event::Resize(_, _) => front_end.handle_resize(),
 							Event::Key(key) if key.kind != KeyEventKind::Release => {
 								if key.code == KeyCode::Char('c')
 									&& key.modifiers.contains(KeyModifiers::CONTROL)
@@ -278,7 +293,7 @@ impl AgentLoop {
 						}
 					}
 					_ = boot_tick.tick() => {
-						tui.step_tick();
+						front_end.step_tick();
 						boot_state.step();
 					}
 				}
@@ -292,7 +307,7 @@ impl AgentLoop {
 				.ready_in()
 				.unwrap_or_else(|| boot_start.elapsed());
 			agent_loop
-				.run_tui(tui, term_rx, &workspace_name, ready_in, init)
+				.run_tui(front_end.as_mut(), term_rx, &workspace_name, ready_in, init)
 				.await
 		})
 	}
@@ -336,7 +351,7 @@ impl AgentLoop {
 
 	async fn run_tui(
 		mut self,
-		mut tui: InlineTui,
+		tui: &mut dyn FrontEnd,
 		mut term_rx: mpsc::UnboundedReceiver<Event>,
 		workspace_name: &str,
 		boot_elapsed: Duration,
@@ -358,11 +373,11 @@ impl AgentLoop {
 			watch_tx,
 			mut watch_rx,
 			mut game_rx,
-		} = setup::build(&mut self, &mut tui, workspace_name, boot_elapsed)?;
+		} = setup::build(&mut self, &mut *tui, workspace_name, boot_elapsed)?;
 		let mut init: std::collections::VecDeque<String> = init.into();
 
 		'session: loop {
-			self.apply_pending_rebuilds(&mut tui, &mut state).await?;
+			self.apply_pending_rebuilds(&mut *tui, &mut state).await?;
 
 			let mut active_turns: Vec<SessionTurn<'_>> = Vec::new();
 
@@ -378,7 +393,7 @@ impl AgentLoop {
 				if dispatch_command(CommandDispatch {
 					raw: &command,
 					agent: &self.agent,
-					tui: &mut tui,
+					tui: &mut *tui,
 					sessions: &mut sessions,
 					turns: &mut active_turns,
 					current_model: &self.active_model,
@@ -411,12 +426,12 @@ impl AgentLoop {
 
 				start_queued_turns(
 					&self.agent,
-					&mut tui,
+					&mut *tui,
 					&mut sessions,
 					&mut active_turns,
 					state.pending_model_switch.is_some() || state.pending_mcp.is_some(),
 				)?;
-				sync_tab_metadata(&mut tui, &sessions, &active_turns);
+				sync_tab_metadata(&mut *tui, &sessions, &active_turns);
 
 				// Memory stopped recording during a turn. It says so once, when it happens.
 				if let Some(reason) = refinery_memory::take_notice() {
@@ -431,7 +446,7 @@ impl AgentLoop {
 						tui.draw_secret(prompt)?;
 					} else {
 						draw_active_session(
-							&mut tui,
+							&mut *tui,
 							&sessions,
 							&active_turns,
 							workspace_name,
@@ -445,15 +460,15 @@ impl AgentLoop {
 				tokio::select! {
 					biased;
 					maybe_sub = subagent_events.recv(), if state.subagent_stream_open => {
-						inbox::subagent(maybe_sub, &mut tui, &mut sessions, &mut state)?;
+						inbox::subagent(maybe_sub, &mut *tui, &mut sessions, &mut state)?;
 					}
 
 					maybe_approval = approval_rx.recv(), if state.approvals_open => {
-						inbox::approval(maybe_approval, &mut tui, &mut state);
+						inbox::approval(maybe_approval, &mut *tui, &mut state);
 					}
 
 					Some(job) = swarm_job_rx.recv() => {
-						inbox::swarm_job(job, swarm_session, &mut tui, &mut sessions, &mut state)?;
+						inbox::swarm_job(job, swarm_session, &mut *tui, &mut sessions, &mut state)?;
 					}
 
 					_ = async {
@@ -467,12 +482,12 @@ impl AgentLoop {
 					}
 
 					Some(card) = watch_rx.recv() => {
-						inbox::watch_card(card, &mut tui)?;
+						inbox::watch_card(card, &mut *tui)?;
 						state.dirty = true;
 					}
 
 					Some(notice) = game_rx.recv() => {
-						inbox::game_notice(&mut tui, notice)?;
+						inbox::game_notice(&mut *tui, notice)?;
 						state.dirty = true;
 					}
 
@@ -483,7 +498,7 @@ impl AgentLoop {
 						if handle_term_event(
 							&self,
 							ev,
-							&mut tui,
+							&mut *tui,
 							&mut sessions,
 							&mut active_turns,
 							&mut state,
@@ -498,7 +513,7 @@ impl AgentLoop {
 						handle_turn_poll(
 							turn_index,
 							turn_ev,
-							&mut tui,
+							&mut *tui,
 							&mut sessions,
 							&mut active_turns,
 							&mut state.dirty,
@@ -507,13 +522,13 @@ impl AgentLoop {
 					}
 
 					_ = frame_timer.tick() => {
-						on_frame_tick(&mut tui, &mut sessions, &mut active_turns, &mut state)?;
+						on_frame_tick(&mut *tui, &mut sessions, &mut active_turns, &mut state)?;
 					}
 				}
 			}
 		}
 
-		self.finish_session(&mut tui, &sessions).await
+		self.finish_session(&mut *tui, &sessions).await
 	}
 }
 #[cfg(test)]

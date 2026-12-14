@@ -26,7 +26,7 @@ use refinery_budget::{GLOBAL_BUDGET, SharedBudget};
 use refinery_swarm::delegate;
 use refinery_tools::session::SessionScope;
 use refinery_tui::cards::{accent, body, ok_bold};
-use refinery_tui::{Composer, InlineTui, SessionId, Verbosity, theme::format_tokens};
+use refinery_tui::{Composer, FrontEnd, SessionId, Verbosity, theme::format_tokens};
 
 pub(super) const MAIN_SESSION_ID: SessionId = 1;
 
@@ -244,7 +244,7 @@ pub(super) enum McpToggle {
 pub(super) struct CommandInput<'a, 'b> {
 	pub raw: &'b str,
 	pub agent: &'a Agent,
-	pub tui: &'b mut InlineTui,
+	pub tui: &'b mut dyn FrontEnd,
 	pub messages: &'b mut Vec<Message>,
 	pub verbosity: &'b mut Verbosity,
 	pub mode: &'b mut Option<Mode>,
@@ -430,7 +430,7 @@ pub(super) async fn handle_command_input<'a, 'b>(
 pub(super) struct PromptStart<'a, 'b> {
 	pub prompt: String,
 	pub agent: &'a Agent,
-	pub tui: &'b mut InlineTui,
+	pub tui: &'b mut dyn FrontEnd,
 	pub messages: &'b [Message],
 	pub verbosity: Verbosity,
 	pub shell_notes: &'b mut Vec<String>,
@@ -493,7 +493,7 @@ pub(super) fn enqueue_or_start<'a, 'b>(start: PromptStart<'a, 'b>) -> Result<()>
 
 /// Commit the end-of-session accounting note.
 pub(super) fn commit_session_summary(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	message_count: usize,
 	session_tokens: u64,
 	session_cost: f64,

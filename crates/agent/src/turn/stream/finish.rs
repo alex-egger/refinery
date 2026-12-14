@@ -6,14 +6,14 @@ use crate::turn::ActiveTurn;
 use refinery_base::TurnUsageSummary;
 use refinery_base::{Result, llm_retry::GLOBAL_RATE_PACER};
 use refinery_budget::active_budget;
-use refinery_tui::{InlineTui, TurnFooter, Verbosity};
+use refinery_tui::{FrontEnd, TurnFooter, Verbosity};
 
 impl<'a> ActiveTurn<'a> {
 	/// The model finished the turn: charge the session, close the footer, and keep the response.
 	pub(super) fn on_final_response(
 		&mut self,
 		response: PromptResponse,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 		session_cost: &mut f64,
 		session_tokens: &mut u64,

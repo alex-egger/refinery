@@ -13,7 +13,7 @@ use refinery_base::Result;
 use refinery_base::error::Context as _;
 use refinery_swarm::change_spec::{ChangeSpec, compile_change_spec, load_change_spec};
 use refinery_swarm::orchestrate::execute_swarm_action_json;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 
 /// Dispatch/Refinery and scheduler resume/start may run long-lived work outside the TUI loop.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,7 +158,7 @@ fn convoy_payload(arg: &str) -> std::result::Result<Value, Error> {
 	}
 }
 
-async fn commit_payload(tui: &mut InlineTui, title: &str, payload: Value) -> Result<()> {
+async fn commit_payload(tui: &mut dyn FrontEnd, title: &str, payload: Value) -> Result<()> {
 	match execute_swarm_action_json(payload).await {
 		Ok(output) => render_swarm_job_result(
 			tui,
@@ -180,7 +180,7 @@ async fn commit_payload(tui: &mut InlineTui, title: &str, payload: Value) -> Res
 
 /// Called exclusively from the main TUI event loop; never from a spawned job.
 pub(super) fn render_swarm_job_result(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	result: SwarmJobResult,
 ) -> Result<()> {
 	match result {
@@ -229,7 +229,7 @@ fn escalations_payload(arg: &str) -> std::result::Result<Value, Error> {
 pub(super) async fn handle_swarm_command(
 	command: &str,
 	arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 ) -> Result<()> {
 	let payload = match command {
 		"proofpatch" => proofpatch_payload(arg),

@@ -3,7 +3,7 @@
 use refinery_base::Result;
 use refinery_catalog::workspace_unverified_count;
 use refinery_tools::session::with_session_scope_sync;
-use refinery_tui::{InlineTui, StatusSnapshot};
+use refinery_tui::{FrontEnd, StatusSnapshot};
 
 use super::{
 	session,
@@ -11,7 +11,7 @@ use super::{
 };
 
 pub(super) fn draw_active_session(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &[session::SessionState],
 	turns: &[SessionTurn<'_>],
 	workspace_name: &str,

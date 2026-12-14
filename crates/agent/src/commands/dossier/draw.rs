@@ -8,7 +8,7 @@ use super::help;
 use refinery_base::Error;
 use refinery_base::Result;
 use refinery_memory::{Neighbourhood, RelationLine, resolve_entity};
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::muted;
 
 /// The most characters of one line inside a box of the drawing.
@@ -20,7 +20,7 @@ const REL_BOX_HEIGHT: usize = 4;
 
 /// `/dossier <name>`: the neighbourhood at one link, drawn.
 pub(super) async fn draw(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	store: &std::sync::Arc<refinery_memory::Store>,
 	word: &str,
 ) -> Result<()> {

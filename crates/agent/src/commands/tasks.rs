@@ -12,7 +12,7 @@ use ratatui::text::Line;
 
 use refinery_base::Result;
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	cards::{accent, accent_bold, body, bright, dim, err, muted},
 };
 
@@ -23,7 +23,7 @@ mod list;
 mod show;
 mod steer;
 
-pub(super) fn handle_tasks_command(arg: &str, tui: &mut InlineTui) -> Result<SlashOutcome> {
+pub(super) fn handle_tasks_command(arg: &str, tui: &mut dyn FrontEnd) -> Result<SlashOutcome> {
 	let sub = arg.trim();
 	if sub.starts_with("cancel") {
 		cancel::run(sub, tui)?;
@@ -39,7 +39,7 @@ pub(super) fn handle_tasks_command(arg: &str, tui: &mut InlineTui) -> Result<Sla
 
 pub(super) fn handle_queue_command(
 	arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	queued_prompts: &mut VecDeque<String>,
 ) -> Result<SlashOutcome> {
 	let sub = arg.trim();

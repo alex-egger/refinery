@@ -11,7 +11,7 @@ use refinery_memory::{
 };
 use refinery_tools::workspace::current_interactive_session;
 use refinery_tui::cards::{accent, body, dim, err, muted};
-use refinery_tui::{InlineTui, theme::format_tokens};
+use refinery_tui::{FrontEnd, theme::format_tokens};
 
 /// The most notes `/memory` lists.
 const LISTED: usize = 50;
@@ -27,7 +27,7 @@ static WHERE_SAID: AtomicBool = AtomicBool::new(false);
 
 /// A tab's first prompt goes to the model with the notes earlier sessions left that match it.
 /// On screen: where the file is, the first time, and what was found.
-pub(crate) async fn first_prompt_notes(input: &str, tui: &mut InlineTui) -> Result<String> {
+pub(crate) async fn first_prompt_notes(input: &str, tui: &mut dyn FrontEnd) -> Result<String> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(_) => {
@@ -91,7 +91,7 @@ async fn notes_count(store: &Store) -> i64 {
 }
 
 /// `/memory` lists the notes. `/memory forget <id>` removes one.
-pub(super) async fn handle_memory_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_memory_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(reason) => {
@@ -139,7 +139,7 @@ pub(super) async fn handle_memory_command(tui: &mut InlineTui, arg: &str) -> Res
 }
 
 /// `/usage`: what this run's model calls took, how its tool calls ended, and what was refused.
-pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
+pub(super) async fn handle_usage_command(tui: &mut dyn FrontEnd) -> Result<()> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(reason) => {
@@ -233,7 +233,7 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 }
 
 /// Memory is off for this run, and this is why.
-fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
+fn off(tui: &mut dyn FrontEnd, reason: &str) -> Result<()> {
 	tui.commit_system_note("memory", vec![Line::from(err(reason.to_string()))])
 }
 

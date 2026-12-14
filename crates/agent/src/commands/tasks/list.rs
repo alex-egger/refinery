@@ -7,7 +7,7 @@ use ratatui::{
 
 use refinery_base::Result;
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	cards::{accent_bold, body, dim, dim_italic, muted, ok},
 	format_duration,
 	theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN, TEXT_MUTED},
@@ -15,7 +15,7 @@ use refinery_tui::{
 
 /// The pool summary and the table, or a note when nothing has been delegated yet. `sub` filters
 /// the table to `running` or `queued`; anything else shows all of it.
-pub(super) fn run(sub: &str, tui: &mut InlineTui) -> Result<()> {
+pub(super) fn run(sub: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	let records = refinery_swarm::delegate::list_subagent_records();
 	let active = refinery_swarm::delegate::active_subagent_count();
 	let queued = refinery_swarm::delegate::queued_subagent_count();

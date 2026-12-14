@@ -22,7 +22,7 @@ use refinery_tools::{
 		workspace_root,
 	},
 };
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::{body, body_bold, muted, warn};
 use refinery_wargame::{
 	engine::{Ledger, RealRunner, probe_models, spawn_game},
@@ -35,7 +35,7 @@ use refinery_wargame::{
 const MAX_SCENARIO_BYTES: u64 = 256 * 1024;
 
 /// `/wargame <scenario> [--turns <n>]` starts a game in this tab. `/wargame` alone says how.
-pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_wargame_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let tab = tui.workbench().active_id();
 	if tabs::running_in(tab) {
 		return tui.commit_error(
@@ -209,7 +209,7 @@ pub(crate) fn started_note(
 }
 
 /// The usage card: what `/wargame` takes.
-fn usage(tui: &mut InlineTui) -> Result<()> {
+fn usage(tui: &mut dyn FrontEnd) -> Result<()> {
 	tui.commit_system_note(
 		"wargame",
 		vec![

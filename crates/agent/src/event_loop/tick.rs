@@ -6,12 +6,12 @@ use super::state::LoopState;
 use crate::{events, session, turns::SessionTurn};
 use refinery_base::Result;
 use refinery_tools::{session::with_session_scope_sync, workspace::workspace_root};
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::dim;
 
 /// Everything that happens on the frame clock rather than on an event.
 pub(super) fn on_frame_tick(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	active_turns: &mut Vec<SessionTurn<'_>>,
 	state: &mut LoopState,

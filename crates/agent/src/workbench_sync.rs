@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use ratatui::text::Line;
 
 use refinery_base::Result;
-use refinery_tui::{InlineTui, SessionId, TabFacts, Verbosity, theme::format_tokens};
+use refinery_tui::{FrontEnd, SessionId, TabFacts, Verbosity, theme::format_tokens};
 
 use super::{session, turns::SessionTurn};
 
@@ -21,7 +21,7 @@ fn notice_owed(bell: bool, finished: SessionId, on_screen: SessionId) -> bool {
 /// is owed. What lands while a turn runs (a call asking, a block committed) is not counted: the
 /// tab's `▶` says a turn is on.
 pub(super) fn mark_unread_if_background(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	session_id: SessionId,
 ) -> Result<()> {
 	let on_screen = tui.workbench().active_id();
@@ -35,7 +35,7 @@ pub(super) fn mark_unread_if_background(
 }
 
 pub(super) fn sync_workbench_sessions(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<session::SessionState>,
 	inherited_verbosity: Verbosity,
 ) {
@@ -56,7 +56,7 @@ pub(super) fn sync_workbench_sessions(
 }
 
 pub(super) fn sync_tab_metadata(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &[session::SessionState],
 	turns: &[SessionTurn<'_>],
 ) {
@@ -82,7 +82,7 @@ pub(super) fn sync_tab_metadata(
 	}
 }
 
-pub(super) fn commit_tab_list(tui: &mut InlineTui) -> Result<()> {
+pub(super) fn commit_tab_list(tui: &mut dyn FrontEnd) -> Result<()> {
 	let active = tui.workbench().active_id();
 	let lines = tui
 		.workbench()
