@@ -109,7 +109,7 @@ impl PermissionHook {
 		// A tool with a line of its own says what the call is about beyond its arguments; the
 		// summary of the arguments covers the rest.
 		let about = about_for(&self.lines, name, args);
-		let wait = match request_tool_approval(session, name, class, about) {
+		let wait = match request_tool_approval(session, name, class, about.clone()) {
 			Ok(wait) => {
 				*asked = true;
 				wait
@@ -131,7 +131,9 @@ impl PermissionHook {
 			ApprovalDecision::Approved => DispatchAction::proceed(),
 			ApprovalDecision::ApprovedAlways => {
 				answer(&Group::Tool(name.to_string()), Rule::Allow);
-				approve_tool_requests(name);
+				// Settled by what the user read: the same tool and the same arguments as
+				// shown. A call of the tool with other arguments still asks for itself.
+				approve_tool_requests(name, &about);
 				DispatchAction::proceed()
 			}
 			ApprovalDecision::Denied => refuse(

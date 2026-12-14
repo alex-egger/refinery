@@ -96,37 +96,82 @@ async fn disabling_listener_denies_pending_requests() {
 }
 
 #[tokio::test]
-async fn always_runs_the_rest_of_the_same_tool_and_nothing_else() {
+async fn an_answer_settles_the_identical_call_waiting_behind_it() {
 	let broker = Broker::new();
 	let _receiver = broker.subscribe();
 	broker.set_listener(true);
-	let grep_a = broker.request(1, tool("grep", "pattern todo")).unwrap();
-	let grep_b = broker.request(2, tool("grep", "pattern fixme")).unwrap();
-	let write = broker.request(2, tool("write_file", "path a.rs")).unwrap();
-	assert_eq!(broker.pending().len(), 3);
+	let asked = broker.request(1, tool("write_file", "path a.rs")).unwrap();
+	let twin = broker.request(2, tool("write_file", "path a.rs")).unwrap();
+	assert_eq!(broker.pending().len(), 2);
 
-	assert_eq!(broker.inner.approve_tool("grep"), 2);
-	let write_id = broker.pending()[0].id;
+	let id = broker.pending()[0].id;
 	assert_eq!(
 		broker
 			.inner
-			.resolve(2, write_id, ApprovalDecision::ApprovedAlways, None)
+			.resolve(1, id, ApprovalDecision::ApprovedAlways, None)
 			.unwrap()
 			.subject,
 		tool("write_file", "path a.rs")
 	);
 	assert_eq!(
-		write.wait().await.unwrap().decision,
+		asked.wait().await.unwrap().decision,
 		ApprovalDecision::ApprovedAlways
 	);
+
+	// The identical call queued behind it on the other tab runs without asking again.
+	assert_eq!(broker.inner.approve_tool("write_file", "path a.rs"), 1);
 	assert_eq!(
-		grep_a.wait().await.unwrap().decision,
+		twin.wait().await.unwrap().decision,
 		ApprovalDecision::Approved
 	);
+	assert!(broker.pending().is_empty());
+}
+
+#[tokio::test]
+async fn an_answer_leaves_a_different_call_of_the_same_tool_waiting() {
+	let broker = Broker::new();
+	let _receiver = broker.subscribe();
+	broker.set_listener(true);
+	let asked = broker.request(1, tool("write_file", "path a.rs")).unwrap();
+	let other_file = broker.request(2, tool("write_file", "path b.rs")).unwrap();
+	assert_eq!(broker.pending().len(), 2);
+
+	let id = broker.pending()[0].id;
+	broker
+		.inner
+		.resolve(1, id, ApprovalDecision::ApprovedAlways, None)
+		.unwrap();
+	asked.wait().await.unwrap();
+
+	// A write to another file was never shown in that shape: it keeps its own ask.
+	assert_eq!(broker.inner.approve_tool("write_file", "path a.rs"), 0);
+	assert_eq!(broker.pending().len(), 1);
+	assert_eq!(broker.pending()[0].subject, tool("write_file", "path b.rs"));
+	drop(other_file);
+}
+
+#[tokio::test]
+async fn an_answer_never_touches_a_call_of_another_tool() {
+	let broker = Broker::new();
+	let _receiver = broker.subscribe();
+	broker.set_listener(true);
+	let write = broker.request(1, tool("write_file", "path a.rs")).unwrap();
+	let grep = broker.request(2, tool("grep", "path a.rs")).unwrap();
+	let command = broker.request(2, shell("true")).unwrap();
+	assert_eq!(broker.pending().len(), 3);
+
+	// The same summary on another tool is not the same call, and a shell command is
+	// arbitrary, so no answer of this kind reaches it at all.
+	assert_eq!(broker.inner.approve_tool("write_file", "path a.rs"), 1);
 	assert_eq!(
-		grep_b.wait().await.unwrap().decision,
+		write.wait().await.unwrap().decision,
 		ApprovalDecision::Approved
 	);
+	assert_eq!(broker.pending().len(), 2);
+	assert_eq!(broker.pending()[0].subject, tool("grep", "path a.rs"));
+	assert_eq!(broker.pending()[1].subject, shell("true"));
+	drop(grep);
+	drop(command);
 }
 
 #[test]
