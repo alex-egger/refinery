@@ -1,12 +1,15 @@
 //! `rig` lifecycle hook enforcing live turn, token, and USD spend budgets.
 
-use std::sync::Arc;
+use std::sync::{
+	Arc, Mutex, MutexGuard,
+	atomic::{AtomicBool, Ordering},
+};
 
 use rig::{
 	agent::{
 		AgentHook, CompletionCallAction, CompletionCallEvent, DispatchAction, DispatchEvent,
 		HookContext, ModelTurnAction, ModelTurnFinished, OutcomeAction, OutcomeEvent,
-		RequestPatch, StepEventKind,
+		RequestPatch, RunSettled, RunStart, RunStartAction, StepEventKind,
 	},
 	completion::Message,
 	effect::EffectKind,
@@ -33,10 +36,18 @@ use super::{
 };
 
 /// Per-run scratchpad state accumulated across a hooked run.
+///
+/// A run's scratchpad is born empty with every `prompt`, so a worker's retry begins without
+/// what its failed attempt spent. [`RetryCarry`] is the seam that keeps it: the hook seeds a
+/// run from it at run start and stashes the run's final state into it at settle, while the
+/// runner holds the carry armed around the retry loop.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RunScratchState {
 	pub(crate) tokens_used: u64,
 	pub(crate) cost_usd: f64,
+	/// The model calls the task's finished attempts completed, this run's included: a
+	/// subagent's turn cap counts them together, so a retry does not buy the turns back.
+	pub(crate) turns_used: usize,
 	pub(crate) synthesis_dispatched: bool,
 	pub(crate) exhausted_reason: Option<String>,
 	pub(crate) pending_tail_notice: Option<String>,
@@ -51,6 +62,55 @@ pub(crate) struct RunScratchState {
 	/// Whether this run has already said that its hosted calls report no price: said once.
 	pub(crate) unpriced_warned: bool,
 	pub(crate) witness: WitnessState,
+}
+
+/// What a task's attempts spent together, kept so a retry is bounded by the task's caps along
+/// with its failed attempt's spend, not from zero.
+///
+/// The runner holds it armed around one retry loop. Each attempt's run seeds its scratchpad
+/// from here at run start, and whatever that run spent when it settled is stashed back for the
+/// next one. Disarmed, nothing seeds and nothing stashes, so a worker's prompts outside the
+/// loop — the steering follow-up after an answer — begin as they always did.
+#[derive(Default)]
+pub struct RetryCarry {
+	armed: AtomicBool,
+	state: Mutex<Option<RunScratchState>>,
+}
+
+impl RetryCarry {
+	/// Keep what every attempt spends from here on.
+	pub fn arm(&self) {
+		self.armed.store(true, Ordering::Relaxed);
+	}
+
+	/// Stop keeping, and drop what is kept: the loop is over.
+	pub fn disarm(&self) {
+		self.armed.store(false, Ordering::Relaxed);
+		*self.lock() = None;
+	}
+
+	fn lock(&self) -> MutexGuard<'_, Option<RunScratchState>> {
+		self.state
+			.lock()
+			.unwrap_or_else(std::sync::PoisonError::into_inner)
+	}
+
+	/// What the task's finished attempts spent, taken for a new attempt to begin with. The
+	/// carry keeps the armed flag: the run that settles next fills the slot again.
+	pub(crate) fn take_seed(&self) -> Option<RunScratchState> {
+		if self.armed.load(Ordering::Relaxed) {
+			self.lock().take()
+		} else {
+			None
+		}
+	}
+
+	/// Keep `state` as what the task's attempts spent so far, while the carry is armed.
+	pub(crate) fn stash(&self, state: RunScratchState) {
+		if self.armed.load(Ordering::Relaxed) {
+			*self.lock() = Some(state);
+		}
+	}
 }
 
 /// Whether this turn is the one that says a hosted call priced nothing: the run's first, on
@@ -100,6 +160,10 @@ enum BudgetBinding {
 pub struct BudgetEnforcementHook {
 	binding: BudgetBinding,
 	scope: HookScope,
+	/// What the task's finished attempts spent, seeded into each run and refilled at settle,
+	/// while the runner holds it armed around a retry loop. None everywhere a prompt is not
+	/// begun again: the orchestrator, and a worker's prompts outside its retry loop.
+	retry_carry: Option<Arc<RetryCarry>>,
 }
 
 impl BudgetEnforcementHook {
@@ -111,6 +175,7 @@ impl BudgetEnforcementHook {
 			scope: HookScope::Orchestrator {
 				model: ModelSpec::default(),
 			},
+			retry_carry: None,
 		}
 	}
 
@@ -125,6 +190,7 @@ impl BudgetEnforcementHook {
 		Self {
 			binding: BudgetBinding::ActiveSession,
 			scope: HookScope::Orchestrator { model },
+			retry_carry: None,
 		}
 	}
 
@@ -155,8 +221,18 @@ impl BudgetEnforcementHook {
 				goal: None,
 				board_notes: None,
 			},
+			retry_carry: None,
 		}
 	}
+
+	/// Carry what the task's finished attempts spent into each attempt of the runner's retry
+	/// loop, so the task's dollar, token and turn caps bound them together. The runner arms
+	/// and disarms the carry around the loop it owns.
+	pub fn with_retry_carry(mut self, carry: Arc<RetryCarry>) -> Self {
+		self.retry_carry = Some(carry);
+		self
+	}
+
 	/// Narrow the subagent hook to an explicit active tools list per turn.
 	pub fn with_active_tools(mut self, active_tools: Vec<String>) -> Self {
 		if let HookScope::Subagent {
@@ -387,8 +463,38 @@ impl AgentHook for BudgetEnforcementHook {
 	fn observes(&self, kind: StepEventKind) -> bool {
 		matches!(
 			kind,
-			StepEventKind::CompletionDispatch | StepEventKind::ToolDispatch
+			StepEventKind::RunStart
+				| StepEventKind::RunSettled
+				| StepEventKind::CompletionDispatch
+				| StepEventKind::ToolDispatch
 		)
+	}
+
+	/// Begin a run with what the task's finished attempts spent, when a carry is armed: a
+	/// worker's retry is bounded by the task's caps along with its failed attempt, not from
+	/// zero. What the last attempt was told stands or falls on its own: a budget it declared
+	/// spent is read against the caps again on this attempt's first call, and a synthesis it
+	/// was asked for is asked for again there.
+	async fn on_run_start(&self, ctx: &HookContext, _event: RunStart<'_>) -> RunStartAction {
+		if let Some(carry) = &self.retry_carry
+			&& let Some(carried) = carry.take_seed()
+		{
+			ctx.scratchpad().update(|state: &mut RunScratchState| {
+				*state = carried;
+				state.synthesis_dispatched = false;
+				state.exhausted_reason = None;
+			});
+		}
+		RunStartAction::Continue
+	}
+
+	/// Keep what this run spent for the next attempt of the task, while the carry is armed.
+	async fn on_run_settled(&self, ctx: &HookContext, _event: RunSettled<'_>) {
+		if let Some(carry) = &self.retry_carry
+			&& let Some(spent) = ctx.scratchpad().get::<RunScratchState>()
+		{
+			carry.stash(spent);
+		}
 	}
 
 	async fn on_completion_call(
@@ -398,7 +504,19 @@ impl AgentHook for BudgetEnforcementHook {
 	) -> CompletionCallAction {
 		let (max_turns, max_tokens, max_cost_usd, max_session_cost_usd, soft_landing) =
 			self.effective_limits();
-		let steered = if event.turn > 1 {
+		// The task's turns so far, which a retried attempt adds its own to: the caps bound
+		// every attempt of a task together, so the turn a call is on is the task's, not this
+		// run's. Steering and board notes ride from the task's second call on, so what the
+		// lead says during a retry's backoff reaches its first call.
+		let is_subagent = matches!(self.scope, HookScope::Subagent { .. });
+		let turns_before = if is_subagent {
+			ctx.scratchpad()
+				.get::<RunScratchState>()
+				.map_or(0, |state| state.turns_used)
+		} else {
+			0
+		};
+		let steered = if event.turn > 1 || turns_before > 0 {
 			self.drain_steering_directives().await
 		} else {
 			Vec::new()
@@ -437,19 +555,27 @@ impl AgentHook for BudgetEnforcementHook {
 				return Err(notify::session_start_reason(live_session_cost, cap));
 			}
 
-			let triggered = if event.turn > max_turns {
+			// The call's number in the task: what every finished attempt completed, one past
+			// it. A fresh run's is the run's own, and reads exactly as it did before.
+			let this_call = if is_subagent {
+				state.turns_used + 1
+			} else {
+				event.turn
+			};
+
+			let triggered = if this_call > max_turns {
 				Some(notify::turn_reason(max_turns))
-			} else if event.turn > 1
+			} else if this_call > 1
 				&& let Some(tok_cap) = max_tokens
 				&& state.tokens_used >= tok_cap
 			{
 				Some(notify::token_reason(state.tokens_used, tok_cap))
-			} else if event.turn > 1
+			} else if this_call > 1
 				&& let Some(cost_cap) = max_cost_usd
 				&& state.cost_usd >= cost_cap
 			{
 				Some(notify::turn_spend_reason(state.cost_usd, cost_cap))
-			} else if event.turn > 1
+			} else if this_call > 1
 				&& let Some(sess_cap) = max_session_cost_usd
 				&& live_session_cost >= sess_cap
 			{
@@ -480,7 +606,7 @@ impl AgentHook for BudgetEnforcementHook {
 			);
 			if let Some(goal) = self.task_goal() {
 				let every_turns = swarm_config_snapshot().goal_restate_turns;
-				append_goal_restatement(state, event.turn, Some(goal), every_turns);
+				append_goal_restatement(state, this_call, Some(goal), every_turns);
 			}
 			Ok(None)
 		});
@@ -678,11 +804,14 @@ impl AgentHook for BudgetEnforcementHook {
 			HookScope::Subagent { model, .. } => model,
 		};
 
-		ctx.scratchpad().update(|state: &mut RunScratchState| {
+		let turns_used = ctx.scratchpad().update(|state: &mut RunScratchState| {
 			state.tokens_used = state.tokens_used.saturating_add(step_tokens);
 			if step_cost.is_finite() && step_cost > 0.0 {
 				state.cost_usd += step_cost;
 			}
+			// One more of the task's finished turns: a retry carries the count, so its caps
+			// count what the failed attempt finished too.
+			state.turns_used += 1;
 			// A call that names no price is not in the run's dollar total and cannot reach the
 			// cap, so the session is told once, and every such call is counted for the totals.
 			if unpriced(&summary) {
@@ -692,13 +821,14 @@ impl AgentHook for BudgetEnforcementHook {
 						.set_unpriced_notice(notify::unpriced_notice(model.as_str()));
 				}
 			}
+			state.turns_used
 		});
 
 		if matches!(self.scope, HookScope::Subagent { .. }) {
 			self.shared().record_spend(step_cost, step_tokens);
 			let (max_turns, _, _, _, _) = self.effective_limits();
 			self.emit_event(BudgetStepEvent::TurnFinished {
-				turn: event.turn,
+				turn: turns_used,
 				max_turns,
 				usage: summary,
 			});

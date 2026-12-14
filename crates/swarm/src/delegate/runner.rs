@@ -27,7 +27,7 @@ use refinery_base::{
 };
 use refinery_budget::FINAL_MARKER;
 use refinery_budget::{
-	BudgetEnforcementHook, BudgetStepEvent, SubagentRunLimits, active_budget,
+	BudgetEnforcementHook, BudgetStepEvent, RetryCarry, SubagentRunLimits, active_budget,
 };
 use refinery_models::model::{RunKind, build_agent_with_hook};
 use refinery_toolpack::mounting::mount;
@@ -392,6 +392,10 @@ async fn drive_subagent_execution_inner(
 	});
 
 	let engine_max_turns = prepared.limits.max_turns.saturating_add(2);
+	// What the task's attempts spend together: the hook seeds each attempt with what the
+	// finished ones spent and keeps what this one spends for the next, so the task's dollar,
+	// token and turn caps bound all of its attempts, not one attempt apiece.
+	let carry = Arc::new(RetryCarry::default());
 	let mut hook = BudgetEnforcementHook::subagent(
 		active_budget(),
 		prepared.limits,
@@ -400,7 +404,8 @@ async fn drive_subagent_execution_inner(
 		model_spec.clone(),
 	)
 	.with_active_tools(prepared.exposure_plan.active_tools())
-	.with_goal(prepared.goal.take());
+	.with_goal(prepared.goal.take())
+	.with_retry_carry(Arc::clone(&carry));
 	// A convoy worker reads its board's notes between turns, after the lead's steering: the
 	// hook appends what the board returns, and nothing reads that block as an instruction.
 	if let Some(assignment) = prepared.convoy_assignment.as_ref() {
@@ -420,6 +425,7 @@ async fn drive_subagent_execution_inner(
 		hook,
 	);
 
+	carry.arm();
 	let mut res = prompt_with_retries(
 		&agent,
 		effective_prompt.clone(),
@@ -428,6 +434,9 @@ async fn drive_subagent_execution_inner(
 		env.reply_limit(),
 	)
 	.await;
+	// The retry loop is over, however it ended: a follow-up prompt of the same worker, as the
+	// steering one below, begins on its own scratchpad, as it always did.
+	carry.disarm();
 
 	if res.is_ok() {
 		let mut late_directives = Vec::new();
@@ -621,13 +630,17 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	});
 
 	let engine_max_turns = brief.limits.max_turns.saturating_add(2);
+	// What the task's attempts spend together, as a delegated worker's do: the hook seeds each
+	// attempt with what the finished ones spent and keeps what this one spends for the next.
+	let carry = Arc::new(RetryCarry::default());
 	let hook = BudgetEnforcementHook::subagent(
 		active_budget(),
 		brief.limits.clone(),
 		Some(Arc::clone(&steer_shared)),
 		Some(Arc::clone(&on_step)),
 		model_spec.clone(),
-	);
+	)
+	.with_retry_carry(Arc::clone(&carry));
 	let mut server = rig::tool::server::ToolServer::new();
 	for tool in brief.extra_tools {
 		server = server.registered_tool(tool);
@@ -645,6 +658,7 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 		hook,
 	);
 
+	carry.arm();
 	let mut res = prompt_with_retries(
 		&agent,
 		brief.prompt.clone(),
@@ -653,6 +667,8 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 		env.reply_limit(),
 	)
 	.await;
+	// The retry loop is over: the steering follow-up below begins on its own scratchpad.
+	carry.disarm();
 
 	// Anything the referee or the user said while the run was on its way goes in now, as it does
 	// for a delegated worker.
@@ -738,8 +754,10 @@ const MOST_AGAIN: u32 = 1;
 ///
 /// The clock measures the whole attempt, so one that did some turns of work and then failed on a
 /// quick error is held to the same two tries. A prompt begun again starts over, so none of the
-/// work is kept either way. With no limit there is nothing to tell, and the retries are as they
-/// were.
+/// work is kept — but what the attempts spent is: the runner's carry seeds each attempt with
+/// what the finished ones spent, so the task's dollar, token and turn caps bound them together,
+/// and the status read shows the task's turns, not one attempt's. With no limit there is nothing
+/// to tell, and the retries are as they were.
 async fn prompt_with_retries(
 	agent: &Agent,
 	prompt: String,
