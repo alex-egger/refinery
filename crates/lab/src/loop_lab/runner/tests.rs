@@ -426,3 +426,79 @@ fn relative_agent_program_must_resolve_or_error() {
 		absolute_missing
 	);
 }
+
+#[test]
+fn a_trial_the_harness_could_not_run_is_infrastructure_not_the_model_s_failure() {
+	use crate::loop_lab::fixture::FixtureObservation;
+
+	let evidence = |passed: bool| CommandEvidence {
+		passed,
+		exit_code: Some(if passed { 0 } else { 101 }),
+		stdout: String::new(),
+		stderr: String::new(),
+		timed_out: false,
+		truncated: false,
+	};
+	let acceptance = verdict::Acceptance {
+		initial: evidence(false),
+		final_acceptance: evidence(false),
+		held_out_initial: evidence(false),
+		held_out_final: evidence(false),
+	};
+	let observed = FixtureObservation {
+		changed_files: Vec::new(),
+		off_scope_files: Vec::new(),
+		scope_checked: true,
+		scope_passed: true,
+		head_commit: None,
+		diff_stat: None,
+		patch: String::new(),
+		unsafe_changes: Vec::new(),
+		snapshot_errors: Vec::new(),
+		patch_truncated: false,
+	};
+	let harness_telemetry = |turns: usize| AgentTelemetry {
+		status: "failed".to_string(),
+		model: "tencent/hy4-flash".to_string(),
+		output: String::new(),
+		error: Some("invalid or missing lab-agent JSON response".to_string()),
+		turns_used: turns,
+		max_turns: 40,
+		tokens_used: 0,
+		prompt_tokens: None,
+		completion_tokens: None,
+		cached_tokens: 0,
+		cost_usd: 0.0,
+		cost_reported: false,
+		retries: 0,
+		budget_exhausted: None,
+		structured_status: None,
+		stop_reason: Some("error".to_string()),
+		elapsed_ms: 0,
+	};
+	// Killed by the parent's process group and never answered: infrastructure.
+	let killed = AgentExecution {
+		telemetry: harness_telemetry(0),
+		stdout: String::new(),
+		stderr: String::new(),
+		exit_code: None,
+		timed_out: true,
+		logs_truncated: false,
+	};
+	let judged = verdict::judge(&acceptance, &observed, Some(&killed), true, true, true);
+	assert!(!judged.verified);
+	assert_eq!(judged.status, "infrastructure");
+
+	// The model answered, spent turns, and failed: that is the model's failure.
+	let answered = AgentExecution {
+		telemetry: harness_telemetry(5),
+		stdout: String::new(),
+		stderr: String::new(),
+		exit_code: Some(0),
+		timed_out: false,
+		logs_truncated: false,
+	};
+	let judged = verdict::judge(&acceptance, &observed, Some(&answered), true, true, true);
+	assert!(!judged.verified);
+	assert_eq!(judged.status, "agent_failed");
+}

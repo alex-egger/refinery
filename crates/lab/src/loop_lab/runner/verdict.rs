@@ -106,6 +106,15 @@ pub(super) fn judge(
 			&& !execution.timed_out
 			&& execution.telemetry.completed()
 	});
+	// A trial the harness could not run is not a trial the model failed: a subprocess the
+	// parent had to kill, one that never started, or one that died before answering anything
+	// is infrastructure, and it carries its own verdict so it is never counted against a
+	// candidate.
+	let infrastructure = agent_execution.is_some_and(|execution| {
+		execution.timed_out
+			|| execution.exit_code.is_none()
+			|| (execution.telemetry.turns_used == 0 && !execution.telemetry.completed())
+	});
 	failure_reasons.extend(observed.snapshot_errors.iter().cloned());
 	if observed.patch_truncated {
 		failure_reasons.push("patch artifact was truncated".to_string());
@@ -138,6 +147,8 @@ pub(super) fn judge(
 		"invalid_fixture"
 	} else if !observed.scope_passed {
 		"scope_violation"
+	} else if infrastructure {
+		"infrastructure"
 	} else if !agent_completed {
 		"agent_failed"
 	} else {
