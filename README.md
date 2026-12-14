@@ -301,8 +301,9 @@ approval gate's blind spot under a subagent.
   `ring` and the copy of SQLite that comes with sqlx. 1,501 tests, and CI runs the gate on Linux,
   macOS and Windows. The nineteenth crate is `rsdk-v1`, a shorter way to run commands and to walk
   paths, which stands on none of the others and is used by none yet. The twentieth is `gui`, the
-  native window beside the terminal: its renderer is an optional dependency that the gate and the
-  terminal's binary never build, and [docs/BLITZ.md](docs/BLITZ.md) says what it is.
+  native window beside the terminal, built with `just gui`: its renderer is an optional
+  dependency that the gate and the terminal's binary never build, and
+  [docs/BLITZ.md](docs/BLITZ.md) says what it is and what it holds.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
 [Gas Town](https://github.com/gastownhall/gastown) model.
