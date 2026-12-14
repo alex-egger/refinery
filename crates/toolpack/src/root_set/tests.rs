@@ -83,11 +83,11 @@ fn every_tool_the_model_on_this_machine_may_be_offered_is_on_the_root_list() {
 	}
 }
 
-/// `scratchpad` is a run's own memory: it reaches nothing outside the run, so every root is
-/// offered it, the Mayor's list holds it, and the model on this machine keeps its ceiling
-/// exactly as it was.
+/// The run's own tools - the scratchpad and the loop log - reach nothing outside the run, so
+/// every root is offered them, the Mayor's list holds them, and the model on this machine
+/// keeps its ceiling exactly as it was.
 #[test]
-fn the_scratchpad_is_offered_to_the_roots_and_withheld_from_the_local_model() {
+fn the_run_memory_tools_are_offered_to_the_roots_and_withheld_from_the_local_model() {
 	let swarm = SwarmConfig::default();
 	let models = [
 		ModelSpec::Kimi,
@@ -98,17 +98,21 @@ fn the_scratchpad_is_offered_to_the_roots_and_withheld_from_the_local_model() {
 	];
 	for model in &models {
 		let tools = root_tools(OrchestratorMode::Standard, &swarm, &[], model, true, true);
-		assert!(
-			tools.iter().any(|tool| tool == "scratchpad"),
-			"{model:?} is not offered scratchpad"
-		);
+		for name in ["scratchpad", "ooda"] {
+			assert!(
+				tools.iter().any(|tool| tool == name),
+				"{model:?} is not offered {name}"
+			);
+		}
 	}
-	assert!(MAYOR_NATIVE_TOOL_NAMES.contains(&"scratchpad"));
-	assert!(
-		mayor_allowed_tool_names(&swarm).contains(&"scratchpad".to_string()),
-		"the Mayor's names lost scratchpad"
-	);
-	assert!(!profiles::LOCAL.contains(&"scratchpad"));
+	for name in ["scratchpad", "ooda"] {
+		assert!(MAYOR_NATIVE_TOOL_NAMES.contains(&name));
+		assert!(
+			mayor_allowed_tool_names(&swarm).contains(&name.to_string()),
+			"the Mayor's names lost {name}"
+		);
+		assert!(!profiles::LOCAL.contains(&name));
+	}
 	let local = root_tools(
 		OrchestratorMode::Standard,
 		&swarm,
@@ -117,7 +121,9 @@ fn the_scratchpad_is_offered_to_the_roots_and_withheld_from_the_local_model() {
 		true,
 		true,
 	);
-	assert!(!local.iter().any(|tool| tool == "scratchpad"));
+	for name in ["scratchpad", "ooda"] {
+		assert!(!local.iter().any(|tool| tool == name), "{name}");
+	}
 }
 
 #[test]

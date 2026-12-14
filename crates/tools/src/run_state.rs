@@ -35,6 +35,7 @@ pub fn caller_key() -> Option<RunOwner> {
 /// worker's pad does not linger for the rest of the run.
 pub fn release_task(task_id: usize) {
 	crate::scratchpad::release(RunOwner::Task(task_id));
+	crate::ooda::release(RunOwner::Task(task_id));
 }
 
 #[cfg(test)]

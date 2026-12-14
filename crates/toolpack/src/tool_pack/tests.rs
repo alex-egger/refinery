@@ -30,17 +30,19 @@ fn every_specialist_reads_the_kept_sources_and_none_writes() {
 	assert!(!collector.iter().any(|name| name == "library_add"));
 }
 
-/// The scratchpad is the run's own memory, not a role's instrument: every pack carries it,
-/// whatever the role reads or writes.
+/// The run's own tools - the scratchpad and the loop log - are not a role's instruments:
+/// every pack carries both, whatever the role reads or writes.
 #[test]
-fn every_pack_carries_the_run_memory_tool() {
+fn every_pack_carries_the_run_memory_tools() {
 	for role in SwarmRole::EVERY.iter() {
 		let names = compiled_names(&pack(role.as_str(), 0, 4));
-		assert!(
-			names.iter().any(|name| name == "scratchpad"),
-			"{} carries no scratchpad",
-			role.as_str()
-		);
+		for wanted in ["scratchpad", "ooda"] {
+			assert!(
+				names.iter().any(|name| name == wanted),
+				"{} carries no {wanted}",
+				role.as_str()
+			);
+		}
 	}
 }
 

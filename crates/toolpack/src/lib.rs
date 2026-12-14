@@ -91,6 +91,7 @@ macro_rules! native_tools {
 			root_only("recall"),
 			root_only("remember"),
 			root("scratchpad"),
+			root("ooda"),
 			root("source_search"),
 			root("source_open"),
 			root("ach"),
@@ -184,7 +185,7 @@ const fn pack_flatten<'a, const N: usize>(parts: &[&'a [&'a str]]) -> [&'a str; 
 /// | `FEDERAL` | `congress_search`, `govinfo_search`, `crs_search` |
 /// | `FEDERAL_AWARDS` | `contract_lookup`, then `FEDERAL` |
 /// | `SHELL_ESCALATE` | `shell`, `escalate_blocker` |
-/// | `RUN_MEMORY` | the working memory of one run |
+/// | `RUN_MEMORY` | `scratchpad`, `ooda` |
 macro_rules! pack {
 	($($part:tt),* $(,)?) => {{
 		const PARTS: &[&[&str]] = &[ $( pack!(@ $part) ),* ];
@@ -220,7 +221,7 @@ macro_rules! pack {
 		&["shell", "escalate_blocker"]
 	};
 	(@ RUN_MEMORY) => {
-		&["scratchpad"]
+		&["scratchpad", "ooda"]
 	};
 	(@ $tool:literal) => {
 		&[$tool]

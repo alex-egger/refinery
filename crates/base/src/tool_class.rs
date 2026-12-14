@@ -70,6 +70,8 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("remember", PermissionClass::Write),
 	// The pad is the caller's own run memory: it reaches nothing outside the run, so it never asks.
 	("scratchpad", PermissionClass::Read),
+	// The loop log is run state like the pad, and its read belongs to the steering tools.
+	("ooda", PermissionClass::Read),
 	("ach", PermissionClass::Write),
 	("decide", PermissionClass::Write),
 	("dossier_add", PermissionClass::Write),
@@ -160,6 +162,7 @@ const VERBS: &[(&str, &str)] = &[
 	("recall", "look up earlier notes with"),
 	("remember", "keep a note"),
 	("scratchpad", "keep working notes in"),
+	("ooda", "record a loop phase in"),
 	("dossier_add", "keep an entity in the dossier with"),
 	("dossier_link", "link two entities in the dossier with"),
 	("dossier_query", "read the neighbourhood of"),

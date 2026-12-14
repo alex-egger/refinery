@@ -107,6 +107,7 @@ macro_rules! native_tools {
 				root_only(refinery_memory::Recall),
 				root_only(refinery_memory::Remember),
 				root(refinery_tools::scratchpad::Scratchpad),
+				root(refinery_tools::ooda::Ooda),
 				root(refinery_memory::SourceSearch),
 				root(refinery_memory::SourceOpen),
 				root(refinery_tools::ach::Ach),

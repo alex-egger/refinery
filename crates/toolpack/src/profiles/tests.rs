@@ -43,6 +43,7 @@ fn the_local_model_gets_eight_tools_and_no_swarm_by_default() {
 		"commit_host_patch",
 		"cargo_verify",
 		"scratchpad",
+		"ooda",
 	] {
 		assert!(!local.contains(&withheld), "{withheld}");
 	}

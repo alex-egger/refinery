@@ -462,9 +462,9 @@ fn servers_on_and_off_are_listed_apart() {
 /// names are mounted at the root alone, and nothing is pack-only, exactly as at base.
 #[test]
 fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
-	assert_eq!(NATIVE_TOOL_COUNT, 77);
-	assert_eq!(NATIVE_TOOL_SCHEMA_BYTES.len(), 77);
-	assert_eq!(root_tool_server(Vec::new()).snapshot().names().count(), 77);
+	assert_eq!(NATIVE_TOOL_COUNT, 78);
+	assert_eq!(NATIVE_TOOL_SCHEMA_BYTES.len(), 78);
+	assert_eq!(root_tool_server(Vec::new()).snapshot().names().count(), 78);
 	for name in ROOT_NATIVE_TOOL_NAMES {
 		assert!(
 			native_tool_schema_bytes(name).is_some(),
@@ -475,7 +475,7 @@ fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
 
 	const ROOT_ONLY: [&str; 4] = ["commit_host_patch", "recall", "remember", "image_gen"];
 	let pack_mountable: &[&str] = native_tools!(pack_names, _, _);
-	assert_eq!(pack_mountable.len(), 73);
+	assert_eq!(pack_mountable.len(), 74);
 	for name in &ROOT_ONLY {
 		assert!(!pack_mountable.contains(name), "{name} has a mount arm");
 		assert!(ROOT_NATIVE_TOOL_NAMES.contains(name));
@@ -546,7 +546,7 @@ use refinery_swarm::delegate;
 use refinery_swarm::{EscalateBlocker, orchestrate::SwarmOrchestrate};
 use refinery_toolpack::{CompiledToolPack, ToolPackRequest, compile};
 use refinery_tools::{
-	code_context, find_symbol, fs_read, grep, outline, pdf, scratchpad, web,
+	code_context, find_symbol, fs_read, grep, ooda, outline, pdf, scratchpad, web,
 };
 
 fn pack(role: &str, depth: usize, max_depth: usize) -> CompiledToolPack {
@@ -584,6 +584,7 @@ fn compiled_names_match_server_snapshot_for_each_kind() {
 		fs_read::ReadDirectory::NAME,
 		fs_read::ReadFile::NAME,
 		scratchpad::Scratchpad::NAME,
+		ooda::Ooda::NAME,
 		outline::FileOutline::NAME,
 		code_context::CodeContext::NAME,
 		grep::Grep::NAME,
