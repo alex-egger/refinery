@@ -458,7 +458,7 @@ fn servers_on_and_off_are_listed_apart() {
 
 /// The new shape: the counts and every native tool on the list have a schema size and a
 /// mount. The list's markers say where each tool mounts: `escalate_blocker` is mounted at
-/// the root and in the packs since the mayor's prompt began naming it, the four a pack never
+/// the root and in the packs since the mayor's prompt began naming it, the three a pack never
 /// names are mounted at the root alone, and nothing is pack-only, exactly as at base.
 #[test]
 fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
@@ -473,9 +473,9 @@ fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
 	}
 	assert!(ROOT_NATIVE_TOOL_NAMES.contains(&"escalate_blocker"));
 
-	const ROOT_ONLY: [&str; 4] = ["commit_host_patch", "recall", "remember", "image_gen"];
+	const ROOT_ONLY: [&str; 3] = ["commit_host_patch", "remember", "image_gen"];
 	let pack_mountable: &[&str] = native_tools!(pack_names, _, _);
-	assert_eq!(pack_mountable.len(), 74);
+	assert_eq!(pack_mountable.len(), 75);
 	for name in &ROOT_ONLY {
 		assert!(!pack_mountable.contains(name), "{name} has a mount arm");
 		assert!(ROOT_NATIVE_TOOL_NAMES.contains(name));
@@ -585,6 +585,7 @@ fn compiled_names_match_server_snapshot_for_each_kind() {
 		fs_read::ReadFile::NAME,
 		scratchpad::Scratchpad::NAME,
 		ooda::Ooda::NAME,
+		refinery_memory::Recall::NAME,
 		outline::FileOutline::NAME,
 		code_context::CodeContext::NAME,
 		grep::Grep::NAME,

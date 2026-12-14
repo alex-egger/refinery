@@ -126,6 +126,26 @@ fn the_run_memory_tools_are_offered_to_the_roots_and_withheld_from_the_local_mod
 	}
 }
 
+/// `recall` is the notes' read half and is safe for a worker: a bounded read of at most ten
+/// notes of 2,000 characters each, out of the one memory file, no key in its path. It rides
+/// every root list and ceiling already; what changes is that every pack names it, and the
+/// model on this machine still does not.
+#[test]
+fn the_notes_read_is_offered_where_it_always_was_and_now_in_every_pack_too() {
+	let swarm = SwarmConfig::default();
+	for model in [ModelSpec::Kimi, ModelSpec::Cheap, ModelSpec::Local] {
+		let tools = root_tools(OrchestratorMode::Standard, &swarm, &[], &model, true, true);
+		assert_eq!(
+			tools.iter().any(|tool| tool == "recall"),
+			model != ModelSpec::Local,
+			"{model:?} is offered recall: {}",
+			model != ModelSpec::Local
+		);
+	}
+	assert!(MAYOR_NATIVE_TOOL_NAMES.contains(&"recall"));
+	assert!(mayor_allowed_tool_names(&swarm).contains(&"recall".to_string()));
+}
+
 #[test]
 fn mayor_allowlist_excludes_direct_write_and_heavy_cargo_tools() {
 	let cfg = SwarmConfig::default();

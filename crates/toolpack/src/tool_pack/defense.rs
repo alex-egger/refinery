@@ -6,6 +6,7 @@
 pub(super) const DEFENSE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	WEB,
 	"pdf_read",
@@ -23,6 +24,7 @@ pub(super) const DEFENSE_TOOLS: &[&str] = pack![
 pub(super) const DEFENSE_SHEET_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",
@@ -42,6 +44,7 @@ pub(super) const MISSILE_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
 pub(super) const DEFENSE_SEARCH_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	"web_search",
 	WEB_SOURCES,
@@ -70,6 +73,7 @@ pub(super) const KILL_CHAIN_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
 pub(super) const DRONE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"csv_profile",
 	WEB,
 	"pdf_read",
@@ -91,6 +95,7 @@ pub(super) const DRONE_TOOLS: &[&str] = pack![
 pub(super) const COUNTERINTEL_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"web_search",
 	WEB,
 	"dns_lookup",
@@ -118,6 +123,7 @@ pub(super) const COUNTERINTEL_TOOLS: &[&str] = pack![
 pub(super) const AERIAL_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	TABLES,
 	"pdf_read",
@@ -131,6 +137,7 @@ pub(super) const AERIAL_TOOLS: &[&str] = pack![
 pub(super) const MARITIME_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",
@@ -146,6 +153,7 @@ pub(super) const MARITIME_TOOLS: &[&str] = pack![
 pub(super) const AIR_SUPREMACY_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",
@@ -161,6 +169,7 @@ pub(super) const AIR_SUPREMACY_TOOLS: &[&str] = pack![
 pub(super) const SURVEILLANCE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",
@@ -178,6 +187,7 @@ pub(super) const SURVEILLANCE_TOOLS: &[&str] = pack![
 pub(super) const LOGISTICS_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	WEB,
 	"sanctions_check",
@@ -196,6 +206,7 @@ pub(super) const LOGISTICS_TOOLS: &[&str] = pack![
 pub(super) const INDUSTRY_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	WEB,
 	"sanctions_check",
@@ -214,6 +225,7 @@ pub(super) const INDUSTRY_TOOLS: &[&str] = pack![
 pub(super) const LOITERING_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	"web_search",
 	WEB_SOURCES,
@@ -229,6 +241,7 @@ pub(super) const LOITERING_TOOLS: &[&str] = pack![
 pub(super) const HUNTER_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	"web_search",
 	WEB_SOURCES,
@@ -244,6 +257,7 @@ pub(super) const HUNTER_TOOLS: &[&str] = pack![
 pub(super) const AEROSPACE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	TABLES,
 	"pdf_read",
@@ -258,6 +272,7 @@ pub(super) const AEROSPACE_TOOLS: &[&str] = pack![
 pub(super) const ARSENAL_OS_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	"csv_profile",
 	WEB_SOURCES,

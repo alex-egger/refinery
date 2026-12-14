@@ -5,6 +5,7 @@
 pub(super) const CYBER_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	"csv_profile",
 	"dns_lookup",
@@ -24,6 +25,7 @@ pub(super) const CYBER_TOOLS: &[&str] = pack![
 pub(super) const BLUE_TEAM_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	"host_audit",
 	"advisory_lookup",

@@ -46,6 +46,20 @@ fn every_pack_carries_the_run_memory_tools() {
 	}
 }
 
+/// `recall` is the read half of the notes: a bounded read with no key in its path, so every
+/// hosted agent may look a decision or a method up, while `remember` stays with the session.
+#[test]
+fn every_pack_carries_the_read_half_of_the_notes() {
+	for role in SwarmRole::EVERY.iter() {
+		let names = compiled_names(&pack(role.as_str(), 0, 4));
+		assert!(
+			names.iter().any(|name| name == "recall"),
+			"{} carries no recall",
+			role.as_str()
+		);
+	}
+}
+
 #[test]
 fn the_lookups_join_the_packs_they_were_built_for() {
 	let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);

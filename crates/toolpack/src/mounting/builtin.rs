@@ -78,7 +78,7 @@ macro_rules! native_tools {
 			root(refinery_tools::feeds::FlightTrack),
 			root(refinery_tools::feeds::ShipTrack),
 			root(refinery_tools::sam::SamLookup),
-			root_only(refinery_memory::Recall),
+			root(refinery_memory::Recall),
 			root_only(refinery_memory::Remember),
 			root(refinery_tools::scratchpad::Scratchpad),
 			root(refinery_tools::ooda::Ooda),

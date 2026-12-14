@@ -44,6 +44,8 @@ fn the_local_model_gets_eight_tools_and_no_swarm_by_default() {
 		"cargo_verify",
 		"scratchpad",
 		"ooda",
+		"recall",
+		"remember",
 	] {
 		assert!(!local.contains(&withheld), "{withheld}");
 	}

@@ -4,6 +4,7 @@
 pub(super) const LEAD_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	CODE_READ,
 	"find_symbol",
 	"delegate_task",
@@ -16,6 +17,7 @@ pub(super) const LEAD_TOOLS: &[&str] = pack![
 pub(super) const POLECAT_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	CODE_READ,
 	"inspect_crate",
 	"find_symbol",
@@ -36,6 +38,7 @@ pub(super) const POLECAT_TOOLS: &[&str] = pack![
 pub(super) const RESEARCH_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	CODE_READ,
 	"find_symbol",
 	"inspect_crate",
@@ -49,6 +52,7 @@ pub(super) const RESEARCH_TOOLS: &[&str] = pack![
 pub(super) const ANALYST_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	"csv_profile",
 	"web_fetch",
@@ -60,6 +64,7 @@ pub(super) const ANALYST_TOOLS: &[&str] = pack![
 pub(super) const QUANT_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	"csv_profile",
 	WEB_SOURCES,
@@ -74,6 +79,7 @@ pub(super) const MANUFACTURING_TOOLS: &[&str] = QUANT_TOOLS;
 pub(super) const OSINT_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"web_search",
 	WEB,
 	"dns_lookup",
@@ -98,6 +104,7 @@ pub(super) const OSINT_TOOLS: &[&str] = pack![
 pub(super) const CFO_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	TABLES,
 	"pdf_read",
@@ -109,6 +116,7 @@ pub(super) const CFO_TOOLS: &[&str] = pack![
 /// A collector searches, reads and keeps. Nothing here writes to the workspace.
 pub(super) const COLLECTOR_TOOLS: &[&str] = pack![
 	RUN_MEMORY,
+	NOTES,
 	"read_directory",
 	"web_search",
 	"web_fetch",
@@ -127,6 +135,7 @@ pub(super) const COLLECTOR_TOOLS: &[&str] = pack![
 pub(super) const RUST_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	CODE_READ,
 	"find_symbol",
 	"ast_query",
@@ -141,6 +150,7 @@ pub(super) const RUST_TOOLS: &[&str] = pack![
 /// and the documentation.
 pub(super) const PYTHON_TOOLS: &[&str] = pack![
 	RUN_MEMORY,
+	NOTES,
 	FILESYSTEM,
 	CODE_READ,
 	WEB_SOURCES,
@@ -153,6 +163,7 @@ pub(super) const PYTHON_TOOLS: &[&str] = pack![
 pub(super) const INCENTIVES_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	TABLES,
 	"pdf_read",
@@ -176,6 +187,7 @@ pub(super) const INCENTIVES_TOOLS: &[&str] = pack![
 pub(super) const FIRST_PRINCIPLES_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	CODE_READ,
 	"find_symbol",
 	"ast_query",

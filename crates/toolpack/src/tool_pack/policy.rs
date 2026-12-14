@@ -6,6 +6,7 @@
 pub(super) const GEOPOLITICS_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"csv_profile",
 	WEB,
 	"pdf_read",
@@ -26,6 +27,7 @@ pub(super) const GEOPOLITICS_TOOLS: &[&str] = pack![
 pub(super) const LEGAL_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	"csv_profile",
 	"pdf_read",
@@ -43,6 +45,7 @@ pub(super) const LEGAL_TOOLS: &[&str] = pack![
 pub(super) const INFRASTRUCTURE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	"web_search",
 	WEB,

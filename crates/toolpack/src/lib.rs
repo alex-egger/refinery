@@ -19,12 +19,14 @@
 /// mounted. Everything that used to repeat them by hand expands this list:
 /// [`ROOT_NATIVE_TOOL_NAMES`] and the packs' and ceilings' knowledge of what is a native tool.
 /// `root` marks a tool in the root lists that a child sandbox's pack can also name; `root_only`
-/// marks the four that a pack never names: `commit_host_patch`, because an explicit user
+/// marks the three that a pack never names: `commit_host_patch`, because an explicit user
 /// request lands the host workspace itself, never a scoped subagent's worktree; `image_gen`,
 /// because it is offered only when something can draw with it and the pack compiler reads only
-/// the request; and `recall` and `remember`, for no written reason: it is how the base had
-/// them. `child_only` marks a tool a child sandbox mounts that the root never offers: no tool
-/// is pack-only today, so it holds no entry and is kept for the first one.
+/// the request; and `remember`, because a note is written into later prompts of the workspace
+/// it was saved in, so who may write one stays with the interactive session - its read half
+/// `recall` is every hosted agent's. `child_only` marks a tool a child sandbox mounts that the
+/// root never offers: no tool is pack-only today, so it holds no entry and is kept for the
+/// first one.
 ///
 /// A `macro_rules!` is in scope only from its definition on, in the crate's module order, so
 /// the list and the group table below live here, before the `mod` declarations of
@@ -88,7 +90,7 @@ macro_rules! native_tools {
 			root("ship_track"),
 			root("sam_lookup"),
 			root("skill"),
-			root_only("recall"),
+			root("recall"),
 			root_only("remember"),
 			root("scratchpad"),
 			root("ooda"),
@@ -186,6 +188,7 @@ const fn pack_flatten<'a, const N: usize>(parts: &[&'a [&'a str]]) -> [&'a str; 
 /// | `FEDERAL_AWARDS` | `contract_lookup`, then `FEDERAL` |
 /// | `SHELL_ESCALATE` | `shell`, `escalate_blocker` |
 /// | `RUN_MEMORY` | `scratchpad`, `ooda` |
+/// | `NOTES` | `recall` |
 macro_rules! pack {
 	($($part:tt),* $(,)?) => {{
 		const PARTS: &[&[&str]] = &[ $( pack!(@ $part) ),* ];
@@ -222,6 +225,9 @@ macro_rules! pack {
 	};
 	(@ RUN_MEMORY) => {
 		&["scratchpad", "ooda"]
+	};
+	(@ NOTES) => {
+		&["recall"]
 	};
 	(@ $tool:literal) => {
 		&[$tool]

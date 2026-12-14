@@ -31,8 +31,10 @@ use refinery_toolpack::mounting::ToolMounting;
 /// `root` marks a tool in the root lists that a child sandbox's pack can also name, and
 /// `root_only` one that a pack never names —
 /// [`image_gen`](refinery_image) because it is offered only when something can draw with it
-/// and the pack compiler reads only the request, and `recall` and `remember` for no written
-/// reason: it is how the base had them. The same two, `above` and `above_only`, mark the six
+/// and the pack compiler reads only the request, and `remember` because a note is written
+/// into later prompts of the workspace it was saved in, so who may write one stays with the
+/// interactive session, its read half `recall` being every hosted agent's. The same two,
+/// `above` and `above_only`, mark the six
 /// built in the crates above the toolpack, which cannot name their types; the one of them a
 /// pack never names is [`commit_host_patch`](refinery_swarm), because its doc says an
 /// explicit user request lands the host workspace itself, never a scoped subagent's worktree.
@@ -104,7 +106,7 @@ macro_rules! native_tools {
 				root(refinery_tools::feeds::ShipTrack),
 				root(refinery_tools::sam::SamLookup),
 				above(refinery_skills::SkillTool),
-				root_only(refinery_memory::Recall),
+				root(refinery_memory::Recall),
 				root_only(refinery_memory::Remember),
 				root(refinery_tools::scratchpad::Scratchpad),
 				root(refinery_tools::ooda::Ooda),
@@ -160,7 +162,7 @@ pub(crate) fn native_tool_schema_bytes(name: &str) -> Option<usize> {
 }
 
 /// The `NAME` of every native tool a pack can name: the mountable roots, and any child-only
-/// ones (none today). The four mounted at the root alone are left out. For the tests.
+/// ones (none today). The three mounted at the root alone are left out. For the tests.
 #[cfg(test)]
 macro_rules! pack_names {
 	($recv:tt, $cmp:tt, [ $($names:tt)* ] root_only($t:path) , $($rest:tt)*) => {

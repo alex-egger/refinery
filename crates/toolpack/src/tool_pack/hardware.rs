@@ -5,6 +5,7 @@
 pub(super) const HARDWARE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	"grep",
 	"csv_profile",
 	"pdf_read",
@@ -25,6 +26,7 @@ pub(super) const SMALL_ARMS_TOOLS: &[&str] = super::defense::DEFENSE_TOOLS;
 pub(super) const MUNITIONS_TOOLS: &[&str] = pack![
 	FILESYSTEM,
 	RUN_MEMORY,
+	NOTES,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",
