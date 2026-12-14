@@ -27,6 +27,11 @@ date is not something that can be committed to in advance.
   read a credential file is in scope.
 - **The approval gate.** A tool call that runs without the answer it was supposed to wait for is in
   scope.
+- **The cargo command line.** The `filter` of `cargo_test` and `cargo_verify` is the only
+  model-chosen text that reaches a cargo command line, and it is judged at that one place: it must
+  be the name of a test, or part of one, as `cargo test` takes it after `--`. A filter that carries
+  an option, whitespace, `=`, a quote or a control character is refused before cargo starts, so it
+  cannot rewrite what runs the tests. Any other way to reach cargo's own arguments is in scope.
 - **Outbound fetches.** `web_fetch`, `feed_read`, `watch` and the lookups refuse loopback, private,
   link-local and reserved addresses on the first hop and on every redirect. A way through that is
   in scope.

@@ -1,6 +1,76 @@
 use crate::workspace::cargo_lock_for_target_dir;
 use refinery_base::paths::CanonicalizeExt;
+use rig::tool::ToolExecutionError;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::test::{checked_test_filter, run_test_unlocked};
+
+/// The two filters of the audited escape: the first makes cargo run `chmod` on the worker's
+/// script, the second runs the script, which dumped its environment outside the workspace.
+const AUDIT_RUNNER_FILTERS: [&str; 2] = [
+	"--config=target.'cfg(all())'.runner=\"chmod 755 payload.sh\"",
+	"--config=target.'cfg(all())'.runner=\"./payload.sh\"",
+];
+
+#[test]
+fn a_filter_may_only_be_a_tests_name() {
+	for accepted in [
+		"a_test",
+		"a_b",
+		"foo::bar::baz",
+		"foo::",
+		"::foo",
+		"  padded  ",
+	] {
+		let judged = checked_test_filter(accepted).unwrap_or_else(|error| {
+			panic!("'{accepted}' names a test, yet was refused: {error}")
+		});
+		assert_eq!(judged, accepted.trim());
+	}
+}
+
+#[test]
+fn a_filter_that_is_not_a_tests_name_is_refused() {
+	let mut refused: Vec<&str> = vec![
+		"-v",
+		"a_test --nocapture",
+		"a_test=nocapture",
+		"a_test\"quoted\"",
+		"a_test'quoted'",
+		"a_test\u{7}bell",
+	];
+	refused.extend(AUDIT_RUNNER_FILTERS);
+	for bad in refused {
+		let error: ToolExecutionError = checked_test_filter(bad).err().unwrap_or_else(|| {
+			panic!("'{bad}' is not a test's name, yet the judge passed it")
+		});
+		let refusal = error.to_string();
+		assert!(
+			refusal.starts_with("refused test filter"),
+			"'{bad}' was refused with the wrong words: {refusal}"
+		);
+		assert!(
+			refusal.contains("the name of a test, or part of one"),
+			"the refusal of '{bad}' does not say what a filter is: {refusal}"
+		);
+	}
+}
+
+#[tokio::test]
+async fn the_test_sink_refuses_a_filter_before_cargo_is_started() {
+	let mut bad: Vec<&str> = vec!["-v", "a_test --nocapture", "a_test=nocapture"];
+	bad.extend(AUDIT_RUNNER_FILTERS);
+	for filter in bad {
+		let error = run_test_unlocked(Some(filter), false)
+			.await
+			.err()
+			.unwrap_or_else(|| panic!("the sink ran cargo with the filter '{filter}'"));
+		assert!(
+			error.to_string().starts_with("refused test filter"),
+			"the sink refused '{filter}' with the wrong words: {error}"
+		);
+	}
+}
 
 static CARGO_TEST_SEQ: AtomicUsize = AtomicUsize::new(1);
 

@@ -23,7 +23,7 @@ use super::manifest::{
 	now_unix_ms,
 };
 use super::run::combine_raw_streams;
-use super::test::{run_fused_verify_test_unlocked, run_test_unlocked};
+use super::test::{checked_test_filter, run_fused_verify_test_unlocked, run_test_unlocked};
 
 // ── Scheduled / Coalesced / Cached Verification Pipeline ─────────────────────
 #[derive(Debug, Clone)]
@@ -432,6 +432,11 @@ async fn cargo_verify_chain(
 	let do_fmt = auto_fmt.unwrap_or(true);
 	let use_clippy = clippy.unwrap_or(false);
 	let trimmed_filter = filter.as_deref().map(str::trim).filter(|s| !s.is_empty());
+	if let Some(f) = trimmed_filter {
+		// Refused here, before anything runs: judged only at the test sink, `cargo fmt` and
+		// the check would run first and only the test would be turned away.
+		checked_test_filter(f)?;
+	}
 	let cache_enabled = !is_verify_cache_disabled();
 	let toolchain = active_toolchain_identity();
 
