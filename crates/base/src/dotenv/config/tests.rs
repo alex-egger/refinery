@@ -189,6 +189,26 @@ fn the_watch_tick_is_fifteen_minutes_until_the_file_says_otherwise() {
 }
 
 #[test]
+fn a_role_model_names_a_role_and_a_model_that_exist_or_the_file_is_refused() {
+	let base = "personal = \"sk-ok\"\n\n[swarm.role_models]\nosint = \"cheap\"";
+	let read = Env::from_toml_str(base).unwrap();
+	assert_eq!(read.swarm.role_models.get("osint"), Some(&ModelSpec::Cheap));
+
+	let error =
+		Env::from_toml_str("personal = \"sk-ok\"\n\n[swarm.role_models]\nosintt = \"cheap\"")
+			.unwrap_err();
+	assert!(
+		error.to_string().contains("unknown subagent role `osintt`"),
+		"{error}"
+	);
+
+	let error =
+		Env::from_toml_str("personal = \"sk-ok\"\n\n[swarm.role_models]\nosint = \"flash\"")
+			.unwrap_err();
+	assert!(error.to_string().contains("was removed"), "{error}");
+}
+
+#[test]
 fn a_model_has_ten_minutes_to_reply_until_the_file_says_otherwise() {
 	let base = "personal = \"sk-ok\"\nor_url = \"https://example.com/v1\"";
 	let ten_minutes = std::time::Duration::from_secs(600);

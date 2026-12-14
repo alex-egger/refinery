@@ -89,3 +89,29 @@ fn orchestrator_mode_and_role_parsing_cover_aliases() {
 	assert!(!SwarmRole::ConvoyLead.can_orchestrate(4, 4));
 	assert!(!SwarmRole::Polecat.can_orchestrate(1, 4));
 }
+
+#[test]
+fn a_role_model_table_canonicalizes_its_names_and_refuses_one_no_role_answers_to() {
+	let mut config = SwarmConfig::default();
+	config
+		.role_models
+		.insert("Engineer".to_string(), ModelSpec::Cheap);
+	config
+		.role_models
+		.insert("osint".to_string(), ModelSpec::Kimi);
+	config.validate_role_models().unwrap();
+	let config = config.sanitized();
+	// The alias stands in the table under the canonical name, since the lookup is by it.
+	assert_eq!(config.role_models.get("polecat"), Some(&ModelSpec::Cheap));
+	assert_eq!(config.role_models.get("engineer"), None);
+
+	let unknown = SwarmConfig {
+		role_models: BTreeMap::from([("osintt".to_string(), ModelSpec::Cheap)]),
+		..SwarmConfig::default()
+	};
+	let error = unknown.validate_role_models().unwrap_err();
+	assert!(
+		error.to_string().contains("unknown subagent role `osintt`"),
+		"{error}"
+	);
+}

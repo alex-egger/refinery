@@ -449,6 +449,9 @@ impl Env {
 			}
 		}
 		env.compaction = env.compaction.sanitized();
+		// A role named in `[swarm.role_models]` must be one the role table answers to, refused
+		// here rather than at the first launch, where a default would quietly absorb the typo.
+		env.swarm.validate_role_models()?;
 		env.swarm = env.swarm.sanitized();
 		env.keys = env.keys.sanitized();
 

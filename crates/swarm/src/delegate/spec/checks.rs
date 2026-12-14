@@ -98,6 +98,8 @@ pub(crate) fn prevalidate_batch_specs(
 }
 
 /// Resolve an optional model override without ever falling back to the root's expensive default.
+/// A task that names no model of its own is answered from `[swarm.role_models]` first, so one
+/// role can be sent somewhere cheaper than the tier default it would otherwise inherit.
 pub(crate) fn resolve_subagent_model(
 	model: Option<&str>,
 	role: SwarmRole,
@@ -105,7 +107,10 @@ pub(crate) fn resolve_subagent_model(
 ) -> Result<ModelSpec, Error> {
 	match model.map(str::trim).filter(|model| !model.is_empty()) {
 		Some(model) => model.parse(),
-		None => Ok(role.default_model(config)),
+		None => match config.role_models.get(role.as_str()) {
+			Some(named) => Ok(named.clone()),
+			None => Ok(role.default_model(config)),
+		},
 	}
 }
 
