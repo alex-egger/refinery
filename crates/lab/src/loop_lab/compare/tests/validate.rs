@@ -195,6 +195,148 @@ fn validate_report_rejects_stale_candidate_fingerprint() {
 }
 
 #[test]
+fn a_convoy_candidate_names_a_topology_the_comparator_can_tell_from_a_worker() {
+	let with_topology = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "lead"
+worker_role = "engineer"
+worker_model = "cheap"
+depth = 2
+"#,
+	)
+	.expect("valid convoy candidate");
+	let without = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+"#,
+	)
+	.expect("valid single-worker candidate");
+
+	// The topology is part of what a delta is attributed to: same name and model, different
+	// machinery, different fingerprint, so the comparator never reads one as the other.
+	assert_ne!(
+		with_topology.fingerprint().unwrap(),
+		without.fingerprint().unwrap()
+	);
+	let again = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+depth = 2
+lead_role = "lead"
+worker_model = "cheap"
+worker_role = "engineer"
+"#,
+	)
+	.expect("valid convoy candidate");
+	assert_eq!(
+		with_topology.fingerprint().unwrap(),
+		again.fingerprint().unwrap()
+	);
+}
+
+#[test]
+fn an_unrunnable_convoy_topology_is_refused_when_the_candidate_loads() {
+	let bad_role = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "not-a-role"
+worker_role = "engineer"
+worker_model = "cheap"
+depth = 2
+"#,
+	)
+	.unwrap_err();
+	assert!(bad_role.to_string().contains("lead_role"), "{bad_role}");
+
+	let bad_model = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "lead"
+worker_role = "engineer"
+worker_model = ""
+depth = 2
+"#,
+	)
+	.unwrap_err();
+	assert!(
+		bad_model.to_string().contains("worker_model"),
+		"{bad_model}"
+	);
+
+	let bad_depth = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "lead"
+worker_role = "engineer"
+worker_model = "cheap"
+depth = 0
+"#,
+	)
+	.unwrap_err();
+	assert!(
+		bad_depth.to_string().contains("topology.depth"),
+		"{bad_depth}"
+	);
+
+	let unknown_field = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "lead"
+worker_role = "engineer"
+worker_model = "cheap"
+depth = 2
+form = "star"
+"#,
+	)
+	.unwrap_err();
+	assert!(
+		unknown_field.to_string().contains("unknown field"),
+		"{unknown_field}"
+	);
+}
+
+#[test]
 fn complete_reports_require_full_case_repetition_coverage() {
 	let suite = suite();
 	let candidate = candidate();

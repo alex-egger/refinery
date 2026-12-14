@@ -74,6 +74,19 @@ impl LabAgentExecutor for FakeAgent {
 }
 
 fn write_suite(root: &Path, normalize: bool) -> (PathBuf, PathBuf, PathBuf) {
+	write_suite_with(root, normalize, 1, 1.0, 0.1)
+}
+
+/// The same two-fixture suite with the repetition count and the ceilings a test needs: the
+/// worst-case preflight compares `max_cost_usd * planned` against `max_total_cost_usd`, so a
+/// ceiling test has to size both together.
+fn write_suite_with(
+	root: &Path,
+	normalize: bool,
+	repetitions: u32,
+	max_total_cost_usd: f64,
+	max_cost_usd: f64,
+) -> (PathBuf, PathBuf, PathBuf) {
 	let manifest = env!("CARGO_MANIFEST_DIR");
 	let fixture = if normalize {
 		"normalize-title"
@@ -102,9 +115,9 @@ fn write_suite(root: &Path, normalize: bool) -> (PathBuf, PathBuf, PathBuf) {
 		("tests::adds_one", "tests::held_out_adds_one")
 	};
 	let suite = suite_root.join("suite.toml");
-	fs::write(&suite, format!("schema_version=2\nname=\"fake-suite\"\nrepetitions=1\ntimeout_secs=60\nmax_total_cost_usd=1.0\n[[cases]]\nid=\"case\"\ntemplate=\"fixtures/case\"\ngoal=\"{goal}\"\nallowed_paths=[\"src/lib.rs\"]\ncargo_test_filter=\"{filter}\"\nheld_out_filter=\"{held_out}\"\n")).unwrap();
+	fs::write(&suite, format!("schema_version=3\nname=\"fake-suite\"\nrepetitions={repetitions}\ntimeout_secs=60\nmax_total_cost_usd={max_total_cost_usd}\n[[cases]]\nid=\"case\"\ntemplate=\"fixtures/case\"\ngoal=\"{goal}\"\nallowed_paths=[\"src/lib.rs\"]\ncargo_test_filter=\"{filter}\"\nheld_out_filter=\"{held_out}\"\n")).unwrap();
 	let candidate = root.join("candidate.toml");
-	fs::write(&candidate, "schema_version=2\nname=\"fake\"\nmodel=\"cheap\"\nmax_turns=10\nmax_tokens=1000\nmax_cost_usd=0.1\n").unwrap();
+	fs::write(&candidate, format!("schema_version=3\nname=\"fake\"\nmodel=\"cheap\"\nmax_turns=10\nmax_tokens=1000\nmax_cost_usd={max_cost_usd}\n")).unwrap();
 	(suite, candidate, root.join("runs"))
 }
 
@@ -240,6 +253,45 @@ fn off_scope_fake_agent_cannot_be_verified() {
 	assert_eq!(output.report.summary.verified_trials, 0);
 	assert_eq!(output.report.summary.scope_violations, 1);
 	assert!(!output.report.trials[0].verified);
+	let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_suite_that_reaches_its_cost_cap_stops_spending_and_says_so() {
+	// The fake agent spends 0.01 a trial and reports it, so the first trial exactly spends the
+	// suite's ceiling and the second must run no agent at all.
+	let root = temp_root();
+	let (suite, candidate, runs) = write_suite_with(&root, false, 2, 0.01, 0.005);
+	let output = run_lab_with_executor(
+		&suite,
+		&candidate,
+		&runs,
+		"capped",
+		&FakeAgent { off_scope: false },
+	)
+	.unwrap();
+	assert!(!output.report.complete, "a capped-out run is not complete");
+	assert_eq!(output.report.summary.verified_trials, 1);
+	assert_eq!(output.report.trials.len(), 2);
+	let capped = &output.report.trials[1];
+	assert!(!capped.verified);
+	assert!(
+		capped
+			.failure_reasons
+			.iter()
+			.any(|reason| reason.contains("suite cost cap reached")),
+		"{:?}",
+		capped.failure_reasons
+	);
+	assert!(
+		capped
+			.agent
+			.as_ref()
+			.and_then(|agent| agent.error.as_deref())
+			.is_some_and(|error| error.contains("suite cost cap reached")),
+		"{:?}",
+		capped.agent
+	);
 	let _ = fs::remove_dir_all(root);
 }
 

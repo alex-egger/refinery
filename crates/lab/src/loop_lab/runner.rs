@@ -219,15 +219,26 @@ fn trial_prompt(case: &LabCase, candidate: &CandidateConfig) -> String {
 	prompt
 }
 
+/// What one trial needs to know about the run around it: the suite it serves and the cost
+/// ceiling's verdict so far. The runner passes it whole, so the trial's signature does not
+/// grow with every run-level concern.
+struct TrialContext<'a> {
+	suite: &'a LabSuite,
+	/// Set when the suite's ceiling is already spent and this trial must run no agent.
+	cap_reason: Option<&'a str>,
+}
+
 fn execute_trial_at(
 	suite_root: &Path,
-	suite: &LabSuite,
+	run: &TrialContext,
 	case: &LabCase,
 	candidate: &CandidateConfig,
 	repetition: u32,
 	trial_dir: &Path,
 	executor: &dyn LabAgentExecutor,
 ) -> Result<TrialRecord, Error> {
+	let suite = run.suite;
+	let cap_reason = run.cap_reason;
 	let started = Instant::now();
 	let started_unix_ms = unix_ms();
 	let trial_id = format!("{}-r{repetition}", case.id);
@@ -255,9 +266,13 @@ fn execute_trial_at(
 	let held_out_initial_observed =
 		!held_out_initial.timed_out && held_out_initial.exit_code.is_some();
 	let should_run_agent = initial_observed
-		&& !initial.passed
-		&& held_out_initial_observed
-		&& !held_out_initial.passed;
+			&& !initial.passed
+			&& held_out_initial_observed
+			&& !held_out_initial.passed
+			// A suite whose ceiling is already spent gets no further model spend: the trial is
+			// still recorded, with the cap named as its failure reason, so the run can never
+			// pass silently on a budget it ran through.
+			&& cap_reason.is_none();
 
 	let request = AgentRequest {
 		schema_version: LAB_AGENT_REQUEST_VERSION,
@@ -267,6 +282,8 @@ fn execute_trial_at(
 		max_tokens: candidate.max_tokens,
 		max_cost_usd: candidate.max_cost_usd,
 		allowed_paths: case.allowed_paths.clone(),
+		topology: candidate.topology.clone(),
+		timeout_secs: suite.timeout_secs,
 	};
 	let agent_execution = worker::run(&request, &repo, timeout, should_run_agent, executor);
 	let mut agent_stdout_log = String::new();
@@ -312,7 +329,9 @@ fn execute_trial_at(
 		.unwrap_or_else(|| {
 			failed_telemetry(
 				&request,
-				if acceptance.initial.passed {
+				if let Some(reason) = cap_reason {
+					format!("agent not invoked: {reason}")
+				} else if acceptance.initial.passed {
 					"agent not invoked: initial acceptance already passed".to_string()
 				} else if !initial_observed {
 					"agent not invoked: initial acceptance did not complete".to_string()
@@ -323,6 +342,10 @@ fn execute_trial_at(
 				},
 			)
 		});
+	let mut failure_reasons = verdict.failure_reasons;
+	if let Some(reason) = cap_reason {
+		failure_reasons.push(reason.to_string());
+	}
 
 	Ok(TrialRecord {
 		trial_id,
@@ -370,7 +393,7 @@ fn execute_trial_at(
 			held_out_command,
 		},
 		agent: Some(agent.bounded()),
-		failure_reasons: verdict.failure_reasons,
+		failure_reasons,
 		agent_stdout_log,
 		agent_stderr_log,
 		command,
@@ -488,18 +511,39 @@ pub(crate) fn run_lab_with_executor(
 	let mut trials = Vec::with_capacity(planned);
 	let mut cases = suite.cases.clone();
 	cases.sort_by(|left, right| left.id.cmp(&right.id));
+	// Provider-reported spend so far. The preflight checks the configured worst case; this is
+	// the actual number, and once it reaches the ceiling the remaining trials record the cap
+	// as their failure instead of spending through it.
+	let mut spent = 0.0_f64;
+	let mut cap_stopped = false;
 	for case in &cases {
 		for repetition in 1..=suite.repetitions {
 			let trial_dir = run_dir.join(format!("{}-r{repetition}", case.id));
+			let trial_id = format!("{}-r{repetition}", case.id);
+			let cap_reason = if spent >= suite.max_total_cost_usd {
+				cap_stopped = true;
+				Some(format!(
+					"suite cost cap reached: reported spend {spent:.6} of {:.6} before trial {trial_id}",
+					suite.max_total_cost_usd
+				))
+			} else {
+				None
+			};
 			let trial = execute_trial_at(
 				&suite_root,
-				&suite,
+				&TrialContext {
+					suite: &suite,
+					cap_reason: cap_reason.as_deref(),
+				},
 				case,
 				&candidate,
 				repetition,
 				&trial_dir,
 				executor,
 			)?;
+			if let Some(agent) = trial.agent.as_ref().filter(|agent| agent.cost_reported) {
+				spent += agent.cost_usd;
+			}
 			trials.push(trial);
 		}
 	}
@@ -508,7 +552,10 @@ pub(crate) fn run_lab_with_executor(
 		.as_ref()
 		.is_some_and(|snapshot| snapshot.changed_files.is_empty());
 	let summary: RunSummary = summarize(&suite, &trials);
-	let complete = trials.len() == planned && host_after.is_some();
+	// A run that stopped at its cost ceiling is not complete: trials after the cap never ran an
+	// agent, so their coverage is planned but empty, and the comparator refuses an incomplete
+	// report rather than comparing one arm's numbers against the other's missing ones.
+	let complete = trials.len() == planned && host_after.is_some() && !cap_stopped;
 	let report = LabRunReport {
 		schema_version: LAB_SCHEMA_VERSION,
 		suite_name: suite.name.clone(),

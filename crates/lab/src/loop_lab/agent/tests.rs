@@ -4,14 +4,69 @@ use super::*;
 
 fn request() -> AgentRequest {
 	AgentRequest {
-		schema_version: 1,
+		schema_version: LAB_AGENT_REQUEST_VERSION,
 		prompt: "fix the fixture".to_string(),
 		model: "cheap".to_string(),
 		max_turns: 12,
 		max_tokens: Some(1000),
 		max_cost_usd: 0.1,
 		allowed_paths: vec!["src/lib.rs".to_string()],
+		timeout_secs: 0,
+		topology: None,
 	}
+}
+
+#[test]
+fn an_old_request_version_is_refused_and_the_current_one_carries_a_topology() {
+	let mut old = request();
+	old.schema_version = 1;
+	let error = old.validate().unwrap_err();
+	assert!(error.to_string().contains("version"), "{error}");
+
+	let mut convoy = request();
+	convoy.topology = Some(CandidateTopology {
+		lead_role: "lead".to_string(),
+		worker_role: "engineer".to_string(),
+		worker_model: "cheap".to_string(),
+		depth: 2,
+	});
+	convoy.validate().unwrap_or_else(|error| {
+		panic!("a current request with a topology validates: {error}")
+	});
+	assert_eq!(convoy.topology.as_ref().map(|t| t.depth), Some(2));
+}
+
+#[test]
+fn a_request_with_an_unknown_convoy_role_is_refused_before_any_provider_work() {
+	let mut convoy = request();
+	convoy.topology = Some(CandidateTopology {
+		lead_role: "not-a-role".to_string(),
+		worker_role: "engineer".to_string(),
+		worker_model: "cheap".to_string(),
+		depth: 2,
+	});
+	let error = convoy.validate().unwrap_err();
+	assert!(error.to_string().contains("lead_role"), "{error}");
+}
+
+#[test]
+fn a_topology_carried_over_json_round_trips_exactly() {
+	let mut convoy = request();
+	convoy.timeout_secs = 300;
+	convoy.topology = Some(CandidateTopology {
+		lead_role: "lead".to_string(),
+		worker_role: "polecat".to_string(),
+		worker_model: "glm".to_string(),
+		depth: 3,
+	});
+	let encoded = serde_json::to_string(&convoy).unwrap();
+	let decoded: AgentRequest = serde_json::from_str(&encoded).unwrap();
+	assert_eq!(decoded, convoy);
+	// A request without a topology must still parse: the single worker keeps working.
+	let bare: AgentRequest =
+		serde_json::from_str(&serde_json::to_string(&request()).unwrap()).unwrap();
+	assert!(bare.topology.is_none());
+	assert_eq!(bare.timeout_secs, 0);
 }
 
 #[test]

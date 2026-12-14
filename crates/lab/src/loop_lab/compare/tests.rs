@@ -11,7 +11,7 @@ use refinery_base::Error;
 fn suite() -> LabSuite {
 	parse_lab_suite_toml(
 		r#"
-schema_version = 2
+schema_version = 3
 name = "loop-lab-test"
 repetitions = 2
 timeout_secs = 60
@@ -39,7 +39,7 @@ held_out_filter = "tests::held_out_trims_and_collapses_whitespace"
 fn candidate() -> CandidateConfig {
 	parse_candidate_config_toml(
 		r#"
-schema_version = 2
+schema_version = 3
 name = "candidate-a"
 model = "cheap"
 max_turns = 20
@@ -56,7 +56,7 @@ prompt_suffix = "stay in scope"
 fn other_candidate() -> CandidateConfig {
 	parse_candidate_config_toml(
 		r#"
-schema_version = 2
+schema_version = 3
 name = "candidate-b"
 model = "cheap"
 max_turns = 20
@@ -73,7 +73,7 @@ prompt_suffix = "read the tests before you change anything"
 fn wide_suite() -> LabSuite {
 	parse_lab_suite_toml(
 		r#"
-schema_version = 2
+schema_version = 3
 name = "loop-lab-test"
 repetitions = 8
 timeout_secs = 60

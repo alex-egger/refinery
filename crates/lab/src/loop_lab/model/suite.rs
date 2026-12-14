@@ -17,7 +17,9 @@ use super::{
 	MAX_TOKEN_CHARS, MAX_TOKENS, MAX_TURNS,
 };
 use refinery_base::Error;
+use refinery_base::MAX_SWARM_DEPTH_CEILING;
 use refinery_base::error::Context as _;
+use refinery_base::role_launch;
 
 /// Versioned definition of a Loop Lab benchmark suite (usually `suite.toml`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -155,6 +157,54 @@ impl LabSuite {
 	}
 }
 
+/// The convoy topology a candidate runs when it is not the plain single worker.
+///
+/// The formula is fixed: one lead task carries the case goal in the fixture workspace and
+/// delegates the rest through the engine's own paths, so the lab measures how the swarm
+/// machinery solves a fixture, not a script of pre-declared subtasks. `depth` bounds how far
+/// that delegation may go, `lead_role` names the role the goal-carrying task runs as, and
+/// `worker_role` with `worker_model` name the role and the model every delegated worker runs.
+/// The lead class's model is the candidate's own `model`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CandidateTopology {
+	pub lead_role: String,
+	pub worker_role: String,
+	pub worker_model: String,
+	pub depth: usize,
+}
+
+impl CandidateTopology {
+	pub(crate) fn validate(&mut self) -> Result<(), Error> {
+		self.lead_role = self.lead_role.trim().to_string();
+		role_launch::parse_convoy(Some(&self.lead_role)).context("topology.lead_role")?;
+		self.worker_role = self.worker_role.trim().to_string();
+		role_launch::parse_convoy(Some(&self.worker_role)).context("topology.worker_role")?;
+		self.worker_model = self.worker_model.trim().to_string();
+		self.worker_model
+			.parse::<refinery_base::ModelSpec>()
+			.context("topology.worker_model")?;
+		if !(1..=MAX_SWARM_DEPTH_CEILING).contains(&self.depth) {
+			return Err(format!(
+				"topology.depth must be within 1..={MAX_SWARM_DEPTH_CEILING}"
+			)
+			.into());
+		}
+		Ok(())
+	}
+
+	/// Canonical JSON for the candidate fingerprint: `null` when absent, so a candidate without
+	/// a topology fingerprints exactly as it did before the field existed.
+	pub(crate) fn fingerprint_json(&self) -> Value {
+		let mut entry = BTreeMap::new();
+		entry.insert("depth".to_string(), json!(self.depth));
+		entry.insert("lead_role".to_string(), json!(self.lead_role));
+		entry.insert("worker_model".to_string(), json!(self.worker_model));
+		entry.insert("worker_role".to_string(), json!(self.worker_role));
+		Value::Object(entry.into_iter().collect())
+	}
+}
+
 /// Versioned definition of one agent candidate (usually `candidate.toml`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -168,6 +218,10 @@ pub(crate) struct CandidateConfig {
 	pub max_cost_usd: f64,
 	#[serde(default)]
 	pub prompt_suffix: Option<String>,
+	/// Absent, the candidate is today's single worker. Present, the trial runs a convoy in the
+	/// fixture workspace with this topology, and the trial's telemetry is the convoy's whole.
+	#[serde(default)]
+	pub topology: Option<CandidateTopology>,
 }
 
 impl CandidateConfig {
@@ -201,6 +255,9 @@ impl CandidateConfig {
 			}
 			validate_optional_text("prompt_suffix", suffix, MAX_SUFFIX_CHARS, true)?;
 		}
+		if let Some(topology) = self.topology.as_mut() {
+			topology.validate()?;
+		}
 		Ok(())
 	}
 
@@ -216,6 +273,13 @@ impl CandidateConfig {
 		canonical.insert("name".to_string(), json!(normalized.name));
 		canonical.insert("prompt_suffix".to_string(), json!(normalized.prompt_suffix));
 		canonical.insert("schema_version".to_string(), json!(LAB_SCHEMA_VERSION));
+		canonical.insert(
+			"topology".to_string(),
+			match &normalized.topology {
+				Some(topology) => topology.fingerprint_json(),
+				None => json!(Value::Null),
+			},
+		);
 		let encoded = serde_json::to_string(&canonical)?;
 		Ok(content_revision(&encoded))
 	}

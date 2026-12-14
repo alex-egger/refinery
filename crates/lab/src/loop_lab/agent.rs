@@ -6,7 +6,7 @@ use rig::tool::{Tool, ToolContext};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::model::AgentTelemetry;
+use super::model::{AgentTelemetry, CandidateTopology};
 use refinery_agent::AgentLoop;
 use refinery_base::Error;
 use refinery_base::error::Context as _;
@@ -18,10 +18,12 @@ use refinery_swarm::{
 	tool_exposure::TaskToolPolicy,
 };
 
-pub(crate) const LAB_AGENT_REQUEST_VERSION: u32 = 1;
+/// Version 2 carries the optional convoy topology and the trial's deadline, so a convoy child
+/// can stop in time to report instead of being killed mid-convoy with nothing to show.
+pub(crate) const LAB_AGENT_REQUEST_VERSION: u32 = 2;
 const MAX_PROMPT_CHARS: usize = 32_768;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AgentRequest {
 	pub schema_version: u32,
@@ -31,6 +33,14 @@ pub(crate) struct AgentRequest {
 	pub max_tokens: Option<u64>,
 	pub max_cost_usd: f64,
 	pub allowed_paths: Vec<String>,
+	/// How long the whole trial may take, in seconds; `0` asks for no child-side deadline and
+	/// leaves the stopping to the parent's process-group kill.
+	#[serde(default)]
+	pub timeout_secs: u64,
+	/// Present, the child creates and runs a convoy in the fixture workspace instead of one
+	/// delegate worker.
+	#[serde(default)]
+	pub topology: Option<CandidateTopology>,
 }
 
 impl AgentRequest {
@@ -56,18 +66,26 @@ impl AgentRequest {
 		if self.allowed_paths.is_empty() || self.allowed_paths.len() > 32 {
 			return Err("lab agent requires 1..=32 allowed paths".into());
 		}
+		if let Some(topology) = &self.topology {
+			let mut topology = topology.clone();
+			topology.validate()?;
+		}
 		Ok(())
 	}
 }
 
 /// Execute one bounded worker in the current fixture process. Credentials are discovered from
-/// ancestor `.env.toml` files and are never included in the request or response.
+/// ancestor `.env.toml` files and are never included in the request or response. A request with
+/// a topology runs a convoy instead; everything else is today's single delegate worker.
 pub(crate) async fn execute_agent_request(request: AgentRequest) -> AgentTelemetry {
 	if let Err(error) = request.validate() {
 		return failed_telemetry(&request, error.to_string());
 	}
 	if let Err(error) = AgentLoop::initialize_from_workspace() {
 		return failed_telemetry(&request, error.to_string());
+	}
+	if request.topology.is_some() {
+		return convoy::execute_convoy_request(request).await;
 	}
 	let args = DelegateTaskArgs {
 		task: Some(request.prompt.clone()),
@@ -231,6 +249,8 @@ pub(crate) fn run_lab_agent(request: AgentRequest) -> Result<AgentTelemetry, Err
 	));
 	Ok(telemetry)
 }
+
+mod convoy;
 
 #[cfg(test)]
 mod tests;
