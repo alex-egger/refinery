@@ -210,6 +210,16 @@ impl BudgetEnforcementHook {
 		if let WitnessVerdict::Nudge(ref msg) = v {
 			append_nudge(state, msg, self.task_goal());
 		}
+		// A verdict that speaks goes to the run's telemetry too, so the lead's status read can
+		// show what the witness last said.
+		if !matches!(v, WitnessVerdict::Healthy) {
+			let verdict = match &v {
+				WitnessVerdict::Nudge(msg) => format!("nudge: {msg}"),
+				WitnessVerdict::Abort(reason) => format!("abort: {reason}"),
+				WitnessVerdict::Healthy => String::new(),
+			};
+			self.emit_event(BudgetStepEvent::Witness { verdict });
+		}
 		v
 	}
 

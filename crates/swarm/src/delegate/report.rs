@@ -54,6 +54,13 @@ pub struct SubagentManifest {
 	/// How many turns named no price, so `cost_usd` is a sum of the turns that did.
 	pub unpriced_calls: u64,
 	pub retries: u32,
+	/// The worker's loop log, as the `ooda` tool holds it; none for a task that never logged
+	/// a phase.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub ooda: Option<String>,
+	/// The witness's last verdict that spoke; none for a run it found healthy.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub witness: Option<String>,
 	pub owns: Vec<String>,
 	pub reads: Vec<String>,
 	#[serde(skip_serializing_if = "Option::is_none")]
@@ -166,6 +173,8 @@ impl SubagentManifest {
 			cost_reported: r.cost_reported || r.cost_usd > 0.0,
 			unpriced_calls: r.unpriced_calls,
 			retries: r.retries,
+			ooda: refinery_tools::ooda::log_for_task(r.id),
+			witness: r.witness.clone(),
 			owns: r.owns.clone(),
 			reads: r.reads.clone(),
 			branch: r.branch.clone(),
@@ -228,6 +237,12 @@ pub(super) fn record_meta(r: &SubagentRecord) -> Vec<String> {
 	];
 	if r.retries > 0 {
 		meta.push(format!("retries: {}", r.retries));
+	}
+	if let Some(ooda) = refinery_tools::ooda::log_for_task(r.id) {
+		meta.push(format!("ooda: {ooda}"));
+	}
+	if let Some(witness) = &r.witness {
+		meta.push(format!("witness: {witness}"));
 	}
 	if let Some(budget) = &r.budget_exhausted {
 		meta.push(format!("stop: budget_exhausted · budget: {budget}"));

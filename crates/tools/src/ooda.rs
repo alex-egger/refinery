@@ -133,8 +133,9 @@ tool_impl! {
 	}
 }
 
-/// The tool's answer for one owner, so a test can bring its own key.
-pub(crate) fn run(args: &OodaArgs, owner: &RunOwner) -> Result<String, ToolExecutionError> {
+/// The tool's answer for one owner, so a test can bring its own key, and so another crate's
+/// test can name a phase or two before it reads a status back.
+pub fn run(args: &OodaArgs, owner: &RunOwner) -> Result<String, ToolExecutionError> {
 	let phase = Phase::parse(&args.phase).ok_or_else(|| {
 		ToolExecutionError::other(format!(
 			"`{}` is not a phase of the loop: observe, orient, decide, or act",

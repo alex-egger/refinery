@@ -3,7 +3,7 @@ use std::sync::Arc;
 use refinery_base::{ModelSpec, witness::WitnessVerdict};
 
 use super::{
-	BudgetEnforcementHook, RunScratchState, SharedBudget, SubagentRunLimits,
+	BudgetEnforcementHook, BudgetStepEvent, RunScratchState, SharedBudget, SubagentRunLimits,
 	append_deliveries, append_goal_restatement, take_tail_notice,
 };
 use refinery_tools::session::{SessionScope, with_session_scope};
@@ -207,4 +207,33 @@ fn a_goal_without_a_sentence_break_is_clipped_to_two_hundred_characters() {
 		"got: {notice}"
 	);
 	assert!(!notice.contains("end"));
+}
+
+/// A verdict that speaks goes to the run's telemetry as well as into the notice, so the
+/// lead's status read can show what the witness last said.
+#[test]
+fn a_witness_verdict_that_speaks_reaches_the_run_s_telemetry() {
+	let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+	let telemetry_tx = tx.clone();
+	let hook = BudgetEnforcementHook::subagent(
+		Arc::new(SharedBudget::default()),
+		SubagentRunLimits {
+			max_turns: 120,
+			max_tokens: None,
+			max_cost_usd: None,
+		},
+		None,
+		Some(Arc::new(move |ev: BudgetStepEvent| {
+			if let BudgetStepEvent::Witness { verdict } = ev {
+				let _ = telemetry_tx.send(verdict);
+			}
+		})),
+		ModelSpec::Local,
+	);
+	let mut state = RunScratchState::default();
+	let WitnessVerdict::Nudge(nudge) = third_identical_call(&hook, &mut state) else {
+		panic!("the third identical call should draw a loop nudge");
+	};
+	let verdict = rx.blocking_recv().expect("a verdict is sent");
+	assert_eq!(verdict, format!("nudge: {nudge}"));
 }

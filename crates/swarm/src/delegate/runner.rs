@@ -342,6 +342,13 @@ async fn drive_subagent_execution_inner(
 				r.budget_exhausted = Some(format!("{reason} ({mode})"));
 			}
 		}
+		BudgetStepEvent::Witness { verdict } => {
+			if let Ok(mut records) = SUBAGENT_RECORDS.write()
+				&& let Some(r) = records.iter_mut().find(|r| r.id == task_id)
+			{
+				r.witness = Some(verdict);
+			}
+		}
 	});
 
 	let engine_max_turns = prepared.limits.max_turns.saturating_add(2);
@@ -556,6 +563,13 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 			usage,
 		} => {
 			let _ = record_turn_telemetry(task_id, turn, max_turns, &usage, 0);
+		}
+		BudgetStepEvent::Witness { verdict } => {
+			if let Ok(mut records) = SUBAGENT_RECORDS.write()
+				&& let Some(r) = records.iter_mut().find(|r| r.id == task_id)
+			{
+				r.witness = Some(verdict);
+			}
 		}
 		BudgetStepEvent::BudgetTriggered { reason, .. } => {
 			if let Ok(mut records) = SUBAGENT_RECORDS.write()

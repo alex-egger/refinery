@@ -60,6 +60,10 @@ pub struct SubagentRecord {
 	pub structured: Option<StructuredWorkerResult>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub error: Option<String>,
+	/// The witness's last verdict that spoke, as `nudge: ...` or `abort: ...`; a healthy run
+	/// says nothing. Told to the record through the run's telemetry.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub witness: Option<String>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub steering_notes: Vec<String>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]

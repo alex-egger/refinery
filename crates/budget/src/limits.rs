@@ -22,6 +22,11 @@ pub enum BudgetStepEvent {
 		reason: String,
 		soft_landing: bool,
 	},
+	/// The witness said something: a nudge it injected, or an abort it asked for, as the run's
+	/// telemetry carries it for the lead's status read.
+	Witness {
+		verdict: String,
+	},
 }
 
 /// Parse a turn-count argument (`1..=ceiling`).
