@@ -246,6 +246,13 @@ impl Store {
 	async fn open_chain(path: &Path, workspace: &str) -> Result<Self> {
 		if let Some(dir) = path.parent() {
 			std::fs::create_dir_all(dir)?;
+			#[cfg(unix)]
+			{
+				use std::os::unix::fs::PermissionsExt;
+				// The directory holds the conversations and the ledger in plain text: it is the
+				// user's alone.
+				let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+			}
 		}
 		let options = SqliteConnectOptions::new()
 			.filename(path)
@@ -263,6 +270,7 @@ impl Store {
 			.await
 			.kept()?;
 		MIGRATOR.run(&pool).await.kept()?;
+		set_private(path);
 		Ok(Self::on(pool, workspace))
 	}
 
@@ -290,6 +298,30 @@ impl Store {
 			Scope::Workspace => &self.workspace,
 			Scope::Global => "",
 		}
+	}
+}
+
+/// The store's files are the user's alone, and are made so on every open: the database, its
+/// write-ahead log and its shared-memory file each hold a conversation or a ledger of this
+/// machine, and a store an older build made at the default mode is brought in line here. A
+/// mode that cannot be set is left alone rather than keeping the session from its memory; the
+/// next open sets it again.
+#[cfg(unix)]
+fn set_private(path: &Path) {
+	use std::os::unix::fs::PermissionsExt;
+	let name = path
+		.file_name()
+		.map(|name| name.to_os_string())
+		.unwrap_or_default();
+	let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+	let mut beside = name.clone();
+	beside.push("-wal");
+	let log = dir.join(&beside);
+	beside = name;
+	beside.push("-shm");
+	let shm = dir.join(&beside);
+	for file in [path.to_path_buf(), log, shm] {
+		let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
 	}
 }
 

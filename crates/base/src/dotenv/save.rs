@@ -241,19 +241,23 @@ fn write_private(path: &Path, text: &str) -> Result<(), Error> {
 		let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
 	}
 	let beside = path.with_extension("toml.new");
-	let mut file =
-		fs::File::create(&beside).context(format!("could not write {}", beside.display()))?;
+	// The key file is private from its first byte, not only after the bytes are in: a crash
+	// between writing and a chmod afterwards used to leave it readable by every local user.
+	let mut options = fs::OpenOptions::new();
+	options.write(true).create_new(true);
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::OpenOptionsExt;
+		options.mode(0o600);
+	}
+	let mut file = options
+		.open(&beside)
+		.context(format!("could not write {}", beside.display()))?;
 	file.write_all(text.as_bytes())
 		.context(format!("could not write {}", beside.display()))?;
 	file.sync_all()
 		.context(format!("could not write {}", beside.display()))?;
 	drop(file);
-	#[cfg(unix)]
-	{
-		use std::os::unix::fs::PermissionsExt;
-		fs::set_permissions(&beside, fs::Permissions::from_mode(0o600))
-			.context(format!("could not make {} private", beside.display()))?;
-	}
 	fs::rename(&beside, path).context(format!("could not write {}", path.display()))
 }
 

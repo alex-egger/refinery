@@ -446,3 +446,22 @@ fn snapshot_preserves_contract_autonomy_and_evidence_through_recovery() {
 	assert_eq!(recovered.autonomy.expect("autonomy").max_depth, 2);
 	assert_eq!(recovered.evidence, evidence_before);
 }
+
+/// The snapshot holds every convoy and escalation of this machine, in plain text, so it is
+/// private from its first byte and not only after the write.
+#[cfg(unix)]
+#[test]
+fn the_snapshot_is_readable_by_its_owner_alone() {
+	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+	reset_for_tests();
+	let repo = TestRepo::new();
+	initialize(&repo.common_dir).expect("initial init");
+	use std::os::unix::fs::PermissionsExt;
+	let mode = std::fs::metadata(repo.snapshot_path())
+		.expect("the snapshot is written")
+		.permissions()
+		.mode()
+		& 0o777;
+	assert_eq!(mode, 0o600, "the snapshot is the user's alone");
+	reset_for_tests();
+}

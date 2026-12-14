@@ -200,9 +200,16 @@ pub(super) fn write_snapshot_atomic(
 	let unique = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
 	let temp = parent.join(format!(".{name}.{}.{}.tmp", std::process::id(), unique));
 	let result = (|| -> Result<(), Error> {
-		let mut file = OpenOptions::new()
-			.write(true)
-			.create_new(true)
+		// The snapshot holds every convoy and escalation of this machine, in plain text, so it
+		// is private from its first byte; the rename carries the mode to the file beside it.
+		let mut options = OpenOptions::new();
+		options.write(true).create_new(true);
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::OpenOptionsExt;
+			options.mode(0o600);
+		}
+		let mut file = options
 			.open(&temp)
 			.context(format!("cannot create temp snapshot `{}`", temp.display()))?;
 		file.write_all(&bytes)

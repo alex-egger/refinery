@@ -314,3 +314,52 @@ async fn the_file_is_made_where_it_is_missing() {
 	drop((store, again));
 	let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A file's permission bits, on unix.
+#[cfg(unix)]
+fn mode_of(path: &std::path::Path) -> u32 {
+	use std::os::unix::fs::PermissionsExt;
+	std::fs::metadata(path)
+		.expect("the file is there")
+		.permissions()
+		.mode()
+		& 0o777
+}
+
+/// The conversations are plain text, so the file and everything beside it is the user's alone:
+/// the directory is read by nobody else, and neither is the database or its write-ahead log.
+/// A store an older build left at the default modes is brought in line on the open.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_store_and_everything_beside_it_are_readable_by_its_owner_alone() {
+	let dir = std::env::temp_dir().join(format!(
+		"refinery-memory-modes-{}-{}",
+		std::process::id(),
+		std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.expect("the clock")
+			.as_nanos()
+	));
+	let _ = std::fs::remove_dir_all(&dir);
+	let file = dir.join("deep").join("memory.db");
+	// A store an older build made: the file is there at the default mode before the open.
+	std::fs::create_dir_all(file.parent().expect("a parent")).unwrap();
+	std::fs::File::create(&file).unwrap();
+
+	let store = Store::open(&file, "/work/app").await.expect("made");
+	let made = file.parent().expect("a parent").to_path_buf();
+	assert_eq!(mode_of(&made), 0o700, "the directory is the user's alone");
+	assert_eq!(mode_of(&file), 0o600, "the database is the user's alone");
+	assert_eq!(
+		mode_of(&made.join("memory.db-wal")),
+		0o600,
+		"the write-ahead log holds the prompts and replies"
+	);
+	assert_eq!(
+		mode_of(&made.join("memory.db-shm")),
+		0o600,
+		"the shared-memory file travels with the log"
+	);
+	drop(store);
+	let _ = std::fs::remove_dir_all(&dir);
+}
