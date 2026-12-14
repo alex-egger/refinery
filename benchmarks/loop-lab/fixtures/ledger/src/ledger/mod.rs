@@ -1,0 +1,90 @@
+//! The ledger's entries: every day's posted rows, one module each, held and read the same
+//! way.
+
+pub mod entry_00;
+pub mod entry_01;
+pub mod entry_02;
+pub mod entry_03;
+pub mod entry_04;
+pub mod entry_05;
+pub mod entry_06;
+pub mod entry_07;
+pub mod entry_08;
+pub mod entry_09;
+pub mod entry_10;
+pub mod entry_11;
+pub mod entry_12;
+pub mod entry_13;
+pub mod entry_14;
+pub mod entry_15;
+pub mod entry_16;
+pub mod entry_17;
+pub mod entry_18;
+pub mod entry_19;
+pub mod entry_20;
+pub mod entry_21;
+pub mod entry_22;
+pub mod entry_23;
+pub mod entry_24;
+pub mod entry_25;
+pub mod entry_26;
+pub mod entry_27;
+pub mod entry_28;
+pub mod entry_29;
+pub mod entry_30;
+pub mod entry_31;
+pub mod entry_32;
+pub mod entry_33;
+pub mod entry_34;
+pub mod entry_35;
+pub mod entry_36;
+pub mod entry_37;
+pub mod entry_38;
+pub mod entry_39;
+
+/// The entry module's own name for day `day`, so callers never spell `entry_07` by hand.
+pub fn entry(day: usize) -> Option<&'static str> {
+    match day {
+        0..=0 => Some("00"),
+        1..=1 => Some("01"),
+        2..=2 => Some("02"),
+        3..=3 => Some("03"),
+        4..=4 => Some("04"),
+        5..=5 => Some("05"),
+        6..=6 => Some("06"),
+        7..=7 => Some("07"),
+        8..=8 => Some("08"),
+        9..=9 => Some("09"),
+        10..=10 => Some("10"),
+        11..=11 => Some("11"),
+        12..=12 => Some("12"),
+        13..=13 => Some("13"),
+        14..=14 => Some("14"),
+        15..=15 => Some("15"),
+        16..=16 => Some("16"),
+        17..=17 => Some("17"),
+        18..=18 => Some("18"),
+        19..=19 => Some("19"),
+        20..=20 => Some("20"),
+        21..=21 => Some("21"),
+        22..=22 => Some("22"),
+        23..=23 => Some("23"),
+        24..=24 => Some("24"),
+        25..=25 => Some("25"),
+        26..=26 => Some("26"),
+        27..=27 => Some("27"),
+        28..=28 => Some("28"),
+        29..=29 => Some("29"),
+        30..=30 => Some("30"),
+        31..=31 => Some("31"),
+        32..=32 => Some("32"),
+        33..=33 => Some("33"),
+        34..=34 => Some("34"),
+        35..=35 => Some("35"),
+        36..=36 => Some("36"),
+        37..=37 => Some("37"),
+        38..=38 => Some("38"),
+        39..=39 => Some("39"),
+        _ => None,
+    }
+}
