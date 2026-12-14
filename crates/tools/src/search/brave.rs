@@ -30,15 +30,12 @@ pub(super) async fn brave(
 	if let Some(window) = days.and_then(brave_window) {
 		url.query_pairs_mut().append_pair("freshness", window);
 	}
-	let answer = http::get(
+	let answer = http::ask(
 		&url,
 		"application/json",
 		&[("x-subscription-token", key), ("accept-encoding", "gzip")],
 	)
 	.await?;
-	if !answer.ok() {
-		return Err(http::refused(&answer));
-	}
 	Ok(brave_rows(&http::json(&answer)?, limit))
 }
 

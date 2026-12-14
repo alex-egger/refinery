@@ -325,6 +325,22 @@ pub async fn get(
 	Ok(counted(url, accept, headers).await?.0)
 }
 
+/// One GET, kept only when the host answered with success. Any other status is refused here,
+/// in the host's own words and with the first of what it said. A tool that reads the answer
+/// another way, or has a refusal of its own for a status, calls [`get`] and [`refused`] itself.
+pub async fn ask(
+	url: &Url,
+	accept: &str,
+	headers: &[(&str, &str)],
+) -> Result<Answer, ToolExecutionError> {
+	let answer = get(url, accept, headers).await?;
+	if answer.ok() {
+		Ok(answer)
+	} else {
+		Err(refused(&answer))
+	}
+}
+
 /// One GET as [`get`], with what the source says is left of its allowance for this address.
 pub async fn counted(
 	url: &Url,

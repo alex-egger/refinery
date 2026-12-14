@@ -328,10 +328,7 @@ pub async fn lookup_in(
 			query.append_pair("to", &to);
 		}
 	}
-	let answer = http::get(&url, "application/json", &[]).await?;
-	if !answer.ok() {
-		return Err(http::refused(&answer));
-	}
+	let answer = http::ask(&url, "application/json", &[]).await?;
 	// The index answers nothing at all when it holds no capture.
 	if http::first_words(&answer.body, 1).is_empty() {
 		return Ok(format!(

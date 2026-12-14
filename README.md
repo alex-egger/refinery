@@ -13,7 +13,7 @@ whose file access stays inside the workspace, and git-worktree-native swarms who
 your branch only after passing a verified merge queue. An API key is optional. With none, the model
 runs on your hardware and nothing the model sends leaves the machine.
 
-168k lines of Rust across nineteen crates and 1,500 tests. It starts in 5 ms, peaks at 13.2 MiB of
+168k lines of Rust across nineteen crates and 1,501 tests. It starts in 5 ms, peaks at 13.2 MiB of
 memory and ships as a 37.9 MB release binary (36.2 MiB). Every figure here was measured on one
 laptop; the method and a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
@@ -296,7 +296,7 @@ approval gate's blind spot under a subagent.
   the registry, the terminal, the agent and the lab, and the application at the root is the
   command line alone, which starts them; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the
   map. Edition 2024, on tokio, 168k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,500 tests, and CI runs the gate on Linux,
+  `ring` and the copy of SQLite that comes with sqlx. 1,501 tests, and CI runs the gate on Linux,
   macOS and Windows. The nineteenth crate is `rsdk-v1`, a shorter way to run commands and to walk
   paths, which stands on none of the others and is used by none yet.
 

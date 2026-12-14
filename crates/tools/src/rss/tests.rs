@@ -1,7 +1,7 @@
-use std::io::{Read, Write};
 use std::sync::Arc;
 
 use super::*;
+use crate::http::standin;
 use refinery_memory::{Store, TAKEN, install_for_tests, reset_for_tests};
 
 const RSS: &str = r#"<?xml version="1.0"?><rss version="2.0"><channel>
@@ -19,30 +19,10 @@ const ATOM: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 
 /// The feed at `/rss` and the one at `/atom`, on this machine.
 fn feeds() -> String {
-	let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-	let base = format!("http://{}", listener.local_addr().unwrap());
-	std::thread::spawn(move || {
-		for stream in listener.incoming().take(2) {
-			let mut stream = stream.unwrap();
-			let mut buffer = [0; 2048];
-			let read = stream.read(&mut buffer).unwrap_or(0);
-			let path = String::from_utf8_lossy(&buffer[..read])
-				.split_whitespace()
-				.nth(1)
-				.unwrap_or("")
-				.to_string();
-			let (kind, body) = match path.as_str() {
-				"/rss" => ("application/rss+xml", RSS),
-				_ => ("application/atom+xml; charset=utf-8", ATOM),
-			};
-			write!(
-					stream,
-					"HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-					body.len()
-				)
-				.unwrap();
-		}
-	});
+	let (base, _seen) = standin::serve(vec![
+		standin::route("/rss", 200, "application/rss+xml", RSS),
+		standin::route("/atom", 200, "application/atom+xml; charset=utf-8", ATOM),
+	]);
 	base
 }
 
@@ -169,18 +149,13 @@ async fn each_item_is_kept_once_however_often_the_feed_is_read() {
 
 #[tokio::test]
 async fn what_is_not_a_feed_says_so() {
-	let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-	let url = format!("http://{}/page", listener.local_addr().unwrap());
-	std::thread::spawn(move || {
-		for stream in listener.incoming().take(2) {
-			let mut stream = stream.unwrap();
-			let mut buffer = [0; 2048];
-			let _ = stream.read(&mut buffer);
-			let _ = stream.write_all(
-					b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 26\r\nConnection: close\r\n\r\n<html><body>Page</body></html>",
-				);
-		}
-	});
+	let (base, _seen) = standin::serve(vec![standin::route(
+		"/page",
+		200,
+		"text/html",
+		"<html><body>Page</body></html>",
+	)]);
+	let url = format!("{base}/page");
 	let said = match read_in(&read(&url)).await {
 		Ok(found) => panic!("the call was followed: {found}"),
 		Err(error) => error.to_string(),

@@ -1,7 +1,7 @@
-use std::io::{Read, Write};
 use std::sync::Arc;
 
 use super::*;
+use crate::http::standin;
 use refinery_memory::{Origin, Store, TAKEN, install_for_tests, open_store, reset_for_tests};
 
 const PAGE: &str = "<html><head><title>Press release</title></head><body><main><p>The service buys twelve hulls.</p><p>Delivery starts in 2027.</p></main></body></html>";
@@ -9,75 +9,50 @@ const LATER: &str = "<html><head><title>Press release</title></head><body><main>
 
 /// The Wayback Machine on this machine. A capture is answered after a redirect to the
 /// moment it was taken: the second of January, or the third when that is asked for.
-fn machine() -> (Wayback, Arc<std::sync::atomic::AtomicUsize>) {
-	let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-	let base = format!("http://{}", listener.local_addr().unwrap());
-	let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-	let counter = Arc::clone(&asked);
-	std::thread::spawn(move || {
-		for stream in listener.incoming().take(6) {
-			let mut stream = stream.unwrap();
-			let mut buffer = [0; 4096];
-			let read = stream.read(&mut buffer).unwrap_or(0);
-			let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
-			let path = request.split_whitespace().nth(1).unwrap_or("").to_string();
-			counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-			let reply = if let Some(rest) = path.strip_prefix("/web/") {
-				let (moment, inner) = rest.split_once("id_/").unwrap();
-				let third = moment.starts_with("20240103");
-				if moment.len() == 14 {
-					(
-						200,
-						"text/html; charset=utf-8",
-						if third { LATER } else { PAGE }.to_string(),
-					)
-				} else {
-					(
-						302,
-						"text/html",
-						format!(
-							"http://{}/web/{}id_/{inner}",
-							listener.local_addr().unwrap(),
-							if third {
-								"20240103000000"
-							} else {
-								"20240102030405"
-							}
-						),
-					)
-				}
-			} else if path.starts_with("/cdx") {
-				(
-						200,
-						"application/json",
-						r#"[["timestamp","original","statuscode","mimetype","digest"],["20240102030405","https://a.test/press/","200","text/html","X1"],["20230101000000","https://a.test/press/","200","text/html","X0"]]"#
-							.to_string(),
-					)
-			} else {
-				(404, "text/plain", "nothing here".to_string())
-			};
-			let redirect = if reply.0 == 302 {
-				format!("Location: {}\r\n", reply.2)
-			} else {
-				String::new()
-			};
-			write!(
-					stream,
-					"HTTP/1.1 {} X\r\nContent-Type: {}\r\n{redirect}Content-Length: {}\r\nConnection: close\r\n\r\n",
-					reply.0,
-					reply.1,
-					reply.2.len()
-				)
-				.unwrap();
-			let _ = stream.write_all(reply.2.as_bytes());
-		}
-	});
+fn machine() -> (Wayback, standin::Seen) {
+	let (base, seen) = standin::serve(vec![
+		standin::route(
+			"/cdx",
+			200,
+			"application/json",
+			r#"[["timestamp","original","statuscode","mimetype","digest"],["20240102030405","https://a.test/press/","200","text/html","X1"],["20230101000000","https://a.test/press/","200","text/html","X0"]]"#,
+		),
+		standin::route(
+			"/web/20240102030405id_/https://a.test/press/",
+			200,
+			"text/html; charset=utf-8",
+			PAGE,
+		),
+		standin::route(
+			"/web/20240103000000id_/https://a.test/press/",
+			200,
+			"text/html; charset=utf-8",
+			LATER,
+		),
+		standin::Route {
+			path: "/web/2id_/https://a.test/press/",
+			status: 302,
+			content_type: "text/html",
+			body: String::new(),
+			// The same server, at the moment the capture was taken.
+			location: Some("/web/20240102030405id_/https://a.test/press/".to_string()),
+			headers: Vec::new(),
+		},
+		standin::Route {
+			path: "/web/0id_/https://a.test/press/",
+			status: 302,
+			content_type: "text/html",
+			body: String::new(),
+			location: Some("/web/20240102030405id_/https://a.test/press/".to_string()),
+			headers: Vec::new(),
+		},
+	]);
 	(
 		Wayback {
 			replay: format!("{base}/web/"),
 			index: format!("{base}/cdx"),
 		},
-		asked,
+		seen,
 	)
 }
 
@@ -145,7 +120,7 @@ async fn a_capture_is_kept_with_the_time_it_was_taken() {
 )]
 async fn two_captures_are_kept_and_the_difference_between_them_is_returned() {
 	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
-	let (wayback, asked) = machine();
+	let (wayback, seen) = machine();
 	let _pool = kept_store().await;
 	let read = fetch_in(
 		&fetch("https://a.test/press/", Some("first"), Some("2024-01-03")),
@@ -182,7 +157,7 @@ async fn two_captures_are_kept_and_the_difference_between_them_is_returned() {
 	// The unchanged line is there as context.
 	assert!(read.contains(" Delivery starts in 2027.\n"), "{read}");
 	// `first` is a redirect and a page; a dated moment is answered at once.
-	assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 3);
+	assert_eq!(seen.lock().unwrap().len(), 3);
 	reset_for_tests();
 }
 

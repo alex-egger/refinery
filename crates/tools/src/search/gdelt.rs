@@ -36,10 +36,7 @@ pub(super) async fn gdelt(
 		.append_pair("mode", "artlist")
 		.append_pair("maxrecords", &limit.to_string())
 		.append_pair("format", "json");
-	let answer = http::get(&url, "application/json", &[]).await?;
-	if !answer.ok() {
-		return Err(http::refused(&answer));
-	}
+	let answer = http::ask(&url, "application/json", &[]).await?;
 	// An empty answer is `{}`: nothing matched, which is not an error.
 	Ok(gdelt_articles(&http::json(&answer)?, limit))
 }
