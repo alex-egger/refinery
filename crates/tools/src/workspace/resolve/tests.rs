@@ -82,6 +82,22 @@ fn secret_guard_blocks_credentials_and_allows_templates() {
 	assert!(resolve_workspace_path(".env").is_err());
 }
 
+#[test]
+fn secret_guard_blocks_the_credential_names_the_list_missed() {
+	// `.envrc` exports what the environment holds, a bare `credentials` and
+	// `.git-credentials` hold what their name says, and `_netrc` is `_netrc` however it is
+	// spelled.
+	assert!(is_secret_path(Path::new(".envrc")));
+	assert!(is_secret_path(Path::new("credentials")));
+	assert!(is_secret_path(Path::new(".git-credentials")));
+	assert!(is_secret_path(Path::new("_netrc")));
+
+	// The bare names are exact: a document beside one stays readable.
+	assert!(!is_secret_path(Path::new("credentials.md")));
+	assert!(!is_secret_path(Path::new("netrc.md")));
+	assert!(!is_secret_path(Path::new("my_credentials")));
+}
+
 #[tokio::test]
 async fn task_scope_enforces_read_and_write_denial_across_workspace_tools() {
 	use crate::checkpoint::CheckpointWorkspace;
