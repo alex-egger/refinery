@@ -342,7 +342,8 @@ async fn drive_subagent_execution_inner(
 		Some(on_step),
 		model_spec.clone(),
 	)
-	.with_active_tools(prepared.exposure_plan.active_tools());
+	.with_active_tools(prepared.exposure_plan.active_tools())
+	.with_goal(prepared.goal.take());
 	let tool_server = prepared.exposure_plan.build_server();
 	let agent = build_agent_with_hook(
 		env,

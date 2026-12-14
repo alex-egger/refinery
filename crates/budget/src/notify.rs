@@ -68,6 +68,50 @@ pub(super) fn steering_directive_block(steered: &[String]) -> String {
 	)
 }
 
+/// Ceiling on a goal's restatement, in characters. The first prompt carried the goal in full;
+/// a restatement is a reminder, so one sentence is enough.
+const GOAL_RESTATEMENT_MAX_CHARS: usize = 200;
+
+/// One short sentence restating the goal a worker is serving, as a nudge's closing line.
+pub(super) fn goal_sentence(goal: &str) -> String {
+	let short = short_goal(goal);
+	if short.ends_with(['.', '!', '?']) {
+		format!("The goal you are serving: {short}")
+	} else {
+		format!("The goal you are serving: {short}.")
+	}
+}
+
+/// Standalone restatement said on its own every N turns of a worker run.
+pub(super) fn goal_restated(goal: &str) -> String {
+	format!(
+		"[GOAL RESTATED — re-anchor your remaining steps to it]: {}",
+		goal_sentence(goal)
+	)
+}
+
+/// A goal shortened for a restatement: its first sentence, or its first 200 characters.
+fn short_goal(goal: &str) -> String {
+	let trimmed = goal.trim();
+	if trimmed.is_empty() {
+		return String::new();
+	}
+	let first_sentence = match trimmed.find(['.', '?', '!', '\n']) {
+		Some(end) => trimmed[..end + 1].trim_end(),
+		None => trimmed,
+	};
+	if first_sentence.chars().count() <= GOAL_RESTATEMENT_MAX_CHARS {
+		first_sentence.to_string()
+	} else {
+		first_sentence
+			.chars()
+			.take(GOAL_RESTATEMENT_MAX_CHARS)
+			.collect::<String>()
+			.trim_end()
+			.to_string()
+	}
+}
+
 /// Append a notice to any pending tail notice, or install it as the pending notice.
 pub(super) fn append_notice(existing: &mut Option<String>, addition: &str) {
 	match existing {

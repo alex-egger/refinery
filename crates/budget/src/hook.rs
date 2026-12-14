@@ -40,6 +40,9 @@ pub(crate) struct RunScratchState {
 	pub(crate) synthesis_dispatched: bool,
 	pub(crate) exhausted_reason: Option<String>,
 	pub(crate) pending_tail_notice: Option<String>,
+	/// The pending tail notice already says the goal, so neither another nudge nor the
+	/// periodic restatement says it again before this notice reaches the model.
+	pub(crate) goal_in_pending_notice: bool,
 	/// Whether this run has already said that its hosted calls report no price: said once.
 	pub(crate) unpriced_warned: bool,
 	pub(crate) witness: WitnessState,
@@ -72,6 +75,8 @@ enum HookScope {
 		steer_rx: Option<Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<String>>>>,
 		on_event: Option<Arc<dyn Fn(BudgetStepEvent) + Send + Sync>>,
 		active_tools: Option<Vec<String>>,
+		/// The goal the task was given, for a nudge's closing line and the periodic restatement.
+		goal: Option<String>,
 	},
 }
 
@@ -139,6 +144,7 @@ impl BudgetEnforcementHook {
 				steer_rx,
 				on_event,
 				active_tools: None,
+				goal: None,
 			},
 		}
 	}
@@ -151,6 +157,40 @@ impl BudgetEnforcementHook {
 			*slot = Some(active_tools);
 		}
 		self
+	}
+	/// Carry the goal the task was given, so a witness nudge and the periodic restatement can
+	/// say it again between turns. A blank goal is carried as none.
+	pub fn with_goal(mut self, goal: Option<String>) -> Self {
+		if let HookScope::Subagent { goal: slot, .. } = &mut self.scope {
+			*slot = goal.filter(|text| !text.trim().is_empty());
+		}
+		self
+	}
+
+	/// The goal this worker was given, when the hook was built for one.
+	fn task_goal(&self) -> Option<&str> {
+		match &self.scope {
+			HookScope::Subagent { goal, .. } => goal.as_deref(),
+			HookScope::Orchestrator { .. } => None,
+		}
+	}
+
+	/// Observe one tool outcome with the witness, appending its nudge to the pending tail
+	/// notice closed with the goal a worker is serving when one was carried.
+	fn observe_witness_outcome(
+		&self,
+		state: &mut RunScratchState,
+		tool_name: &str,
+		raw_args: &str,
+		is_error: bool,
+	) -> WitnessVerdict {
+		let v = state
+			.witness
+			.observe_tool_outcome(tool_name, raw_args, is_error);
+		if let WitnessVerdict::Nudge(ref msg) = v {
+			append_nudge(state, msg, self.task_goal());
+		}
+		v
 	}
 
 	pub(crate) fn effective_limits(
@@ -201,6 +241,45 @@ impl BudgetEnforcementHook {
 			cb(ev);
 		}
 	}
+}
+
+/// Append a witness nudge to the pending tail notice, closing with the goal a worker is
+/// serving when one was carried and the notice does not already say it.
+fn append_nudge(state: &mut RunScratchState, nudge: &str, goal: Option<&str>) {
+	let mut text = nudge.to_string();
+	if let Some(goal) = goal
+		&& !state.goal_in_pending_notice
+	{
+		text.push_str("\n\n");
+		text.push_str(&notify::goal_sentence(goal));
+		state.goal_in_pending_notice = true;
+	}
+	notify::append_notice(&mut state.pending_tail_notice, &text);
+}
+
+/// Append the standalone goal restatement on the turns the config asks for, unless the
+/// pending notice already carries the goal, so a turn says it at most once.
+fn append_goal_restatement(
+	state: &mut RunScratchState,
+	turn: usize,
+	goal: Option<&str>,
+	every_turns: usize,
+) {
+	if let Some(goal) = goal
+		&& turn > 1
+		&& every_turns > 0
+		&& turn.is_multiple_of(every_turns)
+		&& !state.goal_in_pending_notice
+	{
+		notify::append_notice(&mut state.pending_tail_notice, &notify::goal_restated(goal));
+		state.goal_in_pending_notice = true;
+	}
+}
+
+/// Take the pending tail notice for the next dispatch, clearing the goal-said marker with it.
+fn take_tail_notice(state: &mut RunScratchState) -> Option<String> {
+	state.goal_in_pending_notice = false;
+	state.pending_tail_notice.take()
 }
 
 impl AgentHook for BudgetEnforcementHook {
@@ -292,6 +371,10 @@ impl AgentHook for BudgetEnforcementHook {
 					&mut state.pending_tail_notice,
 					&notify::steering_directive_block(&steered),
 				);
+			}
+			if let Some(goal) = self.task_goal() {
+				let every_turns = swarm_config_snapshot().goal_restate_turns;
+				append_goal_restatement(state, event.turn, Some(goal), every_turns);
 			}
 			Ok(None)
 		});
@@ -401,7 +484,7 @@ impl AgentHook for BudgetEnforcementHook {
 
 		let notice = ctx
 			.scratchpad()
-			.update(|state: &mut RunScratchState| state.pending_tail_notice.take());
+			.update(|state: &mut RunScratchState| take_tail_notice(state));
 
 		let ccfg = GLOBAL_COMPACTION.snapshot();
 		let needs_context_relief =
@@ -466,13 +549,7 @@ impl AgentHook for BudgetEnforcementHook {
 
 		if swarm_config_snapshot().witness_enabled {
 			let verdict = ctx.scratchpad().update(|state: &mut RunScratchState| {
-				let v = state
-					.witness
-					.observe_tool_outcome(tool_name, raw_args, is_error);
-				if let WitnessVerdict::Nudge(ref msg) = v {
-					notify::append_notice(&mut state.pending_tail_notice, msg);
-				}
-				v
+				self.observe_witness_outcome(state, tool_name, raw_args, is_error)
 			});
 
 			if let WitnessVerdict::Abort(reason) = verdict {

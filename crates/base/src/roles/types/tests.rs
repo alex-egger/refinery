@@ -115,3 +115,8 @@ fn a_role_model_table_canonicalizes_its_names_and_refuses_one_no_role_answers_to
 		"{error}"
 	);
 }
+
+#[test]
+fn swarm_config_defaults_restate_a_worker_goal_every_eight_turns() {
+	assert_eq!(SwarmConfig::default().goal_restate_turns, 8);
+}

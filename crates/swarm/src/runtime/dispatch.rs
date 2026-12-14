@@ -78,6 +78,8 @@ fn dispatch_spec(convoy: &Convoy, task: &ConvoyTask, cfg: &SwarmConfig) -> Subag
 			.then(|| task.touch_paths.clone()),
 		autonomy: task.autonomy,
 		convoy_assignment: Some(assignment),
+		// The same goal the compiled prompt carries, so the hook can say it again mid-run.
+		goal: (!convoy.goal.trim().is_empty()).then(|| convoy.goal.clone()),
 		tool_policy: task.tool_policy.clone(),
 		..SubagentSpec::default()
 	}

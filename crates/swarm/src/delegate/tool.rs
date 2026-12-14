@@ -436,6 +436,7 @@ pub(super) async fn delegate_task_exec(
 		owns: args.owns,
 		reads: args.reads,
 		convoy_assignment: None,
+		goal: None,
 		autonomy: None,
 		tool_policy: args.tool_policy,
 		required_tools: args.required_tools,

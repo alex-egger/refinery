@@ -151,6 +151,10 @@ pub struct SwarmConfig {
 	pub max_refinery_retries: u32,
 	/// Deterministic Witness stall/loop detection for subagents.
 	pub witness_enabled: bool,
+	/// Every `goal_restate_turns` turns of a worker run, the goal it was given is said again on
+	/// its own, so a long run does not drift from it. `0` turns the standalone restatement off;
+	/// a Witness nudge ends with the goal whatever this is.
+	pub goal_restate_turns: usize,
 	/// Offer the local model the swarm orchestration tools (`delegate_task`,
 	/// `swarm_orchestrate`, `escalate_blocker`). Off by default: those three schemas cost
 	/// roughly 3,500 tokens of context every turn a local model runs.
@@ -188,6 +192,7 @@ impl Default for SwarmConfig {
 			auto_refinery: true,
 			max_refinery_retries: 2,
 			witness_enabled: true,
+			goal_restate_turns: 8,
 			local_orchestration: false,
 			lead_model: ModelSpec::Glm,
 			worker_model: ModelSpec::Cheap,

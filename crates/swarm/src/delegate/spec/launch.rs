@@ -55,6 +55,8 @@ pub(crate) struct PreparedSubagent {
 	pub(crate) task_worktree: Option<TaskWorktree>,
 	pub(crate) reservation: Option<WorkerReservationGuard>,
 	pub(crate) convoy_assignment: Option<ConvoyAssignment>,
+	/// The Convoy goal this task serves, handed to the budget hook for its restatements.
+	pub(crate) goal: Option<String>,
 	pub(crate) depth: usize,
 	/// Depth limit frozen at launch so nested children share one stable policy.
 	pub(crate) max_depth: usize,
@@ -313,6 +315,7 @@ pub(crate) fn prepare_subagent_launch(
 		task_worktree: placement.task_worktree,
 		reservation: Some(placement.reservation),
 		convoy_assignment: spec.convoy_assignment,
+		goal: spec.goal,
 		depth: policy.depth,
 		max_depth: policy.max_depth,
 		autonomy: policy.autonomy,
