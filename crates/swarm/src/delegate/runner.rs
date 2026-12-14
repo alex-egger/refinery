@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rig::{
 	agent::Agent,
@@ -358,6 +358,7 @@ async fn drive_subagent_execution_inner(
 		effective_prompt.clone(),
 		prepared.cancel_rx.clone(),
 		task_id,
+		env.reply_limit(),
 	)
 	.await;
 
@@ -569,7 +570,14 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 		hook,
 	);
 
-	let mut res = prompt_with_retries(&agent, brief.prompt.clone(), cancel_rx, task_id).await;
+	let mut res = prompt_with_retries(
+		&agent,
+		brief.prompt.clone(),
+		cancel_rx,
+		task_id,
+		env.reply_limit(),
+	)
+	.await;
 
 	// Anything the referee or the user said while the run was on its way goes in now, as it does
 	// for a delegated worker.
@@ -634,6 +642,10 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	}
 }
 
+/// How many more times a prompt is begun again after an attempt that took the whole reply limit
+/// to fail.
+const MOST_AGAIN: u32 = 1;
+
 /// One prompt against `agent`, retried while the provider says to come back, until it answers, a
 /// tool result ends the run with [`FINAL_MARKER`], or the run is cancelled.
 ///
@@ -641,16 +653,31 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 /// whose reason carries the tool result: the marker and its report are recovered out of that text
 /// and returned as the run's answer. Every other error is classified and retried on its backoff
 /// while it is transient and retries are left.
+///
+/// A reply that never came is one of those, and it takes `reply_limit` to find out, which is how
+/// long the model's client waits before it gives a request up. The sentence rig has for it is
+/// the sentence for a connection that was refused, so the clock tells the two apart: an attempt
+/// that failed no sooner than that is begun again no more than [`MOST_AGAIN`] times. One more ask
+/// rules out a connection that stuck, and a model too slow to answer in time is too slow the
+/// second time.
+///
+/// The clock measures the whole attempt, so one that did some turns of work and then failed on a
+/// quick error is held to the same two tries. A prompt begun again starts over, so none of the
+/// work is kept either way. With no limit there is nothing to tell, and the retries are as they
+/// were.
 async fn prompt_with_retries(
 	agent: &Agent,
 	prompt: String,
 	cancel_rx: tokio::sync::watch::Receiver<bool>,
 	task_id: usize,
+	reply_limit: Option<Duration>,
 ) -> Result<String, WorkerFailure> {
 	let mut cancel_rx = cancel_rx;
 	let mut retry_attempt = 0u32;
+	let mut slow_failures = 0u32;
 	loop {
 		let prompt_fut = agent.prompt(prompt.clone());
+		let started = Instant::now();
 		let outcome = tokio::select! {
 			biased;
 			_ = cancel_rx.changed() => {
@@ -673,8 +700,16 @@ async fn prompt_with_retries(
 				if info.kind == LlmErrorKind::RateLimited {
 					GLOBAL_RATE_PACER.note_rate_limited();
 				}
-				let max_retries = info.kind.max_retries().min(4);
-				if info.kind.is_retryable() && retry_attempt < max_retries {
+				let slow = reply_limit.is_some_and(|limit| started.elapsed() >= limit);
+				if slow {
+					slow_failures += 1;
+				}
+				let again = if slow {
+					slow_failures <= MOST_AGAIN
+				} else {
+					retry_attempt < info.kind.max_retries().min(4)
+				};
+				if info.kind.is_retryable() && again {
 					retry_attempt += 1;
 					record_subagent_retry(task_id);
 					let delay = compute_backoff_delay(&info, retry_attempt);
@@ -695,3 +730,6 @@ async fn prompt_with_retries(
 		}
 	}
 }
+
+#[cfg(test)]
+mod tests;

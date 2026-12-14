@@ -189,6 +189,27 @@ fn the_watch_tick_is_fifteen_minutes_until_the_file_says_otherwise() {
 }
 
 #[test]
+fn a_model_has_ten_minutes_to_reply_until_the_file_says_otherwise() {
+	let base = "personal = \"sk-ok\"\nor_url = \"https://example.com/v1\"";
+	let ten_minutes = std::time::Duration::from_secs(600);
+	assert_eq!(
+		Env::from_toml_str(base).unwrap().reply_limit(),
+		Some(ten_minutes)
+	);
+	let given = Env::from_toml_str(&format!("{base}\nreply_timeout = 45")).unwrap();
+	assert_eq!(
+		given.reply_limit(),
+		Some(std::time::Duration::from_secs(45))
+	);
+	let patient = Env::from_toml_str(&format!("{base}\nreply_timeout = 0")).unwrap();
+	assert_eq!(
+		patient.reply_limit(),
+		None,
+		"zero waits as long as it takes"
+	);
+}
+
+#[test]
 fn local_needs_no_key_and_names_the_local_model() {
 	let env = Env::from_toml_str("provider = \"local\"").unwrap();
 	assert_eq!(env.provider, Provider::Local);

@@ -25,9 +25,7 @@ use std::{
 use bytes::Bytes;
 use http::HeaderMap;
 use rig::{
-	http_client::{
-		DynHttpClient, Exchange, HttpMiddleware, ReqwestClient, Result as HttpResult,
-	},
+	http_client::{DynHttpClient, Exchange, HttpMiddleware, Result as HttpResult},
 	wasm_compat::WasmBoxedFuture,
 };
 use tokio::process::{Child, Command};
@@ -149,10 +147,11 @@ pub(crate) fn wire_model_id() -> &'static str {
 	MODEL_ID.get().map(String::as_str).unwrap_or(OWNED_MODEL_ID)
 }
 
-/// An HTTP client for the server on this machine: the usual one, with the system prompt put back
-/// into the shape the server takes, and thinking turned off.
-pub(crate) fn http_client() -> DynHttpClient {
-	DynHttpClient::new(ReqwestClient::default())
+/// An HTTP client for the server on this machine: the one every model is talked to through,
+/// with `wait` to answer, and with the system prompt put back into the shape the server takes,
+/// and thinking turned off.
+pub(crate) fn http_client(wait: Option<Duration>) -> DynHttpClient {
+	DynHttpClient::new(super::model::transport(wait))
 		.with_middleware(PlainSystemPrompt)
 		.with_middleware(NoThinking)
 }

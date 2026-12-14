@@ -13,8 +13,8 @@ whose file access stays inside the workspace, and git-worktree-native swarms who
 your branch only after passing a verified merge queue. An API key is optional. With none, the model
 runs on your hardware and nothing the model sends leaves the machine.
 
-168k lines of Rust across nineteen crates and 1,496 tests. It starts in 5 ms, peaks at 13.2 MiB of
-memory and ships as a 38.0 MB release binary (36.2 MiB). Every figure here was measured on one
+168k lines of Rust across nineteen crates and 1,500 tests. It starts in 5 ms, peaks at 13.2 MiB of
+memory and ships as a 37.9 MB release binary (36.2 MiB). Every figure here was measured on one
 laptop; the method and a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
@@ -296,7 +296,7 @@ approval gate's blind spot under a subagent.
   the registry, the terminal, the agent and the lab, and the application at the root is the
   command line alone, which starts them; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the
   map. Edition 2024, on tokio, 168k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,496 tests, and CI runs the gate on Linux,
+  `ring` and the copy of SQLite that comes with sqlx. 1,500 tests, and CI runs the gate on Linux,
   macOS and Windows. The nineteenth crate is `rsdk-v1`, a shorter way to run commands and to walk
   paths, which stands on none of the others and is used by none yet.
 
@@ -310,7 +310,7 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
 
 - **5 ms to start, 14 MB of memory.** `refinery swarm --headless '{"action":"health"}'` starts, reads its state and exits
   in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The release binary on
-  Linux x86_64 is 38.0 MB (36.2 MiB), measured with `just release`; the static builds a tagged
+  Linux x86_64 is 37.9 MB (36.2 MiB), measured with `just release`; the static builds a tagged
   release publishes are not measured here.
 - **The harness stays out of a tool call's way.** Mounting the tool registry took 184 µs in the recorded bench run,
   reading the largest file 0.29 ms, a grep at its cap of 200 matches 0.7 ms, pruning a 400-message
@@ -384,9 +384,11 @@ This is an early project and these are real:
   conversations = false` saves none from then on, and what was saved before stays until
   `/resume forget <id>` removes it.
 - The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.
-- Subagent prompts have no timeout, and the stream watchdog pauses while a tool runs. The HTTP
-  clients are bounded: the tools' two stop at thirty seconds, a download that sends nothing
-  for a minute is tried again, and the cloud image call stops at three minutes.
+- A subagent's whole run has no timeout, only a deadline on each request to the model: a reply
+  that sends nothing for ten minutes is given up (`reply_timeout`), and the run is asked once
+  more and then fails. The stream watchdog pauses while a tool runs. The HTTP clients are
+  bounded: the tools' two stop at thirty seconds, a download that sends nothing for a minute is
+  tried again, and the cloud image call stops at three minutes.
 - The Refinery verifies by running the workspace's own `cargo test`. It cannot verify a non-Cargo
   repository, and scope checks are off by default.
 - The image engine has builds for Linux on x86_64 (glibc 2.38 or newer), Apple silicon, and Windows

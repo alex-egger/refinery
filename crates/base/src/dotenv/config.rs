@@ -1,7 +1,7 @@
 //! The typed configuration: the provider and its credentials, and the tables of the settings
 //! that layer (`[budget]`, `[swarm]`, `[keys]`, …).
 
-use std::fmt;
+use std::{fmt, time::Duration};
 
 use serde::Deserialize;
 
@@ -307,6 +307,12 @@ pub struct Env {
 	/// Optional top-level turn limit shorthand (`max_turns = 300`), overriding `budget.max_turns`.
 	#[serde(default)]
 	pub max_turns: Option<usize>,
+	/// How many seconds a model may take to come back with a reply before its request is given
+	/// up as hung (`reply_timeout` in a config file). A reply that is not streamed sends nothing
+	/// until it is whole, so this is how long a model may take to answer, and a small one on this
+	/// machine may want more. `0` waits as long as it takes.
+	#[serde(default = "default_reply_timeout")]
+	pub reply_timeout: u64,
 	/// Optional execution budget table (`[budget]` in a config file).
 	#[serde(default)]
 	pub budget: BudgetConfig,
@@ -345,6 +351,14 @@ pub struct Env {
 	pub watch: WatchConfig,
 }
 
+/// Ten minutes: how long a model may take to reply, [`Env::reply_timeout`], unless the
+/// configuration says otherwise.
+pub const REPLY_TIMEOUT: u64 = 600;
+
+fn default_reply_timeout() -> u64 {
+	REPLY_TIMEOUT
+}
+
 impl Env {
 	/// Resolved MCP server list (`mcp_servers` from config if set, otherwise [`DEFAULT_MCP_SERVERS`]).
 	pub fn effective_mcp_servers(&self) -> &[McpServerSpec] {
@@ -354,6 +368,12 @@ impl Env {
 	/// The provider and where its key came from, for the banner: `openai · OPENAI_API_KEY`.
 	pub fn provider_line(&self) -> String {
 		format!("{} · {}", self.provider, self.source)
+	}
+
+	/// How long a model may take to reply, as a client's deadline or a run's measure: `None` when
+	/// the configuration says `0`, and a reply waits as long as it takes.
+	pub fn reply_limit(&self) -> Option<Duration> {
+		(self.reply_timeout > 0).then(|| Duration::from_secs(self.reply_timeout))
 	}
 
 	/// Assemble the configuration from the environment and the files around the current directory.
