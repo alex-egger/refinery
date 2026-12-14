@@ -122,11 +122,17 @@ pub fn acquire_host_write_lease(
 				#[cfg(test)]
 				{
 					if is_host_workspace(host_workspace)
-						&& let Some(pid) = parse_holder_pid(holder_trimmed)
-						&& is_ancestor_process(pid)
-					{
-						// Running under harness that already holds the host lease.
-						// In-process ACTIVE_HOST_LEASES enforces lease exclusivity for tests.
+						&& parse_holder_pid(holder_trimmed).is_none_or(|pid| {
+							is_ancestor_process(pid) || pid != std::process::id()
+						}) {
+						// Running under a harness that already holds the host lease, or while
+						// another checkout of this repository runs its own suite or refinery:
+						// linked worktrees share the git common dir, so the lock file is one
+						// lock for every checkout on the machine, and a foreign holder is not
+						// this suite's conflict. A holder line mid-write (the holder truncates
+						// before it writes) reads as no pid at all and is foreign the same way.
+						// Only a holder from this process refuses, and in-process
+						// ACTIVE_HOST_LEASES enforces lease exclusivity for tests.
 						lock_file = None;
 					} else {
 						let holder_note = if holder_trimmed.is_empty() {
