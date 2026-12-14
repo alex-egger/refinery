@@ -3,7 +3,8 @@ use refinery_base::paths::CanonicalizeExt;
 use rig::tool::ToolExecutionError;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::test::{checked_test_filter, run_test_unlocked};
+use super::diagnostics::TestRunSummary;
+use super::test::{checked_test_filter, judge_filtered_test_run, run_test_unlocked};
 
 /// The two filters of the audited escape: the first makes cargo run `chmod` on the worker's
 /// script, the second runs the script, which dumped its environment outside the workspace.
@@ -54,6 +55,44 @@ fn a_filter_that_is_not_a_tests_name_is_refused() {
 			"the refusal of '{bad}' does not say what a filter is: {refusal}"
 		);
 	}
+}
+
+/// An acceptance decision about a filtered run: cargo exits 0 when the filter matches
+/// nothing, so a green exit that executed no test is failed with the reason, one that
+/// executed tests passes, and a red exit is left to the failure path that already answers.
+#[test]
+fn an_acceptance_that_ran_no_test_is_not_a_pass() {
+	let matched_nothing = TestRunSummary {
+		ran: 0,
+		suites: 2,
+		..Default::default()
+	};
+	let error = judge_filtered_test_run("renamed_test", true, &matched_nothing)
+		.err()
+		.unwrap_or_else(|| panic!("a filter that matched no test read as a pass"));
+	let refusal = error.to_string();
+	assert!(refusal.contains("matched no test"), "{refusal}");
+	assert!(refusal.contains("renamed_test"), "{refusal}");
+	assert!(refusal.contains("0 tests executed"), "{refusal}");
+
+	let matched = TestRunSummary {
+		ran: 3,
+		passed: 3,
+		suites: 1,
+		..Default::default()
+	};
+	judge_filtered_test_run("a_real_test", true, &matched)
+		.unwrap_or_else(|error| panic!("a run that executed tests was failed: {error}"));
+
+	// A red exit is judged by nothing here: the failure path carries what cargo said.
+	let failed = TestRunSummary {
+		ran: 0,
+		failed: 1,
+		suites: 1,
+		..Default::default()
+	};
+	judge_filtered_test_run("broken_test", false, &failed)
+		.unwrap_or_else(|error| panic!("a failed run was judged twice: {error}"));
 }
 
 #[tokio::test]

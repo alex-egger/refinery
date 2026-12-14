@@ -359,6 +359,9 @@ pub struct TestRunSummary {
 	pub passed: usize,
 	pub failed: usize,
 	pub ignored: usize,
+	/// How many tests the run executed, counted from cargo's own `running N tests` line per
+	/// test binary. A filter that matches nothing reports exit 0 with this at zero.
+	pub ran: usize,
 	pub suites: usize,
 }
 
@@ -366,6 +369,16 @@ pub fn parse_test_summary(stdout: &str) -> TestRunSummary {
 	let mut summary = TestRunSummary::default();
 	for line in stdout.lines() {
 		let trimmed = line.trim();
+		// One line per test binary, before its result line: `running 12 tests`, and
+		// `running 1 test` in the singular. This is what says a filter matched something.
+		if let Some(rest) = trimmed.strip_prefix("running ")
+			&& let Some((count, unit)) = rest.split_once(' ')
+			&& (unit == "test" || unit == "tests")
+			&& let Ok(n) = count.parse::<usize>()
+		{
+			summary.ran += n;
+			continue;
+		}
 		let Some(rest) = trimmed.strip_prefix("test result: ") else {
 			continue;
 		};

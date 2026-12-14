@@ -23,7 +23,10 @@ use super::manifest::{
 	now_unix_ms,
 };
 use super::run::combine_raw_streams;
-use super::test::{checked_test_filter, run_fused_verify_test_unlocked, run_test_unlocked};
+use super::test::{
+	checked_test_filter, judge_filtered_test_run, run_fused_verify_test_unlocked,
+	run_test_unlocked,
+};
 
 // ── Scheduled / Coalesced / Cached Verification Pipeline ─────────────────────
 #[derive(Debug, Clone)]
@@ -368,6 +371,11 @@ async fn run_live_cargo_verify_pipeline(
 		let (test_ok, test_summary, test_rendered, test_raw) =
 			run_test_unlocked(trimmed_filter, false).await?;
 		let combined_raw = combine_raw_streams(&check_raw, &test_raw);
+		// This result decides an acceptance: cargo exits 0 when the filter matches nothing,
+		// so zero tests executed is judged here, not by the exit code.
+		if let Some(filter) = trimmed_filter {
+			judge_filtered_test_run(filter, test_ok, &test_summary)?;
+		}
 		if !test_ok {
 			return Ok(VerifyRunOutcome {
 				ok: false,

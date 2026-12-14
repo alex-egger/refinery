@@ -47,6 +47,30 @@ pub(super) fn checked_test_filter(filter: &str) -> Result<&str, ToolExecutionErr
 	Ok(trimmed)
 }
 
+/// The acceptance decision about a filtered test run, taken where its result is read.
+///
+/// `cargo test <filter>` exits 0 when the filter matches nothing — every binary reports
+/// `running 0 tests` — so a green exit proves nothing on its own: a renamed test, a typo, or
+/// a moved test would read as a pass. Where the result decides an acceptance (the Refinery's
+/// held-out check, and `cargo_verify` with a filter), a green exit that executed no test is
+/// failed with the reason instead. A run with no filter is not judged here: the full suite
+/// proves itself.
+pub(super) fn judge_filtered_test_run(
+	filter: &str,
+	ok: bool,
+	summary: &TestRunSummary,
+) -> Result<(), ToolExecutionError> {
+	if ok && summary.ran == 0 {
+		return Err(ToolExecutionError::other(format!(
+			"cargo test: the filter '{filter}' matched no test: {} suite(s) reported, 0 tests \
+			 executed. A run that executes no test is not a pass; the filter names no test any \
+			 more (renamed, moved, or a typo), so fix the filter or drop it.",
+			summary.suites
+		)));
+	}
+	Ok(())
+}
+
 pub(super) async fn run_test_unlocked(
 	filter: Option<&str>,
 	nocapture: bool,
