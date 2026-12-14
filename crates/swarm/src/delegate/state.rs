@@ -84,6 +84,11 @@ pub struct SubagentRecord {
 	pub off_scope_files: Vec<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub diff_stat: Option<String>,
+	/// Set when the harness measured, through git, that the worker's branch held no commit over
+	/// its base at the finish boundary; the value is the base it was measured against. A research
+	/// task may rightly end with no change, so this is a fact shown, not a failure.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub empty_branch: Option<String>,
 	#[serde(default)]
 	pub verification: WorkerVerificationEvidence,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -371,6 +376,15 @@ pub(super) fn update_subagent_revision_metadata(
 		r.changed_files = changed_files;
 		r.off_scope_files = off_scope_files;
 		r.diff_stat = diff_stat;
+	}
+}
+
+/// Record, on the worker's own registry entry, that its branch held no commit over `base`.
+pub(super) fn mark_empty_branch(task_id: usize, base: &str) {
+	if let Ok(mut records) = SUBAGENT_RECORDS.write()
+		&& let Some(r) = records.iter_mut().find(|r| r.id == task_id)
+	{
+		r.empty_branch = Some(base.to_string());
 	}
 }
 

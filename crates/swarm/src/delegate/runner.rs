@@ -5,6 +5,7 @@
 //! after-action leaf are briefed runs; a delegated worker is not.
 
 use std::borrow::Cow;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -16,7 +17,7 @@ use rig::{
 
 use crate::worktree::{
 	capture_host_baseline, diff_host_baseline, inspect_uncommitted_worktree,
-	normalize_repo_changed_path, take_worktree_commit_snapshot,
+	normalize_repo_changed_path, run_git, take_worktree_commit_snapshot,
 };
 use refinery_base::ModelSpec;
 use refinery_base::swarm_config_snapshot;
@@ -54,6 +55,34 @@ pub(super) struct SubagentExecReport {
 	pub(super) role: &'static str,
 	pub(super) model: String,
 	pub(super) output: String,
+}
+
+/// Git's own count of the commits `head` holds over `base` in `git_root`.
+///
+/// Whether a worker's branch holds a commit over its base is read from git at the finish
+/// boundary, through the plumbing the worktree code already uses; the worker's word is never
+/// asked. `None` says git could not be asked, so nothing is claimed either way.
+fn commits_over_base(git_root: &Path, base: &str, head: &str) -> Option<u64> {
+	run_git(
+		git_root,
+		&["rev-list", "--count", &format!("{base}..{head}")],
+	)
+	.ok()
+	.and_then(|raw| raw.trim().parse::<u64>().ok())
+}
+
+/// Measure the finished worker's branch against its base and record emptiness on its record.
+fn mark_empty_branch_over_base(
+	task_id: usize,
+	git_root: &Path,
+	base: &str,
+	head: Option<&str>,
+) {
+	if let Some(head) = head
+		&& commits_over_base(git_root, base, head) == Some(0)
+	{
+		super::state::mark_empty_branch(task_id, base);
+	}
 }
 
 pub(super) async fn run_single_subagent(
@@ -173,6 +202,14 @@ pub(super) async fn drive_subagent_execution(
 			.map(|p| normalize_repo_changed_path(&WORKSPACE_ROOT, p))
 			.collect();
 		let off_scope_files = scope.off_scope_files_rel(&changed_files);
+		// The task may rightly have ended with no change, but the fact is the harness's to say:
+		// the record carries it, and every read of the worker names the empty branch.
+		mark_empty_branch_over_base(
+			task_id,
+			&wt.worktree_git_root,
+			&snap.base_revision,
+			snap.head_revision.as_deref(),
+		);
 		update_subagent_revision_metadata(
 			task_id,
 			Some(snap.base_revision),

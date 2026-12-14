@@ -18,6 +18,15 @@ use super::state::{
 const JSON_SUMMARY_MAX_CHARS: usize = 240;
 const HUMAN_SUMMARY_MAX_CHARS: usize = 240;
 
+/// The one sentence an empty worker branch says: the fact the harness measured, with the base
+/// it measured against, in place of presenting the task as delivered.
+fn empty_branch_note(r: &SubagentRecord) -> Option<String> {
+	let base: String = r.empty_branch.as_deref()?.chars().take(12).collect();
+	Some(format!(
+		"finished with an empty branch: no commit over {base}"
+	))
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct ReportOptions {
 	pub(super) json_output: bool,
@@ -75,6 +84,10 @@ pub struct SubagentManifest {
 	pub off_scope_files: Vec<String>,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub diff_stat: Option<String>,
+	/// Set when the harness measured that the worker's branch held no commit over its base; the
+	/// value is the base it was measured against.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub empty_branch: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub budget_exhausted: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none")]
@@ -184,6 +197,7 @@ impl SubagentManifest {
 			changed_files: r.changed_files.clone(),
 			off_scope_files: r.off_scope_files.clone(),
 			diff_stat: r.diff_stat.clone(),
+			empty_branch: r.empty_branch.clone(),
 			budget_exhausted: r.budget_exhausted.clone(),
 			stop_reason: r
 				.budget_exhausted
@@ -235,6 +249,9 @@ pub(super) fn record_meta(r: &SubagentRecord) -> Vec<String> {
 		),
 		spend,
 	];
+	if let Some(note) = empty_branch_note(r) {
+		meta.push(note);
+	}
 	if r.retries > 0 {
 		meta.push(format!("retries: {}", r.retries));
 	}
@@ -455,6 +472,13 @@ pub(super) fn status(
 				format!("{:.1}s", (r.elapsed_ms as f64) / 1000.0),
 				preview_clipped
 			));
+		}
+	}
+	// An empty branch is a fact shown, not a failure: named under the table so a finished
+	// worker is never read as delivered when its branch holds no commit over its base.
+	for r in selected.iter().filter(|r| r.empty_branch.is_some()) {
+		if let Some(note) = empty_branch_note(r) {
+			lines.push(format!("#{} {}", r.id, note));
 		}
 	}
 	if omitted > 0 {

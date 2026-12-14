@@ -215,11 +215,38 @@ pub(crate) async fn run_refinery_with_verifier(
 }
 
 fn empty_outcome() -> RefineryOutcome {
+	let empty = empty_branch_notes();
+	let summary = if empty.is_empty() {
+		"Refinery queue is empty — nothing to merge.".to_string()
+	} else {
+		format!(
+			"No candidate branch held a commit over its base, so there is nothing to merge: {}.",
+			empty.join("; ")
+		)
+	};
 	RefineryOutcome {
 		merged_branches: Vec::new(),
 		merged_commit: None,
 		failed_branches: Vec::new(),
 		fast_forwarded_host: false,
-		summary: "Refinery queue is empty — nothing to merge.".to_string(),
+		summary,
 	}
+}
+
+/// The finished workers whose branch the harness measured as holding no commit over its base.
+///
+/// A research task may rightly end with no change, so the queue saying nothing to merge names
+/// the branches that held no commit instead of presenting their workers as never having run.
+fn empty_branch_notes() -> Vec<String> {
+	crate::delegate::list_subagent_records()
+		.into_iter()
+		.filter_map(|record| {
+			let base: String = record.empty_branch.as_deref()?.chars().take(12).collect();
+			let branch = record
+				.branch
+				.clone()
+				.unwrap_or_else(|| format!("task-{}", record.id));
+			Some(format!("`{branch}` (no commit over `{base}`)"))
+		})
+		.collect()
 }
