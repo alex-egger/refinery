@@ -6095,8 +6095,18 @@ dependencies = [
 name = "refinery-gui"
 version = "0.1.0"
 dependencies = [
+ "crossterm",
  "dioxus-native",
+ "futures-channel",
+ "futures-util",
+ "ratatui",
+ "refinery-agent",
  "refinery-base",
+ "refinery-compaction",
+ "refinery-tools",
+ "refinery-tui",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

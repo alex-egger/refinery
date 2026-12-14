@@ -58,6 +58,9 @@ pub use composer::{Composer, ComposerAction, Sources, VimMode};
 pub use first_run::{FirstRun, FirstRunAnswer, Offer};
 pub use front_end::FrontEnd;
 pub use render::format_tool_result_lines;
+/// The message of a conversation, as [`FrontEnd::set_context`] is given the history. Re-exported
+/// so a second front-end can name it without standing on the crate that defines it.
+pub use rig::message::Message;
 pub use scrollback::TurnFooter;
 pub use secret::{SecretAnswer, SecretPrompt, api_key_prompt};
 pub use state::{

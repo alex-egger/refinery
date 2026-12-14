@@ -9,16 +9,34 @@
 //! before it came into the tree, is in `docs/BLITZ.md`.
 //!
 //! Submodules:
-//! - `page`: The page the window shows: header, scrolling list, composer. Behind the feature.
-//! - [`rows`]: The rows the static console opens with, and their count.
+//! - [`items`]: The conversation as the loop commits it: one `Item` per block, plain data.
+//! - [`status`]: The facts of the deck and the status line, as plain data.
+//! - [`link`]: The two channels between the loop's thread and the window's. Behind the feature.
+//! - [`front`]: `GuiFrontEnd`, the front-end the loop speaks to. Behind the feature.
+//! - [`page`]: The page the window shows. Behind the feature.
+//! - [`style`]: The page's colours and its style strings. Behind the feature.
+//! - [`drive`]: A session driven from a file, for a check with nobody at the window. Behind the feature.
 
 use std::sync::atomic::AtomicBool;
 
+pub mod items;
+pub mod status;
+
+#[cfg(feature = "blitz")]
+pub mod drive;
+#[cfg(feature = "blitz")]
+pub mod front;
+#[cfg(feature = "blitz")]
+pub mod link;
 #[cfg(feature = "blitz")]
 pub mod page;
-pub mod rows;
+#[cfg(feature = "blitz")]
+pub mod style;
 
-/// Set by the binary before the window opens when it was started with `--smoke`: the page
-/// then exits by itself once it is mounted, so a check can run the window with nobody there
-/// to close it.
+/// Set by the binary before the window opens when it was started with `--smoke`: the page then
+/// says on standard output what it is given, so a check can read that each stage was taken.
 pub static SMOKE: AtomicBool = AtomicBool::new(false);
+
+/// Set by the binary before the window opens when the session is a driven one: the page then
+/// says on standard output that it mounted, which only the page can know.
+pub static DRIVEN: AtomicBool = AtomicBool::new(false);

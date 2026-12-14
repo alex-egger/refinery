@@ -6,17 +6,32 @@ license = "MIT"
 
 # Blitz, the Dioxus native renderer behind the window, is an optional dependency: the `blitz`
 # feature is what the binary requires, so the gate every checkout runs compiles this crate
-# without it, and a build of the window is a command of its own (`just gui`). The base crate
-# rides on the same switch, because the one code that uses it (the binary's TLS provider)
-# stands behind the feature too.
+# without it, and a build of the window is a command of its own (`just gui`). Everything only the
+# window needs rides on the same switch. The window's model of the conversation does not: it is
+# plain data built from the terminal crate's own types, and its tests run with no feature, no
+# window and no GPU.
 [features]
-blitz = ["dep:dioxus-native", "dep:refinery-base"]
+blitz = [
+  "dep:dioxus-native",
+  "dep:refinery-agent",
+  "dep:refinery-base",
+  "dep:refinery-compaction",
+  "dep:refinery-tools",
+  "dep:crossterm",
+  "dep:tokio",
+  "dep:futures-channel",
+  "dep:futures-util",
+]
+
+[dependencies]
+refinery-tui = { path = "../tui" }
+ratatui = "0.30.2"
+serde_json = "1.0.154"
 
 # Pinned with `=` on purpose: the alpha line moves fast, so a bump is a change someone makes
 # on purpose (docs/BLITZ.md). `default-features` stays off because the crate's `net` feature
 # brings aws-lc-rs, a second crypto library, into the closure the harness's own base crate
 # builds; the features kept are the set the probe measured with on 2026-12-14.
-[dependencies]
 dioxus-native = { version = "=0.8.0-alpha.4", optional = true, default-features = false, features = [
   "prelude",
   "accessibility",
@@ -26,7 +41,21 @@ dioxus-native = { version = "=0.8.0-alpha.4", optional = true, default-features 
   "vello-gpu",
   "woff",
 ] }
+refinery-agent = { path = "../agent", optional = true }
 refinery-base = { path = "../base", optional = true }
+refinery-compaction = { path = "../compaction", optional = true }
+refinery-tools = { path = "../tools", optional = true }
+# The window answers the loop with the events a terminal would have produced, so it names the
+# terminal's event type; nothing here reads a keyboard.
+crossterm = { version = "0.29.0", optional = true }
+# The loop's input is a tokio channel, because the loop reads it on its own runtime.
+tokio = { version = "1.54.1", features = ["sync"], optional = true }
+# What the loop's thread tells the window: the receiver is polled by the page, so it is the
+# futures channel a Dioxus coroutine takes.
+futures-channel = { version = "0.3.34", optional = true }
+futures-util = { version = "0.3.34", default-features = false, features = [
+  "std",
+], optional = true }
 
 [[bin]]
 name = "refinery-gui"
