@@ -144,6 +144,9 @@ pub fn ensure_workspace_read_allowed(resolved: &Path) -> Result<(), ToolExecutio
 
 /// Enforce task-local write scope, including a stable interactive-session fallback.
 pub fn ensure_workspace_write_allowed(resolved: &Path) -> Result<(), ToolExecutionError> {
+	// Above every scope, in the root session and a delegated task alike: no context, no grant,
+	// and no `owns` lets a model-driven write into the git directory.
+	super::protected::refuse_git_dir_write(resolved)?;
 	let Some(ctx) = active_workspace_context() else {
 		return Ok(());
 	};
@@ -175,6 +178,9 @@ pub fn ensure_workspace_write_allowed(resolved: &Path) -> Result<(), ToolExecuti
 /// Resolve a user/model-supplied path safely inside [`workspace_root`] and enforce `owns` write scope.
 pub fn resolve_workspace_write_path(raw: &str) -> Result<PathBuf, ToolExecutionError> {
 	let resolved = resolve_workspace_path(raw)?;
+	// The resolved path is checked in `ensure_workspace_write_allowed`; the raw spelling is
+	// checked here, because only it can carry a `\` that pretends to be a separator.
+	super::protected::refuse_git_dir_alias(&resolved, raw)?;
 	ensure_workspace_write_allowed(&resolved)?;
 	Ok(resolved)
 }

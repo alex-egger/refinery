@@ -305,3 +305,211 @@ async fn task_scope_enforces_read_and_write_denial_across_workspace_tools() {
 
 	let _ = fs::remove_dir_all(&canonical_root);
 }
+
+/// The git directory is refused with the path named relative to the workspace root, and with no
+/// absolute host path anywhere in the refusal.
+fn the_refusal_names_rel_only(raw: &str, error: ToolExecutionError, rel: &str) {
+	let message = error.to_string();
+	assert!(
+		message.contains(&format!("'{rel}'")),
+		"{raw}: the refusal names the relative path: {message}"
+	);
+	assert!(
+		message.contains("git directory is git's and the harness's to write"),
+		"{raw}: the refusal says why: {message}"
+	);
+	let root = WORKSPACE_ROOT.display().to_string();
+	assert!(
+		!message.contains(&root)
+			&& !message.contains("/home/")
+			&& !message.contains("/tmp/")
+			&& !message.contains(".worktrees"),
+		"{raw}: the refusal names no absolute host path: {message}"
+	);
+}
+
+/// The root session — no task workspace, the case the regression ran in — cannot write the git
+/// directory, under any of its spellings. The tests run in a crate of the real repository, so
+/// the root session resolves against it; its own `.git` is a linked worktree's pointer file.
+/// Nothing is written: the refusal is the resolver's answer.
+#[test]
+fn the_root_session_cannot_write_the_git_directory() {
+	for (raw, rel) in [
+		(".git/config", ".git/config"),
+		(".git/hooks/pre-commit", ".git/hooks/pre-commit"),
+		(".git/loop/permissions.json", ".git/loop/permissions.json"),
+		("sub/.git/config", "sub/.git/config"),
+		(".git/./hooks/pre-commit", ".git/hooks/pre-commit"),
+		("./.git/config", ".git/config"),
+		("x/../.git/config", ".git/config"),
+	] {
+		let error = resolve_workspace_write_path(raw).expect_err(raw);
+		the_refusal_names_rel_only(raw, error, rel);
+	}
+	// A spelling that only reaches `.git` when `\` is read as a separator is refused too, and
+	// named the way the caller meant it.
+	let error =
+		resolve_workspace_write_path(".git\\hooks\\pre-commit").expect_err("backslash");
+	the_refusal_names_rel_only(".git\\hooks\\pre-commit", error, ".git/hooks/pre-commit");
+
+	// Ordinary paths stay writable in the root session, and a name that merely looks like a
+	// git name is an ordinary name.
+	for raw in [
+		"src/main.rs",
+		".github/workflows/ci.yml",
+		".gitignore",
+		"github/note.txt",
+	] {
+		assert!(
+			resolve_workspace_write_path(raw).is_ok(),
+			"{raw} stays writable"
+		);
+	}
+}
+
+/// Through the write tools themselves, in a workspace of the test's own: every mutation that
+/// resolves a path refuses the git directory, delete and move are refused on both ends, the
+/// evasions arrive already resolved, and an ordinary path is written.
+#[tokio::test]
+async fn the_write_tools_refuse_the_git_directory_end_to_end() {
+	use crate::fs_write::{append_file, create_directory, delete_file, move_file, write_file};
+	use std::time::{SystemTime, UNIX_EPOCH};
+	let nanos = SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.expect("clock")
+		.as_nanos();
+	let temp_root =
+		std::env::temp_dir().join(format!("loop-git-guard-{}-{nanos}", std::process::id()));
+	fs::create_dir_all(temp_root.join(".git/hooks")).expect("seed .git/hooks");
+	fs::create_dir_all(temp_root.join(".git/loop")).expect("seed .git/loop");
+	fs::create_dir_all(temp_root.join("sub/.git")).expect("seed sub/.git");
+	fs::create_dir_all(temp_root.join("owned")).expect("seed owned");
+	fs::write(temp_root.join(".git/loop/permissions.json"), "[]\n").expect("seed grants");
+	fs::write(temp_root.join("owned/lib.rs"), "pub fn seed() {}\n").expect("seed owned file");
+
+	let canonical_root = temp_root.canonicalize_plain().expect("canonical temp root");
+	let ctx = SwarmTaskContext::new_root(1, 4).with_worktree(canonical_root.clone());
+
+	with_task_workspace(ctx, async {
+		// The grant file a kept answer lives in, a hook the harness's next commit would run,
+		// and the pointer file of a linked worktree are all refused, by every tool.
+		assert!(write_file(".git/config".into(), "planted\n".into()).is_err());
+		let error = write_file(".git/hooks/pre-commit".into(), "#!/bin/sh\n".into())
+			.expect_err("refused");
+		the_refusal_names_rel_only(".git/hooks/pre-commit", error, ".git/hooks/pre-commit");
+		assert!(
+			append_file(
+				".git/loop/permissions.json".into(),
+				"[\"fs_write\"]".into(),
+				Some(true),
+				Some(true)
+			)
+			.is_err()
+		);
+		assert!(create_directory(".git/hooks/new".into()).is_err());
+		assert!(delete_file(".git/loop/permissions.json".into(), Some(false)).is_err());
+		assert!(delete_file(".git".into(), Some(false)).is_err());
+
+		// Delete and move are refused on both ends.
+		assert!(move_file("owned/lib.rs".into(), ".git/config".into(), Some(false)).is_err());
+		assert!(
+			move_file(
+				".git/loop/permissions.json".into(),
+				"owned/stolen.json".into(),
+				Some(false)
+			)
+			.is_err()
+		);
+
+		// The evasions resolve to the same places, and are refused.
+		assert!(write_file(".git/./hooks/pre-commit".into(), "x\n".into()).is_err());
+		assert!(write_file("./.git/config".into(), "x\n".into()).is_err());
+		assert!(write_file("owned/../.git/config".into(), "x\n".into()).is_err());
+		assert!(write_file(".git\\config".into(), "x\n".into()).is_err());
+
+		// A nested repository's git directory is refused too.
+		assert!(write_file("sub/.git/config".into(), "x\n".into()).is_err());
+
+		// Ordinary paths stay writable through the same tools, and nothing the refusals named
+		// landed. (`.gitignore` and `.github/workflows` stay writable in the root session,
+		// where the regression ran; inside a delegated task the task-only apparatus list above
+		// this guard refuses them, as it did before.)
+		assert!(write_file("src/main.rs".into(), "fn main() {}\n".into()).is_ok());
+		assert!(write_file("docs/notes.md".into(), "notes\n".into()).is_ok());
+		assert!(create_directory("github".into()).is_ok());
+		assert!(
+			fs::read_to_string(canonical_root.join("src/main.rs"))
+				.expect("the ordinary write landed")
+				.contains("fn main")
+		);
+		assert!(!canonical_root.join(".git/config").exists());
+		assert!(!canonical_root.join(".git/hooks/pre-commit").exists());
+		assert!(!canonical_root.join("owned/stolen.json").exists());
+	})
+	.await;
+
+	let _ = fs::remove_dir_all(&canonical_root);
+}
+
+/// A path that reaches the git directory through a symlink is refused, and in a linked
+/// worktree whose `.git` pointer names a directory inside the workspace, that directory and
+/// the pointer itself are refused while reading them stays allowed.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_symlink_and_a_worktree_pointer_into_the_git_directory_are_refused() {
+	use crate::fs_write::write_file;
+	use std::os::unix::fs::symlink;
+	use std::time::{SystemTime, UNIX_EPOCH};
+	let nanos = SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.expect("clock")
+		.as_nanos();
+	let temp_root =
+		std::env::temp_dir().join(format!("loop-git-links-{}-{nanos}", std::process::id()));
+	fs::create_dir_all(temp_root.join(".git/hooks")).expect("seed .git/hooks");
+	fs::create_dir_all(temp_root.join("owned")).expect("seed owned");
+	symlink(".git/hooks", temp_root.join("hook-link")).expect("seed a symlink into .git");
+	symlink(".git/config", temp_root.join("cfg-link")).expect("seed a symlink to a git file");
+
+	let canonical_root = temp_root.canonicalize_plain().expect("canonical temp root");
+	let ctx = SwarmTaskContext::new_root(1, 4).with_worktree(canonical_root.clone());
+	with_task_workspace(ctx, async {
+		assert!(write_file("hook-link/pre-commit".into(), "#!/bin/sh\n".into()).is_err());
+		assert!(write_file("cfg-link".into(), "planted\n".into()).is_err());
+		assert!(write_file("owned/far.rs".into(), "pub fn far() {}\n".into()).is_ok());
+	})
+	.await;
+	let _ = fs::remove_dir_all(&canonical_root);
+
+	// A linked worktree: `.git` is a pointer file, and the directory it names — a relative
+	// `gitdir:`, the way git writes it — sits inside the workspace.
+	let nanos = SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.expect("clock")
+		.as_nanos();
+	let worktree =
+		std::env::temp_dir().join(format!("loop-git-wt-{}-{nanos}", std::process::id()));
+	fs::create_dir_all(worktree.join("gitstore/worktrees/wt")).expect("seed the real git dir");
+	fs::create_dir_all(worktree.join("owned")).expect("seed owned");
+	fs::write(worktree.join(".git"), "gitdir: gitstore/worktrees/wt\n")
+		.expect("seed the pointer file");
+
+	let canonical_wt = worktree.canonicalize_plain().expect("canonical worktree");
+	let ctx = SwarmTaskContext::new_root(1, 4).with_worktree(canonical_wt.clone());
+	with_task_workspace(ctx, async {
+		// The pointer file itself is refused, and so is the real directory it names.
+		assert!(write_file(".git".into(), "gitdir: elsewhere\n".into()).is_err());
+		let error = write_file("gitstore/worktrees/wt/HEAD".into(), "ref: x\n".into())
+			.expect_err("refused");
+		the_refusal_names_rel_only(
+			"gitstore/worktrees/wt/HEAD",
+			error,
+			"gitstore/worktrees/wt/HEAD",
+		);
+		// Reading what it refuses to write is not a write, and stays allowed.
+		assert!(resolve_workspace_path("gitstore/worktrees/wt/HEAD").is_ok());
+		assert!(write_file("owned/far.rs".into(), "pub fn far() {}\n".into()).is_ok());
+	})
+	.await;
+	let _ = fs::remove_dir_all(&canonical_wt);
+}

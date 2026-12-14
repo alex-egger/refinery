@@ -23,12 +23,12 @@ use crate::workspace::{WORKSPACE_ROOT, repo::resolve_repo_layout};
 /// The grant file's name inside the run-state directory.
 const GRANTS_FILE_NAME: &str = "permissions.json";
 
-/// A refused grant file, named once, the way `refinery_memory::take_notice` names a memory
-/// file that would not open.
-static REFUSED: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
+/// A notice held for the first prompt: why a refused grant file was refused, or — when the file
+/// applied — which tools its kept grants cover.
+static NOTICE: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
 
-fn refused() -> std::sync::MutexGuard<'static, Option<String>> {
-	REFUSED.lock().unwrap_or_else(|error| error.into_inner())
+fn notice() -> std::sync::MutexGuard<'static, Option<String>> {
+	NOTICE.lock().unwrap_or_else(|error| error.into_inner())
 }
 
 /// Where this workspace keeps its grants, when it keeps any. A workspace with no git repository
@@ -48,15 +48,22 @@ pub fn load() -> Result<Vec<String>, Error> {
 	}
 }
 
-/// Read one grant file into the rules, refusing it by name when it does not parse.
+/// Read one grant file into the rules, refusing it by name when it does not parse. A file that
+/// applies leaves the notice naming the tools it covers, so the start says what will not ask.
 fn load_from(path: &Path) -> Result<Vec<String>, Error> {
 	match read(path) {
 		Ok(grants) => {
 			rules::apply_kept(grants.clone());
+			if !grants.is_empty() {
+				*notice() = Some(format!(
+					"the kept grants of this workspace apply: {} will not ask",
+					grants.join(", ")
+				));
+			}
 			Ok(grants)
 		}
 		Err(error) => {
-			*refused() = Some(format!(
+			*notice() = Some(format!(
 				"the kept grants in `{path}` were refused, and none of them is applied: {error}",
 				path = path.display()
 			));
@@ -65,9 +72,10 @@ fn load_from(path: &Path) -> Result<Vec<String>, Error> {
 	}
 }
 
-/// Why this start's grant file was refused, the first time it is asked for.
+/// What this start wants said on the first prompt: why a grant file was refused, or — when one
+/// applied — which tools its kept grants cover. Named once, and only once.
 pub fn take_notice() -> Option<String> {
-	refused().take()
+	notice().take()
 }
 
 /// Grant `tool` "always in this workspace": it is allowed now, and kept for the runs to come.
@@ -167,15 +175,57 @@ fn read(path: &Path) -> Result<Vec<String>, Error> {
 	Ok(grants)
 }
 
-/// Write the grant file: the tool names, one JSON array, and nothing else.
+/// Write the grant file: the tool names, one JSON array, and nothing else. The file is created
+/// so only its owner reads it, and its run-state directory so only its owner enters it — the
+/// grants say what will not ask, and that is nobody's but this workspace's user.
 fn write(path: &Path, grants: &[String]) -> Result<(), Error> {
 	if let Some(parent) = path.parent() {
-		fs::create_dir_all(parent)?;
+		make_private_dir(parent)?;
 	}
 	let mut text = serde_json::to_string_pretty(grants)?;
 	text.push('\n');
-	fs::write(path, text)?;
+	write_private(path, text.as_bytes())?;
 	Ok(())
+}
+
+/// Create `parent` and any missing parent above it, so only its owner can enter it. A mode is
+/// paid attention to where the directory is created; one that is already there is left as the
+/// user keeps it.
+#[cfg(unix)]
+fn make_private_dir(parent: &Path) -> Result<(), Error> {
+	use std::os::unix::fs::DirBuilderExt;
+	std::fs::DirBuilder::new()
+		.recursive(true)
+		.mode(0o700)
+		.create(parent)?;
+	Ok(())
+}
+
+#[cfg(not(unix))]
+fn make_private_dir(parent: &Path) -> Result<(), Error> {
+	fs::create_dir_all(parent)?;
+	Ok(())
+}
+
+/// Write `bytes` to `path`, creating it so only its owner can read it. A file that is already
+/// there keeps its mode; the grant file is rewritten, not replaced.
+#[cfg(unix)]
+fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+	use std::io::Write as _;
+	use std::os::unix::fs::OpenOptionsExt;
+	let mut file = fs::OpenOptions::new()
+		.write(true)
+		.create(true)
+		.truncate(true)
+		.mode(0o600)
+		.open(path)?;
+	file.write_all(bytes)?;
+	Ok(())
+}
+
+#[cfg(not(unix))]
+fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+	fs::write(path, bytes)
 }
 
 /// The 1-based line `needle` first appears on in `text`, for a refusal that names it.

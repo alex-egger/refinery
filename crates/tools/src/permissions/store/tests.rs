@@ -188,3 +188,82 @@ fn a_refused_file_is_named_once_on_the_first_prompt() {
 	assert!(take_notice().is_none(), "the refusal is named once");
 	let _ = fs::remove_dir_all(&workspace);
 }
+
+#[test]
+fn kept_grants_that_apply_are_announced_once() {
+	let _turn = rules_turn();
+	reset_rules();
+	let workspace = a_workspace();
+	let file = grants_file(&workspace);
+	always_in(&file, "grep").expect("the grant is kept");
+	always_in(&file, "web_fetch").expect("the grant is kept");
+
+	// A restart forgets the run's answers and reads the file back in; what applies is said
+	// once, with the tools it covers, and without a path or anything else in it.
+	forget(&Group::All);
+	rules::apply_kept(Vec::new());
+	let read_back = load_from(&file).expect("the file loads");
+	assert_eq!(read_back, vec!["grep", "web_fetch"]);
+	let announced = take_notice().expect("the grants that apply are announced");
+	assert!(
+		announced.contains("grep") && announced.contains("web_fetch"),
+		"{announced}"
+	);
+	assert!(
+		!announced.contains(file.display().to_string().as_str()) && !announced.contains('/'),
+		"the announcement names tools, not a path: {announced}"
+	);
+	assert!(take_notice().is_none(), "the announcement is made once");
+
+	// No grants, nothing announced.
+	fs::write(&file, "[]\n").expect("an empty file");
+	assert!(load_from(&file).expect("the empty file loads").is_empty());
+	assert!(take_notice().is_none(), "an empty file announces nothing");
+
+	reset_rules();
+	let _ = fs::remove_dir_all(&workspace);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_grant_file_and_its_directory_are_private() {
+	use std::os::unix::fs::PermissionsExt;
+
+	let _turn = rules_turn();
+	reset_rules();
+	// A workspace whose run-state directory does not exist yet: the harness creates it, and
+	// the mode it is created with is the point.
+	let id = WORKSPACE_COUNTER.fetch_add(1, Ordering::Relaxed);
+	let workspace = std::env::temp_dir().join(format!(
+		"refinery-grants-modes-{}-{}",
+		std::process::id(),
+		id
+	));
+	let _ = fs::remove_dir_all(&workspace);
+	fs::create_dir_all(&workspace).expect("workspace root");
+	let file = grants_file(&workspace);
+	let mode = |path: &Path| fs::metadata(path).expect("metadata").permissions().mode();
+
+	always_in(&file, "grep").expect("the grant is kept");
+	assert_eq!(
+		mode(&file) & 0o777,
+		0o600,
+		"only its owner reads the grant file"
+	);
+	assert_eq!(
+		mode(&workspace.join("loop")) & 0o777,
+		0o700,
+		"only its owner enters the run-state directory"
+	);
+
+	// A rewrite keeps the file private.
+	always_in(&file, "web_fetch").expect("the grant is kept");
+	assert_eq!(
+		mode(&file) & 0o777,
+		0o600,
+		"the rewrite leaves the mode alone"
+	);
+
+	reset_rules();
+	let _ = fs::remove_dir_all(&workspace);
+}
