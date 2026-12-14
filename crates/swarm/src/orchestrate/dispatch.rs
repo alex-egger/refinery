@@ -85,8 +85,11 @@ const MUTATING_ACTIONS: &[&str] = &[
 const MEMORY_ONLY_ERROR: &str = "convoy state is MEMORY-ONLY (not durable); start the harness via AgentLoop::from_env before mutating or requesting JSON state.";
 
 /// Health gate applied both before and after dispatch. Mutating and JSON requests require a
-/// durable store; a sticky write error is fatal for every action.
+/// durable store; a sticky write error is fatal for every action. The health report is the
+/// one exception: it runs everywhere, and a store that is not durable is exactly what it
+/// reports, saying which parts need the repository and are skipped.
 fn health_rejection(
+	action: &str,
 	health: &persistence::PersistenceHealth,
 	json_output: bool,
 	mutating: bool,
@@ -97,7 +100,7 @@ fn health_rejection(
 			health.line()
 		));
 	}
-	if !health.durable && (json_output || mutating) {
+	if !health.durable && (json_output || mutating) && action != "health" {
 		return Some(MEMORY_ONLY_ERROR.to_string());
 	}
 	None
@@ -125,7 +128,7 @@ pub(super) async fn handle_with_health(
 	let mutating = MUTATING_ACTIONS.contains(&action.as_str()) || scheduler_control;
 
 	// Preflight: reject known-bad durability before `handle_action` can mutate anything.
-	if let Some(error) = health_rejection(&read_health(), json_output, mutating) {
+	if let Some(error) = health_rejection(&action, &read_health(), json_output, mutating) {
 		return Err(error.into());
 	}
 
@@ -133,7 +136,7 @@ pub(super) async fn handle_with_health(
 
 	// Postflight: legacy infallible writers may have recorded a failure during the action.
 	let health = read_health();
-	if let Some(error) = health_rejection(&health, json_output, mutating) {
+	if let Some(error) = health_rejection(&action, &health, json_output, mutating) {
 		return Err(Error::from(with_action_error(&result, error)));
 	}
 	if json_output {
@@ -322,6 +325,7 @@ pub(super) fn sample_health(
 		writes,
 		failures: u64::from(last_error.is_some()),
 		last_error: last_error.map(str::to_string),
+		note: (!durable).then(|| "convoy state is memory-only".to_string()),
 	}
 }
 

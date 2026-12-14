@@ -108,6 +108,11 @@ impl RecoveryReport {
 	}
 }
 
+/// What a not-durable answer says of the parts it cannot see: they live in the repository's
+/// convoy state and are skipped. The report runs everywhere; this is how it says which parts
+/// need a repository.
+const WITHOUT_THE_REPOSITORY: &str = "convoy state is memory-only: the durable snapshot and its lock live in the repository's git directory, and the parts of the state that depend on them are skipped here";
+
 /// Explicit durability status; never hides memory-only operation or a failed write.
 #[derive(Debug, Clone, Serialize)]
 pub struct PersistenceHealth {
@@ -117,6 +122,10 @@ pub struct PersistenceHealth {
 	pub(crate) writes: u64,
 	pub(crate) failures: u64,
 	pub(crate) last_error: Option<String>,
+	/// Said only when `durable` is false: which parts of the state need the repository and
+	/// are skipped in this answer.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub(crate) note: Option<String>,
 }
 
 impl PersistenceHealth {
@@ -339,6 +348,7 @@ pub(crate) fn is_initialized() -> bool {
 /// Current health (including sticky persistence errors) for orchestration results.
 pub fn health() -> PersistenceHealth {
 	let durable = crate::convoy::state::durable_active();
+	let note = (!durable).then(|| WITHOUT_THE_REPOSITORY.to_string());
 	with_manager(|manager| PersistenceHealth {
 		durable,
 		path: Some(manager.path.display().to_string()),
@@ -350,6 +360,7 @@ pub fn health() -> PersistenceHealth {
 			.lock()
 			.unwrap_or_else(|e| e.into_inner())
 			.clone(),
+		note: note.clone(),
 	})
 	.unwrap_or(PersistenceHealth {
 		durable,
@@ -358,6 +369,7 @@ pub fn health() -> PersistenceHealth {
 		writes: 0,
 		failures: 0,
 		last_error: None,
+		note,
 	})
 }
 

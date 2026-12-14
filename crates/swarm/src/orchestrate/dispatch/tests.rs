@@ -411,3 +411,30 @@ async fn the_interactive_root_resolves_any_escalation() {
 	.expect("the interactive root resolves it");
 	assert!(output.contains("Resolved escalation"), "{output}");
 }
+
+/// The health report is the one answer that runs with no durable store under it: it reports
+/// the state it can see and says which parts need the repository and are skipped. A sticky
+/// write error stays fatal for it, as for every action.
+#[tokio::test]
+async fn memory_only_health_answers_and_says_what_is_skipped() {
+	set_test_store_mode(false);
+
+	// The facade that carries the report answers JSON, so the report is judged in its JSON
+	// shape, as a caller of `refinery swarm --headless` reads it.
+	let output = handle_swarm_orchestrate(args(json!({
+		"action": "health",
+		"json_output": true
+	})))
+	.await
+	.unwrap_or_else(|error| panic!("the health report runs everywhere: {error}"));
+	assert!(output.contains("\"durable\": false"), "{output}");
+	assert!(output.contains("skipped"), "{output}");
+	assert!(output.contains("repository"), "{output}");
+
+	// A sticky write error is fatal for every action, the health report included.
+	let sticky = sample_health(true, 2, Some("snapshot disk full"));
+	let error = handle_with_health(args(json!({ "action": "health" })), || sticky.clone())
+		.await
+		.unwrap_err();
+	assert!(error.to_string().contains("snapshot disk full"), "{error}");
+}
