@@ -20,20 +20,30 @@ use rig::tool::ToolExecutionError;
 
 use super::workspace_root;
 
-/// Exact repo-relative files a delegated task may never write.
+/// Exact repo-relative files a delegated task may never write. Every path here is one the
+/// crate split left in place; the test below fails when one stops being in the tree.
 const PROTECTED_FILES: &[&str] = &[
 	".gitignore",
 	"justfile",
-	"src/system.md",
-	"src/local_system.md",
-	"src/mayor_system.md",
-	"src/swarm/refinery.rs",
-	"src/swarm/refinery_guards.rs",
-	"src/swarm/host_patch.rs",
-	"src/swarm/tool_exposure.rs",
-	"src/catalog/profiles.rs",
-	"src/catalog/root_set.rs",
-	"src/catalog/tool_pack.rs",
+	// The three prompts, moved from `src/` by the crate split: they say what every session may
+	// call, and a task that rewrote one would talk its own ceiling wider.
+	"crates/agent/system.md",
+	"crates/agent/local_system.md",
+	"crates/swarm/mayor_system.md",
+	// The Refinery, its guards, and the host patch and tool exposure checks beside them,
+	// moved from `src/swarm/` by the crate split.
+	"crates/swarm/src/refinery.rs",
+	"crates/swarm/src/refinery_guards.rs",
+	"crates/swarm/src/host_patch.rs",
+	"crates/swarm/src/tool_exposure.rs",
+	// The tool ceilings, moved from `src/catalog/` by the crate split, with the Mayor's tool
+	// policy beside them.
+	"crates/toolpack/src/profiles.rs",
+	"crates/toolpack/src/root_set.rs",
+	"crates/toolpack/src/tool_pack.rs",
+	"crates/swarm/src/prompts.rs",
+	// The verification gate in the agent, and the workspace state machine it works through.
+	"crates/agent/src/verification.rs",
 	"crates/tools/src/workspace/verify.rs",
 	// The list itself: a task that could edit it could empty it.
 	"crates/tools/src/workspace/protected.rs",
@@ -42,8 +52,12 @@ const PROTECTED_FILES: &[&str] = &[
 /// Repo-relative directories a delegated task may never write inside.
 const PROTECTED_DIRS: &[&str] = &[
 	".github/workflows",
-	"src/swarm/refinery",
-	"src/swarm/refinery_guards",
+	// The Refinery and its guards are modules now: the directories carry their parts.
+	"crates/swarm/src/refinery",
+	"crates/swarm/src/refinery_guards",
+	// The per-domain tool lists the pack mounts.
+	"crates/toolpack/src/tool_pack",
+	// The cargo verification tools.
 	"crates/tools/src/cargo",
 ];
 
@@ -171,6 +185,8 @@ fn reaches_git_dir_as_spelled(raw: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+	use std::path::Path;
+
 	use super::*;
 
 	#[test]
@@ -178,15 +194,21 @@ mod tests {
 		for path in [
 			".gitignore",
 			"justfile",
-			"src/system.md",
-			"src/local_system.md",
-			"src/swarm/refinery.rs",
-			"src/swarm/refinery/batch.rs",
-			"src/swarm/refinery_guards.rs",
-			"src/swarm/refinery_guards/host.rs",
-			"src/swarm/host_patch.rs",
-			"src/swarm/tool_exposure.rs",
-			"src/catalog/profiles.rs",
+			"crates/agent/system.md",
+			"crates/agent/local_system.md",
+			"crates/swarm/mayor_system.md",
+			"crates/swarm/src/refinery.rs",
+			"crates/swarm/src/refinery/batch.rs",
+			"crates/swarm/src/refinery_guards.rs",
+			"crates/swarm/src/refinery_guards/host.rs",
+			"crates/swarm/src/host_patch.rs",
+			"crates/swarm/src/tool_exposure.rs",
+			"crates/toolpack/src/profiles.rs",
+			"crates/toolpack/src/root_set.rs",
+			"crates/toolpack/src/tool_pack.rs",
+			"crates/toolpack/src/tool_pack/general.rs",
+			"crates/swarm/src/prompts.rs",
+			"crates/agent/src/verification.rs",
 			".github/workflows/ci.yml",
 			"crates/tools/src/cargo/verify.rs",
 			"crates/tools/src/workspace/verify.rs",
@@ -204,6 +226,32 @@ mod tests {
 			"",
 		] {
 			assert!(!is_protected_rel(path), "{path} must stay writable");
+		}
+	}
+
+	/// The list names the apparatus as it is. An entry whose path is not in the tree protects
+	/// nothing, which is how the list went quiet when the crate split moved the apparatus under
+	/// `crates/`: the old test checked the predicate against strings, and strings match whether
+	/// or not the file is there. This test runs in this repository, so every entry has to exist
+	/// relative to the workspace root.
+	#[test]
+	fn every_protected_path_names_something_in_the_tree() {
+		// `CARGO_MANIFEST_DIR` is `<workspace root>/crates/tools`, so the root is two above it.
+		let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+			.parent()
+			.and_then(Path::parent)
+			.expect("the workspace root above crates/tools");
+		for path in PROTECTED_FILES {
+			assert!(
+				root.join(path).is_file(),
+				"{path} is on the protected list but is not a file in this tree"
+			);
+		}
+		for dir in PROTECTED_DIRS {
+			assert!(
+				root.join(dir).is_dir(),
+				"{dir}/ is on the protected list but is not a directory in this tree"
+			);
 		}
 	}
 
