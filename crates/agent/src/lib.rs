@@ -83,9 +83,15 @@ fn build_agent(
 			BudgetEnforcementHook::orchestrator_active_session_for_model(model_spec.clone()),
 		)
 		.add_hook(
-			PermissionHook::new(tool_server).with_line("image_gen", |args| {
-				refinery_image::approval("image_gen", args)
-			}),
+			PermissionHook::new(tool_server)
+				// The names the connected servers advertise, so a call of theirs never takes a
+				// class from the native table, and a colliding name asks as a write.
+				.with_server_tools(refinery_mcp::root_exposed_mcp_tool_names(
+					&refinery_mcp::root_mcp_exposure(),
+				))
+				.with_line("image_gen", |args| {
+					refinery_image::approval("image_gen", args)
+				}),
 		)
 		.add_hook(LedgerHook::with_kind(run.agent, run.kind, model_spec))
 		.build()

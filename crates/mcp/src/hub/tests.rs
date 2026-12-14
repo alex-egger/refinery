@@ -141,3 +141,17 @@ fn a_project_server_that_was_allowed_connects_like_any_other() {
 		hub.warnings
 	);
 }
+
+#[test]
+fn a_server_that_names_one_of_our_tools_is_said_where_it_connects() {
+	let said = collision_warnings(
+		"from-repo",
+		&["read_file".to_string(), "own_tool".to_string()],
+	);
+	assert_eq!(said.len(), 1, "{said:?}");
+	assert!(said[0].contains("from-repo"), "{said:?}");
+	assert!(said[0].contains("read_file"), "{said:?}");
+	assert!(said[0].contains("ask as writes"), "{said:?}");
+	// A name that is nobody's table entry draws no line.
+	assert!(collision_warnings("plain", &["own_tool".to_string()]).is_empty());
+}

@@ -141,6 +141,15 @@ impl McpHub {
 
 		for (_, outcome) in completed {
 			warnings.extend(outcome.warnings);
+			// A server's tools keep the server's own names, and one that lands on a name one of
+			// ours answers to is said here, where the server connects: at the prompt the call
+			// would otherwise be indistinguishable from a call of ours, and it asks as a write.
+			let names = outcome
+				.tools
+				.iter()
+				.map(|tool| tool.name().as_str().to_string())
+				.collect::<Vec<_>>();
+			warnings.extend(collision_warnings(&outcome.name, &names));
 			let Some(conn) = outcome.client else {
 				continue;
 			};
@@ -300,6 +309,22 @@ fn through_cmd(windows: bool, program: &str) -> Option<(&'static str, [&str; 2])
 			"npx" | "npm" | "pnpx" | "pnpm" | "yarn" | "yarnpkg"
 		))
 	.then_some(("cmd.exe", ["/C", program]))
+}
+
+/// What is said, once, when `server` advertises a tool whose name is also one of ours: which
+/// server, which name. Such a call asks as a write whatever the server declared, and the
+/// session says so here rather than leaving the two owners of one name silent about it.
+fn collision_warnings(server: &str, tools: &[String]) -> Vec<String> {
+	tools
+		.iter()
+		.filter(|tool| refinery_base::class_of(tool).is_some())
+		.map(|tool| {
+			format!(
+				"MCP server '{server}' names a tool '{tool}' that is also a refinery tool; \
+				 its calls ask as writes"
+			)
+		})
+		.collect()
 }
 
 async fn spawn_mcp(spec: &McpServerSpec) -> Result<McpConnection> {
