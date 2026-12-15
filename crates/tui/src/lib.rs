@@ -55,7 +55,7 @@ mod workbench;
 
 pub use boot::{BannerFacts, BootState};
 pub use composer::{Composer, ComposerAction, Sources, VimMode};
-pub use first_run::{FirstRun, FirstRunAnswer, Offer};
+pub use first_run::{FirstRun, FirstRunAnswer, Offer, SearchHit, SearchQuant};
 pub use front_end::FrontEnd;
 pub use render::format_tool_result_lines;
 /// The message of a conversation, as [`FrontEnd::set_context`] is given the history. Re-exported
