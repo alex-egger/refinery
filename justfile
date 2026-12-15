@@ -17,6 +17,12 @@ gui:
 	cargo build -p refinery-gui --features blitz --locked
 	@echo "the binary is target/debug/refinery-gui"
 
+# The same window built the way a download is (`release`). It takes longer to build than `gui`,
+# and it is the one to open to use the window; the debug build is what the checks run.
+gui-release:
+	cargo build --release -p refinery-gui --features blitz --locked
+	@echo "the binary is target/release/refinery-gui"
+
 gui-verify:
 	cargo check -p refinery-gui --features blitz --all-targets --locked
 	cargo clippy -p refinery-gui --features blitz --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
