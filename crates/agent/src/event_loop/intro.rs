@@ -5,6 +5,7 @@ use std::time::Duration;
 use ratatui::text::Line;
 
 use super::super::AgentLoop;
+use super::model_label;
 use refinery_base::{Result, dotenv::Provider};
 use refinery_models::{local::LocalServer, models};
 use refinery_swarm::{persistence, worktree::workspace_is_git_repo};
@@ -27,7 +28,7 @@ impl AgentLoop {
 		tui.commit_banner(&BannerFacts {
 			version: env!("CARGO_PKG_VERSION"),
 			workspace: workspace_name,
-			model: self.active_model.as_str(),
+			model: model_label(&self.active_model),
 			provider: &self.env.provider_line(),
 			endpoint: &self.env.endpoint_line(),
 			native_tool_count: native_active,

@@ -84,6 +84,15 @@ fn the_first_run_offers_what_is_not_here_and_one_chat_model_answers() {
 	assert!(offers_of(|_| true, UNREAD).is_empty());
 }
 
+#[test]
+fn the_local_provider_is_named_for_the_model_that_answers() {
+	// The spec has one name, the catalogue's first chat model; what the card and the status line
+	// say is the answering model's own title, as the lists give it.
+	assert_eq!(model_label(&ModelSpec::Local), models::answering().title);
+	// A hosted model is named by its spec, as before.
+	assert_eq!(model_label(&ModelSpec::Kimi), ModelSpec::Kimi.as_str());
+}
+
 /// The loop's own builders, without the boot: a configuration read from a string, a lazy
 /// registry that connects to no server, and the agent those build. Nothing is contacted and
 /// no key is read; the tests below never reach the model, so the value only has to exist.

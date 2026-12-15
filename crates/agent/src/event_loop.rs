@@ -19,7 +19,7 @@ use tokio::{runtime::Runtime, sync::mpsc, time};
 
 use refinery_base::Error;
 use refinery_base::{
-	Result,
+	ModelSpec, Result,
 	dotenv::{Env, Provider},
 };
 use refinery_catalog::workspace_display_name;
@@ -190,6 +190,17 @@ fn save_key(key: &str) -> std::result::Result<(), Error> {
 		.into());
 	}
 	Ok(())
+}
+
+/// What the card and the status line call the model that answers. A hosted model is named by its
+/// spec. The one on this machine is named by the model that answers, for its spec has one name,
+/// the catalogue's first chat model, whatever the engine was given: a model picked from the Hub,
+/// or one chosen with `/models use`, serves under that spec just the same.
+fn model_label(spec: &ModelSpec) -> &str {
+	match spec {
+		ModelSpec::Local => models::answering().title,
+		_ => spec.as_str(),
+	}
 }
 
 impl AgentLoop {
@@ -506,7 +517,7 @@ impl AgentLoop {
 							&sessions,
 							&active_turns,
 							workspace_name,
-							self.active_model.as_str(),
+							model_label(&self.active_model),
 							state.tool_names.len(),
 						)?;
 					}
