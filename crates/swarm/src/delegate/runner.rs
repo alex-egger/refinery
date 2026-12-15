@@ -392,9 +392,11 @@ async fn drive_subagent_execution_inner(
 	});
 
 	let engine_max_turns = prepared.limits.max_turns.saturating_add(2);
-	// What the task's attempts spend together: the hook seeds each attempt with what the
-	// finished ones spent and keeps what this one spends for the next, so the task's dollar,
-	// token and turn caps bound all of its attempts, not one attempt apiece.
+	// What the task's attempts spend and commit together: the hook seeds each attempt with
+	// what the finished ones spent, keeps what this one spends for the next, and carries the
+	// failed attempt's turns into the retry, so the task's caps bound all of its attempts and
+	// the model continues rather than repeats. The carry is armed and disarmed by the retry
+	// loop itself, so the steering follow-up below begins as it always did.
 	let carry = Arc::new(RetryCarry::default());
 	let mut hook = BudgetEnforcementHook::subagent(
 		active_budget(),
@@ -425,18 +427,15 @@ async fn drive_subagent_execution_inner(
 		hook,
 	);
 
-	carry.arm();
 	let mut res = prompt_with_retries(
 		&agent,
 		effective_prompt.clone(),
 		prepared.cancel_rx.clone(),
 		task_id,
 		env.reply_limit(),
+		Arc::clone(&carry),
 	)
 	.await;
-	// The retry loop is over, however it ended: a follow-up prompt of the same worker, as the
-	// steering one below, begins on its own scratchpad, as it always did.
-	carry.disarm();
 
 	if res.is_ok() {
 		let mut late_directives = Vec::new();
@@ -630,8 +629,9 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	});
 
 	let engine_max_turns = brief.limits.max_turns.saturating_add(2);
-	// What the task's attempts spend together, as a delegated worker's do: the hook seeds each
-	// attempt with what the finished ones spent and keeps what this one spends for the next.
+	// What the task's attempts spend and commit together, as a delegated worker's do: the
+	// hook seeds each attempt with what the finished ones spent, keeps what this one spends
+	// for the next, and carries the failed attempt's turns into the retry.
 	let carry = Arc::new(RetryCarry::default());
 	let hook = BudgetEnforcementHook::subagent(
 		active_budget(),
@@ -658,17 +658,15 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 		hook,
 	);
 
-	carry.arm();
 	let mut res = prompt_with_retries(
 		&agent,
 		brief.prompt.clone(),
 		cancel_rx,
 		task_id,
 		env.reply_limit(),
+		Arc::clone(&carry),
 	)
 	.await;
-	// The retry loop is over: the steering follow-up below begins on its own scratchpad.
-	carry.disarm();
 
 	// Anything the referee or the user said while the run was on its way goes in now, as it does
 	// for a delegated worker.
@@ -753,23 +751,28 @@ const MOST_AGAIN: u32 = 1;
 /// second time.
 ///
 /// The clock measures the whole attempt, so one that did some turns of work and then failed on a
-/// quick error is held to the same two tries. A prompt begun again starts over, so none of the
-/// work is kept — but what the attempts spent is: the runner's carry seeds each attempt with
-/// what the finished ones spent, so the task's dollar, token and turn caps bound them together,
-/// and the status read shows the task's turns, not one attempt's. With no limit there is nothing
-/// to tell, and the retries are as they were.
+/// quick error is held to the same two tries. A prompt begun again does not start over: what the
+/// attempts spent is kept, so the task's dollar, token and turn caps bound them together, and
+/// what the failed attempt committed is carried into the next one, so the model continues where
+/// it stopped rather than repeating the work. An attempt that lost nothing — a failure before
+/// its first turn — is begun again from the task's first prompt, as ever. The steering follow-up
+/// a worker answers after all this begins on its own scratchpad and its own conversation, as it
+/// always did: the carry is the loop's, and it is disarmed when the loop is over. With no limit
+/// there is nothing to tell, and the retries are as they were.
 async fn prompt_with_retries(
 	agent: &Agent,
 	prompt: String,
 	cancel_rx: tokio::sync::watch::Receiver<bool>,
 	task_id: usize,
 	reply_limit: Option<Duration>,
+	carry: Arc<RetryCarry>,
 ) -> Result<String, WorkerFailure> {
+	carry.arm();
 	let mut cancel_rx = cancel_rx;
 	let mut retry_attempt = 0u32;
 	let mut slow_failures = 0u32;
-	loop {
-		let prompt_fut = agent.prompt(prompt.clone());
+	let outcome = loop {
+		let prompt_fut = begin_attempt(agent, &prompt, &carry);
 		let started = Instant::now();
 		let outcome = tokio::select! {
 			biased;
@@ -821,6 +824,21 @@ async fn prompt_with_retries(
 				)));
 			}
 		}
+	};
+	carry.disarm();
+	outcome
+}
+
+/// What one attempt of the loop begins with: when the carry holds a conversation the failed
+/// attempt committed, the attempt continues it — its first call is the one the failed attempt
+/// was about to make, with the turns before it as history. When there is nothing to carry,
+/// the attempt is the task's first prompt, as the first attempt began it.
+fn begin_attempt(agent: &Agent, prompt: &str, carry: &RetryCarry) -> rig::AgentRunner {
+	match carry.resume_from() {
+		Some((history, pending)) if !history.is_empty() => {
+			agent.prompt(pending).history(history)
+		}
+		_ => agent.prompt(prompt.to_string()),
 	}
 }
 

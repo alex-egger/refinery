@@ -65,6 +65,7 @@ async fn a_prompt_whose_reply_never_comes_is_asked_once_more() {
 		.preamble("short".to_string())
 		.build();
 	let (_cancel_tx, cancel_rx) = watch::channel(false);
+	let carry = Arc::new(RetryCarry::default());
 
 	let outcome = prompt_with_retries(
 		&agent,
@@ -72,6 +73,7 @@ async fn a_prompt_whose_reply_never_comes_is_asked_once_more() {
 		cancel_rx,
 		usize::MAX,
 		env.reply_limit(),
+		Arc::clone(&carry),
 	)
 	.await;
 
@@ -187,10 +189,27 @@ fn a_finished_worker_with_no_commit_over_its_base_is_marked_on_the_record() {
 
 /// One finished turn whose answer calls `probe`, as the stand-in server prices it: 110 tokens,
 /// two cents.
-const TOOL_TURN: &str = r#"{"id":"c1","object":"chat.completion","created":0,"model":"cheap","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"tool_calls":[{"id":"t1","type":"function","function":{"name":"probe","arguments":"{}"}}]}}],"usage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110,"cost":0.02}}"#;
+const TOOL_TURN: &str = concat!(
+	r#"{"id":"c1","object":"chat.completion","created":0,"model":"cheap","choices":["#,
+	r#"{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"#,
+	r#""tool_calls":[{"id":"t1","type":"function","function":{"name":"probe","arguments":"{}""#,
+	r#"}}]}}],"usage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110,"cost":0.02}}"#,
+);
 
 /// One finished turn whose answer is plain text, which ends a run: 90 tokens, two cents.
-const TEXT_TURN: &str = r#"{"id":"c2","object":"chat.completion","created":0,"model":"cheap","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"done"}}],"usage":{"prompt_tokens":80,"completion_tokens":10,"total_tokens":90,"cost":0.02}}"#;
+const TEXT_TURN: &str = concat!(
+	r#"{"id":"c2","object":"chat.completion","created":0,"model":"cheap","choices":["#,
+	r#"{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"done"}}"#,
+	r#"],"usage":{"prompt_tokens":80,"completion_tokens":10,"total_tokens":90,"cost":0.02}}"#,
+);
+
+/// One finished turn whose answer calls `mark`, the tool that ends a run with the report.
+const MARKER_TURN: &str = concat!(
+	r#"{"id":"c3","object":"chat.completion","created":0,"model":"cheap","choices":["#,
+	r#"{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"#,
+	r#""tool_calls":[{"id":"t2","type":"function","function":{"name":"mark","arguments":"{}""#,
+	r#"}}]}}],"usage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110,"cost":0.02}}"#,
+);
 
 /// A server error the classifier calls transient, so the runner begins the prompt again.
 const OVERLOADED: &str = r#"{"error":{"message":"the upstream is overloaded","code":500}}"#;
@@ -205,7 +224,7 @@ fn reply(status: &str, body: &str) -> String {
 }
 
 /// One request as the stand-in server reads it: its head and a body as long as the head says.
-async fn read_one_request(stream: &mut TcpStream) {
+async fn read_one_request(stream: &mut TcpStream) -> String {
 	let mut seen = Vec::new();
 	let mut buffer = [0u8; 8 * 1024];
 	loop {
@@ -228,18 +247,27 @@ async fn read_one_request(stream: &mut TcpStream) {
 			break;
 		}
 	}
+	String::from_utf8_lossy(&seen).into_owned()
 }
 
 /// The stand-in model server: every request is answered with the next response in `script`,
-/// one past the end with a plain text answer, and every request is counted in `asks`.
+/// one past the end with a plain text answer, every request is counted in `asks`, and every
+/// request body — the conversation the model was handed — is kept in `bodies`.
 async fn serve_counting(
 	listener: TcpListener,
 	script: Arc<std::sync::Mutex<VecDeque<String>>>,
 	asks: Arc<AtomicUsize>,
+	bodies: Arc<std::sync::Mutex<Vec<String>>>,
 ) {
 	while let Ok((mut stream, _)) = listener.accept().await {
-		read_one_request(&mut stream).await;
+		let request = read_one_request(&mut stream).await;
 		asks.fetch_add(1, SeqCst);
+		if let Some((_, body)) = request.split_once("\r\n\r\n") {
+			bodies
+				.lock()
+				.unwrap_or_else(|error| error.into_inner())
+				.push(body.to_string());
+		}
 		let next = {
 			let mut guard = script.lock().unwrap_or_else(|error| error.into_inner());
 			guard.pop_front()
@@ -276,14 +304,58 @@ impl Tool for Probe {
 	}
 }
 
-/// Where the stand-in server stands, and the counter of what it was asked.
-async fn scripted() -> (String, TcpListener, Arc<AtomicUsize>) {
+/// The tool that ends a run the way a briefed one does: its answer is the final report.
+struct Mark;
+
+impl Tool for Mark {
+	const NAME: &'static str = "mark";
+	type Args = serde_json::Value;
+	type Output = String;
+	type Error = rig::tool::ToolExecutionError;
+
+	fn description(&self) -> String {
+		"end the run with the report".to_string()
+	}
+
+	fn parameters(&self) -> serde_json::Value {
+		serde_json::json!({"type": "object", "properties": {}})
+	}
+
+	async fn call(
+		&self,
+		_context: &mut ToolContext,
+		_args: Self::Args,
+	) -> Result<String, Self::Error> {
+		Ok(format!("{FINAL_MARKER} the probe's report"))
+	}
+}
+
+/// Where the stand-in server stands, the counter of what it was asked, and the conversation
+/// bodies it was handed, one per request in order.
+async fn scripted() -> (
+	String,
+	TcpListener,
+	Arc<AtomicUsize>,
+	Arc<std::sync::Mutex<Vec<String>>>,
+) {
 	let listener = TcpListener::bind("127.0.0.1:0")
 		.await
 		.expect("a port on this machine");
 	let base = format!("http://{}/v1", listener.local_addr().expect("its address"));
 	let asks = Arc::new(AtomicUsize::new(0));
-	(base, listener, asks)
+	let bodies = Arc::new(std::sync::Mutex::new(Vec::new()));
+	(base, listener, asks, bodies)
+}
+
+/// What the stand-in server's `n`th request asked of the model, as one JSON value.
+fn request_body(bodies: &Arc<std::sync::Mutex<Vec<String>>>, n: usize) -> serde_json::Value {
+	let body = bodies
+		.lock()
+		.unwrap_or_else(|error| error.into_inner())
+		.get(n)
+		.expect("that request reached the stand-in server")
+		.clone();
+	serde_json::from_str(&body).expect("a chat completion request body")
 }
 
 /// An env that talks to the stand-in server only.
@@ -314,7 +386,7 @@ fn retry_agent(
 		ModelSpec::Cheap,
 	)
 	.with_retry_carry(carry);
-	let server = ToolServer::new().tool(Probe).run();
+	let server = ToolServer::new().tool(Probe).tool(Mark).run();
 	AgentBuilder::new(client(env, &env.model))
 		.preamble("a scripted worker".to_string())
 		.tool_server_handle(server)
@@ -332,13 +404,18 @@ async fn a_cap_the_attempts_together_pass_stops_the_second_one() {
 	let _guard = COUNTER_TEST_LOCK
 		.lock()
 		.unwrap_or_else(|error| error.into_inner());
-	let (base, listener, asks) = scripted().await;
+	let (base, listener, asks, bodies) = scripted().await;
 	let script = Arc::new(std::sync::Mutex::new(VecDeque::from(vec![
 		reply("200 OK", TOOL_TURN),
 		reply("500 Internal Server Error", OVERLOADED),
 		reply("200 OK", TOOL_TURN),
 	])));
-	let server = tokio::spawn(serve_counting(listener, script, Arc::clone(&asks)));
+	let server = tokio::spawn(serve_counting(
+		listener,
+		script,
+		Arc::clone(&asks),
+		Arc::clone(&bodies),
+	));
 	let env = scripted_env(&base);
 	// Two hundred tokens for the whole task. The first attempt spends 110 of them and dies on
 	// the server error; the second spends 110 more on its first turn.
@@ -360,16 +437,15 @@ async fn a_cap_the_attempts_together_pass_stops_the_second_one() {
 	);
 	let (_cancel_tx, cancel_rx) = watch::channel(false);
 
-	carry.arm();
 	let outcome = prompt_with_retries(
 		&agent,
 		"probe once, then say what you saw".to_string(),
 		cancel_rx,
 		usize::MAX,
 		env.reply_limit(),
+		Arc::clone(&carry),
 	)
 	.await;
-	carry.disarm();
 	let asked = asks.load(SeqCst);
 	server.abort();
 
@@ -392,13 +468,18 @@ async fn the_turn_cap_counts_both_attempts_of_a_task() {
 	let _guard = COUNTER_TEST_LOCK
 		.lock()
 		.unwrap_or_else(|error| error.into_inner());
-	let (base, listener, asks) = scripted().await;
+	let (base, listener, asks, bodies) = scripted().await;
 	let script = Arc::new(std::sync::Mutex::new(VecDeque::from(vec![
 		reply("200 OK", TOOL_TURN),
 		reply("500 Internal Server Error", OVERLOADED),
 		reply("200 OK", TOOL_TURN),
 	])));
-	let server = tokio::spawn(serve_counting(listener, script, Arc::clone(&asks)));
+	let server = tokio::spawn(serve_counting(
+		listener,
+		script,
+		Arc::clone(&asks),
+		Arc::clone(&bodies),
+	));
 	let env = scripted_env(&base);
 	// Two tool-calling turns for the whole task. The first attempt spends its first turn and
 	// dies on the second; the second attempt gets one turn and must be stopped before the
@@ -421,16 +502,15 @@ async fn the_turn_cap_counts_both_attempts_of_a_task() {
 	);
 	let (_cancel_tx, cancel_rx) = watch::channel(false);
 
-	carry.arm();
 	let outcome = prompt_with_retries(
 		&agent,
 		"probe until you are told to stop".to_string(),
 		cancel_rx,
 		usize::MAX,
 		env.reply_limit(),
+		Arc::clone(&carry),
 	)
 	.await;
-	carry.disarm();
 	let asked = asks.load(SeqCst);
 	server.abort();
 
@@ -465,12 +545,17 @@ async fn what_every_attempt_spent_is_read_as_one_spend() {
 	let _guard = COUNTER_TEST_LOCK
 		.lock()
 		.unwrap_or_else(|error| error.into_inner());
-	let (base, listener, asks) = scripted().await;
+	let (base, listener, asks, bodies) = scripted().await;
 	let script = Arc::new(std::sync::Mutex::new(VecDeque::from(vec![
 		reply("200 OK", TOOL_TURN),
 		reply("500 Internal Server Error", OVERLOADED),
 	])));
-	let server = tokio::spawn(serve_counting(listener, script, Arc::clone(&asks)));
+	let server = tokio::spawn(serve_counting(
+		listener,
+		script,
+		Arc::clone(&asks),
+		Arc::clone(&bodies),
+	));
 	let env = scripted_env(&base);
 	// No caps: the first attempt spends one turn and dies on the server error, the second
 	// answers on its first turn. What the two spent together is what the task spent.
@@ -498,16 +583,15 @@ async fn what_every_attempt_spent_is_read_as_one_spend() {
 	);
 	let (_cancel_tx, cancel_rx) = watch::channel(false);
 
-	carry.arm();
 	let outcome = prompt_with_retries(
 		&agent,
 		"probe, then say what you saw".to_string(),
 		cancel_rx,
 		record_id,
 		env.reply_limit(),
+		Arc::clone(&carry),
 	)
 	.await;
-	carry.disarm();
 	server.abort();
 
 	let Ok(answer) = outcome else {
@@ -548,12 +632,17 @@ async fn a_cancelled_retry_leaves_the_counters_as_they_were() {
 	let _guard = COUNTER_TEST_LOCK
 		.lock()
 		.unwrap_or_else(|error| error.into_inner());
-	let (base, listener, asks) = scripted().await;
+	let (base, listener, asks, bodies) = scripted().await;
 	let script = Arc::new(std::sync::Mutex::new(VecDeque::from(vec![
 		reply("200 OK", TOOL_TURN),
 		reply("500 Internal Server Error", OVERLOADED),
 	])));
-	let server = tokio::spawn(serve_counting(listener, script, Arc::clone(&asks)));
+	let server = tokio::spawn(serve_counting(
+		listener,
+		script,
+		Arc::clone(&asks),
+		Arc::clone(&bodies),
+	));
 	let env = scripted_env(&base);
 	// The cancel lands during the backoff after the first attempt died on the server error.
 	let record_id = 93_701;
@@ -588,16 +677,15 @@ async fn a_cancelled_retry_leaves_the_counters_as_they_were() {
 		let _ = cancel_tx.send(true);
 	});
 
-	carry.arm();
 	let outcome = prompt_with_retries(
 		&agent,
 		"probe, then never mind".to_string(),
 		cancel_rx,
 		record_id,
 		env.reply_limit(),
+		Arc::clone(&carry),
 	)
 	.await;
-	carry.disarm();
 	let _ = watcher.await;
 	server.abort();
 
@@ -619,4 +707,341 @@ async fn a_cancelled_retry_leaves_the_counters_as_they_were() {
 	if let Ok(mut records) = SUBAGENT_RECORDS.write() {
 		records.retain(|r| r.id != record_id);
 	}
+}
+
+#[tokio::test]
+#[allow(
+	clippy::await_holding_lock,
+	reason = "serializes test access to shared globals across in-memory futures"
+)]
+async fn a_retry_continues_the_turns_the_failed_attempt_made() {
+	let _guard = COUNTER_TEST_LOCK
+		.lock()
+		.unwrap_or_else(|error| error.into_inner());
+	let (base, listener, asks, bodies) = scripted().await;
+	let script = Arc::new(std::sync::Mutex::new(VecDeque::from(vec![
+		reply("200 OK", TOOL_TURN),
+		reply("200 OK", TOOL_TURN),
+		reply("500 Internal Server Error", OVERLOADED),
+		reply("200 OK", TEXT_TURN),
+	])));
+	let server = tokio::spawn(serve_counting(
+		listener,
+		script,
+		Arc::clone(&asks),
+		Arc::clone(&bodies),
+	));
+	let env = scripted_env(&base);
+	// No caps: two turns of probe work, then a server error, then the retry answers from where
+	// the failed attempt stopped, without doing its turns again.
+	let budget = Arc::new(SharedBudget::default());
+	let carry = Arc::new(RetryCarry::default());
+	let agent = retry_agent(
+		&env,
+		Arc::clone(&budget),
+		SubagentRunLimits {
+			max_turns: 120,
+			max_tokens: None,
+			max_cost_usd: None,
+		},
+		None,
+		Arc::clone(&carry),
+	);
+	let (_cancel_tx, cancel_rx) = watch::channel(false);
+
+	let outcome = prompt_with_retries(
+		&agent,
+		"probe twice, then say what you saw".to_string(),
+		cancel_rx,
+		usize::MAX,
+		env.reply_limit(),
+		Arc::clone(&carry),
+	)
+	.await;
+	let asked = asks.load(SeqCst);
+	server.abort();
+
+	let Ok(answer) = outcome else {
+		panic!("an answer from the resumed attempt, not {outcome:?}");
+	};
+	// The answer is produced once, by the attempt that resumed: the failed attempt's turns are
+	// not run again, and no second answer rides behind the first.
+	assert_eq!(answer, "done");
+	assert_eq!(asked, 4, "two turns, one failed call, one resumed answer");
+	// The first attempt began from the task's first prompt alone.
+	let first = request_body(&bodies, 0);
+	assert!(
+		!first.to_string().contains("probe ok"),
+		"the first attempt carries no turns yet: {first}"
+	);
+	// The resumed attempt's first request carries the turns the failed one made: its tool
+	// results are in the conversation the model is handed, and more than the prompt is there.
+	let resumed = request_body(&bodies, 3);
+	let messages = resumed["messages"]
+		.as_array()
+		.expect("a request with messages")
+		.len();
+	assert!(messages >= 3, "the earlier turns ride along: {resumed}");
+	assert!(
+		resumed.to_string().contains("probe ok"),
+		"the failed attempt's tool results are in the resumed conversation: {resumed}"
+	);
+}
+
+#[tokio::test]
+#[allow(
+	clippy::await_holding_lock,
+	reason = "serializes test access to shared globals across in-memory futures"
+)]
+async fn the_turn_cap_stops_a_resumed_task_too() {
+	let _guard = COUNTER_TEST_LOCK
+		.lock()
+		.unwrap_or_else(|error| error.into_inner());
+	let (base, listener, asks, bodies) = scripted().await;
+	let script = Arc::new(std::sync::Mutex::new(VecDeque::from(vec![
+		reply("200 OK", TOOL_TURN),
+		reply("200 OK", TOOL_TURN),
+		reply("500 Internal Server Error", OVERLOADED),
+		reply("200 OK", TOOL_TURN),
+	])));
+	let server = tokio::spawn(serve_counting(
+		listener,
+		script,
+		Arc::clone(&asks),
+		Arc::clone(&bodies),
+	));
+	let env = scripted_env(&base);
+	// Three tool-calling turns for the whole task. The first attempt spends two and dies on
+	// its third call; the resumed attempt finishes the third turn and is stopped before a
+	// fourth call of the task.
+	let budget = Arc::new(SharedBudget::new(BudgetConfig {
+		soft_landing: false,
+		..Default::default()
+	}));
+	let carry = Arc::new(RetryCarry::default());
+	let agent = retry_agent(
+		&env,
+		Arc::clone(&budget),
+		SubagentRunLimits {
+			max_turns: 3,
+			max_tokens: None,
+			max_cost_usd: None,
+		},
+		None,
+		Arc::clone(&carry),
+	);
+	let (_cancel_tx, cancel_rx) = watch::channel(false);
+
+	let outcome = prompt_with_retries(
+		&agent,
+		"probe until you are told to stop".to_string(),
+		cancel_rx,
+		usize::MAX,
+		env.reply_limit(),
+		Arc::clone(&carry),
+	)
+	.await;
+	let asked = asks.load(SeqCst);
+	server.abort();
+
+	let Err(WorkerFailure::Failed(error)) = outcome else {
+		panic!("a turn cap counts a resumed attempt's turns too, not {outcome:?}");
+	};
+	assert!(error.contains("turn budget reached"), "{error}");
+	assert_eq!(asked, 4, "the fourth call of the task is never sent");
+}
+
+#[tokio::test]
+#[allow(
+	clippy::await_holding_lock,
+	reason = "serializes test access to shared globals across in-memory futures"
+)]
+async fn a_worker_that_fails_before_its_first_turn_begins_again_from_its_first_prompt() {
+	let _guard = COUNTER_TEST_LOCK
+		.lock()
+		.unwrap_or_else(|error| error.into_inner());
+	let (base, listener, asks, bodies) = scripted().await;
+	let script = Arc::new(std::sync::Mutex::new(VecDeque::from(vec![
+		reply("500 Internal Server Error", OVERLOADED),
+		reply("200 OK", TEXT_TURN),
+	])));
+	let server = tokio::spawn(serve_counting(
+		listener,
+		script,
+		Arc::clone(&asks),
+		Arc::clone(&bodies),
+	));
+	let env = scripted_env(&base);
+	// The first call dies on the server error before any turn is made: the retry is the task's
+	// first prompt, begun again as ever, with nothing to carry.
+	let budget = Arc::new(SharedBudget::default());
+	let carry = Arc::new(RetryCarry::default());
+	let agent = retry_agent(
+		&env,
+		Arc::clone(&budget),
+		SubagentRunLimits {
+			max_turns: 120,
+			max_tokens: None,
+			max_cost_usd: None,
+		},
+		None,
+		Arc::clone(&carry),
+	);
+	let (_cancel_tx, cancel_rx) = watch::channel(false);
+
+	let outcome = prompt_with_retries(
+		&agent,
+		"say what you saw".to_string(),
+		cancel_rx,
+		usize::MAX,
+		env.reply_limit(),
+		Arc::clone(&carry),
+	)
+	.await;
+	let asked = asks.load(SeqCst);
+	server.abort();
+
+	let Ok(answer) = outcome else {
+		panic!("an answer after one retry, not {outcome:?}");
+	};
+	assert_eq!(answer, "done");
+	assert_eq!(asked, 2);
+	// Both requests are the task's first prompt alone, and neither carries turns that were
+	// never made.
+	let first = request_body(&bodies, 0);
+	let again = request_body(&bodies, 1);
+	assert_eq!(first, again, "the retry is the first prompt, begun again");
+	assert!(
+		!again.to_string().contains("probe ok"),
+		"no turns were made to carry: {again}"
+	);
+}
+
+#[tokio::test]
+#[allow(
+	clippy::await_holding_lock,
+	reason = "serializes test access to shared globals across in-memory futures"
+)]
+async fn a_cancel_during_a_resumed_retry_still_ends_the_run() {
+	let _guard = COUNTER_TEST_LOCK
+		.lock()
+		.unwrap_or_else(|error| error.into_inner());
+	let (base, listener, asks, bodies) = scripted().await;
+	let script = Arc::new(std::sync::Mutex::new(VecDeque::from(vec![
+		reply("200 OK", TOOL_TURN),
+		reply("500 Internal Server Error", OVERLOADED),
+		reply("200 OK", TOOL_TURN),
+		reply("500 Internal Server Error", OVERLOADED),
+	])));
+	let server = tokio::spawn(serve_counting(
+		listener,
+		script,
+		Arc::clone(&asks),
+		Arc::clone(&bodies),
+	));
+	let env = scripted_env(&base);
+	// The resumed attempt makes its turn and dies on the server error too; the cancel lands
+	// during its backoff.
+	let budget = Arc::new(SharedBudget::default());
+	let carry = Arc::new(RetryCarry::default());
+	let agent = retry_agent(
+		&env,
+		Arc::clone(&budget),
+		SubagentRunLimits {
+			max_turns: 120,
+			max_tokens: None,
+			max_cost_usd: None,
+		},
+		None,
+		Arc::clone(&carry),
+	);
+	let (cancel_tx, cancel_rx) = watch::channel(false);
+	let watcher = tokio::spawn(async move {
+		while asks.load(SeqCst) < 4 {
+			tokio::time::sleep(Duration::from_millis(10)).await;
+		}
+		// The resumed attempt has settled and the next one is on its backoff.
+		tokio::time::sleep(Duration::from_millis(250)).await;
+		let _ = cancel_tx.send(true);
+	});
+
+	let outcome = prompt_with_retries(
+		&agent,
+		"probe, then never mind".to_string(),
+		cancel_rx,
+		usize::MAX,
+		env.reply_limit(),
+		Arc::clone(&carry),
+	)
+	.await;
+	let _ = watcher.await;
+	server.abort();
+
+	assert!(
+		matches!(outcome, Err(WorkerFailure::Cancelled)),
+		"a cancelled retry ends cancelled, not {outcome:?}"
+	);
+}
+
+#[tokio::test]
+#[allow(
+	clippy::await_holding_lock,
+	reason = "serializes test access to shared globals across in-memory futures"
+)]
+async fn the_final_report_is_produced_once() {
+	let _guard = COUNTER_TEST_LOCK
+		.lock()
+		.unwrap_or_else(|error| error.into_inner());
+	let (base, listener, asks, bodies) = scripted().await;
+	let script = Arc::new(std::sync::Mutex::new(VecDeque::from(vec![
+		reply("200 OK", TOOL_TURN),
+		reply("500 Internal Server Error", OVERLOADED),
+		reply("200 OK", MARKER_TURN),
+	])));
+	let server = tokio::spawn(serve_counting(
+		listener,
+		script,
+		Arc::clone(&asks),
+		Arc::clone(&bodies),
+	));
+	let env = scripted_env(&base);
+	// One turn of work, a server error, and the resumed attempt ends the run with the report
+	// tool, whose answer the budget hook recovers as the run's answer.
+	let budget = Arc::new(SharedBudget::default());
+	let carry = Arc::new(RetryCarry::default());
+	let agent = retry_agent(
+		&env,
+		Arc::clone(&budget),
+		SubagentRunLimits {
+			max_turns: 120,
+			max_tokens: None,
+			max_cost_usd: None,
+		},
+		None,
+		Arc::clone(&carry),
+	);
+	let (_cancel_tx, cancel_rx) = watch::channel(false);
+
+	let outcome = prompt_with_retries(
+		&agent,
+		"probe, then file the report".to_string(),
+		cancel_rx,
+		usize::MAX,
+		env.reply_limit(),
+		Arc::clone(&carry),
+	)
+	.await;
+	let asked = asks.load(SeqCst);
+	server.abort();
+
+	let Ok(report) = outcome else {
+		panic!("the report recovered from the resumed run, not {outcome:?}");
+	};
+	assert_eq!(report, format!("{FINAL_MARKER} the probe's report"));
+	assert_eq!(
+		report.matches(FINAL_MARKER).count(),
+		1,
+		"the report is produced once, not once per attempt"
+	);
+	assert_eq!(asked, 3);
 }

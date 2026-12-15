@@ -9,7 +9,7 @@ use rig::{
 	agent::{
 		AgentHook, CompletionCallAction, CompletionCallEvent, DispatchAction, DispatchEvent,
 		HookContext, ModelTurnAction, ModelTurnFinished, OutcomeAction, OutcomeEvent,
-		RequestPatch, RunSettled, RunStart, RunStartAction, StepEventKind,
+		RequestPatch, RunSettled, RunStart, RunStartAction, SettledOutcome, StepEventKind,
 	},
 	completion::Message,
 	effect::EffectKind,
@@ -65,20 +65,31 @@ pub(crate) struct RunScratchState {
 }
 
 /// What a task's attempts spent together, kept so a retry is bounded by the task's caps along
-/// with its failed attempt's spend, not from zero.
+/// with its failed attempt's spend, not from zero — and what its attempts said together, kept
+/// so a retry continues the conversation the failed attempt was in, rather than repeating it.
 ///
 /// The runner holds it armed around one retry loop. Each attempt's run seeds its scratchpad
 /// from here at run start, and whatever that run spent when it settled is stashed back for the
-/// next one. Disarmed, nothing seeds and nothing stashes, so a worker's prompts outside the
-/// loop — the steering follow-up after an answer — begin as they always did.
+/// next one; whatever that run committed joins the conversation here. Disarmed, nothing seeds
+/// and nothing stashes, so a worker's prompts outside the loop — the steering follow-up after
+/// an answer — begin as they always did.
 #[derive(Default)]
 pub struct RetryCarry {
 	armed: AtomicBool,
 	state: Mutex<Option<RunScratchState>>,
+	conversation: Mutex<RetryConversation>,
+}
+
+/// The task's committed conversation, kept as a retry's next attempt reads it: the messages
+/// before the call that is about to go out, and the pending prompt that call will see.
+#[derive(Default)]
+struct RetryConversation {
+	history: Vec<Message>,
+	pending: Option<Message>,
 }
 
 impl RetryCarry {
-	/// Keep what every attempt spends from here on.
+	/// Keep what every attempt spends and commits from here on.
 	pub fn arm(&self) {
 		self.armed.store(true, Ordering::Relaxed);
 	}
@@ -87,10 +98,17 @@ impl RetryCarry {
 	pub fn disarm(&self) {
 		self.armed.store(false, Ordering::Relaxed);
 		*self.lock() = None;
+		*self.lock_conversation() = RetryConversation::default();
 	}
 
 	fn lock(&self) -> MutexGuard<'_, Option<RunScratchState>> {
 		self.state
+			.lock()
+			.unwrap_or_else(std::sync::PoisonError::into_inner)
+	}
+
+	fn lock_conversation(&self) -> MutexGuard<'_, RetryConversation> {
+		self.conversation
 			.lock()
 			.unwrap_or_else(std::sync::PoisonError::into_inner)
 	}
@@ -109,6 +127,61 @@ impl RetryCarry {
 	pub(crate) fn stash(&self, state: RunScratchState) {
 		if self.armed.load(Ordering::Relaxed) {
 			*self.lock() = Some(state);
+		}
+	}
+
+	/// What the next attempt of the task begins with, when there is one to keep: the
+	/// conversation its failed attempt committed, as the failed call was about to see it —
+	/// the messages before its pending prompt, and the prompt. `None` says begin from the
+	/// task's first prompt.
+	pub fn resume_from(&self) -> Option<(Vec<Message>, Message)> {
+		if !self.armed.load(Ordering::Relaxed) {
+			return None;
+		}
+		let conversation = self.lock_conversation();
+		let pending = conversation.pending.clone()?;
+		Some((conversation.history.clone(), pending))
+	}
+
+	/// Fold what this run committed into the task's conversation, while the carry is armed.
+	///
+	/// The run began with the pending prompt the failed call was about to see, and that
+	/// prompt is its first committed message, so it is not taken twice. What the run
+	/// committed past it joins what came before; a call the failure cut off is closed with
+	/// the result rig makes for one nothing answered, so the history stays well-formed and
+	/// the model reads that the call did not complete. The last committed message becomes
+	/// the next call's pending prompt, which is the dispatch state the failed call died in.
+	pub(crate) fn extend_conversation(&self, messages: Option<&[Arc<Message>]>) {
+		if !self.armed.load(Ordering::Relaxed) {
+			return;
+		}
+		let mut conversation = self.lock_conversation();
+		let mut full = std::mem::take(&mut conversation.history);
+		// This run began with the pending prompt the failed call was about to see, when one
+		// was kept, and that prompt is its first committed message, so it is not taken twice.
+		let was_seeded = conversation.pending.is_some();
+		if let Some(pending) = conversation.pending.take() {
+			full.push(pending);
+		}
+		if let Some(messages) = messages {
+			let kept = if was_seeded { 1 } else { 0 };
+			full.extend(messages.iter().skip(kept).map(|m| (**m).clone()));
+		}
+		*conversation = RetryConversation::from_committed(full);
+	}
+}
+
+impl RetryConversation {
+	/// Shape `committed` into what the next attempt reads: repaired into a conversation rig
+	/// accepts, then split around the pending prompt it ends with.
+	fn from_committed(committed: Vec<Message>) -> Self {
+		let mut repaired = rig::conversation::pairing::repair(committed).messages;
+		match repaired.pop() {
+			Some(pending) => Self {
+				history: repaired,
+				pending: Some(pending),
+			},
+			None => Self::default(),
 		}
 	}
 }
@@ -164,6 +237,10 @@ pub struct BudgetEnforcementHook {
 	/// while the runner holds it armed around a retry loop. None everywhere a prompt is not
 	/// begun again: the orchestrator, and a worker's prompts outside its retry loop.
 	retry_carry: Option<Arc<RetryCarry>>,
+	/// The between-turn notice the last dispatch of this run carried into its request, kept
+	/// so a request that died with it unsaid is said again on the next attempt of the task.
+	/// Cleared at each run start; a dispatch that carries a notice overwrites it.
+	delivered_tail: Mutex<Option<String>>,
 }
 
 impl BudgetEnforcementHook {
@@ -176,6 +253,7 @@ impl BudgetEnforcementHook {
 				model: ModelSpec::default(),
 			},
 			retry_carry: None,
+			delivered_tail: Mutex::new(None),
 		}
 	}
 
@@ -191,6 +269,7 @@ impl BudgetEnforcementHook {
 			binding: BudgetBinding::ActiveSession,
 			scope: HookScope::Orchestrator { model },
 			retry_carry: None,
+			delivered_tail: Mutex::new(None),
 		}
 	}
 
@@ -222,6 +301,7 @@ impl BudgetEnforcementHook {
 				board_notes: None,
 			},
 			retry_carry: None,
+			delivered_tail: Mutex::new(None),
 		}
 	}
 
@@ -476,6 +556,10 @@ impl AgentHook for BudgetEnforcementHook {
 	/// spent is read against the caps again on this attempt's first call, and a synthesis it
 	/// was asked for is asked for again there.
 	async fn on_run_start(&self, ctx: &HookContext, _event: RunStart<'_>) -> RunStartAction {
+		*self
+			.delivered_tail
+			.lock()
+			.unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 		if let Some(carry) = &self.retry_carry
 			&& let Some(carried) = carry.take_seed()
 		{
@@ -488,12 +572,26 @@ impl AgentHook for BudgetEnforcementHook {
 		RunStartAction::Continue
 	}
 
-	/// Keep what this run spent for the next attempt of the task, while the carry is armed.
-	async fn on_run_settled(&self, ctx: &HookContext, _event: RunSettled<'_>) {
-		if let Some(carry) = &self.retry_carry
-			&& let Some(spent) = ctx.scratchpad().get::<RunScratchState>()
-		{
-			carry.stash(spent);
+	/// Keep what this run spent and committed for the next attempt of the task, while the
+	/// carry is armed. On an error, a between-turn notice the last dispatch carried into its
+	/// request unsaid goes back into the pending one, so the next attempt says it again.
+	async fn on_run_settled(&self, ctx: &HookContext, event: RunSettled<'_>) {
+		if let Some(carry) = &self.retry_carry {
+			let mut spent = ctx.scratchpad().get::<RunScratchState>();
+			if matches!(event.outcome, SettledOutcome::Error(_))
+				&& let Some(delivered) = self
+					.delivered_tail
+					.lock()
+					.unwrap_or_else(std::sync::PoisonError::into_inner)
+					.take()
+			{
+				let spent_state = spent.get_or_insert_with(RunScratchState::default);
+				notify::append_notice(&mut spent_state.pending_tail_notice, &delivered);
+			}
+			if let Some(spent_state) = spent {
+				carry.stash(spent_state);
+			}
+			carry.extend_conversation(event.messages);
 		}
 	}
 
@@ -717,6 +815,14 @@ impl AgentHook for BudgetEnforcementHook {
 		let notice = ctx
 			.scratchpad()
 			.update(|state: &mut RunScratchState| take_tail_notice(state));
+		// What this dispatch carries into its request is remembered, so a request that dies
+		// with it unsaid is said again on the next attempt of the task.
+		if let Some(tail_text) = &notice {
+			*self
+				.delivered_tail
+				.lock()
+				.unwrap_or_else(std::sync::PoisonError::into_inner) = Some(tail_text.clone());
+		}
 
 		let ccfg = GLOBAL_COMPACTION.snapshot();
 		let needs_context_relief =
