@@ -349,19 +349,6 @@ pub struct Picked {
 /// A hit of the search and the one file of it the user chose, as a picked model: pinned where
 /// the Hub pinned it, named and said for the screen.
 pub fn hub_pick(hit: &crate::hub::Hit, quant: &crate::hub::Quant) -> Picked {
-	let model_name = crate::hub::model_name_of(&hit.title);
-	// The quant is what the file name has after the model's own name; where the file is not
-	// named for the model, the file is what the screen calls it.
-	let stem = quant.file.strip_suffix(".gguf").unwrap_or(&quant.file);
-	let title = match stem
-		.strip_prefix(model_name)
-		.map(|after| after.strip_prefix('-').unwrap_or(after))
-	{
-		Some(quant_name) if !quant_name.is_empty() && quant_name != stem => {
-			format!("{model_name} ({quant_name})")
-		}
-		_ => stem.to_string(),
-	};
 	let blurb = match hit.moe {
 		// The parameters a mixture-of-experts model answers at are its active ones, not all of
 		// it, and that is the count worth saying.
@@ -384,7 +371,7 @@ pub fn hub_pick(hit: &crate::hub::Hit, quant: &crate::hub::Quant) -> Picked {
 	};
 	Picked {
 		id: format!("{}@{}", hit.repo, quant.file),
-		title,
+		title: hit.picked_title(quant),
 		blurb,
 		repository: hit.repo.clone(),
 		revision: hit.revision.clone(),
@@ -400,7 +387,7 @@ pub fn hub_pick(hit: &crate::hub::Hit, quant: &crate::hub::Quant) -> Picked {
 
 /// A parameter count as a person reads it: `1.2B`, `3B`, `30B`, with one decimal under ten
 /// billion and none from there up.
-fn parameters_line(parameters: u64) -> String {
+pub(crate) fn parameters_line(parameters: u64) -> String {
 	let billions = parameters as f64 / 1e9;
 	if billions >= 10.0 {
 		format!("{}B", billions as u64)
@@ -446,9 +433,10 @@ pub(crate) fn all_in(data: &Path, _cache: &Path) -> &'static [Model] {
 
 /// The model a picked one is: its words leaked, as the catalogue's are.
 fn model_of(picked: Picked) -> Model {
+	// Where the search came from is where its file comes from ([`crate::hub::endpoint`]).
 	let url = format!(
 		"{}/{}/resolve/{}/{}",
-		crate::hub::ENDPOINT,
+		crate::hub::endpoint(),
 		picked.repository,
 		picked.revision,
 		picked.file.replace(' ', "%20")

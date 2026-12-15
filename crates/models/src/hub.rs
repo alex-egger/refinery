@@ -172,6 +172,109 @@ impl Hit {
 			quant.file.replace(' ', "%20")
 		)
 	}
+
+	/// How it reads on one row of a list, on `machine`: the size of the file Enter would fetch,
+	/// its parameters, how it sits in the memory, the pace it answers at, who publishes it, and
+	/// how many downloaded it. The fit and the pace are estimates ([`crate::machine`]).
+	pub fn note(&self, machine: crate::machine::Machine) -> String {
+		// The file Enter would fetch is the one the row is about.
+		let bytes = self.default_quant().map_or(0, |quant| quant.bytes);
+		let mut parts = vec![self.default_quant().map_or_else(
+			|| "no file".to_string(),
+			|quant| crate::models::size(quant.bytes),
+		)];
+		parts.push(match self.moe {
+			Some(Some(active)) => format!(
+				"{} in {} active",
+				crate::models::parameters_line(self.parameters),
+				crate::models::parameters_line(active)
+			),
+			Some(None) => format!(
+				"{}, mixture of experts",
+				crate::models::parameters_line(self.parameters)
+			),
+			None => crate::models::parameters_line(self.parameters),
+		});
+		parts.push(self.stands(bytes, machine));
+		parts.push(self.publisher.clone());
+		parts.push(format!("{} downloads", count(self.downloads)));
+		parts.join(" · ")
+	}
+
+	/// One row of the quantisations: the quant this file is, its size, and how it stands on
+	/// `machine`, as a fit and a pace.
+	pub fn quant_note(&self, quant: &Quant, machine: crate::machine::Machine) -> String {
+		[
+			quant_name_of(model_name_of(&self.title), &quant.file),
+			crate::models::size(quant.bytes),
+			self.stands(quant.bytes, machine),
+		]
+		.join(" · ")
+	}
+
+	/// What the model is called once it is picked: the model's name and, in brackets, the quant,
+	/// where the file is named for the model; the file's name otherwise.
+	pub fn picked_title(&self, quant: &Quant) -> String {
+		let model_name = model_name_of(&self.title);
+		let stem = quant.file.strip_suffix(".gguf").unwrap_or(&quant.file);
+		let quant_name = stem
+			.strip_prefix(model_name)
+			.map(|after| after.strip_prefix('-').unwrap_or(after))
+			.filter(|quant_name| !quant_name.is_empty() && *quant_name != stem);
+		match quant_name {
+			Some(quant_name) => format!("{model_name} ({quant_name})"),
+			None => stem.to_string(),
+		}
+	}
+
+	/// The confirmation's lines for `quant`: who publishes the model and under what licence,
+	/// what the file is pinned to, and what it asks of `machine`.
+	pub fn confirm(&self, quant: &Quant, machine: crate::machine::Machine) -> Vec<String> {
+		vec![
+			format!(
+				"{} · {} · {} downloads",
+				self.publisher,
+				self.license.as_deref().unwrap_or("no licence named"),
+				count(self.downloads)
+			),
+			format!(
+				"pinned to commit {} and to sha256 {}",
+				short(&self.revision),
+				short(&quant.sha256)
+			),
+			format!(
+				"{} · about {} of memory · {}",
+				crate::models::size(quant.bytes),
+				crate::models::size(crate::machine::needs(quant.bytes)),
+				crate::machine::fit(quant.bytes, machine).word()
+			),
+		]
+	}
+
+	/// How a file of `bytes` of this model stands on `machine`: its fit and its pace.
+	fn stands(&self, bytes: u64, machine: crate::machine::Machine) -> String {
+		format!(
+			"{} · {}",
+			crate::machine::fit(bytes, machine).word(),
+			crate::machine::pace(self.active()).word()
+		)
+	}
+}
+
+/// A download count as a person reads it: `1.2M`, `608.6K`, `1,234`.
+fn count(downloads: u64) -> String {
+	if downloads >= 1_000_000 {
+		format!("{:.1}M", downloads as f64 / 1e6)
+	} else if downloads >= 1_000 {
+		format!("{:.1}K", downloads as f64 / 1e3)
+	} else {
+		format!("{downloads}")
+	}
+}
+
+/// The first twelve characters of a hash, as a screen shows it.
+fn short(hash: &str) -> &str {
+	&hash[..hash.len().min(12)]
 }
 
 /// How far a quant is from `target`, in bytes.
@@ -210,7 +313,7 @@ impl Hub {
 	/// machine ([`endpoint_of`]), so a search or a download can never be sent anywhere but this
 	/// machine or the Hub, whatever the environment says.
 	pub fn new() -> Result<Self, Error> {
-		Self::at(endpoint_of(std::env::var(ENV_ENDPOINT).ok().as_deref()))
+		Self::at(endpoint())
 	}
 
 	/// The same client, pointed wherever `endpoint` says. The stand-in servers of the tests come
@@ -362,6 +465,14 @@ impl Hub {
 		let detail = self.detail(&repo).await?;
 		hit_of(&detail).map_err(|refused| format!("{repo} is not offered: {refused}").into())
 	}
+}
+
+/// The endpoint every request of this process goes to: the loopback stand-in the process
+/// environment names, where it names one, and the public Hub otherwise. A picked model's file is
+/// fetched from the same place its search came from, so a check on this machine is answered by
+/// its stand-in from the first listing to the file.
+pub(crate) fn endpoint() -> String {
+	endpoint_of(std::env::var(ENV_ENDPOINT).ok().as_deref())
 }
 
 /// The endpoint for a value of [`ENV_ENDPOINT`]: the public Hub where the value is absent, and

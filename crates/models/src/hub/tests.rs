@@ -609,6 +609,91 @@ fn the_active_count_is_the_name_s_or_none() {
 }
 
 #[test]
+fn how_a_hit_reads_on_a_list_on_its_quantisations_and_on_the_confirmation() {
+	let roomy = crate::machine::Machine {
+		memory: 128_000_000_000,
+		free_disk: 0,
+	};
+	let mut hit = a_hit(&[
+		("Qwen3-30B-A3B-Q2_K.gguf", 12_000_000_000),
+		("Qwen3-30B-A3B-Q4_K_M.gguf", 18_000_000_000),
+	]);
+	hit.downloads = 1_234_567;
+	// The file Enter would fetch, all the parameters and the active ones, how it stands, who
+	// publishes it, and how many downloaded it.
+	assert_eq!(
+		hit.note(roomy),
+		"18.0 GB · 30B in 3B active · comfortable · steady · Qwen · 1.2M downloads"
+	);
+	let smaller = crate::machine::Machine {
+		memory: 64_000_000_000,
+		free_disk: 0,
+	};
+	assert!(
+		hit.note(smaller).contains("· fits · steady ·"),
+		"{}",
+		hit.note(smaller)
+	);
+	// A dense model's pace is by all of its parameters.
+	let mut dense = a_hit(&[("Qwen3-1.7B-Q4_K_M.gguf", 1_100_000_000)]);
+	dense.moe = None;
+	dense.parameters = 1_720_574_976;
+	assert_eq!(
+		dense.note(roomy),
+		"1.1 GB · 1.7B · comfortable · quick · Qwen · 100 downloads"
+	);
+	// A mixture-of-experts model whose name tells no active count is said so, and not judged.
+	let mut uncounted = hit.clone();
+	uncounted.moe = Some(None);
+	assert_eq!(
+		uncounted.note(roomy),
+		"18.0 GB · 30B, mixture of experts · comfortable · of unknown pace · Qwen · 1.2M downloads"
+	);
+	// And nothing is judged against a machine whose memory could not be read.
+	assert!(
+		hit.note(crate::machine::Machine {
+			memory: 0,
+			free_disk: 0
+		})
+		.contains("· not judged ·")
+	);
+
+	// The quantisations, one row each.
+	let quant = hit.quant("Qwen3-30B-A3B-Q4_K_M.gguf").unwrap();
+	assert_eq!(
+		hit.quant_note(quant, roomy),
+		"Q4_K_M · 18.0 GB · comfortable · steady"
+	);
+
+	// The model's name once picked: the model and its quant, or the file where it is not named
+	// for the model.
+	assert_eq!(hit.picked_title(quant), "Qwen3-30B-A3B (Q4_K_M)");
+	assert_eq!(
+		hit.picked_title(a_hit(&[("other.gguf", 1)]).quant("other.gguf").unwrap()),
+		"other"
+	);
+
+	// The confirmation: who publishes it and under what, what it is pinned to, and what it asks.
+	assert_eq!(
+		hit.confirm(quant, roomy),
+		vec![
+			"Qwen · apache-2.0 · 1.2M downloads".to_string(),
+			format!("pinned to commit bc640142c66e and to sha256 {}", &SHA[..12]),
+			"18.0 GB · about 22.5 GB of memory · comfortable".to_string(),
+		]
+	);
+	let mut unlicensed = hit.clone();
+	unlicensed.license = None;
+	unlicensed.downloads = 608_639;
+	assert!(
+		unlicensed.confirm(quant, roomy)[0]
+			.contains("Qwen · no licence named · 608.6K downloads"),
+		"{}",
+		unlicensed.confirm(quant, roomy)[0]
+	);
+}
+
+#[test]
 fn a_new_hub_takes_only_a_loopback_of_this_machine_from_the_environment() {
 	for given in [
 		"http://127.0.0.1:18421",
