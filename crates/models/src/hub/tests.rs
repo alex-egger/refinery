@@ -263,7 +263,7 @@ async fn a_dense_and_a_mixture_of_experts_repository_are_read_whatever_the_numbe
 			Value::Bool(false),
 			Some(gguf_details("qwen3next", 80_800_000_000, true)),
 			vec![
-				sibling("Qwen3-Next-80B-Q3_K_M.gguf", 10_000_000_000, Some(SHA)),
+				sibling("Qwen3-Next-80B-Q4_K_M.gguf", 45_000_000_000, Some(SHA)),
 				sibling("Qwen3-Next-80B-Q8_0.gguf", 85_000_000_000, Some(SHA)),
 			],
 		),
@@ -290,7 +290,7 @@ async fn a_dense_and_a_mixture_of_experts_repository_are_read_whatever_the_numbe
 			.iter()
 			.map(|quant| quant.file.as_str())
 			.collect::<Vec<_>>(),
-		["Qwen3-Next-80B-Q3_K_M.gguf", "Qwen3-Next-80B-Q8_0.gguf"],
+		["Qwen3-Next-80B-Q4_K_M.gguf", "Qwen3-Next-80B-Q8_0.gguf"],
 		"the files are offered smallest first"
 	);
 
@@ -588,7 +588,7 @@ fn no_file_is_offered_that_the_engine_cannot_read() {
 	// What the engine reads straight from a file, as it listed on 2026-12-15, in every spelling
 	// the quantisers use for it.
 	let kept = [
-		("Model-Q3_K_S.gguf", 8),
+		("Model-Q5_0.gguf", 8),
 		("Model-Q4_0.gguf", 9),
 		("Model-Q4_K_M.gguf", 11),
 		("Model-UD-Q4_K_XL.gguf", 12),
@@ -596,8 +596,9 @@ fn no_file_is_offered_that_the_engine_cannot_read() {
 		("Model-f16.gguf", 20),
 	];
 	// What it does not: the importance-matrix and ternary types, the repacked Q4_0 family, MXFP4,
-	// and a Q2_K file, whose recipe puts the first of those inside it. One shard of a model split
-	// across files is no model either.
+	// and a file of the Q2_K or Q3_K family, whose recipes put the first of those inside them,
+	// as the engine said of two of bartowski's files that day. One shard of a model split across
+	// files is no model either.
 	let left_out = [
 		"Model-IQ4_NL.gguf",
 		"Model-IQ2_XXS.gguf",
@@ -609,6 +610,10 @@ fn no_file_is_offered_that_the_engine_cannot_read() {
 		"Model-Q2_K.gguf",
 		"Model-Q2_K_L.gguf",
 		"Model-UD-Q2_K_XL.gguf",
+		"Model-Q3_K_S.gguf",
+		"Model-Q3_K_M.gguf",
+		"Model-Q3_K_XL.gguf",
+		"Model-UD-Q3_K_XL.gguf",
 		"Model-Q4_K_M-00001-of-00002.gguf",
 		"Model-Q4_K_M-00002-of-00002.gguf",
 	];
@@ -637,6 +642,7 @@ fn no_file_is_offered_that_the_engine_cannot_read() {
 	let nothing_else = vec![
 		sibling("Model-IQ4_NL.gguf", 7, Some(SHA)),
 		sibling("Model-Q2_K.gguf", 8, Some(SHA)),
+		sibling("Model-Q3_K_S.gguf", 9, Some(SHA)),
 	];
 	assert!(
 		hit_of(&offered(

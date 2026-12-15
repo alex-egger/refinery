@@ -641,10 +641,12 @@ fn is_shard(tag: &str) -> bool {
 /// Whether a quantisation's tag names one the engine reads straight from a file. It loads F32,
 /// F16, BF16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q8_1 and the K-quants, and nothing else: not the
 /// importance-matrix types (`IQ…`), the ternary ones (`TQ…`), the repacked `Q4_0_4_4` family, or
-/// MXFP4, as it said on 2026-12-15. A `Q2_K` file is left out as well: the recipe the quantisers
-/// use puts importance-matrix tensors in it, IQ4_NL in `ffn_gate`, as the engine said that day
-/// of bartowski's SmolLM2-135M-Instruct, which is what the check after an install caught. A
-/// name cannot tell the whole of it, so that check stays what settles a file.
+/// MXFP4, as it said on 2026-12-15. A file of the `Q2_K` or `Q3_K` family is left out as well:
+/// the recipes the quantisers use put importance-matrix tensors in them, IQ4_NL in `ffn_gate`,
+/// as the engine said that day of bartowski's SmolLM2-135M-Instruct at Q2_K and at Q3_K_S, which
+/// is what the check after an install caught. The other mixes a tag can hide (`Q4_K_L`,
+/// unsloth's `UD-…`) have not all been read by the engine, so a name cannot tell the whole of
+/// it, and that check stays what settles a file.
 fn loadable(tag: &str) -> bool {
 	let kind = tag.to_ascii_uppercase();
 	let kind = kind.strip_prefix("UD-").unwrap_or(&kind);
@@ -653,6 +655,7 @@ fn loadable(tag: &str) -> bool {
 		|| kind.starts_with("TQ")
 		|| kind.contains("MXFP4")
 		|| kind.starts_with("Q2_K")
+		|| kind.starts_with("Q3_K")
 		|| repacked)
 }
 
