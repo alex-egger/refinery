@@ -1,17 +1,17 @@
 [package]
 name = "refinery-memory"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [features]
 test-support = []
 
 [dependencies]
-tokio = { version = "1.54.1", features = ["full"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
-regex = "1.13.2"
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-none", "sqlite-bundled", "macros", "migrate"] }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rig = { workspace = true, features = ["agent", "derive", "reqwest", "rmcp"] }
+regex = { workspace = true }
+sqlx = { workspace = true }
 refinery-base = { path = "../base" }

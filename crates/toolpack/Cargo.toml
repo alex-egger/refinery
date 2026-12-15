@@ -1,14 +1,14 @@
 [package]
 name = "refinery-toolpack"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [features]
 test-support = []
 
 [dependencies]
-rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
+rig = { workspace = true, features = ["agent", "derive", "reqwest", "rmcp"] }
 refinery-base = { path = "../base" }
 refinery-tools = { path = "../tools" }
 refinery-mcp = { path = "../mcp" }

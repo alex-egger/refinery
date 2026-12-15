@@ -1,12 +1,12 @@
 [package]
 name = "refinery-catalog"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
-rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
-tokio = { version = "1.54.1", features = ["full"] }
+rig = { workspace = true, features = ["agent", "derive", "reqwest", "rmcp"] }
+tokio = { workspace = true }
 refinery-base = { path = "../base" }
 refinery-decide = { path = "../decide" }
 refinery-image = { path = "../image" }
@@ -18,7 +18,7 @@ refinery-toolpack = { path = "../toolpack" }
 refinery-tools = { path = "../tools" }
 
 [dev-dependencies]
-serde_json = "1.0.154"
+serde_json = { workspace = true }
 refinery-base = { path = "../base", features = ["test-support"] }
 refinery-tools = { path = "../tools", features = ["test-support"] }
 refinery-toolpack = { path = "../toolpack", features = ["test-support"] }

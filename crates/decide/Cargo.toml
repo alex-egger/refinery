@@ -1,17 +1,17 @@
 [package]
 name = "refinery-decide"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
-futures = "0.3.34"
-rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+futures = { workspace = true }
+rig = { workspace = true, features = ["agent", "derive", "reqwest", "rmcp"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
 # The macros check the decision queries against the memory file's real schema at compile time.
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-none", "sqlite-bundled", "macros", "migrate"] }
-tokio = { version = "1.54.1", features = ["full"] }
+sqlx = { workspace = true }
+tokio = { workspace = true }
 refinery-base = { path = "../base" }
 refinery-budget = { path = "../budget" }
 refinery-memory = { path = "../memory" }

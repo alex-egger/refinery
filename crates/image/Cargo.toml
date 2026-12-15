@@ -1,18 +1,18 @@
 [package]
 name = "refinery-image"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
-tokio = { version = "1.54.1", features = ["full"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "charset", "http2", "json", "multipart", "stream", "system-proxy", "gzip", "brotli", "deflate"] }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rig = { workspace = true, features = ["agent", "derive", "reqwest", "rmcp"] }
+reqwest = { workspace = true }
 refinery-base = { path = "../base" }
 refinery-models = { path = "../models" }
-url = "2"
+url = { workspace = true }
 refinery-memory = { path = "../memory" }
 refinery-tools = { path = "../tools" }
 

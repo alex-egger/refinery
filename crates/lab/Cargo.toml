@@ -1,15 +1,15 @@
 [package]
 name = "refinery-lab"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
-rig = { version = "0.47.0", default-features = false, features = ["agent", "derive", "reqwest", "rmcp"] }
-tokio = { version = "1.54.1", features = ["full"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-toml = "1.2.2"
+rig = { workspace = true, features = ["agent", "derive", "reqwest", "rmcp"] }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
 refinery-agent = { path = "../agent" }
 refinery-base = { path = "../base" }
 refinery-catalog = { path = "../catalog" }

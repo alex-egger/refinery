@@ -1,12 +1,12 @@
 [package]
 name = "refinery-budget"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
-tokio = { version = "1.54.1", features = ["full"] }
-rig = { version = "0.47.0", default-features = false }
+tokio = { workspace = true }
+rig = { workspace = true }
 refinery-base = { path = "../base" }
 refinery-compaction = { path = "../compaction" }
 refinery-mcp = { path = "../mcp" }
