@@ -11,9 +11,9 @@ use std::sync::Arc;
 
 use refinery_base::Result;
 use refinery_base::error::Context as _;
+use refinery_legacy_matrix_wargame::log;
 use refinery_memory::{GameRow, Store, memory_file};
 use refinery_tools::workspace::WORKSPACE_ROOT;
-use refinery_wargame::log;
 
 const HELP: &str = "refinery wargame: the games that have been played\n  \
 	refinery wargame list                the games in the file, latest first\n  \

@@ -1,5 +1,5 @@
 [package]
-name = "refinery-wargame"
+name = "refinery-legacy-matrix-wargame"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

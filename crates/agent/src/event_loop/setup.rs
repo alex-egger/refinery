@@ -9,10 +9,10 @@ use tokio::{
 
 use crate::{session, swarm_commands};
 use refinery_base::Result;
+use refinery_legacy_matrix_wargame::tabs::{TabNotice, subscribe as subscribe_game_notices};
 use refinery_swarm::delegate::{SubagentNotification, subscribe_subagent_events};
 use refinery_tools::approval::{ApprovalEvent, set_approval_listener, subscribe_approvals};
 use refinery_tui::{FRAME, FrontEnd};
-use refinery_wargame::tabs::{TabNotice, subscribe as subscribe_game_notices};
 
 use super::super::AgentLoop;
 use super::state::LoopState;

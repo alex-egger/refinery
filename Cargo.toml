@@ -24,7 +24,7 @@ members = [
   "crates/swarm",
   "crates/decide",
   "crates/redteam",
-  "crates/wargame",
+  "crates/legacy-matrix-wargame",
   "crates/catalog",
   "crates/agent",
   "crates/lab", "crates/gui", "crates/rsdk-v1",
@@ -77,7 +77,7 @@ refinery-models = { path = "crates/models" }
 refinery-tools = { path = "crates/tools" }
 refinery-tui = { path = "crates/tui" }
 refinery-swarm = { path = "crates/swarm" }
-refinery-wargame = { path = "crates/wargame" }
+refinery-legacy-matrix-wargame = { path = "crates/legacy-matrix-wargame" }
 refinery-catalog = { path = "crates/catalog" }
 refinery-agent = { path = "crates/agent" }
 refinery-lab = { path = "crates/lab" }

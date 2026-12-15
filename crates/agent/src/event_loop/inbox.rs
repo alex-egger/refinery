@@ -10,10 +10,10 @@ use crate::{
 	workbench_sync::mark_unread_if_background,
 };
 use refinery_base::Result;
+use refinery_legacy_matrix_wargame::tabs::TabNotice;
 use refinery_swarm::delegate::SubagentNotification;
 use refinery_tools::approval::{ApprovalEvent, pending_approvals};
 use refinery_tui::FrontEnd;
-use refinery_wargame::tabs::TabNotice;
 
 use super::state::LoopState;
 

@@ -168,7 +168,7 @@ impl AgentLoop {
 			// uses it.
 			let mut env = Env::new()?;
 			// A game's default cap and its white cell read what this run booted with.
-			refinery_wargame::tabs::install_env(env.clone());
+			refinery_legacy_matrix_wargame::tabs::install_env(env.clone());
 			// Which models are on this machine, read once: the tools the model is offered follow it.
 			models::refresh();
 			let mut front_end = make()?;
@@ -200,7 +200,7 @@ impl AgentLoop {
 						// The key is in the file now, so what this run answers through is read
 						// again: nothing is fetched, and the session is built on the key.
 						env = Env::new()?;
-						refinery_wargame::tabs::install_env(env.clone());
+						refinery_legacy_matrix_wargame::tabs::install_env(env.clone());
 					}
 					FirstRunAnswer::NotNow => {
 						// The screen is let go first, so this is said to a terminal in its own state.
