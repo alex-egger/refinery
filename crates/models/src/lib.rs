@@ -8,8 +8,11 @@
 //! - [`model`]: a client for a model, and an agent under construction on it.
 //! - [`fetch`]: a file as its release publishes it, downloaded, resumed and checked.
 //! - [`machine`]: what this machine has, and how a model of a given size sits in it.
+//! - [`hub`]: what the Hugging Face Hub offers for this engine, as the search and an install
+//!   read it.
 
 pub mod fetch;
+pub mod hub;
 pub mod local;
 pub mod machine;
 pub mod model;

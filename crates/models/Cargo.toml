@@ -10,7 +10,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }
 rig = { workspace = true, features = ["agent", "derive", "reqwest", "rmcp"] }
-reqwest = { workspace = true }
+reqwest = { workspace = true, features = ["query"] }
 futures = { workspace = true }
 bytes = { workspace = true }
 http = { workspace = true }
