@@ -130,7 +130,13 @@ approval gate's blind spot under a subagent.
   time it is ready in about a second, and it stops with the session. `provider = "local"` in a
   config file, or `REFINERY_PROVIDER=local`, picks it even when a key is set. `/models` lists the
   models this machine can run, puts one on or takes one off, and names the one that answers;
-  `refinery doctor --fetch` brings what is missing for a session here.
+  `refinery doctor --fetch` brings what is missing for a session here. Where the four are not
+  enough, the first run can also search Hugging Face for a model that fits this machine, from the
+  publishers refinery lists, mixture-of-experts models first — their pace is their active
+  parameters, not all of them. A file picked there is pinned to its commit and its checksum when
+  it is installed, and kept only when it is the file it said it was. `/models search <words>` does
+  the same later, from a session, and `/models install <org>/<name>@<file>` takes a quantisation
+  of its own.
 - **Pictures on your own CPU.** Ask for a picture and `image_gen` draws it with SD-Turbo through
   [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp): 512 px in about thirteen
   seconds, nothing to pay, nothing leaves the machine. The engine (25 MB) and the model (2.6 GB) are

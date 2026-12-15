@@ -56,6 +56,7 @@ fn with_a_key() -> Facts {
 		forced_local: None,
 		config: Some("/cfg/refinery/config.toml".to_string()),
 		config_here: false,
+		machine: "62 GB of memory · 2.4 TB free · comfortable up to about 20 GB".to_string(),
 		chat: ModelFact {
 			id: "lfm2.5-1.2b-instruct",
 			title: "LFM2.5-1.2B-Instruct",
@@ -243,6 +244,25 @@ fn the_report_is_written_as_one_piece_with_a_newline_on_every_line() {
 		!shown.contains("\n\n\n"),
 		"a blank line was doubled: {shown}"
 	);
+}
+
+#[test]
+fn the_report_opens_with_what_the_machine_has() {
+	let facts = with_a_key();
+	let shown = text(&facts);
+	assert!(
+		shown.contains("62 GB of memory · 2.4 TB free · comfortable up to about 20 GB"),
+		"{shown}"
+	);
+	// The machine is said before anything is judged against it: the fits of the models are
+	// estimates read from this line.
+	let machine = shown
+		.find("62 GB of memory")
+		.expect("the machine's line is in the report");
+	let answering = shown
+		.find("answering")
+		.expect("the report says what it answers through");
+	assert!(machine < answering, "{shown}");
 }
 
 #[test]

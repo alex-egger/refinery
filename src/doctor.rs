@@ -11,6 +11,7 @@ use std::{io::Write, process::ExitCode};
 use crate::cli::DoctorArgs;
 use refinery_base::Error;
 use refinery_base::dotenv::{Env, KeyPlace, Provider};
+use refinery_models::machine::{self, machine_line};
 use refinery_models::models::{self, Model};
 
 /// Which of the places a key is read from is the user's own configuration file. The probe's
@@ -55,6 +56,9 @@ pub(crate) struct Facts {
 	pub forced_local: Option<String>,
 	pub config: Option<String>,
 	pub config_here: bool,
+	/// What the machine has, as one line: how much memory, how much room left, and the largest
+	/// model comfortable in it. The fits elsewhere in the report are estimates read from this.
+	pub machine: String,
 	/// The chat model that answers on this machine.
 	pub chat: ModelFact,
 	pub models: Vec<ModelFact>,
@@ -98,6 +102,7 @@ pub(crate) fn gather() -> Facts {
 		forced_local: probe.forced_local,
 		config_here: config.as_ref().is_some_and(|path| path.is_file()),
 		config: config.map(|path| path.display().to_string()),
+		machine: machine_line(machine::machine()),
 		chat: model_fact(models::answering()),
 		models: models::all().iter().map(model_fact).collect(),
 		engine: EngineFact {
@@ -125,6 +130,8 @@ fn model_fact(model: &'static Model) -> ModelFact {
 /// The report, one line each, in the order they are read out.
 pub(crate) fn report(facts: &Facts) -> Vec<String> {
 	let mut lines = vec!["refinery doctor".to_string(), String::new()];
+	// The machine is said first, for the fits of the models below are estimates read from it.
+	lines.push(field("machine", &facts.machine));
 	lines.push(field(
 		"answering",
 		&format!("{} · {}", facts.provider, facts.source),
