@@ -74,7 +74,8 @@ fn card(session_provider: Provider, session_model: &ModelSpec) -> Vec<Line<'stat
 	}
 	lines.push(Line::default());
 	lines.push(Line::from(dim(
-		"/setup key saves an API key · /models install <id> fetches a model",
+		"/setup key saves an API key · /models search <words> finds a model on Hugging Face · \
+		 /models install <id> fetches a model",
 	)));
 	lines
 }

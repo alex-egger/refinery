@@ -151,8 +151,8 @@ pub const COMMANDS: &[CommandSpec] = &[
 		name: "/models",
 		aliases: &[],
 		ex: &[],
-		args: "[install|remove <id>]",
-		summary: "the models this machine can run: which are here, and putting one on or taking one off",
+		args: "[search <words>|install <id or org/name[@file]>|use <id>|remove <id>]",
+		summary: "the models this machine can run: which are here, a search of Hugging Face, and putting one on or taking one off",
 		id: CommandId::Models,
 	},
 	CommandSpec {
