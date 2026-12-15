@@ -205,3 +205,58 @@ fn a_log_line_loses_its_colour() {
 	assert_eq!(plain("plain"), "plain");
 	assert_eq!(plain("\u{1b}"), "");
 }
+
+#[test]
+fn a_port_for_the_engine_is_one_of_this_machine_and_free() {
+	let port = free_port().unwrap();
+	assert!((1024..=65535).contains(&port), "{port}");
+	// Taken and let go: another listener can have it at once.
+	let again = std::net::TcpListener::bind(("127.0.0.1", port));
+	assert!(again.is_ok(), "the port was not let go: {port}");
+}
+
+#[test]
+fn the_line_says_what_the_engine_answered_and_how_fast() {
+	assert_eq!(
+		answered_line(24, Duration::from_millis(1800)),
+		"answers: 24 tokens in 1.8 s (13 tok/s)"
+	);
+	assert_eq!(
+		answered_line(40, Duration::from_secs_f64(10.04)),
+		"answers: 40 tokens in 10.0 s (4 tok/s)"
+	);
+	assert_eq!(
+		answered_line(0, Duration::from_secs(2)),
+		"answers: 0 tokens in 2.0 s (0 tok/s)"
+	);
+}
+
+#[test]
+fn the_check_asks_for_a_few_tokens_of_ok_in_one_completion() {
+	let body = probe_body("default");
+	assert_eq!(body["model"], "default");
+	assert_eq!(body["messages"][0]["role"], "user");
+	assert_eq!(body["messages"][0]["content"], "Say OK.");
+	assert_eq!(body["max_tokens"], CHECK_TOKENS);
+	assert_eq!(body["stream"], false);
+	// As every request through `http_client`, thinking is asked off.
+	assert_eq!(body["chat_template_kwargs"]["enable_thinking"], false);
+}
+
+#[tokio::test]
+async fn a_file_that_is_not_there_is_refused_before_the_engine_is_looked_for() {
+	// Nothing is fetched, not the engine: the model comes first.
+	let error = check(Path::new("/nonexistent-refinery/model.gguf"))
+		.await
+		.err()
+		.map(|error| error.to_string())
+		.unwrap_or_default();
+	assert!(
+		error.starts_with("the engine did not answer with this model"),
+		"{error}"
+	);
+	assert!(
+		error.contains("/nonexistent-refinery/model.gguf"),
+		"{error}"
+	);
+}

@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 
 //! The chat models: the clients of the hosted ones, the servers on this machine, and the files
-//! a model on this machine arrives by.
+//! a model on this machine arrives by. The catalogue of what can run here is compiled in, and
+//! it grows by what the user picks from the Hugging Face Hub.
 //!
 //! - [`local`]: the servers, served by mistral.rs and started the first time one is needed.
 //! - [`models`]: which models this machine can run, pinned file by file, and which are here.

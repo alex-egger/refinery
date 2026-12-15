@@ -614,5 +614,120 @@ async fn fetch_and_unpack(
 	Ok(())
 }
 
+/// How long the engine has to answer the one completion the check asks for: a model has already
+/// been read into memory by then, and this is only its first words.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
+/// The most tokens the check asks for: "Say OK." needs few.
+const CHECK_TOKENS: u64 = 8;
+/// The log a checked engine writes to, under the cache's logs.
+const CHECK_LOG: &str = "mistralrs-check.log";
+
+/// Whether the engine can serve `file`, asked once: the engine is started on a port nothing
+/// else has, asked for a few tokens, and stopped. The line says how it answered, and the error
+/// says why it did not. What [`crate::machine`] guesses from sizes is an estimate; this is the
+/// check that settles whether a model really runs here.
+pub fn check(file: &Path) -> refinery_base::BoxedFuture<'static, Result<String, Error>> {
+	// The path is owned, for the future is held beyond the call.
+	std::boxed::Box::pin(check_chain(file.to_path_buf()))
+}
+
+async fn check_chain(file: PathBuf) -> Result<String, Error> {
+	// Said before the engine is looked for, as [`LocalServer::start_at`] says it of a server:
+	// nothing is fetched for a model that is not there.
+	if !file.exists() {
+		return Err(format!(
+			"the engine did not answer with this model: there is no model at {}",
+			file.display()
+		)
+		.into());
+	}
+	let cache = cache_dir().ok_or_else(no_home)?;
+	let log = cache.join("logs").join(CHECK_LOG);
+	let port = free_port()?;
+	let engine = fetch_engine().await?;
+	let base = format!("http://127.0.0.1:{port}/v1");
+	// `start_engine`, not `start_chat`: the session's `serving` id is not this check's to set.
+	let mut server =
+		LocalServer::start_engine(&base, &engine, log.clone(), port, Served::File(&file))
+			.await
+			.map_err(|error| format!("the engine did not answer with this model. {error}"))?;
+	let answered = answer_of(&base, server.serving()).await;
+	// The child is gone before the caller goes on, whatever the answer was: the check holds
+	// nothing of the machine but the line.
+	if let Some(mut child) = server.child.take() {
+		let _ = child.kill().await;
+		let _ = child.wait().await;
+	}
+	match answered {
+		Ok((tokens, took)) => Ok(answered_line(tokens, took)),
+		Err(error) => Err(Error::from(format!(
+			"the engine did not answer with this model. {}",
+			last_log_line(&log).await
+		))
+		.under(error)),
+	}
+}
+
+/// A port nothing else has: taken from the stack and let go at once, for the engine to be
+/// started on before anything else asks for one.
+fn free_port() -> Result<u16, Error> {
+	let listener = std::net::TcpListener::bind("127.0.0.1:0")
+		.context("no port for the engine to answer on")?;
+	listener
+		.local_addr()
+		.context("no port for the engine to answer on")
+		.map(|addr| addr.port())
+}
+
+/// The one non-streaming chat completion the check asks for, and the time from the send to the
+/// whole answer, with the tokens the engine says it wrote.
+async fn answer_of(base: &str, model: &str) -> Result<(u64, Duration), Error> {
+	refinery_base::install_tls_provider();
+	// A proxy in the environment is for the internet, not for this machine: the probe's client
+	// has none either.
+	let client = reqwest::Client::builder()
+		.no_proxy()
+		.timeout(CHECK_TIMEOUT)
+		.build()
+		.context("HTTP client setup failed")?;
+	let started = Instant::now();
+	let said: serde_json::Value = client
+		.post(format!("{base}/chat/completions"))
+		.json(&probe_body(model))
+		.send()
+		.await
+		.and_then(|response| response.error_for_status())
+		.context("the completion came to nothing")?
+		.json()
+		.await
+		.context("the completion did not come back in the shape a chat completion is")?;
+	let tokens = said
+		.get("usage")
+		.and_then(|usage| usage.get("completion_tokens"))
+		.and_then(serde_json::Value::as_u64)
+		.ok_or_else(|| "the completion said no token count".to_string())?;
+	Ok((tokens, started.elapsed()))
+}
+
+/// What the check asks: one non-streaming completion of a few tokens, thinking turned off as
+/// every request through [`http_client`] is.
+fn probe_body(model: &str) -> serde_json::Value {
+	serde_json::json!({
+		"model": model,
+		"messages": [{"role": "user", "content": "Say OK."}],
+		"max_tokens": CHECK_TOKENS,
+		"stream": false,
+		"chat_template_kwargs": {"enable_thinking": false},
+	})
+}
+
+/// The line for the screen from what the engine answered: `answers: 24 tokens in 1.8 s (13
+/// tok/s)`.
+fn answered_line(tokens: u64, took: Duration) -> String {
+	let seconds = took.as_secs_f64();
+	let pace = (tokens as f64 / seconds).round() as u64;
+	format!("answers: {tokens} tokens in {seconds:.1} s ({pace} tok/s)")
+}
+
 #[cfg(test)]
 mod tests;
