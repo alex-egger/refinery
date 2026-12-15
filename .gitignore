@@ -35,3 +35,6 @@ __pycache__/
 # The project's direction and its internal agent handoff: local only, never published.
 /NORTH_STAR.md
 /docs/RSI_HANDOFF.md
+
+.zcode/
+.minimax/

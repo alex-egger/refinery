@@ -99,6 +99,10 @@ sqlx = { workspace = true }
 chrono = "0.4.46"
 rayon = "1.12.0"
 axum = "0.8.9"
+tonic = "0.14.10"
+dashmap = "6.2.1"
+tokio-stream = "0.1.19"
+sysinfo = "0.40.5"
 
 # What the integration tests under `tests/` read: the web guard's request types and URLs.
 [dev-dependencies]
