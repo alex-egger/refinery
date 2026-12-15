@@ -13,6 +13,7 @@
 //! - [`markdown`]: The model's text as Markdown, read into what the page draws.
 //! - [`status`]: The facts of the deck and the status line, as plain data.
 //! - [`link`]: The two channels between the loop's thread and the window's. Behind the feature.
+//! - [`blocks`]: How each block of the conversation is drawn. Behind the feature.
 //! - [`front`]: `GuiFrontEnd`, the front-end the loop speaks to. Behind the feature.
 //! - [`page`]: The page the window shows. Behind the feature.
 //! - [`style`]: The page's colours and its style strings. Behind the feature.
@@ -25,6 +26,8 @@ pub mod items;
 pub mod markdown;
 pub mod status;
 
+#[cfg(feature = "blitz")]
+pub mod blocks;
 #[cfg(feature = "blitz")]
 pub mod drive;
 #[cfg(feature = "blitz")]

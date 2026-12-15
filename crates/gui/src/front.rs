@@ -26,6 +26,7 @@ use refinery_base::Result;
 use crate::{
 	items::{Banner, Item, TurnFacts, text_of_lines},
 	link::{ApprovalCard, Boot, ToWindow, cancel_key},
+	recents::Recents,
 	status::Status,
 };
 
@@ -61,6 +62,8 @@ pub struct GuiFrontEnd {
 	/// closed: a waiting call takes every key but its answers, so it is refused before `/q`
 	/// goes in.
 	waiting: Arc<AtomicBool>,
+	/// When it is time to ask again for the conversations saved for this workspace.
+	recents: Recents,
 }
 
 impl GuiFrontEnd {
@@ -84,6 +87,7 @@ impl GuiFrontEnd {
 			secret_shown: false,
 			setup_needed,
 			waiting,
+			recents: Recents::new(),
 		}
 	}
 
@@ -184,6 +188,7 @@ impl FrontEnd for GuiFrontEnd {
 	fn set_bell_enabled(&mut self, _enabled: bool) {}
 
 	fn draw(&mut self, _composer: &Composer, status: &StatusSnapshot<'_>) -> Result<()> {
+		self.recents.refresh(&self.told, status.turn.is_some());
 		let facts = Status::of(status, self.context_tokens, self.context_limit);
 		self.tell(ToWindow::Status(Box::new(facts)));
 		self.tell_approval();
@@ -319,27 +324,29 @@ impl FrontEnd for GuiFrontEnd {
 
 impl ApprovalCard {
 	pub fn of(request: &ApprovalRequest) -> Self {
-		let (tool, about, remembers) = match &request.subject {
+		let (tool, command, about, remembers) = match &request.subject {
 			ApprovalSubject::Shell {
 				command,
 				cwd,
 				timeout_secs,
 			} => (
 				"shell".to_string(),
-				vec![
-					format!("wants to run: {command}"),
-					format!("in {cwd}, for at most {timeout_secs}s"),
-				],
+				Some(command.clone()),
+				vec![format!("in {cwd}, for at most {timeout_secs}s")],
 				false,
 			),
-			ApprovalSubject::Tool { name, summary, .. } => {
-				(name.clone(), vec![format!("wants to: {summary}")], true)
-			}
+			ApprovalSubject::Tool { name, summary, .. } => (
+				name.clone(),
+				None,
+				vec![format!("wants to: {summary}")],
+				true,
+			),
 		};
 		Self {
 			request_id: request.id,
 			session_id: request.session_id,
 			tool,
+			command,
 			about,
 			remembers,
 		}
@@ -508,7 +515,12 @@ mod tests {
 			other => panic!("the call was not told as it is: {other:?}"),
 		};
 		assert_eq!(card.tool, "shell");
-		assert_eq!(card.about[0], "wants to run: cargo test");
+		assert_eq!(
+			card.command.as_deref(),
+			Some("cargo test"),
+			"the command is on its own"
+		);
+		assert_eq!(card.about, ["in /tmp/x, for at most 60s"]);
 		assert!(!card.remembers, "a shell command asks every time");
 		assert!(rig.waiting.load(Ordering::Relaxed));
 

@@ -35,7 +35,10 @@ pulldown-cmark = "0.13.6"
 # Pinned with `=` on purpose: the alpha line moves fast, so a bump is a change someone makes
 # on purpose (docs/BLITZ.md). `default-features` stays off because the crate's `net` feature
 # brings aws-lc-rs, a second crypto library, into the closure the harness's own base crate
-# builds; the features kept are the set the probe measured with on 2026-12-14.
+# builds; the features kept are the set the probe measured with on 2026-12-14, and two more
+# found the same day, which bring nothing new into the build: `font-embolden` thickens the stems
+# of light text the way a desktop's own smoothing does, and `scrollbars` gives a scrolling list
+# the thumb a desktop's lists have.
 dioxus-native = { version = "=0.8.0-alpha.4", optional = true, default-features = false, features = [
   "prelude",
   "accessibility",
@@ -43,6 +46,8 @@ dioxus-native = { version = "=0.8.0-alpha.4", optional = true, default-features 
   "svg",
   "system-fonts",
   "vello-gpu",
+  "font-embolden",
+  "scrollbars",
   "woff",
 ] }
 refinery-agent = { path = "../agent", optional = true }

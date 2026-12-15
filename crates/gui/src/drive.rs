@@ -287,7 +287,11 @@ impl Drive {
 					Some(card) => println!(
 						"gui: approval {} {}",
 						card.tool,
-						card.about.first().map(String::as_str).unwrap_or("")
+						card.command
+							.as_deref()
+							.map(|command| format!("wants to run: {command}"))
+							.or_else(|| card.about.first().cloned())
+							.unwrap_or_default()
 					),
 					None => println!("gui: approval gone"),
 				}
@@ -502,6 +506,7 @@ mod tests {
 			request_id: 7,
 			session_id: 0,
 			tool: "grep".into(),
+			command: None,
 			about: vec!["wants to: look".into()],
 			remembers: true,
 		})));

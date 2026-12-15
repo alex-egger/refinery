@@ -76,7 +76,10 @@ pub struct ApprovalCard {
 	pub session_id: SessionId,
 	/// The tool behind the call.
 	pub tool: String,
-	/// What it is about to do: a shell command, where, and for how long; or what the tool says.
+	/// The command a shell call wants to run, as it was given.
+	pub command: Option<String>,
+	/// What else is to be said of it: where it runs and for how long; or what a tool says it
+	/// will do.
 	pub about: Vec<String>,
 	/// Whether "always" is an answer. A tool can go unasked for the rest of the run; a shell
 	/// command is arbitrary, and asks every time.

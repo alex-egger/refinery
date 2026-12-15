@@ -129,6 +129,16 @@ impl TurnFacts {
 	/// The line that closes a turn, as the window says it: how long it took, what it used, what
 	/// it cost, and why it stopped when it did not land on its own terms.
 	pub fn said(&self) -> String {
+		let mut said = self.numbers();
+		if let Some(note) = &self.note {
+			said.push_str(&format!(" · {note}"));
+		}
+		said
+	}
+
+	/// The numbers of a turn alone: how long it took, what it used, and what it cost. Every
+	/// count and the cost are left out when the turn reported none.
+	pub fn numbers(&self) -> String {
 		let mut said = format!("turn · {}", refinery_tui::format_duration(self.elapsed));
 		if let Some(total) = self.total_tokens {
 			said.push_str(&format!(
@@ -138,9 +148,6 @@ impl TurnFacts {
 		}
 		if let Some(cost) = self.turn_cost {
 			said.push_str(&format!(" · ${cost:.4}"));
-		}
-		if let Some(note) = &self.note {
-			said.push_str(&format!(" · {note}"));
 		}
 		said
 	}

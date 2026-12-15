@@ -1,12 +1,14 @@
-//! The page the window shows: the conversation, what waits for the user, the composer, and the
-//! facts the terminal puts in its deck and on its status line.
+//! The page the window shows: the side, the conversation, what waits for the user, the composer,
+//! and the facts the terminal puts in its deck and on its status line.
 //!
 //! The page owns nothing the loop owns. It is told what the loop committed and what its last
 //! frame said, and it answers through the loop's own input: its text goes in as a paste followed
-//! by Enter, and a waiting call is answered by the key the terminal takes. Nothing goes in while
-//! the session is still starting or a call waits for its answer, because the terminal would drop
-//! it. The newest block is at the foot of the window and stays in view as blocks are added.
+//! by Enter, a waiting call is answered by the key the terminal takes, and a saved conversation
+//! is taken up with `/resume`. Nothing goes in while the session is still starting or a call
+//! waits for its answer, because the terminal would drop it. The newest block is at the foot of
+//! the window and stays in view as blocks are added.
 
+use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -18,20 +20,35 @@ use futures_channel::mpsc::UnboundedReceiver;
 use futures_util::StreamExt;
 use tokio::sync::mpsc;
 
+use crate::blocks::{self, Look};
 use crate::{DRIVEN, SMOKE};
 use crate::{
 	items::Item,
-	link::{Answer, ApprovalCard, Boot, InputSender, ToWindow, answer, submit, take_over},
-	status::{Live, Status},
+	link::{
+		Answer, ApprovalCard, Boot, InputSender, Saved, ToWindow, answer, submit, take_over,
+	},
+	markdown::Doc,
+	status::Status,
 	style,
 };
 
-/// One block of the conversation as the page keeps it, with the key the list is diffed by.
-#[derive(Debug, Clone, PartialEq)]
+/// One block of the conversation as the page keeps it: what was committed, with the key the
+/// list is diffed by, and for the model's text what its Markdown was read into.
 struct Entry {
 	id: u64,
 	item: Item,
+	doc: Doc,
 }
+
+/// Below this many pixels of the window's own size the side is not shown: the conversation
+/// needs the room.
+const WIDE_ENOUGH: f64 = 880.0;
+
+/// What the composer says before anything is written in it.
+const PLACEHOLDER: &str = "Message refinery…";
+
+/// A conversation that begins again, as the terminal takes it.
+const FRESH: &str = "/clear";
 
 /// The window's ends of both channels, left by `main`; or channels with nobody at the other
 /// end, so that a page shown with no loop behind it is shown all the same.
@@ -56,17 +73,22 @@ fn is_send(key: &Key, shift: bool) -> bool {
 	enter && !shift
 }
 
-/// Why the composer takes nothing just now, as the line under the window says it.
+/// Why the composer takes nothing just now, as the dock says it.
 fn held_for(splash: bool, waiting: bool, asked: bool) -> Option<&'static str> {
 	if splash {
-		Some("the session is starting")
+		Some("The session is starting. Nothing goes in until it is up.")
 	} else if waiting {
-		Some("a call waits for an answer above; nothing else goes in until it has one")
+		Some("A call waits for your answer above. Nothing else goes in until it has one.")
 	} else if asked {
-		Some("a prompt above waits; nothing else goes in until it is gone")
+		Some("A prompt above waits. Nothing else goes in until it is gone.")
 	} else {
 		None
 	}
+}
+
+/// Whether the window is wide enough for the side, from its size in pixels and its scale.
+fn wide_enough(pixels: u32, scale: f64) -> bool {
+	scale > 0.0 && f64::from(pixels) / scale >= WIDE_ENOUGH
 }
 
 pub fn app() -> Element {
@@ -79,20 +101,33 @@ pub fn app() -> Element {
 	// the prompt itself is over before the window has drawn it once.
 	let mut secret_note = use_signal(|| false);
 	let mut first_run = use_signal(|| None::<Vec<String>>);
-	let mut recents = use_signal(Vec::<crate::link::Saved>::new);
-
 	let mut boot = use_signal(|| Some(Boot::default()));
 	let mut draft = use_signal(String::new);
 	let mut now = use_signal(Instant::now);
+	let mut recents = use_signal(Vec::<Saved>::new);
+	// The tool results whose whole output is shown; the rest shows its first lines.
+	let mut open = use_signal(HashSet::<u64>::new);
+	// The block that came in last: it is the one that fades in, as `blocks::entry` says.
+	let mut arrived = use_signal(|| None::<u64>);
 
 	let (told, input) = ends();
 
+	let window = use_window();
+	let mut wide = use_signal(|| {
+		let size = window.surface_size();
+		wide_enough(size.width, window.scale_factor())
+	});
+
 	// A driven run asks for the window to be closed with a message. The event loop can be ended
 	// only from inside one of its own events, so the ask is noted and a redraw is asked for; the
-	// next event ends the loop, the window goes with it, and `main` ends the session.
+	// next event ends the loop, the window goes with it, and `main` ends the session. The
+	// window's size is read here too, since it is only here that it is told.
 	let mut closing = use_signal(|| false);
-	let window = use_window();
-	use_window_event(move |_: &WindowEvent, event_loop| {
+	let watched = window.clone();
+	use_window_event(move |event: &WindowEvent, event_loop| {
+		if let WindowEvent::SurfaceResized(size) = event {
+			wide.set(wide_enough(size.width, watched.scale_factor()));
+		}
 		if *closing.read() {
 			event_loop.exit();
 		}
@@ -114,9 +149,15 @@ pub fn app() -> Element {
 						if SMOKE.load(Ordering::Relaxed) {
 							println!("refinery-gui: page took item {}", item.kind());
 						}
+						// The model's text is read once, here, and not on every frame after.
+						let doc = match &item {
+							Item::Assistant { markdown } => crate::markdown::read(markdown),
+							_ => Doc::default(),
+						};
 						let id = next_id();
 						next_id.set(id + 1);
-						transcript.write().push(Entry { id, item });
+						transcript.write().push(Entry { id, item, doc });
+						arrived.set(Some(id));
 						boot.set(None);
 						secret_note.set(false);
 					}
@@ -131,15 +172,15 @@ pub fn app() -> Element {
 					}
 					ToWindow::FirstRun(lines) => first_run.set(Some(lines)),
 					ToWindow::Recents(saved) => recents.set(saved),
-					ToWindow::Close => {
-						closing.set(true);
-						window.request_redraw();
-					}
 					// A nudge to look at the clocks. Nothing is running while idle, so nothing moves.
 					ToWindow::Tick => {
 						if status.read().busy() {
 							now.set(Instant::now());
 						}
+					}
+					ToWindow::Close => {
+						closing.set(true);
+						window.request_redraw();
 					}
 				}
 			}
@@ -165,8 +206,29 @@ pub fn app() -> Element {
 			}
 		}
 	});
-	let answer_with = use_callback(move |choice: Answer| {
-		answer(&input, choice);
+	let answer_with = use_callback({
+		let input = input.clone();
+		move |choice: Answer| {
+			answer(&input, choice);
+		}
+	});
+	let begin = use_callback({
+		let input = input.clone();
+		move |_: ()| {
+			submit(&input, FRESH);
+		}
+	});
+	let take_up = use_callback({
+		let input = input.clone();
+		move |id: i64| {
+			submit(&input, &format!("/resume {id}"));
+		}
+	});
+	let show_all = use_callback(move |id: u64| {
+		let mut shown = open.write();
+		if !shown.insert(id) {
+			shown.remove(&id);
+		}
 	});
 
 	let facts = status.read().clone();
@@ -176,9 +238,22 @@ pub fn app() -> Element {
 	let setup = first_run.read().clone();
 	let splash = boot.read().clone();
 	let held = held_for(splash.is_some(), waiting.is_some(), asked);
+	let has_draft = !draft.read().trim().is_empty();
 	let activity = match facts.turn.as_ref() {
 		Some(turn) => turn.activity(*now.read()),
 		None => "idle".to_string(),
+	};
+	let speaker = if facts.model.is_empty() {
+		"refinery"
+	} else {
+		facts.model.as_str()
+	};
+	let shown = open.read();
+	let look = Look {
+		model: speaker,
+		open: &shown,
+		show_all,
+		arrived: arrived(),
 	};
 
 	rsx! {
@@ -191,270 +266,256 @@ pub fn app() -> Element {
 				}
 			},
 
+			style { "{style::SHEET}" }
+
 			if let Some(lines) = setup {
-				{setup_view(&lines)}
+				{first_run_view(&lines)}
 			} else {
-				div { style: "{style::header()}",
-					span { style: "{style::label(style::FLAME)}", "refinery" }
-					if !facts.model.is_empty() {
-						span { style: "{style::MUTED_TEXT} nowrap",
-							"{facts.workspace} · {facts.model} · {facts.verbosity.label()}"
+				if *wide.read() {
+					{side(recents, &facts, begin, take_up)}
+				}
+				div { style: "{style::MAIN}",
+					{bar(&facts, *wide.read(), begin)}
+					div { style: "{style::TRANSCRIPT}",
+						if let Some(splash) = splash.as_ref() {
+							{splash_view(splash)}
+						}
+						if let Some(turn) = facts.turn.as_ref() {
+							{blocks::live(&turn.live, speaker)}
+						}
+						for entry in transcript.read().iter().rev() {
+							{blocks::entry(entry.id, &entry.item, Some(&entry.doc), &look)}
 						}
 					}
+					if let Some(card) = waiting.as_ref() {
+						div { style: "{style::IN_DOCK}", {blocks::ask(card, answer_with)} }
+					}
+					if secret_said {
+						{secret_view()}
+					}
+					{composer(draft, has_draft, held, *wide.read(), send)}
+					{status_line(&facts, &activity)}
 				}
-				div { style: "{style::TRANSCRIPT}",
-					if let Some(splash) = splash.as_ref() {
-						{splash_view(splash)}
-					}
-					if let Some(turn) = facts.turn.as_ref() {
-						{live_block(&turn.live)}
-					}
-					for entry in transcript.read().iter().rev() {
-						{
-							rsx! {
-								div { key: "{entry.id}",
-									{body(&entry.item)}
-								}
+			}
+		}
+	}
+}
+
+/// The side: the way to a new conversation, the ones saved for this workspace, and what this
+/// session is.
+fn side(
+	recents: Signal<Vec<Saved>>,
+	facts: &Status,
+	begin: Callback<()>,
+	take_up: Callback<i64, ()>,
+) -> Element {
+	let saved: Vec<Saved> = recents.read().clone();
+	rsx! {
+		div { style: "{style::SIDE}",
+			div { style: "{style::BRAND}",
+				div { style: "{style::MARK}", {blocks::mark()} }
+				div { style: "{style::BRAND_NAME}", "refinery" }
+			}
+			div { style: "{style::SIDE_PART}", {blocks::fresh(begin, true)} }
+			div { style: "{style::SIDE_PART}", div { style: "{style::SIDE_LABEL}", "Recent" } }
+			div { style: "{style::SAVED_LIST}",
+				if saved.is_empty() {
+					div { style: "{style::SIDE_EMPTY}", "Nothing is saved for this workspace yet." }
+				}
+				for one in &saved {
+					{blocks::saved(one, take_up)}
+				}
+			}
+			{foot(facts)}
+		}
+	}
+}
+
+/// The foot of the side: what this session answers through, and what it has used.
+fn foot(facts: &Status) -> Element {
+	let context = facts.context_share();
+	let (track, fill) = style::bar(context.unwrap_or(0.0));
+	let context_said = match context {
+		Some(share) => format!("{:.0}%", share * 100.0),
+		None => "no limit".to_string(),
+	};
+	let model = if facts.model.is_empty() {
+		"no model chosen"
+	} else {
+		facts.model.as_str()
+	};
+	rsx! {
+		div { style: "{style::SIDE_FOOT}",
+			div { style: "{style::FOOT_MODEL}", "{model}" }
+			div { style: "{style::FOOT_PROVIDER}", "{facts.verbosity.label()} · {facts.tool_count} tools" }
+			{fact("context", context_said)}
+			span { style: "{track}", div { style: "{fill}" } }
+			{fact("tokens", refinery_tui::theme::format_tokens(facts.session_tokens))}
+			{fact("spent", format!("${:.4}", facts.session_cost))}
+		}
+	}
+}
+
+/// One line of the side's foot.
+fn fact(name: &str, says: String) -> Element {
+	rsx! {
+		div { style: "{style::FACT}",
+			span { "{name}" }
+			span { style: "{style::FACT_SAYS}", "{says}" }
+		}
+	}
+}
+
+/// The bar over the conversation.
+fn bar(facts: &Status, wide: bool, begin: Callback<()>) -> Element {
+	let model = facts.model.clone();
+	rsx! {
+		div { style: "{style::BAR}",
+			if !wide {
+				{blocks::fresh(begin, false)}
+			}
+			div { style: "{style::BAR_NAME}", "{facts.workspace}" }
+			if !wide && !model.is_empty() {
+				span { style: "{style::CHIP}", "{model}" }
+			}
+			span { style: "{style::CHIP}", "{facts.verbosity.label()}" }
+			span { style: "{style::CHIP}", "{facts.message_count} messages" }
+			div { style: "{style::SPRING}" }
+		}
+	}
+}
+
+/// The dock: what the composer says when it is held, or the composer itself.
+fn composer(
+	mut draft: Signal<String>,
+	has_draft: bool,
+	held: Option<&'static str>,
+	wide: bool,
+	send: Callback<()>,
+) -> Element {
+	if let Some(why) = held {
+		return rsx! {
+			div { style: "{style::DOCK}", div { style: "{style::NOTICE}", "{why}" } }
+		};
+	}
+	let send_look = if has_draft {
+		&style::SEND
+	} else {
+		&style::SEND_DIM
+	};
+	let send_class = if has_draft { "send" } else { "send idle" };
+	let arrow = if has_draft { style::BG } else { style::TEXT_3 };
+	// In a narrow window the whole hint would wrap onto a second line, so only the two ways of
+	// the keyboard are named there, and the slash command is left out.
+	let hint = if wide {
+		"Enter sends · Shift+Enter breaks the line · a slash begins a command"
+	} else {
+		"Enter sends · Shift+Enter breaks the line"
+	};
+	rsx! {
+		div { style: "{style::DOCK}",
+			div { class: "composer", style: "{style::COMPOSER}",
+				div { style: "{style::FIELD}",
+					textarea {
+						style: "{style::COMPOSER_TEXT}",
+						rows: "3",
+						value: "{draft}",
+						oninput: move |event| draft.set(event.value()),
+						onkeydown: move |event| {
+							if is_send(&event.key(), event.modifiers().contains(Modifiers::SHIFT)) {
+								event.prevent_default();
+								send.call(());
 							}
-						}
+						},
+					}
+					if !has_draft {
+						div { style: "{style::PLACE}", "{PLACEHOLDER}" }
 					}
 				}
-				if let Some(card) = waiting.as_ref() {
-					{ask_view(card, answer_with)}
-				}
-				if secret_said {
-					{secret_view()}
-				}
-				div { style: "{style::COMPOSER_BOX}",
-					if let Some(why) = held {
-						p { style: "{style::HOLD}", "{why}" }
-					} else {
-						textarea {
-							style: "{style::COMPOSER_INPUT}",
-							rows: "3",
-							value: "{draft}",
-							oninput: move |event| draft.set(event.value()),
-							onkeydown: move |event| {
-								if is_send(&event.key(), event.modifiers().contains(Modifiers::SHIFT)) {
-									event.prevent_default();
-									send(());
-								}
-							},
-						}
-						button { style: "{style::button(true)}", onclick: move |_| send(()), "Send" }
-					}
-				}
-				div { style: "{style::STATUS}",
-					span { style: "{style::STATUS_ITEM}", "{activity}" }
-					span { style: "{style::STATUS_ITEM}", "{facts.tokens_label()}" }
-					span { style: "{style::STATUS_ITEM}", "{facts.spend_label()}" }
-					if let Some(share) = facts.context_share() {
-						{
-							let (track, fill) = style::gauge(share);
-							rsx! {
-								span { style: "{style::STATUS_ITEM}{track}", div { style: "{fill}" } }
-							}
-						}
-					}
-					if let Some(out) = facts.subagents_label() {
-						span { style: "{style::STATUS_ITEM}", "{out}" }
-					}
-					if facts.queued_prompts > 0 {
-						span { style: "{style::STATUS_ITEM}", "{facts.queued_prompts} queued" }
+				div { style: "{style::COMPOSER_FOOT}",
+						span { style: "{style::HINT}", "{hint}" }
+					button {
+						class: "{send_class}",
+						style: "{send_look}",
+						onclick: move |_| send.call(()),
+						div { style: "{style::TOOL_HEAD}", {blocks::send(arrow)}, "Send" }
 					}
 				}
 			}
+		}
+	}
+}
+
+/// The line under everything: what the agent is doing, and the session's facts.
+fn status_line(facts: &Status, activity: &str) -> Element {
+	let busy = facts.busy();
+	let dot_look = if busy { style::DOT } else { style::DOT_IDLE };
+	let dot_class = if busy { "busy" } else { "" };
+	let tokens = format!(
+		"{} tok",
+		refinery_tui::theme::format_tokens(facts.session_tokens)
+	);
+	let (track, fill) = style::gauge(facts.context_share().unwrap_or(0.0));
+	rsx! {
+		div { style: "{style::STATUS}",
+			span { style: "{style::ACTIVITY_ROW}",
+				span { class: "{dot_class}", style: "{dot_look}" }
+				span { style: "{style::ACTIVITY}", "{activity}" }
+			}
+			div { style: "{style::SPRING}" }
+			span { style: "{style::STATUS_ITEM}", "{tokens}" }
+			span { style: "{style::STATUS_ITEM}", "{facts.spend_label()}" }
+			if facts.context_limit.is_some() {
+				span { style: "{style::STATUS_ITEM}{track}", div { style: "{fill}" } }
+			}
+			if let Some(out) = facts.subagents_label() {
+				span { style: "{style::STATUS_ITEM}", "{out}" }
+			}
+			if facts.queued_prompts > 0 {
+				span { style: "{style::STATUS_ITEM}", "{facts.queued_prompts} queued" }
+			}
+		}
+	}
+}
+
+/// The boot splash, alone at the foot of the conversation.
+fn splash_view(splash: &Boot) -> Element {
+	rsx! {
+		div { style: "{style::ALONE}",
+			div { style: "{style::BRAND}",
+				div { style: "{style::MARK}", {blocks::mark()} }
+				div { style: "{style::BRAND_NAME}", "refinery" }
+			}
+			for line in &splash.lines {
+				div { style: "{style::ALONE_LINE}", "{line}" }
+			}
+			div { style: "{style::ALONE_NOTE}", "The session is starting." }
 		}
 	}
 }
 
 /// The screen for a machine with no model to answer with. The loop has already ended here, and
 /// said the same in the terminal the window was started from.
-fn setup_view(lines: &[String]) -> Element {
+fn first_run_view(lines: &[String]) -> Element {
 	rsx! {
-		div { style: "{style::ask(style::WARN)}",
-			for line in lines {
-				p { style: "{style::MONO}", "{line}" }
-			}
-			p { style: "{style::TEXT}",
-				"This window cannot choose what the machine fetches, and nothing on it can answer \
-				yet. Run `refinery setup` in a terminal and open the window again; `refinery doctor` \
-				says what is missing."
-			}
-		}
-	}
-}
-
-/// The boot splash, as the terminal draws it.
-fn splash_view(splash: &Boot) -> Element {
-	rsx! {
-		div { style: "{style::block(style::DIM)}",
-			for line in &splash.lines {
-				p { style: "{style::MONO}", "{line}" }
-			}
-		}
-	}
-}
-
-/// What is on the screen before it is committed: the model's text as it streams, what it is
-/// thinking, the arguments of a call, or a countdown.
-fn live_block(live: &Live) -> Element {
-	match live {
-		Live::None => rsx! {},
-		Live::Reasoning { text } => rsx! {
-			div { style: "{style::block(style::VIOLET)}",
-				p { style: "{style::label(style::VIOLET)}", "thinking" }
-				p { style: "{style::MUTED_TEXT}", "{text}" }
-			}
-		},
-		Live::Text { markdown } => rsx! {
-			div { style: "{style::block(style::BRIGHT)}",
-				p { style: "{style::TEXT}", "{markdown}" }
-			}
-		},
-		Live::ToolArgs { name, json } => rsx! {
-			div { style: "{style::block(style::FLAME)}",
-				p { style: "{style::label(style::FLAME)}", "● {name}" }
-				p { style: "{style::MONO}", "{json}" }
-			}
-		},
-		Live::Backoff {
-			label,
-			attempt,
-			max_attempts,
-			remaining,
-			..
-		} => {
-			let left = refinery_tui::format_duration(*remaining);
-			rsx! {
-				div { style: "{style::block(style::WARN)}",
-					p { style: "{style::TEXT}",
-						"{label} · attempt {attempt}/{max_attempts} · {left} left"
+		div { style: "{style::MAIN}",
+			div { style: "{style::CENTER}",
+				div { style: "{style::ALONE}",
+					div { style: "{style::BRAND}",
+						div { style: "{style::MARK}", {blocks::mark()} }
+						div { style: "{style::BRAND_NAME}", "refinery" }
 					}
-				}
-			}
-		}
-	}
-}
-
-/// One committed block, tinted as the terminal tints it: the user's words in the accent, the
-/// model's bright, a note dim, an error red.
-fn body(item: &Item) -> Element {
-	match item {
-		Item::Banner(banner) => {
-			let version = &banner.version;
-			let workspace = &banner.workspace;
-			let model = &banner.model;
-			let provider = &banner.provider;
-			let endpoint = &banner.endpoint;
-			let tools = banner.total_tool_count;
-			rsx! {
-				div { style: "{style::block(style::FLAME)}",
-					p { style: "{style::TEXT}", "refinery {version} · {workspace}" }
-					p { style: "{style::MUTED_TEXT}",
-						"{model} through {provider} · {endpoint} · {tools} tools"
+					div { style: "{style::ALONE_TITLE}", "No model can answer on this machine yet" }
+					for line in lines {
+						div { style: "{style::ALONE_LINE}", "{line}" }
 					}
-					for warning in &banner.warnings {
-						p { style: "color:{style::WARN};margin:2px 0;", "{warning}" }
+					p { style: "{style::ALONE_TEXT}",
+						"This window cannot choose what the machine fetches, and nothing on it can answer yet. Run "
+						span { style: "{style::TO_TYPE}", "refinery setup" }
+						" in a terminal and open the window again; "
+						span { style: "{style::TO_TYPE}", "refinery doctor" }
+						" says what is missing."
 					}
-				}
-			}
-		}
-		Item::User { text } => rsx! {
-			div { style: "{style::block(style::FLAME)}",
-				p { style: "{style::TEXT}", "❯ {text}" }
-			}
-		},
-		Item::Assistant { markdown } => rsx! {
-			div { style: "{style::block(style::BRIGHT)}",
-				p { style: "{style::TEXT}", "{markdown}" }
-			}
-		},
-		Item::Reasoning { text } => rsx! {
-			div { style: "{style::block(style::VIOLET)}",
-				p { style: "{style::label(style::VIOLET)}", "thinking" }
-				p { style: "{style::MUTED_TEXT}", "{text}" }
-			}
-		},
-		Item::ToolCall { name, arguments } => rsx! {
-			div { style: "{style::block(style::FLAME)}",
-				p { style: "{style::MONO}", "● {name}  {arguments}" }
-			}
-		},
-		Item::ToolResult {
-			name,
-			is_error,
-			elapsed,
-			body,
-		} => {
-			let tint = if *is_error { style::ERR } else { style::DIM };
-			let took = elapsed
-				.map(refinery_tui::format_duration)
-				.unwrap_or_default();
-			rsx! {
-				div { style: "{style::block(tint)}",
-					p { style: "{style::label(tint)}", "↳ {name} {took}" }
-					for line in body {
-						p { style: "{style::MONO}", "{line}" }
-					}
-				}
-			}
-		}
-		Item::Note { title, body } => rsx! {
-			div { style: "{style::block(style::DIM)}",
-				p { style: "{style::label(style::MUTED)}", "· {title}" }
-				for line in body {
-					p { style: "{style::MONO}", "{line}" }
-				}
-			}
-		},
-		Item::NoteLine { title, rest } => rsx! {
-			div { style: "{style::block(style::DIM)}",
-				p { style: "{style::MONO}", "· {title} {rest}" }
-			}
-		},
-		Item::Error { message } => rsx! {
-			div { style: "{style::block(style::ERR)}",
-				p { style: "{style::TEXT}", "× {message}" }
-			}
-		},
-		Item::Footer(facts) => {
-			let said = facts.said();
-			rsx! {
-				div { style: "{style::block(style::DIM)}",
-					p { style: "{style::MUTED_TEXT}", "{said}" }
-				}
-			}
-		}
-	}
-}
-
-/// A call that waits for the user, over the composer: what it wants, and the answers the
-/// terminal's keys give.
-fn ask_view(card: &ApprovalCard, answer_with: Callback<Answer, ()>) -> Element {
-	rsx! {
-		div { style: "{style::ask(style::WARN)}",
-			p { style: "{style::label(style::WARN)}", "{card.tool}" }
-			for line in &card.about {
-				p { style: "{style::MONO}", "{line}" }
-			}
-			div { style: "{style::ASK_ROW}",
-				button {
-					style: "{style::button(true)}",
-					onclick: move |_| answer_with(Answer::Once),
-					"Once"
-				}
-				if card.remembers {
-					button {
-						style: "{style::button(false)}",
-						onclick: move |_| answer_with(Answer::Always),
-						"Always for this tool"
-					}
-				}
-				button {
-					style: "{style::button(false)}",
-					onclick: move |_| answer_with(Answer::Refuse),
-					"Refuse"
 				}
 			}
 		}
@@ -464,10 +525,11 @@ fn ask_view(card: &ApprovalCard, answer_with: Callback<Answer, ()>) -> Element {
 /// Why the prompt for a secret went away unanswered.
 fn secret_view() -> Element {
 	rsx! {
-		div { style: "{style::ask(style::WARN)}",
-			p { style: "{style::TEXT}",
-				"This window takes no secret yet: what is typed into its fields can be read on the \
-				screen. The prompt was left unanswered. Run `refinery setup` in a terminal."
+		div { style: "{style::IN_DOCK}",
+			div { style: "{style::NOTICE}",
+				"This window takes no secret yet: what is typed into its fields can be read on the screen. The prompt was left unanswered. Run "
+				span { style: "{style::TO_TYPE}", "refinery setup" }
+				" in a terminal."
 			}
 		}
 	}
@@ -498,13 +560,23 @@ mod tests {
 	/// while one waits.
 	#[test]
 	fn the_composer_is_held_while_the_session_starts_and_while_a_call_waits() {
-		assert_eq!(
-			held_for(true, false, false),
-			Some("the session is starting")
-		);
-		assert_eq!(held_for(true, true, false), Some("the session is starting"));
-		assert!(held_for(false, true, false).is_some_and(|why| why.contains("call waits")));
-		assert!(held_for(false, false, true).is_some_and(|why| why.contains("prompt")));
+		let why = held_for(true, false, false).unwrap_or_default();
+		assert!(why.starts_with("The session is starting"), "{why}");
+		let why = held_for(false, true, false).unwrap_or_default();
+		assert!(why.starts_with("A call waits"), "{why}");
+		let why = held_for(false, false, true).unwrap_or_default();
+		assert!(why.starts_with("A prompt"), "{why}");
 		assert_eq!(held_for(false, false, false), None);
+	}
+
+	/// The side is shown by the window's own size, not by its pixels: a window that is twice as
+	/// fine is the same window.
+	#[test]
+	fn the_side_is_shown_by_the_window_s_own_size() {
+		assert!(wide_enough(1100, 1.0));
+		assert!(wide_enough(2200, 2.0));
+		assert!(!wide_enough(500, 1.0));
+		assert!(!wide_enough(1000, 2.0));
+		assert!(!wide_enough(1100, 0.0), "no scale is no size");
 	}
 }

@@ -22,7 +22,9 @@ use tokio::sync::mpsc;
 use refinery_gui::drive;
 use refinery_gui::front::GuiFrontEnd;
 use refinery_gui::items::{Banner, Item, TurnFacts};
-use refinery_gui::link::{self, ApprovalCard, Boot, InputSender, ToWindow, cancel, quit};
+use refinery_gui::link::{
+	self, ApprovalCard, Boot, InputSender, Saved, ToWindow, cancel, quit,
+};
 use refinery_gui::page;
 use refinery_gui::status::{Live, RunningTool, Status, Turn};
 use refinery_gui::{DRIVEN, SMOKE};
@@ -257,9 +259,9 @@ fn smoke(told_by: UnboundedSender<ToWindow>) {
 			}
 		}
 		println!("refinery-gui: smoke: stage {} sent", number + 1);
-		thread::sleep(Duration::from_millis(600));
+		thread::sleep(Duration::from_millis(1000));
 	}
-	thread::sleep(Duration::from_millis(800));
+	thread::sleep(Duration::from_millis(1000));
 	std::process::exit(0);
 }
 
@@ -268,7 +270,9 @@ fn stages() -> Vec<Vec<ToWindow>> {
 	let status = |turn: Option<Turn>| {
 		ToWindow::Status(Box::new(Status {
 			workspace: "refinery".into(),
-			model: "lfm2.5-1.2b-instruct".into(),
+			model: "kimi-k3.1-pro".into(),
+			tool_count: 64,
+			message_count: 5,
 			verbosity: Verbosity::Compact,
 			session_cost: 0.0125,
 			max_session_cost_usd: Some(5.0),
@@ -289,35 +293,49 @@ fn stages() -> Vec<Vec<ToWindow>> {
 		step: 1,
 		max_steps: 12,
 	};
-	let call = || {
-		ToWindow::Approval(Some(ApprovalCard {
-			request_id: 1,
-			session_id: 0,
-			tool: "shell".into(),
-			about: vec![
-				"wants to run: cargo test".into(),
-				"in /home/seneca/refinery, for at most 60s".into(),
-			],
-			remembers: false,
-		}))
+	let tool = || RunningTool {
+		id: "call-1".into(),
+		name: "shell".into(),
+		started_at: Instant::now(),
+	};
+	let saved = |id: i64, title: &str, turns: i64, when: &str| Saved {
+		id,
+		title: title.into(),
+		mode: String::new(),
+		turns,
+		tokens: 41_211,
+		cost_usd: 0.1832,
+		updated_at: when.into(),
 	};
 	vec![
+		// The splash, alone.
 		vec![ToWindow::Boot(Boot {
 			lines: vec![
 				"refinery 0.1.0 · refinery".into(),
-				"lfm2.5-1.2b-instruct through local · 127.0.0.1".into(),
+				"kimi-k3.1-pro through openai-compatible · 127.0.0.1".into(),
 				"the session is starting".into(),
 			],
 			ready_in: Some(Duration::from_secs(2)),
 			complete: false,
 		})],
+		// The session opens, and the side lists what was saved before.
 		vec![
 			status(None),
+			ToWindow::Recents(vec![
+				saved(3, "Why the gate is red on rsdk-v1", 6, "2026-12-14T15:37:00Z"),
+				saved(
+					2,
+					"A conversation with a title long enough to be cut in the side",
+					14,
+					"2026-12-14T11:02:00Z",
+				),
+				saved(1, "how is dioxus blitz coming along", 3, "2026-12-13T22:48:00Z"),
+			]),
 			item(Item::Banner(Banner {
 				version: "0.1.0".into(),
 				workspace: "refinery".into(),
-				model: "lfm2.5-1.2b-instruct".into(),
-				provider: "local".into(),
+				model: "kimi-k3.1-pro".into(),
+				provider: "openai-compatible".into(),
 				endpoint: "127.0.0.1".into(),
 				native_tool_count: 61,
 				total_tool_count: 64,
@@ -325,47 +343,74 @@ fn stages() -> Vec<Vec<ToWindow>> {
 				warnings: Vec::new(),
 				boot_elapsed: Duration::from_millis(900),
 			})),
+			item(Item::Note {
+				title: "permissions".into(),
+				body: vec![
+					"in this tab every tool asks before it runs".into(),
+					"a read, a write, a command, another agent".into(),
+				],
+			}),
+			item(Item::NoteLine {
+				title: "convoy state".into(),
+				rest: "fresh · 0 convoys · /convoy list".into(),
+			}),
 		],
-		vec![item(Item::User {
-			text: "run the tests and tell me what fails".into(),
-		})],
-		vec![status(Some(turn(
-			Live::Reasoning {
-				text: "The tests are run with cargo; that is the shell.".into(),
-			},
-			Vec::new(),
-		)))],
+		// A prompt, and the model thinking.
+		vec![
+			item(Item::User {
+				text: "Run the tests and tell me what fails".into(),
+			}),
+			status(Some(turn(
+				Live::Reasoning {
+					text: "The tests are run with cargo. That is the shell.".into(),
+				},
+				Vec::new(),
+			))),
+		],
+		// A call that waits.
 		vec![
 			item(Item::Reasoning {
-				text: "The tests are run with cargo; that is the shell.".into(),
+				text: "The tests are run with cargo. That is the shell.".into(),
 			}),
 			item(Item::ToolCall {
 				name: "shell".into(),
-				arguments: r#"{"command":"cargo test"}"#.into(),
+				arguments: r#"{"command":"cargo test --workspace --locked","cwd":".","timeout_secs":300}"#.into(),
 			}),
 			status(Some(turn(Live::None, Vec::new()))),
-			call(),
+			ToWindow::Approval(Some(ApprovalCard {
+				request_id: 1,
+				session_id: 0,
+				tool: "shell".into(),
+				command: Some("cargo test --workspace --locked".into()),
+				about: vec!["in ., for at most 300s".into()],
+				remembers: false,
+			})),
 		],
+		// The answer was once: the tool runs, and gives back more than is shown at first.
 		vec![
 			ToWindow::Approval(None),
-			status(Some(turn(
-				Live::None,
-				vec![RunningTool {
-					id: "call-1".into(),
-					name: "shell".into(),
-					started_at: Instant::now(),
-				}],
-			))),
+			status(Some(turn(Live::None, vec![tool()]))),
 		],
 		vec![
 			item(Item::ToolResult {
 				name: "shell".into(),
 				is_error: false,
 				elapsed: Some(Duration::from_millis(20_400)),
-				body: vec!["test result: ok. 1688 passed; 0 failed".into()],
+				body: (0..22)
+					.map(|n| format!("test result: ok. {n} passed; 0 failed; 0 ignored"))
+					.collect(),
 			}),
+			status(Some(turn(
+				Live::Text {
+					markdown: "All **1,699 tests pass**, and nothing fai".into(),
+				},
+				Vec::new(),
+			))),
+		],
+		// The reply, and the turn's closing line.
+		vec![
 			item(Item::Assistant {
-				markdown: "All 1,688 tests pass; nothing fails.".into(),
+				markdown: "All **1,699 tests pass**, and nothing fails.".into(),
 			}),
 			item(Item::Footer(TurnFacts {
 				elapsed: Duration::from_secs(21),
@@ -375,15 +420,57 @@ fn stages() -> Vec<Vec<ToWindow>> {
 			})),
 			status(None),
 		],
+		// What goes wrong is not read past.
+		vec![
+			item(Item::User {
+				text: "And the musl build?".into(),
+			}),
+			item(Item::Error {
+				message: "llm request error: the provider closed the stream before its end".into(),
+			}),
+			item(Item::Footer(TurnFacts {
+				elapsed: Duration::from_millis(840),
+				note: Some("the turn was cut by the reply deadline".into()),
+				..TurnFacts::default()
+			})),
+		],
+		// A reply that is Markdown, whole on the screen.
+		vec![
+			item(Item::User {
+				text: "And what does the window's renderer support?".into(),
+			}),
+			item(Item::Assistant {
+				markdown: SAMPLE_MARKDOWN.into(),
+			}),
+			item(Item::Footer(TurnFacts {
+				elapsed: Duration::from_millis(9_600),
+				total_tokens: Some(2_311),
+				turn_cost: Some(0.0007),
+				..TurnFacts::default()
+			})),
+			status(None),
+		],
+		// A secret is asked for, and not taken here.
 		vec![ToWindow::Secret(Some(vec![
 			"the key for openai".into(),
 			"paste it here".into(),
 		]))],
 		vec![
 			ToWindow::Secret(None),
-			item(Item::Error {
-				message: "no key: the prompt was left unanswered".into(),
+			item(Item::NoteLine {
+				title: "memory".into(),
+				rest: "0 notes for this workspace · /memory lists them".into(),
 			}),
+			ToWindow::Recents(vec![
+				saved(4, "Run the tests and tell me what fails", 2, "2026-12-14T16:40:00Z"),
+				saved(3, "Why the gate is red on rsdk-v1", 6, "2026-12-14T15:37:00Z"),
+				saved(
+					2,
+					"A conversation with a title long enough to be cut in the side",
+					14,
+					"2026-12-14T11:02:00Z",
+				),
+			]),
 		],
 		vec![ToWindow::FirstRun(vec![
 			"no model can answer on this machine yet".into(),
@@ -391,6 +478,26 @@ fn stages() -> Vec<Vec<ToWindow>> {
 		])],
 	]
 }
+
+/// What the sample's turn is answered with: the Markdown a model writes.
+const SAMPLE_MARKDOWN: &str = r#"Most of it, and all of what a conversation needs.
+
+- **Flexbox and grid**, borders, radii, and every way of writing a colour
+- `:hover` and `:focus-within` in a stylesheet, with transitions
+- inline SVG, `box-shadow`, and `linear-gradient`
+
+| part | state |
+|---|---|
+| layout | Taffy 0.16 |
+| style | Stylo 0.24 |
+| text | Parley 0.13 |
+
+```rust
+launch_cfg(page::app, Vec::new(), config);
+```
+
+> A placeholder in a text field is not drawn, so the page draws its own.
+"#;
 
 #[cfg(test)]
 mod tests {
