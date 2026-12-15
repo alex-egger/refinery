@@ -107,13 +107,16 @@ fn the_pace_is_judged_by_the_parameters_that_compute() {
 		(None, Pace::Unknown),
 		(Some(0), Pace::Quick),
 		(Some(1_200_000_000), Pace::Quick),
+		// Counted to the nearest billion: a model named for four billion has 4.02 of them, as
+		// Qwen3-4B does on the Hub, and one named for eight has 8.2; the word follows the name.
 		(Some(2 * GIGA), Pace::Quick),
-		(Some(2 * GIGA + 1), Pace::Steady),
+		(Some(2 * GIGA + GIGA / 2 - 1), Pace::Quick),
+		(Some(2 * GIGA + GIGA / 2), Pace::Steady),
 		(Some(3_600_000_000), Pace::Steady),
-		(Some(4 * GIGA), Pace::Steady),
-		(Some(4 * GIGA + 1), Pace::Slow),
-		(Some(8 * GIGA), Pace::Slow),
-		(Some(8 * GIGA + 1), Pace::VerySlow),
+		(Some(4 * GIGA + 20_000_000), Pace::Steady),
+		(Some(4 * GIGA + GIGA / 2), Pace::Slow),
+		(Some(8 * GIGA + 200_000_000), Pace::Slow),
+		(Some(8 * GIGA + GIGA / 2), Pace::VerySlow),
 		(Some(30 * GIGA), Pace::VerySlow),
 	];
 	for (active, judged) in table {

@@ -139,13 +139,13 @@ pub fn comfortable(memory: u64) -> u64 {
 pub enum Pace {
 	/// No count was given, so the pace was not judged.
 	Unknown,
-	/// Two billion parameters computing or fewer.
+	/// Rounds to two billion parameters computing or fewer.
 	Quick,
-	/// Four billion or fewer.
+	/// Rounds to four billion or fewer.
 	Steady,
-	/// Eight billion or fewer.
+	/// Rounds to eight billion or fewer.
 	Slow,
-	/// More than that.
+	/// Rounds to more than that.
 	VerySlow,
 }
 
@@ -163,16 +163,20 @@ impl Pace {
 }
 
 /// The pace of a model that computes with `active` parameters per token, `None` where no count is
-/// known. An estimate: two billion and under quick, four steady, eight slow, more very slow.
+/// known. An estimate, counted to the nearest billion: two and under quick, four steady, eight
+/// slow, more very slow.
 pub fn pace(active: Option<u64>) -> Pace {
 	let Some(active) = active else {
 		return Pace::Unknown;
 	};
-	if active <= 2 * GIGA {
+	// To the nearest billion, because the word should follow a model's name: one named for four
+	// billion has 4.02 of them, and is not the slower for two hundredths.
+	let billions = active.saturating_add(GIGA / 2) / GIGA;
+	if billions <= 2 {
 		Pace::Quick
-	} else if active <= 4 * GIGA {
+	} else if billions <= 4 {
 		Pace::Steady
-	} else if active <= 8 * GIGA {
+	} else if billions <= 8 {
 		Pace::Slow
 	} else {
 		Pace::VerySlow
