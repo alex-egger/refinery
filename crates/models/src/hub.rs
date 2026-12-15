@@ -569,7 +569,12 @@ fn hit_of(json: &Value) -> Result<Hit, String> {
 	let mut quants: Vec<Quant> = json
 		.get("siblings")
 		.and_then(Value::as_array)
-		.map(|siblings| siblings.iter().filter_map(quant_of).collect())
+		.map(|siblings| {
+			siblings
+				.iter()
+				.filter_map(|sibling| quant_of(sibling, model_name_of(title)))
+				.collect()
+		})
 		.unwrap_or_default();
 	quants.sort_by_key(|quant| quant.bytes);
 	if quants.is_empty() {
@@ -599,11 +604,17 @@ fn hit_of(json: &Value) -> Result<Hit, String> {
 	})
 }
 
-/// The GGUF file a sibling of a detail answer describes, where it is a chat model's file: not a
-/// vision projector (`*-mmproj.gguf`), with a size and the checksum its storage reports.
-fn quant_of(sibling: &Value) -> Option<Quant> {
+/// The GGUF file a sibling of a detail answer describes, where it is a chat model's file the
+/// engine could be given: not a vision projector (`*-mmproj.gguf`), not one shard of a model
+/// split across files, not a quantisation the engine cannot read ([`loadable`]), and with a size
+/// and the checksum its storage reports.
+fn quant_of(sibling: &Value, model_name: &str) -> Option<Quant> {
 	let file = text(sibling.get("rfilename"))?;
 	if !file.ends_with(".gguf") || file.contains("mmproj") {
+		return None;
+	}
+	let tag = quant_name_of(model_name, &file);
+	if is_shard(&tag) || !loadable(&tag) {
 		return None;
 	}
 	let bytes = number(sibling.get("size"))?;
@@ -616,6 +627,33 @@ fn quant_of(sibling: &Value) -> Option<Quant> {
 		bytes,
 		sha256,
 	})
+}
+
+/// Whether a file is one shard of a model split across files, as the Hub names them:
+/// `…-00001-of-00002.gguf`. One shard is no model, and the engine is given one file.
+fn is_shard(tag: &str) -> bool {
+	let Some((_, count)) = tag.rsplit_once("-of-") else {
+		return false;
+	};
+	count.len() == 5 && count.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// Whether a quantisation's tag names one the engine reads straight from a file. It loads F32,
+/// F16, BF16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q8_1 and the K-quants, and nothing else: not the
+/// importance-matrix types (`IQ…`), the ternary ones (`TQ…`), the repacked `Q4_0_4_4` family, or
+/// MXFP4, as it said on 2026-12-15. A `Q2_K` file is left out as well: the recipe the quantisers
+/// use puts importance-matrix tensors in it, IQ4_NL in `ffn_gate`, as the engine said that day
+/// of bartowski's SmolLM2-135M-Instruct, which is what the check after an install caught. A
+/// name cannot tell the whole of it, so that check stays what settles a file.
+fn loadable(tag: &str) -> bool {
+	let kind = tag.to_ascii_uppercase();
+	let kind = kind.strip_prefix("UD-").unwrap_or(&kind);
+	let repacked = matches!(kind, "Q4_0_4_4" | "Q4_0_4_8" | "Q4_0_8_8");
+	!(kind.starts_with("IQ")
+		|| kind.starts_with("TQ")
+		|| kind.contains("MXFP4")
+		|| kind.starts_with("Q2_K")
+		|| repacked)
 }
 
 /// The sha256 a sibling's LFS entry reports, written under `oid` or under `sha256` as the answer
