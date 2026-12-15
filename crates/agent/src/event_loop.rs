@@ -6,6 +6,7 @@
 //! - rebuild: what is rebuilt between turns, while no turn borrows the agent.
 //! - term: terminal events, the workbench's keys, and the composer's.
 //! - inbox: what the loop does when each message it waits for arrives.
+//! - search: the offers of the first run and what its search of Hugging Face shows and records.
 //! - tick: everything that happens on the frame clock.
 //! - shutdown: the way out, and what the session cost.
 //! - state: the mutable state the loop carries from one iteration to the next.
@@ -23,9 +24,11 @@ use refinery_base::{
 };
 use refinery_catalog::workspace_display_name;
 use refinery_mcp::{McpBootEvent, McpServerSpec};
-use refinery_models::models::{self, Kind, Model};
+use refinery_models::hub::Hit;
+use refinery_models::machine::machine_line;
+use refinery_models::models::{self, Model};
 use refinery_tui::cards::err;
-use refinery_tui::{BootState, FRAME, FirstRun, FirstRunAnswer, FrontEnd, InlineTui, Offer};
+use refinery_tui::{BootState, FRAME, FirstRun, FirstRunAnswer, FrontEnd, InlineTui};
 
 use super::{
 	AgentLoop, build_with_live_prompt,
@@ -41,12 +44,14 @@ use super::{
 mod inbox;
 mod intro;
 mod rebuild;
+mod search;
 mod setup;
 mod shutdown;
 mod state;
 mod term;
 mod tick;
 
+use self::search::{nothing_line, offers_of, record, search_hit};
 use self::{term::handle_term_event, tick::on_frame_tick};
 
 /// What is happening with a model being fetched under the splash.
@@ -57,60 +62,111 @@ enum ModelEvent {
 	Here(&'static str),
 }
 
-/// The models offered on the first run: those not on this machine, in the catalog's order. The
-/// chat models are one choice, of which the first is ticked: it is fetched, and it is the one that
-/// answers. The one that reads pictures starts ticked beside it, and the one that draws waits to
-/// be asked for.
-fn offers_of(here: impl Fn(&'static Model) -> bool) -> Vec<Offer> {
-	let mut first_chat = true;
-	models::all()
-		.iter()
-		.filter(|model| !here(model))
-		.map(|model| {
-			let ticked = match model.kind {
-				Kind::Chat => {
-					let ticked = first_chat;
-					first_chat = false;
-					ticked
-				}
-				Kind::Vision => true,
-				Kind::Draw => false,
-			};
-			Offer {
-				id: model.id.to_string(),
-				title: model.title.to_string(),
-				bytes: model.bytes(),
-				blurb: model.blurb.to_string(),
-				exclusive: model.kind == Kind::Chat,
-				ticked,
-			}
-		})
-		.collect()
+/// One search of the Hugging Face Hub in flight, owned by its future: dropping it is how the
+/// request is called off, and a second query replaces the first by dropping it.
+type Search = refinery_base::BoxedFuture<'static, Result<Vec<Hit>, Error>>;
+
+/// What the wait for the keys and for the search came back with.
+enum Step {
+	/// The terminal is gone: the first run is left.
+	Done,
+	/// A key, a paste, or a resize.
+	Event(Event),
+	/// The search in flight answered.
+	Answer(Result<Vec<Hit>, Error>),
+}
+
+/// The search that runs for `words`. The Hub is built inside the future, so the future owns
+/// everything it touches and is one the loop can drop at will.
+fn start_search(words: String) -> Search {
+	Box::pin(async move {
+		let hub = refinery_models::hub::Hub::new()?;
+		hub.search(&words).await
+	})
 }
 
 /// The screen that asks which models to fetch, or for a key instead, shown until it is answered.
+/// While it is up, `s` opens a search of Hugging Face: the words go out from here, one search at
+/// a time, and the hits are kept on this side — the screen holds only what it shows of them.
 async fn ask_which_models(
 	tui: &mut dyn FrontEnd,
 	term_rx: &mut mpsc::UnboundedReceiver<Event>,
 ) -> Result<FirstRunAnswer> {
-	let mut ask = FirstRun::new(offers_of(models::installed));
+	let machine = refinery_models::machine::machine();
+	let mut ask =
+		FirstRun::new(offers_of(models::installed, machine)).on(Some(machine_line(machine)));
+	// The hits the screen's results are of, in the order they are shown: a confirmed pick is
+	// resolved against these, since the screen holds only the words.
+	let mut found: Vec<Hit> = Vec::new();
+	// The one search in flight, and the words it went out with; the words tell what an answer
+	// came back of, once the future that owns its copy is gone.
+	let mut words = String::new();
+	let mut search: Option<Search> = None;
 	loop {
 		tui.draw_first_run(&ask)?;
-		let Some(event) = term_rx.recv().await else {
-			return Ok(FirstRunAnswer::NotNow);
-		};
-		match event {
-			Event::Resize(_, _) => tui.handle_resize(),
-			Event::Paste(pasted) => ask.paste(&pasted),
-			Event::Key(key) if key.kind != KeyEventKind::Release => match ask.key(key) {
-				Some(FirstRunAnswer::Key(key)) => match save_key(&key) {
-					Ok(()) => return Ok(FirstRunAnswer::Key(key)),
-					Err(message) => ask.fail(message.to_string()),
-				},
-				Some(answer) => return Ok(answer),
-				None => {}
+		// The keys and the search are waited on together, so a slow answer never holds a key
+		// back. The step is taken out first: the future in `search` borrows it, and the arms
+		// below put things in its place.
+		let step = tokio::select! {
+			maybe_event = term_rx.recv() => match maybe_event {
+				Some(event) => Step::Event(event),
+				None => Step::Done,
 			},
-			_ => {}
+			outcome = async {
+				match search.as_mut() {
+					// The one search in flight, polled through its box, so it carries on where
+					// a key left off.
+					Some(search) => search.as_mut().await,
+					// No search is out: the loop waits on the keys alone.
+					None => std::future::pending().await,
+				}
+			} => Step::Answer(outcome),
+		};
+		match step {
+			Step::Done => return Ok(FirstRunAnswer::NotNow),
+			Step::Event(event) => match event {
+				Event::Resize(_, _) => tui.handle_resize(),
+				Event::Paste(pasted) => ask.paste(&pasted),
+				Event::Key(key) if key.kind != KeyEventKind::Release => {
+					match ask.key(key) {
+						Some(FirstRunAnswer::Key(key)) => match save_key(&key) {
+							Ok(()) => return Ok(FirstRunAnswer::Key(key)),
+							Err(message) => ask.fail(message.to_string()),
+						},
+						Some(answer) => return Ok(answer),
+						None => {}
+					}
+					// A key may have set a search going or confirmed a pick; a second query
+					// replaces the first by dropping it.
+					if let Some(asked) = ask.take_query() {
+						words = asked.clone();
+						found.clear();
+						search = Some(start_search(asked));
+					}
+					if let Some((repo, file)) = ask.take_pick() {
+						match record(&found, &repo, &file, machine, models::pick) {
+							Ok(offer) => ask.picked(offer),
+							Err(message) => ask.fail(message),
+						}
+					}
+				}
+				_ => {}
+			},
+			Step::Answer(outcome) => {
+				// The search that answered is out of its place; the next query starts one afresh.
+				search = None;
+				match outcome {
+					// A result is handed over wherever the screen has got to since: backing out
+					// of the waiting only hides it, and `s` finds it again.
+					Ok(hits) if hits.is_empty() => ask.nothing(nothing_line(&words)),
+					Ok(hits) => {
+						let shown = hits.iter().map(|hit| search_hit(hit, machine)).collect();
+						ask.results(shown);
+						found = hits;
+					}
+					Err(error) => ask.search_failed(error.to_string()),
+				}
+			}
 		}
 	}
 }
