@@ -69,7 +69,7 @@ fn card(session_provider: Provider, session_model: &ModelSpec) -> Vec<Line<'stat
 	}
 	lines.push(row("config file", &config_line()));
 	lines.push(Line::default());
-	for model in models::MODELS {
+	for model in models::all() {
 		lines.push(model_row(model));
 	}
 	lines.push(Line::default());

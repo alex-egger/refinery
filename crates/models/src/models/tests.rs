@@ -208,6 +208,7 @@ async fn each_file_is_fetched_once_and_its_progress_is_told() {
 		title: "X",
 		blurb: "",
 		files,
+		source: Source::Catalog,
 	}));
 	// What is told of the download, kept where a closure can reach it.
 	let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -220,7 +221,7 @@ async fn each_file_is_fetched_once_and_its_progress_is_told() {
 				.push((progress.file.at, progress.done, progress.total));
 		}
 	};
-	install_in(&dir, model, &scratch.0.join("hf"), telling())
+	install_in(&dir, model, &scratch.0.join("hf"), None, telling())
 		.await
 		.unwrap();
 	assert_eq!(std::fs::read(dir.join("model.bin")).unwrap(), body);
@@ -233,7 +234,7 @@ async fn each_file_is_fetched_once_and_its_progress_is_told() {
 	);
 	assert!(told.iter().all(|(_, done, total)| done <= total));
 	// There, it is neither asked for nor told of again.
-	install_in(&dir, model, &scratch.0.join("hf"), telling())
+	install_in(&dir, model, &scratch.0.join("hf"), None, telling())
 		.await
 		.unwrap();
 	assert_eq!(asks.load(SeqCst), 1);
@@ -279,6 +280,7 @@ async fn a_file_the_engine_fetched_before_is_linked_into_place() {
 		title: "X",
 		blurb: "",
 		files: Box::leak(vec![file].into_boxed_slice()),
+		source: Source::Catalog,
 	}));
 	let dir = scratch.0.join("models").join("x");
 	let hf = scratch.0.join("hf");
@@ -371,7 +373,7 @@ fn a_choice_is_kept_in_a_file_and_read_back() {
 	let text = std::fs::read_to_string(&path).unwrap();
 	assert_eq!(
 		text,
-		"version = 2\nwanted = [\n    \"lfm2.5-1.2b-instruct\",\n    \"lfm2.5-vl-450m\",\n]\n"
+		"version = 3\nwanted = [\n    \"lfm2.5-1.2b-instruct\",\n    \"lfm2.5-vl-450m\",\n]\n"
 	);
 	// Chosen again, a model is named once.
 	choice.choose(chat(), true);
@@ -471,11 +473,12 @@ async fn a_download_in_a_job_is_drawn_from_one_place_until_it_ends() {
 		title: "X",
 		blurb: "",
 		files,
+		source: Source::Catalog,
 	}));
 	let mut told = Vec::new();
 	let line = with_slot(
 		model,
-		install_in(&dir, model, &scratch.0.join("hf"), |progress| {
+		install_in(&dir, model, &scratch.0.join("hf"), None, |progress| {
 			told.push(downloading());
 			remember(progress);
 		}),
@@ -506,4 +509,264 @@ fn a_size_is_read_as_a_person_reads_it() {
 	assert_eq!(size(730_895_168), "731 MB");
 	assert_eq!(size(902_225_610), "902 MB");
 	assert_eq!(size(2_580_060_470), "2.6 GB");
+}
+
+/// A hit of the search, as the Hub's own answers are: `moe` is what the repository's name tells
+/// of its active count, `None` for a dense model.
+fn a_hit(
+	repo: &str,
+	publisher: &str,
+	title: &str,
+	architecture: &str,
+	parameters: u64,
+	moe: Option<Option<u64>>,
+	files: &[(&str, u64)],
+) -> crate::hub::Hit {
+	let mut quants: Vec<crate::hub::Quant> = files
+		.iter()
+		.map(|(file, bytes)| crate::hub::Quant {
+			file: (*file).to_string(),
+			bytes: *bytes,
+			sha256: "0d".repeat(32),
+		})
+		.collect();
+	quants.sort_by_key(|quant| quant.bytes);
+	crate::hub::Hit {
+		repo: repo.to_string(),
+		publisher: publisher.to_string(),
+		title: title.to_string(),
+		revision: "e4d4bafdfb96a411a163846265362aceb0b9c63a".to_string(),
+		downloads: 100,
+		license: Some("apache-2.0".to_string()),
+		architecture: architecture.to_string(),
+		parameters,
+		moe,
+		context_length: 40_960,
+		quants,
+	}
+}
+
+/// A model picked the way the screen picks one: the default quant of a hit of the search.
+fn a_picked() -> Picked {
+	let hit = a_hit(
+		"Qwen/Qwen3-1.7B-GGUF",
+		"unsloth",
+		"Qwen3-1.7B-GGUF",
+		"qwen3",
+		1_720_574_976,
+		None,
+		&[("Qwen3-1.7B-Q4_K_M.gguf", 1_107_409_472)],
+	);
+	hub_pick(
+		&hit,
+		hit.quant("Qwen3-1.7B-Q4_K_M.gguf")
+			.expect("the file is offered"),
+	)
+}
+
+#[test]
+fn a_hit_and_its_file_are_picked_named_and_said_for_the_screen() {
+	// A mixture-of-experts model whose name tells its active count.
+	let hit = a_hit(
+		"Qwen/Qwen3-30B-A3B-GGUF",
+		"Qwen",
+		"Qwen3-30B-A3B-GGUF",
+		"qwen3moe",
+		30_538_673_152,
+		Some(Some(3_000_000_000)),
+		&[("Qwen3-30B-A3B-Q4_K_M.gguf", 18_635_539_968)],
+	);
+	let quant = hit.quant("Qwen3-30B-A3B-Q4_K_M.gguf").unwrap();
+	let picked = hub_pick(&hit, quant);
+	assert_eq!(
+		picked.id,
+		"Qwen/Qwen3-30B-A3B-GGUF@Qwen3-30B-A3B-Q4_K_M.gguf"
+	);
+	assert_eq!(picked.title, "Qwen3-30B-A3B (Q4_K_M)");
+	assert_eq!(
+		picked.blurb,
+		"30B in 3B active · mixture of experts · from Qwen"
+	);
+	assert_eq!(picked.repository, "Qwen/Qwen3-30B-A3B-GGUF");
+	assert_eq!(picked.revision, "e4d4bafdfb96a411a163846265362aceb0b9c63a");
+	assert_eq!(picked.file, "Qwen3-30B-A3B-Q4_K_M.gguf");
+	assert_eq!(picked.bytes, 18_635_539_968);
+	assert_eq!(picked.active, Some(3_000_000_000));
+	assert_eq!(picked.context_length, 40_960);
+
+	// One whose name tells no active count: the same saying, without the `in`.
+	let unnamed = a_hit(
+		"Qwen/Qwen3-Next-80B-GGUF",
+		"Qwen",
+		"Qwen3-Next-80B-GGUF",
+		"qwen3next",
+		80_800_000_000,
+		Some(None),
+		&[("other.gguf", 10)],
+	);
+	let picked = hub_pick(&unnamed, unnamed.quant("other.gguf").unwrap());
+	// A file not named for the model is the title, as the file spells it.
+	assert_eq!(picked.title, "other");
+	assert_eq!(picked.blurb, "80B · mixture of experts · from Qwen");
+	assert_eq!(picked.active, None);
+
+	// A dense model says only how large it is and who published it.
+	let dense = a_hit(
+		"unsloth/Qwen3-1.7B-GGUF",
+		"unsloth",
+		"Qwen3-1.7B-GGUF",
+		"qwen3",
+		1_720_574_976,
+		None,
+		&[("Qwen3-1.7B-Q4_K_M.gguf", 1_107_409_472)],
+	);
+	let picked = hub_pick(&dense, dense.quant("Qwen3-1.7B-Q4_K_M.gguf").unwrap());
+	assert_eq!(picked.title, "Qwen3-1.7B (Q4_K_M)");
+	assert_eq!(picked.blurb, "1.7B · from unsloth");
+	assert_eq!(picked.active, Some(1_720_574_976));
+}
+
+#[test]
+fn a_file_from_before_the_picking_reads_without_any_and_a_new_one_says_three() {
+	let scratch = Scratch::new("versions");
+	let path = state_in(&scratch.0);
+	// A file of the last shape: nothing was picked, and nothing reads as picked.
+	std::fs::write(&path, "version = 2\nwanted = [\"qwen3-4b\"]\n").unwrap();
+	let read = Choice::read(&path);
+	assert_eq!(read.version, 2);
+	assert!(read.picked.is_empty());
+	assert!(read.wants(find("qwen3-4b").unwrap()));
+
+	let mut choice = Choice::default();
+	choice.pick(a_picked());
+	choice.write(&path).unwrap();
+	assert_eq!(Choice::read(&path), choice);
+	assert!(
+		std::fs::read_to_string(&path)
+			.unwrap()
+			.starts_with("version = 3\n"),
+		"{}",
+		std::fs::read_to_string(&path).unwrap()
+	);
+	// The picking is in the file, and the model with it.
+	let read = Choice::read(&path);
+	assert_eq!(read.picked, vec![a_picked()]);
+	assert!(read.wanted.iter().any(|id| *id == a_picked().id));
+
+	// Picked again, with other bytes under the same id, the earlier one is replaced, not added.
+	let mut second = a_picked();
+	second.bytes += 1;
+	choice.pick(second);
+	assert_eq!(choice.picked.len(), 1);
+	assert_eq!(choice.picked[0].bytes, a_picked().bytes + 1);
+}
+
+#[test]
+fn a_picked_model_is_in_the_table_after_the_catalogue_and_sits_under_picked() {
+	let scratch = Scratch::new("picked");
+	let data = scratch.0.join("data");
+	let cache = scratch.0.join("cache");
+	std::fs::create_dir_all(&data).unwrap();
+	let picked = a_picked();
+	// Recorded the way the screen records one: into the choice of the data directory handed in.
+	let mut choice = Choice::read(&state_in(&data));
+	choice.pick(picked.clone());
+	choice.write(&state_in(&data)).unwrap();
+
+	let table = all_in(&data, &cache);
+	assert_eq!(table.len(), MODELS.len() + 1);
+	assert_eq!(&table[..MODELS.len()], MODELS, "the catalogue comes first");
+	let model = find_in(table, &picked.id).unwrap();
+	assert_eq!(model.id, picked.id);
+	assert!(is_picked(model));
+	assert_eq!(model.kind, Kind::Chat);
+	assert_eq!(model.files.len(), 1);
+	assert_eq!(model.files[0].at, picked.file);
+	assert_eq!(model.files[0].bytes, picked.bytes);
+	// Under `picked/`, named for its repository: no catalogue model ever collides with it.
+	assert_eq!(
+		dir_in(&cache, model).join(model.files[0].at),
+		cache
+			.join("models")
+			.join("picked")
+			.join("Qwen--Qwen3-1.7B-GGUF")
+			.join("Qwen3-1.7B-Q4_K_M.gguf")
+	);
+	// The table is kept while the file says the same of the picked, and read again when it does
+	// not: what is read here is the same table, whichever of the parallel tests read it last.
+	assert_eq!(all_in(&data, &cache).len(), MODELS.len() + 1);
+
+	// Taken out of the file, it is gone from the table, and the catalogue is as it was.
+	let mut choice = Choice::read(&state_in(&data));
+	choice.unpick(&picked.id);
+	choice.write(&state_in(&data)).unwrap();
+	let table = all_in(&data, &cache);
+	assert_eq!(table.len(), MODELS.len());
+	assert_eq!(find_in(table, &picked.id), None);
+}
+
+#[test]
+fn taking_a_picked_model_back_out_unchooses_it() {
+	let mut choice = Choice::default();
+	let picked = a_picked();
+	choice.pick(picked.clone());
+	choice.answer = Some(picked.id.clone());
+	assert_eq!(choice.answering(), Some(picked.id.as_str()));
+
+	choice.unpick(&picked.id);
+	assert!(choice.picked.is_empty());
+	assert!(!choice.wanted.iter().any(|kept| kept == &picked.id));
+	assert_eq!(choice.answering(), None);
+
+	// A catalogue model named as the one that answers is untouched by it.
+	choice.answer_with(find("qwen3-4b").unwrap());
+	choice.unpick(&picked.id);
+	assert_eq!(choice.answering(), Some("qwen3-4b"));
+	assert!(choice.wants(find("qwen3-4b").unwrap()));
+}
+
+#[tokio::test]
+async fn a_file_the_standard_hugging_face_cache_has_is_linked_into_place() {
+	let body: Vec<u8> = (0..100_000u32).map(|n| n as u8).collect();
+	let scratch = Scratch::new("hub-cache");
+	let url = leak(
+		"https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/e4d4bafdfb96a411a163846265362aceb0b9c63a/Qwen3-1.7B-Q4_K_M.gguf"
+			.to_string(),
+	);
+	let file = pinned(url, "Qwen3-1.7B-Q4_K_M.gguf", &body);
+	let model: &'static Model = Box::leak(Box::new(Model {
+		id: "Qwen/Qwen3-1.7B-GGUF@Qwen3-1.7B-Q4_K_M.gguf",
+		kind: Kind::Chat,
+		title: "Qwen3-1.7B (Q4_K_M)",
+		blurb: "",
+		files: Box::leak(vec![file].into_boxed_slice()),
+		source: Source::HuggingFace,
+	}));
+	let dir = scratch
+		.0
+		.join("models")
+		.join("picked")
+		.join("Qwen--Qwen3-1.7B-GGUF");
+	let hub = scratch.0.join("huggingface").join("hub");
+	let snapshots = hub.join("models--Qwen--Qwen3-1.7B-GGUF").join("snapshots");
+	let snapshot = snapshots.join("e4d4bafdfb96a411a163846265362aceb0b9c63a");
+	std::fs::create_dir_all(&snapshot).unwrap();
+	std::fs::write(snapshot.join(file.at), &body).unwrap();
+
+	adopt_hub(&dir, model, &hub).await;
+	assert!(installed_in(&dir, model));
+	assert_eq!(std::fs::read(dir.join(file.at)).unwrap(), body);
+
+	// One of the right length with the wrong sum is not the file: left for the download.
+	let elsewhere = scratch.0.join("models").join("other");
+	std::fs::write(snapshot.join(file.at), vec![7; body.len()]).unwrap();
+	adopt_hub(&elsewhere, model, &hub).await;
+	assert!(!elsewhere.join(file.at).exists());
+
+	// Where the cache holds it under another snapshot all the same, that one is taken.
+	let second = snapshots.join("second-snapshot");
+	std::fs::create_dir_all(&second).unwrap();
+	std::fs::write(second.join(file.at), &body).unwrap();
+	adopt_hub(&elsewhere, model, &hub).await;
+	assert!(installed_in(&elsewhere, model));
 }

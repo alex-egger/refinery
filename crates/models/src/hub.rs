@@ -180,13 +180,13 @@ fn distance(quant: &Quant, target: f64) -> f64 {
 }
 
 /// A repository's name as its files spell it: without the `-GGUF` the repository's name ends in.
-fn model_name_of(title: &str) -> &str {
+pub(crate) fn model_name_of(title: &str) -> &str {
 	title.strip_suffix("-GGUF").unwrap_or(title)
 }
 
 /// The quant a file name carries: what it has after the model's own name, without its leading
 /// `-`, or the whole name where the file is not named for the model.
-fn quant_name_of(model_name: &str, file: &str) -> String {
+pub(crate) fn quant_name_of(model_name: &str, file: &str) -> String {
 	let stem = file.strip_suffix(".gguf").unwrap_or(file);
 	if let Some(after) = stem.strip_prefix(model_name) {
 		let after = after.strip_prefix('-').unwrap_or(after);

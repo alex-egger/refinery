@@ -1,8 +1,11 @@
 //! The models this machine can run, and which of them are here.
 //!
-//! Six, each a set of files pinned to what its release says of them, how long each one is and
-//! what it hashes to. A download is kept only when it is the file it says it is, and one that was
-//! cut short is gone on with:
+//! The catalogue is compiled in, and it grows by what the user picks from Hugging Face
+//! ([`crate::hub`]): the whole tree reads [`all`], the catalogue first and the picked after it.
+//!
+//! Six are compiled in, each a set of files pinned to what its release says of them, how long
+//! each one is and what it hashes to. A download is kept only when it is the file it says it is,
+//! and one that was cut short is gone on with:
 //!
 //! - four chat models, one of which answers when there is no API key, served by mistral.rs
 //!   ([`crate::local`]): `lfm2.5-1.2b-instruct`, `qwen3-1.7b`, `llama-3.2-3b-instruct` and
@@ -12,7 +15,9 @@
 //! - `sd-turbo`, what `image_gen` draws with (`image`).
 //!
 //! Which ones were chosen is kept in a small file, so that the question is asked on the first run
-//! and not again, and a model that was chosen and is not here yet is fetched without asking.
+//! and not again, and a model that was chosen and is not here yet is fetched without asking. The
+//! models picked from Hugging Face are kept in the same file, pinned to the file, its commit, its
+//! length and its sum, as they were when they were picked.
 
 use std::{
 	path::{Path, PathBuf},
@@ -52,6 +57,15 @@ pub struct File {
 	pub sha256: &'static str,
 }
 
+/// Where a model is from: the catalogue compiled in, or what the user picked from Hugging Face.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+	/// One of the six the catalogue has.
+	Catalog,
+	/// One the user picked from Hugging Face, pinned when it was picked.
+	HuggingFace,
+}
+
 /// A model this machine can run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Model {
@@ -62,6 +76,8 @@ pub struct Model {
 	/// What it is for, in a few words.
 	pub blurb: &'static str,
 	pub files: &'static [File],
+	/// Where it is from: the catalogue, or the user's pick from Hugging Face.
+	pub source: Source,
 }
 
 /// Liquid's chat model, as one file quantised to Q4_K_M, at the one commit its checksum is of.
@@ -170,8 +186,9 @@ const DRAW_FILES: [File; 3] = [
 	},
 ];
 
-/// Every model, in the order the first run offers them: the chat models smallest first, then
-/// the one that reads pictures, then the one that draws them.
+/// The catalogue proper: the models compiled in, in the order the first run offers them — the
+/// chat models smallest first, then the one that reads pictures, then the one that draws them.
+/// What the user picked from Hugging Face is beside it, in [`all`], never in here.
 pub const MODELS: &[Model] = &[
 	Model {
 		id: "lfm2.5-1.2b-instruct",
@@ -179,6 +196,7 @@ pub const MODELS: &[Model] = &[
 		title: "LFM2.5-1.2B-Instruct",
 		blurb: "1.2B · answers with no key",
 		files: &[CHAT_FILE],
+		source: Source::Catalog,
 	},
 	Model {
 		id: "qwen3-1.7b",
@@ -186,6 +204,7 @@ pub const MODELS: &[Model] = &[
 		title: "Qwen3-1.7B",
 		blurb: "1.7B · answers with no key",
 		files: &[QWEN3_1_7B_FILE],
+		source: Source::Catalog,
 	},
 	Model {
 		id: "llama-3.2-3b-instruct",
@@ -193,6 +212,7 @@ pub const MODELS: &[Model] = &[
 		title: "Llama-3.2-3B-Instruct",
 		blurb: "3B · answers with no key",
 		files: &[LLAMA_3_2_3B_FILE],
+		source: Source::Catalog,
 	},
 	Model {
 		id: "qwen3-4b",
@@ -200,6 +220,7 @@ pub const MODELS: &[Model] = &[
 		title: "Qwen3-4B",
 		blurb: "4B · answers with no key",
 		files: &[QWEN3_4B_FILE],
+		source: Source::Catalog,
 	},
 	Model {
 		id: "lfm2.5-vl-450m",
@@ -207,6 +228,7 @@ pub const MODELS: &[Model] = &[
 		title: "LFM2.5-VL-450M",
 		blurb: "reads pictures",
 		files: &VISION_FILES,
+		source: Source::Catalog,
 	},
 	Model {
 		id: "sd-turbo",
@@ -214,12 +236,19 @@ pub const MODELS: &[Model] = &[
 		title: "SD-Turbo",
 		blurb: "draws pictures",
 		files: &DRAW_FILES,
+		source: Source::Catalog,
 	},
 ];
 
-/// The model with this id, as `/models install <id>` names it.
+/// The model with this id, as `/models install <id>` names it: the catalogue's, or one the user
+/// picked, as `<org>/<name>@<file>`.
 pub fn find(id: &str) -> Option<&'static Model> {
-	MODELS.iter().find(|model| model.id == id)
+	find_in(all(), id)
+}
+
+/// The model with this id in `table`, where there is one.
+fn find_in(table: &'static [Model], id: &str) -> Option<&'static Model> {
+	table.iter().find(|model| model.id == id)
 }
 
 /// The chat model with this id, where the catalog has one by that name.
@@ -227,12 +256,13 @@ pub fn find_chat(id: &str) -> Option<&'static Model> {
 	find(id).filter(|model| model.kind == Kind::Chat)
 }
 
-/// The chat models, in catalog order: the smallest first.
+/// The chat models, catalogue first and the picked after, the smallest of the catalogue first.
 pub fn chats() -> impl Iterator<Item = &'static Model> + Clone {
-	MODELS.iter().filter(|model| model.kind == Kind::Chat)
+	all().iter().filter(|model| model.kind == Kind::Chat)
 }
 
-/// The one model there is of a kind that has exactly one.
+/// The one model there is of a kind that has exactly one. The catalogue only: what is picked is
+/// a chat model, and neither of these two is ever picked.
 fn only_of(kind: Kind) -> &'static Model {
 	let mut of = MODELS.iter().filter(|model| model.kind == kind);
 	match (of.next(), of.next()) {
@@ -254,7 +284,7 @@ pub fn draw() -> &'static Model {
 }
 
 /// The chat model that answers where nothing was named and none is here: the first in the
-/// catalog, which is the smallest.
+/// table, which is the smallest of the catalogue.
 pub fn first_chat() -> &'static Model {
 	match chats().next() {
 		Some(model) => model,
@@ -263,8 +293,8 @@ pub fn first_chat() -> &'static Model {
 }
 
 /// The chat model that answers, from `choice` and what is `here`: the one that was named, where
-/// it is a chat model of the catalog; otherwise the first chat model that is here; otherwise the
-/// first in the catalog. A named model is the one that answers whether or not it is here yet: it
+/// it is a chat model of the table; otherwise the first chat model that is here; otherwise the
+/// first in the table. A named model is the one that answers whether or not it is here yet: it
 /// is fetched, and a start that finds it missing says so rather than answering with another.
 pub(crate) fn answering_in(
 	choice: &Choice,
@@ -289,10 +319,208 @@ impl Model {
 	}
 }
 
-/// The directory a model's files are kept in, under the cache.
+/// A model the user picked from Hugging Face, pinned when it was picked: what the screen says of
+/// it, and the one file of it, its commit, its length and its sum, as the Hub said they were.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picked {
+	/// `<org>/<name>@<file>`, as [`find`] names it and this file keeps it.
+	pub id: String,
+	/// What it is called on screen.
+	pub title: String,
+	/// What it is for, in a few words.
+	pub blurb: String,
+	/// `<org>/<name>`, as the Hub names the repository.
+	pub repository: String,
+	/// The commit its file is read at.
+	pub revision: String,
+	/// The file's name in its repository.
+	pub file: String,
+	pub bytes: u64,
+	pub sha256: String,
+	/// Its architecture, as the GGUF file spells it.
+	pub architecture: String,
+	/// All of its parameters.
+	pub parameters: u64,
+	/// The parameters it computes with per token, where the repository's name tells them.
+	pub active: Option<u64>,
+	pub context_length: u64,
+}
+
+/// A hit of the search and the one file of it the user chose, as a picked model: pinned where
+/// the Hub pinned it, named and said for the screen.
+pub fn hub_pick(hit: &crate::hub::Hit, quant: &crate::hub::Quant) -> Picked {
+	let model_name = crate::hub::model_name_of(&hit.title);
+	// The quant is what the file name has after the model's own name; where the file is not
+	// named for the model, the file is what the screen calls it.
+	let stem = quant.file.strip_suffix(".gguf").unwrap_or(&quant.file);
+	let title = match stem
+		.strip_prefix(model_name)
+		.map(|after| after.strip_prefix('-').unwrap_or(after))
+	{
+		Some(quant_name) if !quant_name.is_empty() && quant_name != stem => {
+			format!("{model_name} ({quant_name})")
+		}
+		_ => stem.to_string(),
+	};
+	let blurb = match hit.moe {
+		// The parameters a mixture-of-experts model answers at are its active ones, not all of
+		// it, and that is the count worth saying.
+		Some(Some(active)) => format!(
+			"{} in {} active · mixture of experts · from {}",
+			parameters_line(hit.parameters),
+			parameters_line(active),
+			hit.publisher
+		),
+		Some(None) => format!(
+			"{} · mixture of experts · from {}",
+			parameters_line(hit.parameters),
+			hit.publisher
+		),
+		None => format!(
+			"{} · from {}",
+			parameters_line(hit.parameters),
+			hit.publisher
+		),
+	};
+	Picked {
+		id: format!("{}@{}", hit.repo, quant.file),
+		title,
+		blurb,
+		repository: hit.repo.clone(),
+		revision: hit.revision.clone(),
+		file: quant.file.clone(),
+		bytes: quant.bytes,
+		sha256: quant.sha256.clone(),
+		architecture: hit.architecture.clone(),
+		parameters: hit.parameters,
+		active: hit.active(),
+		context_length: hit.context_length,
+	}
+}
+
+/// A parameter count as a person reads it: `1.2B`, `3B`, `30B`, with one decimal under ten
+/// billion and none from there up.
+fn parameters_line(parameters: u64) -> String {
+	let billions = parameters as f64 / 1e9;
+	if billions >= 10.0 {
+		format!("{}B", billions as u64)
+	} else {
+		let said = format!("{billions:.1}B");
+		said.strip_suffix(".0B")
+			.map_or(said.clone(), |without| format!("{without}B"))
+	}
+}
+
+/// The whole table: the catalogue first, then what the user picked, in the file's order. The
+/// table is read again when the file's picked change, and not before.
+pub fn all() -> &'static [Model] {
+	match (refinery_base::dotenv::user_data_dir(), cache_dir()) {
+		(Some(data), Some(cache)) => all_in(&data, &cache),
+		// Nowhere to read a choice from, so nothing was picked: the catalogue as it is.
+		_ => MODELS,
+	}
+}
+
+/// [`all`], read from a data directory and a cache of the caller's: the shape the tests hand
+/// their own directories in. The cache is not read here — the table's words do not depend on
+/// where the files land — but it is an argument, as [`dir_in`] is.
+pub(crate) fn all_in(data: &Path, _cache: &Path) -> &'static [Model] {
+	// What the table was last built from, against what the file says now. The words of a model
+	// are leaked into it, because the whole tree passes `&'static Model` about and a copy in a
+	// lifetime of its own would be a second table for nothing; a few kilobytes per change of
+	// the file are left behind on purpose.
+	static BUILT: Mutex<Option<(Vec<Picked>, &'static [Model])>> = Mutex::new(None);
+	let picked = Choice::read(&state_in(data)).picked;
+	let mut built = BUILT.lock().unwrap_or_else(|error| error.into_inner());
+	if let Some((was, table)) = built.as_ref()
+		&& *was == picked
+	{
+		return table;
+	}
+	let mut table = MODELS.to_vec();
+	table.extend(picked.iter().cloned().map(model_of));
+	let table: &'static [Model] = Box::leak(table.into_boxed_slice());
+	*built = Some((picked, table));
+	table
+}
+
+/// The model a picked one is: its words leaked, as the catalogue's are.
+fn model_of(picked: Picked) -> Model {
+	let url = format!(
+		"{}/{}/resolve/{}/{}",
+		crate::hub::ENDPOINT,
+		picked.repository,
+		picked.revision,
+		picked.file.replace(' ', "%20")
+	);
+	Model {
+		id: picked.id.leak(),
+		kind: Kind::Chat,
+		title: picked.title.leak(),
+		blurb: picked.blurb.leak(),
+		source: Source::HuggingFace,
+		files: Box::leak(
+			vec![File {
+				at: picked.file.leak(),
+				url: url.leak(),
+				bytes: picked.bytes,
+				sha256: picked.sha256.leak(),
+			}]
+			.into_boxed_slice(),
+		),
+	}
+}
+
+/// What the user picked with this id, where they did.
+pub fn picked(id: &str) -> Option<Picked> {
+	state_path().and_then(|path| {
+		Choice::read(&path)
+			.picked
+			.into_iter()
+			.find(|picked| picked.id == id)
+	})
+}
+
+/// Whether the model is one the user picked from Hugging Face, rather than one of the catalogue.
+pub fn is_picked(model: &Model) -> bool {
+	model.source == Source::HuggingFace
+}
+
+/// Record a model picked from Hugging Face, choose it to be on this machine, and give the model
+/// as the tree reads it.
+pub fn pick(picked: Picked) -> Result<&'static Model, Error> {
+	let id = picked.id.clone();
+	let mut choice = choice();
+	choice.pick(picked);
+	keep(&choice)?;
+	// The table is read again with the picked model in it: [`keep`] changed the file, so [`all`]
+	// builds afresh, and the model is in it.
+	all();
+	find(&id)
+		.filter(|model| is_picked(model))
+		.ok_or_else(|| format!("{id} was recorded, and did not stay in the table").into())
+}
+
+/// Take a model picked from Hugging Face back out of the choice: no longer picked, no longer
+/// wanted on this machine, and no longer the one that answers where it named it.
+pub fn unpick(id: &str) -> Result<(), Error> {
+	let mut choice = choice();
+	choice.unpick(id);
+	keep(&choice)
+}
+
+/// The directory a model's files are kept in, under the cache. A picked model sits under
+/// `picked/`, named for its repository, so it never collides with a catalogue one.
 pub(crate) fn dir_in(cache: &Path, model: &Model) -> PathBuf {
 	match model.kind {
 		Kind::Draw => cache.join("image").join("models").join(model.id),
+		_ if model.source == Source::HuggingFace => cache.join("models").join("picked").join(
+			model
+				.id
+				.split_once('@')
+				.map_or(model.id, |(repository, _)| repository)
+				.replace('/', "--"),
+		),
 		_ => cache.join("models").join(model.id),
 	}
 }
@@ -357,15 +585,20 @@ pub struct Progress {
 }
 
 /// Put `model` on this machine in `dir`. A file the engine fetched for an earlier version of
-/// refinery sits in its cache under `hf`, and is put in place from there where it is the file; the
+/// refinery sits in its cache under `hf`, and one the user's own Hugging Face tools fetched sits
+/// in the standard cache at `hub`; either is put in place from there where it is the file. The
 /// rest is fetched, and how far each one has got is told as it comes down.
 pub(crate) async fn install_in(
 	dir: &Path,
 	model: &'static Model,
 	hf: &Path,
+	hub: Option<&Path>,
 	tell: impl FnMut(Progress) + Send,
 ) -> Result<(), Error> {
 	adopt(dir, model, hf).await;
+	if let Some(hub) = hub {
+		adopt_hub(dir, model, hub).await;
+	}
 	fetch_files_in(dir, model, model.files, &mut { tell }).await
 }
 
@@ -385,9 +618,14 @@ async fn install_chain<'a>(
 	tell: std::boxed::Box<dyn FnMut(Progress) + Send + 'a>,
 ) -> Result<(), Error> {
 	let cache = cache_dir().ok_or_else(no_home)?;
-	let installed = install_in(&dir_in(&cache, model), model, &cache.join("hf"), &mut {
-		tell
-	})
+	let hub = hub_cache();
+	let installed = install_in(
+		&dir_in(&cache, model),
+		model,
+		&cache.join("hf"),
+		hub.as_deref(),
+		&mut { tell },
+	)
 	.await;
 	refresh();
 	installed
@@ -439,20 +677,66 @@ async fn adopt(dir: &Path, model: &Model, hf: &Path) {
 			.join(format!("models--{}", repo.replace('/', "--")))
 			.join("blobs")
 			.join(file.sha256);
-		if !fetch::whole(&blob, file.bytes) {
+		if fetch::whole(&blob, file.bytes) && place(&blob, &dest, file.sha256).await {
 			continue;
 		}
-		if let Some(parent) = dest.parent() {
-			let _ = std::fs::create_dir_all(parent);
+	}
+}
+
+/// The standard Hugging Face cache on this machine, where its own tools keep what they fetched:
+/// `~/.cache/huggingface/hub`. Nowhere, for a user who has no home.
+fn hub_cache() -> Option<PathBuf> {
+	std::env::home_dir().map(|home| home.join(".cache").join("huggingface").join("hub"))
+}
+
+/// A file of `model` that the user's own Hugging Face tools fetched is in the standard cache at
+/// `hub`, as `models--<org>--<name>/snapshots/<commit>/<file>`. Where a copy of it there is the
+/// file's length and hashes to what it must, it is linked into place rather than fetched again;
+/// anything else is left for the download.
+async fn adopt_hub(dir: &Path, model: &Model, hub: &Path) {
+	for file in model.files {
+		let dest = dir.join(file.at);
+		if fetch::whole(&dest, file.bytes) {
+			continue;
 		}
-		// Linked, so the two copies are one file; copied where the cache is on another disk.
-		let placed = std::fs::hard_link(&blob, &dest)
-			.or_else(|_| std::fs::copy(&blob, &dest).map(|_| ()));
-		let sound = placed.is_ok() && sums_to(&dest, file.sha256).await;
-		if !sound {
-			let _ = std::fs::remove_file(&dest);
+		let Some(repo) = repo_of(file.url) else {
+			continue;
+		};
+		let snapshots = hub
+			.join(format!("models--{}", repo.replace('/', "--")))
+			.join("snapshots");
+		let Ok(entries) = std::fs::read_dir(&snapshots) else {
+			continue;
+		};
+		for entry in entries.flatten() {
+			let snapshot = entry.path();
+			if !snapshot.is_dir() {
+				continue;
+			}
+			let file_there = snapshot.join(file.at);
+			if fetch::whole(&file_there, file.bytes)
+				&& place(&file_there, &dest, file.sha256).await
+			{
+				break;
+			}
 		}
 	}
+}
+
+/// `source` linked into place at `dest`, copied where the cache is on another disk; true where
+/// what landed at `dest` hashes to `sha256`, and swept away where it does not.
+async fn place(source: &Path, dest: &Path, sha256: &str) -> bool {
+	if let Some(parent) = dest.parent() {
+		let _ = std::fs::create_dir_all(parent);
+	}
+	// Linked, so the two copies are one file; copied where the cache is on another disk.
+	let placed =
+		std::fs::hard_link(source, dest).or_else(|_| std::fs::copy(source, dest).map(|_| ()));
+	let sound = placed.is_ok() && sums_to(dest, sha256).await;
+	if !sound {
+		let _ = std::fs::remove_file(dest);
+	}
+	sound
 }
 
 /// `<org>/<name>` of a file's Hugging Face repository, from where it is fetched. The engine keeps
@@ -496,10 +780,14 @@ pub(crate) fn remove_in(dir: &Path) -> Result<(), Error> {
 	}
 }
 
-/// The model off this machine.
+/// The model off this machine. A picked one is forgotten with its files: nothing asks after it
+/// again.
 pub fn remove(model: &Model) -> Result<(), Error> {
 	let dir = dir(model).ok_or_else(no_home)?;
 	remove_in(&dir)?;
+	if is_picked(model) {
+		unpick(model.id)?;
+	}
 	// Which models are on this machine is read again: the tools follow it.
 	refresh();
 	Ok(())
@@ -587,14 +875,19 @@ pub struct Choice {
 	/// choice to make says nothing of it, and reads as though none was.
 	#[serde(skip_serializing_if = "Option::is_none")]
 	answer: Option<String>,
+	/// The models picked from Hugging Face, in the order they were picked. A file written before
+	/// there was picking says nothing of them, and reads as though none was.
+	#[serde(skip_serializing_if = "Vec::is_empty")]
+	picked: Vec<Picked>,
 }
 
 impl Default for Choice {
 	fn default() -> Self {
 		Self {
-			version: 2,
+			version: 3,
 			wanted: Vec::new(),
 			answer: None,
+			picked: Vec::new(),
 		}
 	}
 }
@@ -651,6 +944,26 @@ impl Choice {
 	pub fn answer_with(&mut self, model: &Model) {
 		self.choose(model, true);
 		self.answer = Some(model.id.to_string());
+	}
+
+	/// The model picked from Hugging Face is chosen in place of one with its id, and chosen to be
+	/// on this machine.
+	pub fn pick(&mut self, picked: Picked) {
+		self.picked.retain(|kept| kept.id != picked.id);
+		let id = picked.id.clone();
+		self.picked.push(picked);
+		self.wanted.retain(|kept| *kept != id);
+		self.wanted.push(id);
+	}
+
+	/// The model picked from Hugging Face with this id is taken back out: no longer picked, no
+	/// longer wanted on this machine, and no longer the one that answers where it named it.
+	pub fn unpick(&mut self, id: &str) {
+		self.picked.retain(|kept| kept.id != id);
+		self.wanted.retain(|kept| kept != id);
+		if self.answer.as_deref() == Some(id) {
+			self.answer = None;
+		}
 	}
 }
 

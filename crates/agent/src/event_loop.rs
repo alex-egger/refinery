@@ -63,7 +63,7 @@ enum ModelEvent {
 /// be asked for.
 fn offers_of(here: impl Fn(&'static Model) -> bool) -> Vec<Offer> {
 	let mut first_chat = true;
-	models::MODELS
+	models::all()
 		.iter()
 		.filter(|model| !here(model))
 		.map(|model| {
@@ -183,7 +183,7 @@ impl AgentLoop {
 			{
 				match ask_which_models(front_end.as_mut(), &mut term_rx).await? {
 					FirstRunAnswer::Fetch(ids) => {
-						for model in models::MODELS
+						for model in models::all()
 							.iter()
 							.filter(|model| ids.contains(&model.id.to_string()))
 						{
@@ -218,7 +218,7 @@ impl AgentLoop {
 			}
 			// A model chosen and not here yet is fetched without asking.
 			let choice = models::choice();
-			let wanted: Vec<&'static Model> = models::MODELS
+			let wanted: Vec<&'static Model> = models::all()
 				.iter()
 				.filter(|model| choice.wants(model))
 				.collect();

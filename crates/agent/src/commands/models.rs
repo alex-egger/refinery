@@ -64,7 +64,7 @@ pub(super) async fn handle_models_command(
 /// many bytes of it are still to fetch. This one reads the cache; the tests hand their own facts
 /// to [`list_lines`].
 fn facts() -> Vec<(&'static models::Model, bool, u64)> {
-	models::MODELS
+	models::all()
 		.iter()
 		.map(|model| match models::dir(model) {
 			Some(dir) => (
@@ -164,7 +164,7 @@ fn removal_refusal(
 fn unknown_model(id: &str) -> String {
 	format!(
 		"'{id}' is not a model on this machine: the models are {}",
-		models::MODELS
+		models::all()
 			.iter()
 			.map(|model| model.id)
 			.collect::<Vec<_>>()

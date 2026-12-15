@@ -99,7 +99,7 @@ pub(crate) fn gather() -> Facts {
 		config_here: config.as_ref().is_some_and(|path| path.is_file()),
 		config: config.map(|path| path.display().to_string()),
 		chat: model_fact(models::answering()),
-		models: models::MODELS.iter().map(model_fact).collect(),
+		models: models::all().iter().map(model_fact).collect(),
 		engine: EngineFact {
 			here: engine.as_ref().is_some_and(|path| path.is_file()),
 			path: engine.map(|path| path.display().to_string()),

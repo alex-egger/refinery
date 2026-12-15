@@ -54,7 +54,7 @@ pub(crate) fn save(
 /// model there is.
 pub(crate) fn wanted_for(all: bool) -> Vec<&'static Model> {
 	if all {
-		models::MODELS.iter().collect()
+		models::all().iter().collect()
 	} else {
 		vec![models::answering()]
 	}
