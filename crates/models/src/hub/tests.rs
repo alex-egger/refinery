@@ -405,15 +405,61 @@ fn refusals() -> Vec<(&'static str, &'static str, Value)> {
 			),
 		),
 		(
-			"Qwen/Qwen3-VL-GGUF",
+			"Qwen/Qwen3-1.7B-GGUF",
 			"a size and a checksum",
 			detail(
-				"Qwen/Qwen3-VL-GGUF",
+				"Qwen/Qwen3-1.7B-GGUF",
 				17,
 				None,
 				Value::Bool(false),
 				Some(gguf_details("qwen3", 1_720_574_976, false)),
 				vec![sibling("Model-mmproj.gguf", 44_000_000, Some(SHA))],
+			),
+		),
+		// The tokenizer of each of these carries the chat template of its family, as the Hub said
+		// of them on 2026-12-15, and each is of the engine's architecture: only the name tells.
+		(
+			"Qwen/Qwen3-Embedding-0.6B-GGUF",
+			"its name says embedding, and it is not a chat model",
+			offered(
+				"Qwen/Qwen3-Embedding-0.6B-GGUF",
+				20,
+				"qwen3",
+				596_000_000,
+				files.clone(),
+			),
+		),
+		(
+			"Qwen/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+			"its name says reranker, and it is not a chat model",
+			offered(
+				"Qwen/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+				21,
+				"qwen3",
+				596_000_000,
+				files.clone(),
+			),
+		),
+		(
+			"ggml-org/Qwen3-0.6B-Base-GGUF",
+			"its name says base, and it is not a chat model",
+			offered(
+				"ggml-org/Qwen3-0.6B-Base-GGUF",
+				22,
+				"qwen3",
+				752_000_000,
+				files.clone(),
+			),
+		),
+		(
+			"Qwen/Qwen3-VL-GGUF",
+			"its name says vl, and it is not a chat model",
+			offered(
+				"Qwen/Qwen3-VL-GGUF",
+				23,
+				"qwen3",
+				1_720_574_976,
+				files.clone(),
 			),
 		),
 	]

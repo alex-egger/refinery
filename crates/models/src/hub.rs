@@ -36,6 +36,20 @@ pub const PUBLISHERS: &[&str] = &[
 	"google",
 ];
 
+/// What the name of a repository can say it is, and so that it is no chat model, whatever chat
+/// template its tokenizer carries: an embedding or a reranker answers with vectors and scores, a
+/// base model was never taught to answer, and a model made for pictures is not the one that
+/// answers here. A word of the name, apart from its neighbours.
+pub const NOT_FOR_CHATTING: &[&str] = &[
+	"base",
+	"embedding",
+	"embeddings",
+	"rerank",
+	"reranker",
+	"vl",
+	"vision",
+];
+
 /// The GGUF architectures the pinned engine (mistral.rs 0.9.5) loads, as the Hub spells them,
 /// read out of that engine binary's own table on 2026-12-15. The check that follows an install
 /// ([`crate::local::check`]) is what settles whether a model really loads; this list only keeps
@@ -517,6 +531,15 @@ fn hit_of(json: &Value) -> Result<Hit, String> {
 		.ok_or("its name has no organisation in it")?;
 	if !PUBLISHERS.contains(&publisher) {
 		return Err(format!("{publisher} is not a publisher the search offers"));
+	}
+	// Read before anything of the detail, for the template says too little: the tokenizer of an
+	// embedding model carries the chat template of the family it came from.
+	let said = title
+		.split(|c: char| !c.is_ascii_alphanumeric())
+		.map(|word| word.to_lowercase())
+		.find(|word| NOT_FOR_CHATTING.contains(&word.as_str()));
+	if let Some(word) = said {
+		return Err(format!("its name says {word}, and it is not a chat model"));
 	}
 	let gated = match json.get("gated") {
 		Some(Value::Bool(true)) => true,
