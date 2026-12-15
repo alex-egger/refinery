@@ -21,6 +21,11 @@ use crate::link::{Answer, InputSender, SETTLE, ToWindow, answer, quit, submit};
 /// How long a step waits for what it needs before the run gives up and ends the session.
 pub const PATIENCE: Duration = Duration::from_secs(120);
 
+/// How long the driver stays at the window once the turn it watched has landed, before it ends
+/// the session. What is told in that moment is told to it too: the side hears of the saved
+/// conversations then, a moment after a turn ends.
+pub const LINGER: Duration = Duration::from_secs(1);
+
 /// One thing a driven run does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
@@ -189,6 +194,8 @@ impl Drive {
 					answer(&self.input, *choice);
 				}
 				Step::Quit => {
+					// A person at the window sees the turn land before they leave.
+					self.listen(LINGER);
 					println!("gui: quit");
 					quit(&self.input);
 				}

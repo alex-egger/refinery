@@ -10,8 +10,25 @@ use crate::link::{Saved, ToWindow};
 /// How long to wait before the list is asked for again while nothing happens.
 pub const AGAIN: Duration = Duration::from_secs(10);
 
+/// How long after a turn ends to ask for the list. The tab's conversation is written to the file
+/// as the turn ends, in a task of its own, and an ask on the very frame of the end is there
+/// before the write is: it would come back without the conversation, or with the turn it had
+/// before.
+pub const SOON: Duration = Duration::from_millis(400);
+
 /// How many conversations the list holds.
 pub const LIMIT: usize = 40;
+
+/// Why a frame asks for the list.
+#[derive(Debug, PartialEq, Eq)]
+enum Why {
+	/// No ask has gone out yet.
+	First,
+	/// The frame before this one had a turn running, and this one has not.
+	TurnEnded,
+	/// Nothing has been asked for [`AGAIN`], and no turn is running.
+	Idle,
+}
 
 /// The list's clock: it says when it is time to ask the store again.
 #[derive(Debug, Default)]
@@ -28,38 +45,51 @@ impl Recents {
 		Self::default()
 	}
 
-	/// Whether this frame is one to ask on. The instant comes in from the caller, so the
-	/// tests move the clock instead of sleeping.
-	fn due(&mut self, now: Instant, turn_running: bool) -> bool {
+	/// Why this frame is one to ask on, when it is one. The instant comes in from the caller, so
+	/// the tests move the clock instead of sleeping.
+	fn due(&mut self, now: Instant, turn_running: bool) -> Option<Why> {
 		let ended = self.was_running && !turn_running;
 		let idle_long = !turn_running
 			&& self
 				.last_asked
 				.is_some_and(|asked| now.saturating_duration_since(asked) >= AGAIN);
-		let due = self.last_asked.is_none() || ended || idle_long;
+		let why = if self.last_asked.is_none() {
+			Some(Why::First)
+		} else if ended {
+			Some(Why::TurnEnded)
+		} else if idle_long {
+			Some(Why::Idle)
+		} else {
+			None
+		};
 		// The memory of the turn moves with every frame, asked or not: only the frame right
 		// after a running one counts as a turn's end.
 		self.was_running = turn_running;
-		if due {
+		if why.is_some() {
 			self.last_asked = Some(now);
 		}
-		due
+		why
 	}
 
-	/// Ask the store for the conversations, when it is time: on the first frame, after a turn
-	/// ends, and then every [`AGAIN`] while the session is idle. A running turn keeps the
+	/// Ask the store for the conversations, when it is time: on the first frame, [`SOON`] after a
+	/// turn ends, and then every [`AGAIN`] while the session is idle. A running turn keeps the
 	/// clock quiet otherwise. The ask runs as a task on the loop's own runtime, so the frame
-	/// never waits for the store; when there is no runtime, or no store, or the store
-	/// refuses, nothing is sent and nothing is treated as an error.
+	/// never waits for the store; when there is no runtime, or no store, or the store refuses,
+	/// nothing is sent and nothing is treated as an error.
 	pub fn refresh(&mut self, told: &[UnboundedSender<ToWindow>], turn_running: bool) {
-		if !self.due(Instant::now(), turn_running) {
+		let Some(why) = self.due(Instant::now(), turn_running) else {
 			return;
-		}
+		};
 		let Ok(handle) = tokio::runtime::Handle::try_current() else {
 			return;
 		};
 		let told = told.to_vec();
+		let after_a_turn = why == Why::TurnEnded;
 		handle.spawn(async move {
+			if after_a_turn {
+				// The conversation that has just ended is still on its way into the file.
+				tokio::time::sleep(SOON).await;
+			}
 			let Some(store) = refinery_memory::open_store() else {
 				return;
 			};
@@ -98,40 +128,74 @@ mod tests {
 	#[test]
 	fn the_first_frame_is_due_whether_a_turn_runs_or_not() {
 		let mut with_a_turn = Recents::new();
-		assert!(with_a_turn.due(Instant::now(), true));
+		assert_eq!(with_a_turn.due(Instant::now(), true), Some(Why::First));
 		let mut without_one = Recents::new();
-		assert!(without_one.due(Instant::now(), false));
+		assert_eq!(without_one.due(Instant::now(), false), Some(Why::First));
 	}
 
 	#[test]
 	fn a_running_turn_is_asked_about_no_more_right_after_an_ask() {
 		let mut clock = Recents::new();
 		let at = Instant::now();
-		assert!(clock.due(at, true), "the first frame asks");
-		assert!(!clock.due(at + Duration::from_millis(100), true));
+		assert_eq!(
+			clock.due(at, true),
+			Some(Why::First),
+			"the first frame asks"
+		);
+		assert_eq!(clock.due(at + Duration::from_millis(100), true), None);
 		// A turn keeps the clock quiet even once the whole wait has gone by.
-		assert!(!clock.due(at + AGAIN, true));
+		assert_eq!(clock.due(at + AGAIN, true), None);
 	}
 
 	#[test]
-	fn a_turn_that_ends_makes_the_next_frame_due_even_directly_after_an_ask() {
+	fn a_turn_that_ends_asks_on_the_next_frame_even_directly_after_an_ask() {
 		let mut clock = Recents::new();
 		let at = Instant::now();
-		assert!(clock.due(at, true), "the first frame asks");
-		assert!(clock.due(at, false), "the turn's end asks again");
+		assert_eq!(
+			clock.due(at, true),
+			Some(Why::First),
+			"the first frame asks"
+		);
+		assert_eq!(
+			clock.due(at, false),
+			Some(Why::TurnEnded),
+			"the turn's end asks"
+		);
 		// The turn's end was the last ask, so the frame after it waits.
-		assert!(!clock.due(at + Duration::from_millis(1), false));
+		assert_eq!(clock.due(at + Duration::from_millis(1), false), None);
+	}
+
+	#[test]
+	fn a_turn_running_on_the_first_frame_is_asked_about_again_when_it_ends() {
+		let mut clock = Recents::new();
+		let at = Instant::now();
+		assert_eq!(clock.due(at, true), Some(Why::First));
+		// Short of AGAIN, so only the turn's end can be the reason.
+		assert_eq!(
+			clock.due(at + Duration::from_secs(2), false),
+			Some(Why::TurnEnded)
+		);
 	}
 
 	#[test]
 	fn an_idle_session_is_due_again_once_again_has_passed_and_not_before() {
 		let mut clock = Recents::new();
 		let at = Instant::now();
-		assert!(clock.due(at, false), "the first frame asks");
-		assert!(!clock.due(at + AGAIN - Duration::from_millis(1), false));
-		assert!(clock.due(at + AGAIN, false));
+		assert_eq!(
+			clock.due(at, false),
+			Some(Why::First),
+			"the first frame asks"
+		);
+		assert_eq!(
+			clock.due(at + AGAIN - Duration::from_millis(1), false),
+			None
+		);
+		assert_eq!(clock.due(at + AGAIN, false), Some(Why::Idle));
 		// The clock starts over from the ask it just made.
-		assert!(!clock.due(at + AGAIN + Duration::from_millis(1), false));
+		assert_eq!(
+			clock.due(at + AGAIN + Duration::from_millis(1), false),
+			None
+		);
 	}
 
 	#[test]

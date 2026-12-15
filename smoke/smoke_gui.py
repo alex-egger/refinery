@@ -226,6 +226,8 @@ def main() -> int:
     # 1. A prompt goes in, the call it leads to is answered, the turn is watched, and the session
     #    is ended the way the terminal's `/q` ends it.
     started = time.time()
+    # Before `/q` the driver stays a moment at the window, the way a person does once the turn has
+    # landed: the side is told of the saved conversations then, a moment after a turn ends.
     code, said = session(
         binary,
         scratch,
@@ -255,6 +257,10 @@ def main() -> int:
         (
             "1 answer-and-quit: the reply and the turn's closing line were shown",
             order(said, "gui: item assistant", "gui: item footer", "gui: idle"),
+        ),
+        (
+            "1 answer-and-quit: the side was told of the conversation the store saved",
+            order(said, "gui: item footer", "gui: 1 conversations saved", "gui: quit"),
         ),
         ("1 answer-and-quit: the session was ended as asked", order(said, "gui: quit") and code == 0),
     ]
