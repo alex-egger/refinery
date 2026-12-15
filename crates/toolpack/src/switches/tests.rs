@@ -1,16 +1,9 @@
 //! Tests for the offer-list switches.
 
-use std::sync::Mutex;
-
 use refinery_base::{ModelSpec, OrchestratorMode, SwarmConfig};
 
-use super::{ToolSwitches, apply, set, validate_names};
+use super::{SERIES, ToolSwitches, apply, set, validate_names};
 use crate::root_set;
-
-// The installed switches are process state, and the list-building tests of `root_set` run in
-// this same binary; every test here and every list test there takes this lock, so no list is
-// ever built under the other's switches.
-static SERIES: Mutex<()> = Mutex::new(());
 
 fn switches(leave_out: &[&str], keep_only: Option<&[&str]>) -> ToolSwitches {
 	let owned = |names: &[&str]| {
