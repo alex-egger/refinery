@@ -109,6 +109,11 @@ url = { workspace = true }
 # time, so they are left out; `just release` and the release workflow both build this profile.
 [profile.release]
 strip = true
+# Optimised for size, not for speed. A model call takes seconds, and the harness's own hot paths
+# take microseconds to milliseconds, so the speed `3` buys is not felt where the time goes, and
+# a third of what people download is. Nothing was measurable on `refinery bench` for it. The
+# dated figures are in docs/BENCHMARKS.md.
+opt-level = "s"
 # One codegen unit and a whole-program link. The binary is what people download, and the
 # cross-crate inlining these buy is most of what a release build can still give. They cost build
 # time; the measured figures are in docs/BENCHMARKS.md.
