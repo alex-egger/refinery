@@ -5,9 +5,13 @@
 //! composer and sends it, answers the call that is waiting, quits. It is told what the window
 //! is told, so it knows when the session is idle and when a call waits; and everything it is
 //! told is said on standard output, one line each beginning `gui: `, so a check can read what
-//! happened without seeing the window. The keys still enter through the window's own door: a
-//! driven run exercises the loop, the channels and the front-end, and not the renderer.
+//! happened without seeing the window.
+//!
+//! Most steps enter through the loop's own channel, behind the page, and exercise the loop, the
+//! channels and the front-end. Three are taken at the window itself, and go in through the page's
+//! own handlers ([`hands`](crate::hands)): `--type`, `--press Enter` and `--click`.
 
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::task::Poll;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,7 +20,7 @@ use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use futures_util::{StreamExt, task::noop_waker_ref};
 
 use crate::items::Item;
-use crate::link::{Answer, InputSender, SETTLE, ToWindow, answer, quit, submit};
+use crate::link::{Answer, Hands, InputSender, SETTLE, ToWindow, answer, quit, submit};
 
 /// How long a step waits for what it needs before the run gives up and ends the session.
 pub const PATIENCE: Duration = Duration::from_secs(120);
@@ -25,6 +29,16 @@ pub const PATIENCE: Duration = Duration::from_secs(120);
 /// the session. What is told in that moment is told to it too: the side hears of the saved
 /// conversations then, a moment after a turn ends.
 pub const LINGER: Duration = Duration::from_secs(1);
+
+/// How long a step at the window gives the page to say it had what the step takes, and how long
+/// it leaves before it asks again when the page has not: the page draws its composer, or a
+/// call's answers, a moment after the loop commits them.
+pub const DRAWN: Duration = Duration::from_millis(300);
+
+/// How long the driver gives the loop to take what went in before it goes on as if nothing had.
+/// The loop commits a prompt it takes in well under a second; Enter on an empty composer commits
+/// nothing.
+pub const TAKEN: Duration = Duration::from_secs(3);
 
 /// One thing a driven run does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +53,13 @@ pub enum Step {
 	Wait(Duration),
 	/// Close the window, and wait for the session to end as it does when the window is closed.
 	Close,
+	/// Type this into the composer at the window, a key at a time, once no turn is running.
+	Type(String),
+	/// Press Enter in the composer at the window, once no turn is running.
+	Enter,
+	/// Click, at the window, the element the selector finds: once no turn is running, or once a
+	/// call waits for its answer.
+	Click(String),
 }
 
 /// How a driven run ends.
@@ -51,8 +72,9 @@ pub enum Ran {
 }
 
 /// The steps of a drive file. A line is sent as it is written, unless it is `--answer y`,
-/// `--answer a` or `--answer n`, `--quit`, `--wait` and a number of seconds, or `--close`.
-/// Blank lines and lines that begin with `#` are skipped.
+/// `--answer a` or `--answer n`, `--quit`, `--wait` and a number of seconds, `--close`,
+/// `--type` and a text, `--press Enter`, or `--click` and a selector. Blank lines and lines
+/// that begin with `#` are skipped.
 pub fn parse(text: &str) -> Result<Vec<Step>, String> {
 	let mut steps = Vec::new();
 	for (number, line) in text.lines().enumerate() {
@@ -65,6 +87,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
 			"--answer n" => steps.push(Step::Answer(Answer::Refuse)),
 			"--quit" => steps.push(Step::Quit),
 			"--close" => steps.push(Step::Close),
+			"--press Enter" | "--press enter" => steps.push(Step::Enter),
 			other if other.trim_start_matches("--").trim_start() == "wait" => {
 				return Err(format!(
 					"line {}: --wait needs a number of seconds",
@@ -87,6 +110,12 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
 				}
 				steps.push(Step::Wait(Duration::from_secs_f64(seconds)));
 			}
+			other if other.starts_with("--type ") => {
+				steps.push(Step::Type(other["--type ".len()..].trim().to_string()));
+			}
+			other if other.starts_with("--click ") => {
+				steps.push(Step::Click(other["--click ".len()..].trim().to_string()));
+			}
 			other if other.starts_with("--") => {
 				return Err(format!(
 					"line {}: {other} is not a step a driven run knows",
@@ -106,8 +135,10 @@ pub fn run(
 	told: UnboundedReceiver<ToWindow>,
 	input: InputSender,
 	window: UnboundedSender<ToWindow>,
+	hands: UnboundedSender<Hands>,
+	done: Receiver<bool>,
 ) -> Ran {
-	Drive::new(told, input, window, PATIENCE, SETTLE).take(steps)
+	Drive::new(told, input, window, PATIENCE, SETTLE, hands, done).take(steps)
 }
 
 /// What the run knows of the session, from what it has been told so far.
@@ -116,12 +147,21 @@ struct Drive {
 	input: InputSender,
 	/// The page's own channel, for when the window is to be closed.
 	window: UnboundedSender<ToWindow>,
+	/// The page's channel for what is done at the window itself.
+	hands: UnboundedSender<Hands>,
+	/// How the page says whether it had what a step at the window takes.
+	done: Receiver<bool>,
 	/// How long a step may wait for what it needs.
 	patience: Duration,
-	/// How long an answer waits after the call it answers was heard of.
+	/// How long an answer waits after the last key that went in.
 	settle: Duration,
 	/// Whether a turn is running, once the loop has said.
 	busy: Option<bool>,
+	/// When something that may be a prompt last went into the loop.
+	sent: Option<Instant>,
+	/// Whether the loop has committed anything since then. It draws a frame while it is idle, so
+	/// its saying "idle" again is not word of what became of a prompt.
+	pending: bool,
 	/// The tool behind the call that waits, when one does.
 	waiting: Option<String>,
 	/// Whether a turn has run since the last prompt went in.
@@ -135,14 +175,20 @@ impl Drive {
 		window: UnboundedSender<ToWindow>,
 		patience: Duration,
 		settle: Duration,
+		hands: UnboundedSender<Hands>,
+		done: Receiver<bool>,
 	) -> Self {
 		Self {
 			told,
 			input,
 			window,
+			hands,
+			done,
 			patience,
 			settle,
 			busy: None,
+			sent: None,
+			pending: false,
 			waiting: None,
 			turn_ran: false,
 		}
@@ -152,7 +198,9 @@ impl Drive {
 		for step in steps {
 			// What each step waits for before it goes ahead, as a line says it.
 			let wanted = match step {
-				Step::Say(_) | Step::Quit => "an idle session",
+				Step::Say(_) | Step::Quit | Step::Type(_) | Step::Enter => "an idle session",
+				// A click is asked of the page again until the page has the element.
+				Step::Click(_) => "the page to have the element",
 				Step::Answer(_) => "a call to answer",
 				Step::Wait(how_long) => {
 					println!("gui: wait {how_long:?}");
@@ -178,7 +226,7 @@ impl Drive {
 				quit(&self.input);
 				return Ran::GaveUp;
 			}
-			if matches!(step, Step::Say(_)) {
+			if matches!(step, Step::Say(_) | Step::Enter | Step::Click(_)) {
 				self.turn_ran = false;
 			}
 			match step {
@@ -199,10 +247,72 @@ impl Drive {
 					println!("gui: quit");
 					quit(&self.input);
 				}
+				Step::Type(text) => {
+					println!("gui: type {text:?}");
+					self.at_window(Hands::Type(text.clone()));
+				}
+				Step::Enter => {
+					println!("gui: press Enter");
+					self.at_window(Hands::Enter);
+				}
+				Step::Click(selector) => {
+					println!("gui: click {selector:?}");
+					self.at_window(Hands::Click(selector.clone()));
+				}
 				Step::Wait(_) | Step::Close => {}
+			}
+			if matches!(step, Step::Say(_) | Step::Enter | Step::Click(_)) {
+				// What went in has not been heard of yet.
+				self.sent = Some(Instant::now());
+				self.pending = true;
 			}
 		}
 		Ran::Finished
+	}
+
+	/// Do something at the window. Asked again each [`DRAWN`] until the page says it had what
+	/// the step takes: the composer, or the element to click, which the page draws a moment after
+	/// the loop commits them. Told meanwhile what the loop says. `false` when the page is gone or
+	/// the patience runs out.
+	fn at_window(&mut self, what: Hands) -> bool {
+		let deadline = Instant::now() + self.patience;
+		loop {
+			// A click waits as long as an answer by key does for the last key that went in to
+			// stand on its own: a click on a call's answer is a key to the workbench, which
+			// takes one as an answer only then.
+			if matches!(what, Hands::Click(_))
+				&& let Some(sent) = self.sent
+			{
+				let left = self.settle.saturating_sub(sent.elapsed());
+				if !left.is_zero() {
+					thread::sleep(left);
+				}
+			}
+			let _ = self.hands.unbounded_send(what.clone());
+			let again = match self.done.recv_timeout(DRAWN) {
+				Ok(true) => return true,
+				Ok(false) => true,
+				Err(RecvTimeoutError::Timeout) => true,
+				Err(RecvTimeoutError::Disconnected) => false,
+			};
+			if !again || Instant::now() + DRAWN >= deadline {
+				return false;
+			}
+			thread::sleep(DRAWN);
+			// What the loop has said since is what brings the page what the step waits for.
+			while let Poll::Ready(message) = self
+				.told
+				.poll_next_unpin(&mut std::task::Context::from_waker(noop_waker_ref()))
+			{
+				match message {
+					Some(message) => self.hear(message),
+					None => {
+						println!("gui: the loop's thread is gone");
+						return false;
+					}
+				}
+			}
+		}
 	}
 
 	/// Take what the window is told for this long, or until the loop's thread is gone.
@@ -270,15 +380,27 @@ impl Drive {
 	fn ready_for(&self, step: &Step) -> bool {
 		match step {
 			// A prompt goes in once the loop has said the session is idle: before that the
-			// splash is still up, and a turn in flight would only queue it.
-			Step::Say(_) | Step::Quit => self.busy == Some(false),
+			// splash is still up, and a turn in flight would only queue it. And once nothing is
+			// in it that has not been heard of.
+			Step::Say(_) | Step::Quit | Step::Type(_) | Step::Enter => self.idle(),
+			// A click is asked of the page again until the page has the element.
+			Step::Click(_) => true,
 			Step::Answer(_) => self.waiting.is_some(),
 			Step::Wait(_) | Step::Close => true,
 		}
 	}
 
+	/// Whether the session is idle, and nothing is in the loop that it has not committed since.
+	fn idle(&self) -> bool {
+		self.busy == Some(false)
+			&& (!self.pending || self.sent.is_some_and(|at| at.elapsed() >= TAKEN))
+	}
+
 	/// Note what was told, and say it.
 	fn hear(&mut self, message: ToWindow) {
+		if matches!(message, ToWindow::Item { .. } | ToWindow::Approval(_)) {
+			self.pending = false;
+		}
 		match message {
 			ToWindow::Item { item, .. } => println!("gui: {}", said_of(&item)),
 			ToWindow::Status(facts) => {
@@ -363,10 +485,61 @@ mod tests {
 	use refinery_tui::TurnUiState;
 
 	use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
+	use std::sync::Arc;
+	use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 	/// A channel with nobody at the sending end, for what a test never sends.
 	fn silent() -> UnboundedSender<ToWindow> {
 		futures_channel::mpsc::unbounded::<ToWindow>().0
+	}
+
+	/// The page's end of the channel for what is done at the window, dropped at once: no
+	/// page is behind these runs.
+	fn hands() -> UnboundedSender<Hands> {
+		futures_channel::mpsc::unbounded::<Hands>().0
+	}
+
+	/// The page's end of the way it says whether it had what a step takes, the same.
+	fn done() -> Receiver<bool> {
+		std::sync::mpsc::channel::<bool>().1
+	}
+
+	/// The page's end of a run, as a thread: notes what it is told and when, counts it where
+	/// the test can read the count, and says of each thing whether the page had what it takes.
+	fn page_end(
+		mut told: UnboundedReceiver<Hands>,
+		done: std::sync::mpsc::Sender<bool>,
+		count: Arc<AtomicUsize>,
+		has: impl Fn(&Hands) -> bool + Send + 'static,
+	) -> thread::JoinHandle<Vec<(Instant, Hands)>> {
+		thread::spawn(move || {
+			let mut heard = Vec::new();
+			loop {
+				match told
+					.poll_next_unpin(&mut std::task::Context::from_waker(noop_waker_ref()))
+				{
+					Poll::Ready(Some(what)) => {
+						count.fetch_add(1, Ordering::SeqCst);
+						let _ = done.send(has(&what));
+						heard.push((Instant::now(), what));
+					}
+					Poll::Ready(None) => return heard,
+					Poll::Pending => thread::sleep(Duration::from_millis(5)),
+				}
+			}
+		})
+	}
+
+	/// The call that waits, as the loop tells of it.
+	fn waiting() -> ToWindow {
+		ToWindow::Approval(Some(ApprovalCard {
+			request_id: 9,
+			session_id: 0,
+			tool: "shell".into(),
+			command: Some("echo hi".into()),
+			about: Vec::new(),
+			remembers: false,
+		}))
 	}
 
 	fn session() -> (UnboundedSender<ToWindow>, UnboundedReceiver<ToWindow>) {
@@ -401,6 +574,8 @@ mod tests {
 				window_by,
 				Duration::from_secs(5),
 				Duration::ZERO,
+				hands(),
+				done(),
 			)
 			.take(&[Step::Close])
 		});
@@ -474,6 +649,8 @@ mod tests {
 				silent(),
 				Duration::from_secs(5),
 				Duration::ZERO,
+				hands(),
+				done(),
 			)
 			.take(&[Step::Say("hello".into())])
 		});
@@ -504,6 +681,8 @@ mod tests {
 				silent(),
 				Duration::from_secs(5),
 				Duration::ZERO,
+				hands(),
+				done(),
 			)
 			.take(&[Step::Answer(Answer::Always)])
 		});
@@ -524,6 +703,187 @@ mod tests {
 		));
 	}
 
+	/// The steps at the window are read from the file, and go to the page in their order.
+	#[test]
+	fn the_steps_at_the_window_are_read_and_go_to_the_page() {
+		assert_eq!(
+			parse("--type hello there\n--press Enter\n--click button.send"),
+			Ok(vec![
+				Step::Type("hello there".into()),
+				Step::Enter,
+				Step::Click("button.send".into()),
+			])
+		);
+		let (told_by, told) = session();
+		let (page_by, page) = futures_channel::mpsc::unbounded::<Hands>();
+		let (done, done_with) = std::sync::mpsc::channel();
+		let count = Arc::new(AtomicUsize::new(0));
+		let page = page_end(page, done, Arc::clone(&count), |_| true);
+		let (input, _read) = tokio::sync::mpsc::unbounded_channel();
+		let run = thread::spawn(move || {
+			Drive::new(
+				told,
+				input,
+				silent(),
+				Duration::from_secs(5),
+				Duration::ZERO,
+				page_by,
+				done_with,
+			)
+			.take(&[
+				Step::Type("hello there".into()),
+				Step::Enter,
+				Step::Click("button.send".into()),
+			])
+		});
+		thread::sleep(Duration::from_millis(50));
+		assert_eq!(
+			count.load(Ordering::SeqCst),
+			0,
+			"the loop has not said the session is idle: nothing is done"
+		);
+		let _ = told_by.unbounded_send(idle());
+		assert_eq!(run.join().expect("the run's thread"), Ran::Finished);
+		let heard: Vec<Hands> = page
+			.join()
+			.expect("the page's thread")
+			.into_iter()
+			.map(|(_, what)| what)
+			.collect();
+		assert_eq!(
+			heard,
+			vec![
+				Hands::Type("hello there".into()),
+				Hands::Enter,
+				Hands::Click("button.send".into()),
+			]
+		);
+	}
+
+	/// A step at the window is asked again until the page has what it takes, and what the loop
+	/// says meanwhile is heard.
+	#[test]
+	fn a_step_at_the_window_is_asked_again_until_the_page_has_it() {
+		let (told_by, told) = session();
+		let (page_by, page) = futures_channel::mpsc::unbounded::<Hands>();
+		let (done, done_with) = std::sync::mpsc::channel();
+		let asked = Arc::new(AtomicUsize::new(0));
+		let times = Arc::clone(&asked);
+		let page = page_end(page, done, Arc::new(AtomicUsize::new(0)), move |what| {
+			matches!(what, Hands::Click(_)) && times.fetch_add(1, Ordering::SeqCst) >= 2
+		});
+		let (input, _read) = tokio::sync::mpsc::unbounded_channel();
+		let run = thread::spawn(move || {
+			Drive::new(
+				told,
+				input,
+				silent(),
+				Duration::from_secs(5),
+				Duration::ZERO,
+				page_by,
+				done_with,
+			)
+			.take(&[Step::Click("button.answer.yes".into())])
+		});
+		let _ = told_by.unbounded_send(waiting());
+		assert_eq!(run.join().expect("the run's thread"), Ran::Finished);
+		assert_eq!(
+			page.join().expect("the page's thread").len(),
+			3,
+			"asked twice without the button, and once with it"
+		);
+	}
+
+	/// After Enter nothing more goes in until the loop has committed something: it draws a frame
+	/// while it is idle, and its saying so again is no word on the prompt.
+	#[test]
+	fn after_enter_nothing_goes_in_until_the_loop_commits_something() {
+		let (told_by, told) = session();
+		let (page_by, page) = futures_channel::mpsc::unbounded::<Hands>();
+		let (done, done_with) = std::sync::mpsc::channel();
+		let count = Arc::new(AtomicUsize::new(0));
+		let page = page_end(page, done, Arc::clone(&count), |_| true);
+		let (input, _read) = tokio::sync::mpsc::unbounded_channel();
+		let run = thread::spawn(move || {
+			Drive::new(
+				told,
+				input,
+				silent(),
+				Duration::from_secs(5),
+				Duration::ZERO,
+				page_by,
+				done_with,
+			)
+			.take(&[Step::Enter, Step::Type("more".into())])
+		});
+		let _ = told_by.unbounded_send(idle());
+		// The idle frames the loop draws with the prompt in it are no word on the prompt.
+		let _ = told_by.unbounded_send(idle());
+		let _ = told_by.unbounded_send(idle());
+		thread::sleep(Duration::from_millis(150));
+		assert_eq!(
+			count.load(Ordering::SeqCst),
+			1,
+			"the loop has not committed the prompt: nothing more is typed"
+		);
+		let _ = told_by.unbounded_send(ToWindow::Item {
+			session: 0,
+			item: Item::User {
+				text: "a prompt".into(),
+			},
+		});
+		assert_eq!(run.join().expect("the run's thread"), Ran::Finished);
+		let heard: Vec<Hands> = page
+			.join()
+			.expect("the page's thread")
+			.into_iter()
+			.map(|(_, what)| what)
+			.collect();
+		assert_eq!(heard, vec![Hands::Enter, Hands::Type("more".into())]);
+	}
+
+	/// A click that answers a call waits as long as an answer by key does, counted from the key
+	/// that sent the prompt.
+	#[test]
+	fn a_click_that_answers_a_call_waits_for_the_prompt_s_key_to_stand_alone() {
+		let (told_by, told) = session();
+		let (page_by, page) = futures_channel::mpsc::unbounded::<Hands>();
+		let (done, done_with) = std::sync::mpsc::channel();
+		let shown = Arc::new(AtomicBool::new(false));
+		let has_it = Arc::clone(&shown);
+		let page = page_end(page, done, Arc::new(AtomicUsize::new(0)), move |what| {
+			!matches!(what, Hands::Click(_)) || has_it.load(Ordering::SeqCst)
+		});
+		let (input, _read) = tokio::sync::mpsc::unbounded_channel();
+		let run = thread::spawn(move || {
+			Drive::new(
+				told,
+				input,
+				silent(),
+				Duration::from_secs(5),
+				Duration::from_millis(900),
+				page_by,
+				done_with,
+			)
+			.take(&[Step::Enter, Step::Click("button.answer.yes".into())])
+		});
+		let _ = told_by.unbounded_send(idle());
+		let _ = told_by.unbounded_send(waiting());
+		shown.store(true, Ordering::SeqCst);
+		assert_eq!(run.join().expect("the run's thread"), Ran::Finished);
+		let heard = page.join().expect("the page's thread");
+		let pressed = heard[0].0;
+		let clicked = heard
+			.iter()
+			.find(|(_, what)| matches!(what, Hands::Click(_)))
+			.expect("the click");
+		assert!(
+			clicked.0 - pressed >= Duration::from_millis(900),
+			"the click came {:?} after Enter",
+			clicked.0 - pressed
+		);
+	}
+
 	#[test]
 	fn a_loop_that_goes_away_ends_the_run() {
 		let (told_by, told) = session();
@@ -535,7 +895,9 @@ mod tests {
 				input,
 				silent(),
 				Duration::from_secs(5),
-				Duration::ZERO
+				Duration::ZERO,
+				hands(),
+				done(),
 			)
 			.take(&[Step::Say("hello".into())]),
 			Ran::GaveUp
@@ -555,7 +917,9 @@ mod tests {
 				input,
 				silent(),
 				Duration::from_millis(60),
-				Duration::ZERO
+				Duration::ZERO,
+				hands(),
+				done(),
 			)
 			.take(&[Step::Quit]),
 			Ran::GaveUp

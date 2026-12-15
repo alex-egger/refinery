@@ -22,6 +22,7 @@ blitz = [
   "dep:futures-channel",
   "dep:futures-util",
   "dep:refinery-memory",
+  "dep:blitz-traits",
 ]
 
 [dependencies]
@@ -66,6 +67,9 @@ tokio = { version = "1.54.1", features = ["rt", "sync", "time"], optional = true
 # What the loop's thread tells the window: the receiver is polled by the page, so it is the
 # futures channel a Dioxus coroutine takes.
 futures-channel = { version = "0.3.34", optional = true }
+# The events a keypress and a click bring, as the renderer names them: a check with nobody at
+# the window hands them to the page, the way the renderer's own shell does.
+blitz-traits = { version = "=0.3.0-beta.6", optional = true }
 futures-util = { version = "0.3.34", default-features = false, features = [
   "std",
 ], optional = true }

@@ -11,8 +11,13 @@ request a call of the shell tool, to the next a reply. Nobody is at the window. 
 the steps a person at it would take (send a prompt, answer the call with "once", quit), and
 everything the loop tells the window is on standard output; the check reads that.
 
-The window really opens, for a few seconds, on the desktop of whoever runs this. What the check
-cannot see is what only a person can do: type into the composer, press Enter, click a button.
+A third window takes at the window itself what a person does there: types a prompt into the
+composer and sends it with Enter, clicks the answer to the call it leads to, and sends a second
+prompt with the Send button. Those go in through the page's own handlers, as a keypress and a
+click bring them to it; the others go around them, straight into the loop. The window really
+opens, for a few seconds each time, on the desktop of whoever runs this. What the check still
+cannot see is the window system's own part: whether the keys and clicks of a keyboard and a
+pointer reach the renderer as the events this check hands it.
 """
 
 import json
@@ -28,6 +33,7 @@ PORT = 18472
 LIMIT = 150.0
 
 PROMPT = "run echo hi through the shell"
+AGAIN = "and what did it say"
 REPLY = "the command said: hi"
 
 
@@ -284,6 +290,63 @@ def main() -> int:
             order(said, "gui: close", "gui: approval gone"),
         ),
         ("2 close-while-waiting: the session ended with the window", code == 0),
+    ]
+
+    # 3. By hand, at the window itself: a prompt typed and sent with Enter, the call's answer
+    #    clicked, a second prompt sent with the Send button. Each goes in through the page's own
+    #    handlers and its channel to the loop, where on 14 December 2026 every one of them was
+    #    found wired to a channel with nobody at the other end.
+    code, said = session(
+        binary,
+        scratch,
+        "at-the-window",
+        "# Typed, sent with Enter, answered with a click, sent with the button.\n"
+        f"--type {PROMPT}\n--press Enter\n"
+        "--click button.answer.yes\n"
+        f"--type {AGAIN}\n--click button.send\n--quit\n",
+    )
+    checks += [
+        ("3 at-the-window: the window came up", "refinery-gui: page mounted" in said),
+        ("3 at-the-window: the session is up and idle", "gui: idle" in said),
+        (
+            "3 at-the-window: the prompt was typed and Enter sent it",
+            order(
+                said,
+                f'gui: type "{PROMPT}"',
+                "gui: press Enter",
+                "refinery-gui: at the window Enter: true",
+                f'gui: item user "{PROMPT}"',
+            ),
+        ),
+        (
+            "3 at-the-window: the model's call was shown and waited for an answer",
+            order(said, "gui: turn started", "gui: approval shell wants to run: echo hi"),
+        ),
+        # The page says of the click before the driver has heard of the call: it is told first.
+        (
+            "3 at-the-window: the call's answer was clicked, and the command ran",
+            order(
+                said,
+                'refinery-gui: at the window Click("button.answer.yes"): true',
+                "gui: approval gone",
+                "gui: item tool_result shell ok ",
+            ),
+        ),
+        (
+            "3 at-the-window: the reply and the turn's closing line were shown",
+            order(said, "gui: approval gone", "gui: item assistant", "gui: item footer", "gui: idle"),
+        ),
+        (
+            "3 at-the-window: a second prompt was typed and the Send button sent it",
+            order(
+                said,
+                f'gui: type "{AGAIN}"',
+                'refinery-gui: at the window Click("button.send"): true',
+                f'gui: item user "{AGAIN}"',
+                "gui: item assistant",
+            ),
+        ),
+        ("3 at-the-window: the session was ended as asked", order(said, "gui: quit") and code == 0),
     ]
 
     failed = [what for what, ok in checks if not ok]

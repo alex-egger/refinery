@@ -122,6 +122,40 @@ pub fn take_over() -> Option<WindowEnds> {
 	WINDOW_ENDS.with(|slot| slot.borrow_mut().take())
 }
 
+/// What a hand does at the window, as a check with nobody there does it: the page is handed
+/// the events a key or a click brings, and they go in through its own handlers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Hands {
+	/// Type this into the composer, a key at a time.
+	Type(String),
+	/// Press Enter in the composer.
+	Enter,
+	/// Click the element a selector finds.
+	Click(String),
+}
+
+/// The page's end of a driven run's acting at the window: what it is told to do there, and the
+/// way it says whether it had what that takes, the composer or the element to click.
+#[derive(Debug)]
+pub struct Acting {
+	pub told: UnboundedReceiver<Hands>,
+	pub done: std::sync::mpsc::Sender<bool>,
+}
+
+thread_local! {
+	static ACTING: RefCell<Option<Acting>> = const { RefCell::new(None) };
+}
+
+/// `main` leaves here the page's end of it, for a driven run.
+pub fn hand_acting(acting: Acting) {
+	ACTING.with(|slot| *slot.borrow_mut() = Some(acting));
+}
+
+/// The page takes it, once.
+pub fn take_acting() -> Option<Acting> {
+	ACTING.with(|slot| slot.borrow_mut().take())
+}
+
 /// The events that put text in the composer and submit it: the paste, then Enter.
 pub fn submission(text: &str) -> Vec<Event> {
 	vec![

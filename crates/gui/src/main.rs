@@ -23,7 +23,7 @@ use refinery_gui::drive;
 use refinery_gui::front::GuiFrontEnd;
 use refinery_gui::items::{Banner, Item, TurnFacts};
 use refinery_gui::link::{
-	self, ApprovalCard, Boot, InputSender, Saved, ToWindow, cancel, quit,
+	self, Acting, ApprovalCard, Boot, Hands, InputSender, Saved, ToWindow, cancel, quit,
 };
 use refinery_gui::page;
 use refinery_gui::status::{Live, RunningTool, Status, Turn};
@@ -173,9 +173,16 @@ fn session(
 		};
 		let (driver_by, driver_told) = futures_channel::mpsc::unbounded::<ToWindow>();
 		listeners.push(driver_by);
+		// What the steps do at the window itself goes to the page, which says whether it had what
+		// each takes: two channels, left for the page here.
+		let (asking, asked) = futures_channel::mpsc::unbounded::<Hands>();
+		let (done, done_with) = std::sync::mpsc::channel();
+		link::hand_acting(Acting { told: asked, done });
 		let driven = input.clone();
 		let shown = told_by.clone();
-		thread::spawn(move || drive::run(&steps, driver_told, driven, shown));
+		thread::spawn(move || {
+			drive::run(&steps, driver_told, driven, shown, asking, done_with)
+		});
 	}
 
 	// Nothing runs while the session is idle, so nothing would move what says how long

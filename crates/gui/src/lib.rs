@@ -18,6 +18,7 @@
 //! - [`page`]: The page the window shows. Behind the feature.
 //! - [`style`]: The page's colours and its style strings. Behind the feature.
 //! - [`drive`]: A session driven from a file, for a check with nobody at the window. Behind the feature.
+//! - [`hands`]: What a driven run does at the window itself: typing, Enter, a click. Behind the feature.
 //! - [`recents`]: When to ask again for the conversations saved for this workspace. Behind the feature.
 
 use std::sync::atomic::AtomicBool;
@@ -32,6 +33,8 @@ pub mod blocks;
 pub mod drive;
 #[cfg(feature = "blitz")]
 pub mod front;
+#[cfg(feature = "blitz")]
+pub mod hands;
 #[cfg(feature = "blitz")]
 pub mod link;
 #[cfg(feature = "blitz")]

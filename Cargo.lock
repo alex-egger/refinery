@@ -6095,6 +6095,7 @@ dependencies = [
 name = "refinery-gui"
 version = "0.1.0"
 dependencies = [
+ "blitz-traits",
  "crossterm",
  "dioxus-native",
  "futures-channel",

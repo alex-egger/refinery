@@ -8,7 +8,9 @@
 //! waits for its answer, because the terminal would drop it. The newest block is at the foot of
 //! the window and stays in view as blocks are added.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -21,11 +23,13 @@ use futures_util::StreamExt;
 use tokio::sync::mpsc;
 
 use crate::blocks::{self, Look};
+use crate::hands;
 use crate::{DRIVEN, SMOKE};
 use crate::{
 	items::Item,
 	link::{
-		Answer, ApprovalCard, Boot, InputSender, Saved, ToWindow, answer, submit, take_over,
+		Acting, Answer, ApprovalCard, Boot, InputSender, Saved, ToWindow, answer, submit,
+		take_acting, take_over,
 	},
 	markdown::Doc,
 	status::Status,
@@ -50,19 +54,61 @@ const PLACEHOLDER: &str = "Message refinery…";
 /// A conversation that begins again, as the terminal takes it.
 const FRESH: &str = "/clear";
 
-/// The window's ends of both channels, left by `main`; or channels with nobody at the other
-/// end, so that a page shown with no loop behind it is shown all the same.
-fn ends() -> (UnboundedReceiver<ToWindow>, InputSender) {
-	match take_over() {
-		Some(ends) => (ends.told, ends.input),
-		None => {
-			let (told_by, told) = futures_channel::mpsc::unbounded::<ToWindow>();
-			drop(told_by);
-			let (input, read) = mpsc::unbounded_channel::<Event>();
-			drop(read);
-			(told, input)
+/// The window's ends of its channels, kept for the page's life.
+///
+/// The page is asked for itself again on every change, and its callbacks are made again on each
+/// draw, with whatever that draw was handed. What `main` leaves can be taken only once, so it is
+/// taken on the first draw and kept, and a later draw is handed the same. When it was taken on
+/// every draw instead, the second and every later one were handed a channel with nobody at the
+/// other end: Enter, the Send button, an answer to a call and the way to a conversation all did
+/// nothing, and nothing said so.
+#[derive(Clone)]
+struct Ends {
+	/// The loop's input.
+	input: InputSender,
+	/// What the loop's thread tells the window, until the page's coroutine takes it.
+	told: Rc<RefCell<Option<UnboundedReceiver<ToWindow>>>>,
+	/// What a check does at the window, the same way.
+	acted: Rc<RefCell<Option<Acting>>>,
+}
+
+impl Ends {
+	/// Take what `main` left; or channels with nobody at the other end, so that a page shown
+	/// with no loop behind it is shown all the same.
+	fn take() -> Self {
+		let (told, input) = match take_over() {
+			Some(ends) => (Some(ends.told), ends.input),
+			None => {
+				let (told_by, told) = futures_channel::mpsc::unbounded::<ToWindow>();
+				drop(told_by);
+				let (input, read) = mpsc::unbounded_channel::<Event>();
+				drop(read);
+				(Some(told), input)
+			}
+		};
+		Self {
+			input,
+			told: Rc::new(RefCell::new(told)),
+			acted: Rc::new(RefCell::new(take_acting())),
 		}
 	}
+
+	/// The receiver of what the loop's thread tells the window: for the page's coroutine to take
+	/// on the first draw, and `None` after. The guard is dereferenced on purpose: it has a
+	/// `take` of its own, which hands the guard back and leaves the receiver where it was.
+	fn told(&self) -> Option<UnboundedReceiver<ToWindow>> {
+		(*self.told.borrow_mut()).take()
+	}
+
+	/// What a check does at the window, the same way.
+	fn acted(&self) -> Option<Acting> {
+		(*self.acted.borrow_mut()).take()
+	}
+}
+
+/// The window's ends, taken once and kept for the page's life.
+fn kept_ends() -> Ends {
+	use_hook(Ends::take)
 }
 
 /// Whether a key pressed in the composer is the Enter that sends: Enter on its own. Shift+Enter
@@ -110,12 +156,43 @@ pub fn app() -> Element {
 	// The block that came in last: it is the one that fades in, as `blocks::entry` says.
 	let mut arrived = use_signal(|| None::<u64>);
 
-	let (told, input) = ends();
+	let ends = kept_ends();
+	let input = ends.input.clone();
 
 	let window = use_window();
 	let mut wide = use_signal(|| {
 		let size = window.surface_size();
 		wide_enough(size.width, window.scale_factor())
+	});
+
+	// The page's own node in the renderer, for a check that acts at the window (`hands`), and
+	// what it is told to do there: the events are queued on the document, and a frame is asked
+	// for, since that is when they go in.
+	let document = use_hook(hands::Kept::default);
+	let mut acted = ends.acted();
+	let told_window = window.clone();
+	let told_node = document.clone();
+	use_coroutine(move |_: UnboundedReceiver<()>| {
+		let taken = acted.take();
+		let window = told_window.clone();
+		let document = told_node.clone();
+		async move {
+			let Some(Acting {
+				told: mut acted,
+				done,
+			}) = taken
+			else {
+				return;
+			};
+			while let Some(what) = acted.next().await {
+				let did = hands::act(&document, what.clone());
+				println!("refinery-gui: at the window {what:?}: {did}");
+				// Said before the events go in: whether the page had what it takes, not what
+				// they did.
+				let _ = done.send(did);
+				window.request_redraw();
+			}
+		}
 	});
 
 	// A driven run asks for the window to be closed with a message. The event loop can be ended
@@ -134,8 +211,9 @@ pub fn app() -> Element {
 	});
 
 	// What the loop's thread tells the window, taken as it comes. The hook's closure may be
-	// asked for its future again, so the receiver is kept where it can be taken only once.
-	let mut told = Some(told);
+	// asked for its future again, so the receiver is kept with the ends, where it can be taken
+	// only once.
+	let mut told = ends.told();
 	use_coroutine(move |_: UnboundedReceiver<()>| {
 		let taken = told.take();
 		let window = window.clone();
@@ -259,7 +337,8 @@ pub fn app() -> Element {
 	rsx! {
 		div {
 			style: "{style::ROOT}",
-			onmounted: move |_| {
+			onmounted: move |event| {
+				hands::keep(&document, &event);
 				// A check reads this, and only the page can say it: the window is really up.
 				if SMOKE.load(Ordering::Relaxed) || DRIVEN.load(Ordering::Relaxed) {
 					println!("refinery-gui: page mounted");
@@ -567,6 +646,48 @@ mod tests {
 		let why = held_for(false, false, true).unwrap_or_default();
 		assert!(why.starts_with("A prompt"), "{why}");
 		assert_eq!(held_for(false, false, false), None);
+	}
+
+	/// A page is drawn again on every change, and its callbacks are made again on each draw. The
+	/// loop's channel is taken on the first draw and kept: the second draw is handed the same
+	/// one, with the loop still at the other end. Taken on every draw, the second found nothing
+	/// to take and was handed a channel with nobody at the other end.
+	#[test]
+	fn the_loop_s_channel_is_kept_across_the_page_s_draws() {
+		use crate::link::{WindowEnds, hand_over};
+		use dioxus_native::prelude::dioxus_vdom::Mutations;
+
+		thread_local! {
+			static HANDED: RefCell<Vec<InputSender>> = const { RefCell::new(Vec::new()) };
+		}
+		fn page() -> Element {
+			HANDED.with(|handed| handed.borrow_mut().push(kept_ends().input.clone()));
+			rsx! {
+				div { "the page" }
+			}
+		}
+		let (_told_by, told) = futures_channel::mpsc::unbounded::<ToWindow>();
+		let (input, mut read) = mpsc::unbounded_channel::<Event>();
+		hand_over(WindowEnds { told, input });
+		let mut vdom = VirtualDom::new(page);
+		let mut drawn = Mutations::default();
+		vdom.rebuild(&mut drawn);
+		vdom.mark_all_dirty();
+		vdom.render_immediate(&mut drawn);
+		let handed = HANDED.with(|handed| std::mem::take(&mut *handed.borrow_mut()));
+		assert_eq!(handed.len(), 2, "the page was drawn twice");
+		for (draw, input) in handed.iter().enumerate() {
+			assert!(
+				submit(input, "hello"),
+				"draw {}: the loop is at the other end",
+				draw + 1
+			);
+		}
+		let mut got = 0;
+		while read.try_recv().is_ok() {
+			got += 1;
+		}
+		assert_eq!(got, 4, "two prompts, a paste and an Enter each");
 	}
 
 	/// The side is shown by the window's own size, not by its pixels: a window that is twice as
