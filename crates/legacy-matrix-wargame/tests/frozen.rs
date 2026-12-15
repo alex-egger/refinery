@@ -56,11 +56,10 @@ fn the_crate_is_as_it_was_frozen() -> Result<()> {
 	if std::env::var_os("REFINERY_UNFREEZE").is_some_and(|value| value == "1") {
 		fs::write(&manifest, &now)?;
 		// The rewrite must be seen, so this run says so and stops; the next run passes.
-		return Err(format!(
-			"REFINERY_UNFREEZE=1: tests/frozen.sha256 was rewritten to the crate as it now is; \
-			commit its diff beside the change, and run this test again without the variable."
-		)
-		.into());
+		let note = "REFINERY_UNFREEZE=1: tests/frozen.sha256 was rewritten to the crate as it \
+			now is; commit its diff beside the change, and run this test again without the \
+			variable.";
+		return Err(note.into());
 	}
 	let committed = fs::read_to_string(&manifest)?;
 	let (old, fresh) = (as_pairs(&committed), as_pairs(&now));

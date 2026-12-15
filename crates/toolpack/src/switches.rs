@@ -100,5 +100,11 @@ fn guard() -> MutexGuard<'static, Option<ToolSwitches>> {
 	SWITCHES.lock().unwrap_or_else(|error| error.into_inner())
 }
 
+// The switches are process state, and the tests that install them and the tests that build an
+// offer list run in one binary side by side: every one of them holds this lock while it
+// installs switches or builds a list, so no list is ever built under another test's switches.
+#[cfg(test)]
+pub(crate) static TEST_SERIES: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests;

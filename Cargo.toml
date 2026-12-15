@@ -27,7 +27,9 @@ members = [
   "crates/legacy-matrix-wargame",
   "crates/catalog",
   "crates/agent",
-  "crates/lab", "crates/gui", "crates/rsdk-v1",
+  "crates/lab",
+  "crates/gui",
+  "crates/rsdk-v1",
 ]
 
 # What every manifest says the same way: a crate writes `version.workspace = true`, and its

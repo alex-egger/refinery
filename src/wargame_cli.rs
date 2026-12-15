@@ -1,8 +1,8 @@
 //! `refinery wargame`: the games in the memory file, from a shell.
 //!
-//! It opens the same file a run does, for the workspace it is called from. `list` names the
-//! games, `show` prints one as the Markdown log it is or, with `--json`, as the same log
-//! structured, and `export` writes that log to a file — the structured one when the file is
+//! It opens the same file a run does, for the workspace it is called from. `--list` names the
+//! games, `--show` prints one as the Markdown log it is or, with `--json`, as the same log
+//! structured, and `--export` writes that log to a file — the structured one when the file is
 //! named `.json`. Starting a game is the TUI's; a game a shell can see has already been played.
 
 use std::path::Path;
@@ -16,9 +16,9 @@ use refinery_memory::{GameRow, Store, memory_file};
 use refinery_tools::workspace::WORKSPACE_ROOT;
 
 const HELP: &str = "refinery wargame: the games that have been played\n  \
-	refinery wargame list                the games in the file, latest first\n  \
-	refinery wargame show <id|slug> [--json]   one game's log, as Markdown or as JSON\n  \
-	refinery wargame export <id|slug> <file>   the same log, written to a file; a `.json` file gets the JSON\n\n\
+	refinery wargame --list                      the games in the file, latest first\n  \
+	refinery wargame --show <id|slug> [--json]   one game's log, as Markdown or as JSON\n  \
+	refinery wargame --export <id|slug> <file>   the same log, written to a file; a `.json` file gets the JSON\n\n\
 	The file is the one a run keeps for this workspace, the current directory.";
 
 /// The most `list` shows.
