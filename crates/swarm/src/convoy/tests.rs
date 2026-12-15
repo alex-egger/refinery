@@ -61,7 +61,7 @@ fn create_materializes_contract_and_defaults_and_rejects_invalid_autonomy() {
 	});
 	let error = create_convoy("Invalid envelope", "goal", vec![invalid])
 		.expect_err("explicit amplification is rejected");
-	assert!(error.contains("max_depth"), "{error}");
+	assert!(error.to_string().contains("max_depth"), "{error}");
 }
 
 #[test]
@@ -74,11 +74,11 @@ fn create_rejects_unknown_role_before_persisting_convoy() {
 	)
 	.expect_err("unknown role must be rejected");
 	assert!(
-		error.contains("unknown convoy task role"),
+		error.to_string().contains("unknown convoy task role"),
 		"unexpected error: {error}"
 	);
 	assert!(
-		error.contains("typo"),
+		error.to_string().contains("typo"),
 		"error should name the task: {error}"
 	);
 	assert!(

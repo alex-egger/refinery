@@ -11,7 +11,7 @@ use ratatui::{
 use crate::mode::Mode;
 use refinery_base::Result;
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{TEXT_BODY, TEXT_MUTED},
 };
 
@@ -20,7 +20,7 @@ use super::parsing::SlashOutcome;
 /// `/build [<goal>|off]` and `/design [<question>|off]`: the mode this tab answers in, and
 /// the first prompt to answer in it.
 pub(super) fn handle_mode_command(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	mode: Mode,
 	arg: &str,
 ) -> Result<SlashOutcome> {

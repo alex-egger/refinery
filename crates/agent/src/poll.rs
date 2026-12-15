@@ -4,10 +4,10 @@ use futures::future::select_all;
 
 use refinery_base::Result;
 use refinery_tools::session::{with_session_scope, with_session_scope_sync};
-use refinery_tui::{InlineTui, SessionId};
+use refinery_tui::{FrontEnd, SessionId};
 
 use super::{
-	session,
+	conversation, session,
 	turn::{OwnShellOutcome, StreamErrorDisposition, TurnPollEvent, poll_active_turn},
 	turns::SessionTurn,
 	verification,
@@ -40,7 +40,7 @@ pub(super) async fn poll_session_turns(
 pub(super) fn handle_turn_poll(
 	index: usize,
 	event: TurnPollEvent,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	turns: &mut Vec<SessionTurn<'_>>,
 	dirty: &mut bool,
@@ -57,7 +57,7 @@ pub(super) fn handle_turn_poll(
 fn handle_turn_poll_scoped(
 	index: usize,
 	event: TurnPollEvent,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	turns: &mut Vec<SessionTurn<'_>>,
 	dirty: &mut bool,
@@ -113,7 +113,8 @@ fn handle_turn_poll_scoped(
 					&mut sessions[session_index].messages,
 					&formatted,
 				)?;
-				mark_unread_if_background(tui, session_id);
+				conversation::save(&sessions[session_index]);
+				mark_unread_if_background(tui, session_id)?;
 			}
 		}
 		TurnPollEvent::Stream(stream_item) => match stream_item {
@@ -149,7 +150,8 @@ fn handle_turn_poll_scoped(
 						&mut sessions[session_index].messages,
 						&formatted,
 					)?;
-					mark_unread_if_background(tui, session_id);
+					conversation::save(&sessions[session_index]);
+					mark_unread_if_background(tui, session_id)?;
 				}
 			}
 			None => {
@@ -160,12 +162,13 @@ fn handle_turn_poll_scoped(
 				session_turn
 					.turn
 					.finish(tui, &mut state.messages, state.verbosity)?;
+				conversation::save(state);
 				verification::maybe_enqueue_verification_gate(
 					tui,
 					&mut state.queued_prompts,
 					&mut state.auto_verify_used,
 				)?;
-				mark_unread_if_background(tui, session_id);
+				mark_unread_if_background(tui, session_id)?;
 			}
 		},
 	}

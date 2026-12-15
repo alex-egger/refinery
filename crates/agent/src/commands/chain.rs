@@ -30,6 +30,7 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::SwarmRole;
 use refinery_base::{Result, dotenv::Env};
@@ -44,7 +45,7 @@ use refinery_tools::{
 	workspace::current_interactive_session,
 };
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{TEXT_BODY, TEXT_DIM, format_tokens},
 };
 
@@ -323,7 +324,7 @@ trait ChainRunner: Send + Sync + 'static {
 	fn run_chain(
 		&self,
 		job: ChainJob,
-	) -> impl std::future::Future<Output = std::result::Result<String, String>> + Send;
+	) -> impl std::future::Future<Output = std::result::Result<String, Error>> + Send;
 }
 
 /// The runner a real question runs on: a briefed run on the specialist's pack, and the exchange
@@ -333,7 +334,7 @@ struct RealChain {
 }
 
 impl ChainRunner for RealChain {
-	async fn run_chain(&self, job: ChainJob) -> std::result::Result<String, String> {
+	async fn run_chain(&self, job: ChainJob) -> std::result::Result<String, Error> {
 		let report = run_briefed(job.brief(), &self.env).await;
 		let answer = job.answer(&report);
 		// What the chat shows and what the next brief carries are the same words: a session that
@@ -346,7 +347,7 @@ impl ChainRunner for RealChain {
 /// `/kill-chain [<question>|off]` and `/build-chain [<question>|off]`: the tab enters the
 /// analyst's session, asks its first question, or leaves the session.
 pub(super) async fn handle_chain_command(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	chain: Chain,
 	arg: &str,
 	model: &ModelSpec,
@@ -390,7 +391,7 @@ pub(super) async fn handle_chain_command(
 /// whose answer lands in the same tab. This is what a plain line typed in an analyst's session
 /// reaches, and what the command reaches with a question.
 pub(crate) async fn ask(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	chain: Chain,
 	session: u64,
 	question: &str,
@@ -422,7 +423,7 @@ pub(crate) async fn ask(
 /// on whichever runner it is given. The runner rides the job by its `Arc`, because the job
 /// outlives the command that started it.
 async fn start<R: ChainRunner>(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	chain: Chain,
 	session: u64,
 	question: &str,

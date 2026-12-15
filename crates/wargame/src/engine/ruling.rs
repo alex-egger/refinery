@@ -2,6 +2,7 @@
 //! A game takes them from a channel of already-parsed lines — the TUI's handle feeds it,
 //! and a test loads it by hand.
 
+use refinery_base::Error;
 use refinery_memory::RulingWord;
 
 /// One parsed ruling: which move, what word, and why.
@@ -15,7 +16,7 @@ pub(crate) struct ParsedRuling {
 /// Parse the referee's lines: `<n> ok|part|fail - reason`, one a line. The `-` may be `--` or an
 /// em dash and the reason may be empty; a line that is not a ruling is refused with the line
 /// named, so the referee can fix it and send the lot again.
-pub(crate) fn parse_rulings(text: &str) -> Result<Vec<ParsedRuling>, String> {
+pub(crate) fn parse_rulings(text: &str) -> Result<Vec<ParsedRuling>, Error> {
 	let mut out = Vec::new();
 	for line in text.lines() {
 		let line = line.trim();

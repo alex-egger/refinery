@@ -7,6 +7,7 @@ use ratatui::{
 };
 
 use crate::context_estimate::ContextAccountingEstimate;
+use refinery_base::accounting::unpriced_note;
 use refinery_budget::active_budget;
 use refinery_compaction::{CompactionConfig, PruneStats};
 use refinery_tui::{
@@ -184,10 +185,13 @@ pub(super) fn budget_line() -> Line<'static> {
 		.max_turn_tokens
 		.map(|t| format!("{t} tokens"))
 		.unwrap_or_else(|| "unlimited".to_string());
+	// The session's dollars are the calls that were priced, so the unpriced ones are said.
+	let budget = active_budget();
+	let spent = unpriced_note(budget.session_unpriced_requests());
 	let cost_cap_str = bcfg
 		.max_session_cost_usd
-		.map(|c| format!("${:.4} / ${c:.2}", active_budget().session_cost_usd()))
-		.unwrap_or_else(|| format!("${:.4} (unlimited)", active_budget().session_cost_usd()));
+		.map(|c| format!("${:.4} / ${c:.2}{}", budget.session_cost_usd(), spent))
+		.unwrap_or_else(|| format!("${:.4} (unlimited){}", budget.session_cost_usd(), spent));
 	Line::from(vec![
 		accent("execution budget:  "),
 		body(format!(

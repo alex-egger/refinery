@@ -1,6 +1,7 @@
 //! The global swarm config: applying the requested overrides, and rendering the result.
 
-use refinery_base::{OrchestratorMode, update_swarm_config};
+use refinery_base::Error;
+use refinery_base::{OrchestratorMode, swarm_config_snapshot, update_swarm_config};
 
 use super::super::args::SwarmOrchestrateArgs;
 use super::wants_compact;
@@ -18,7 +19,7 @@ struct CompactConfigView {
 }
 
 /// Apply whatever overrides the args carry, then render the resulting config as JSON.
-pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, String> {
+pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, Error> {
 	let requested_mode = args
 		.mode
 		.as_deref()
@@ -27,6 +28,9 @@ pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 				.ok_or_else(|| format!("unknown orchestrator mode `{raw}`"))
 		})
 		.transpose()?;
+	// The composed prompt follows the mode, so a change asks the session loop to build the
+	// agent again once no turn borrows it: the Mayor contract arrives (or leaves) there.
+	let previous_mode = swarm_config_snapshot().mode;
 	let config = update_swarm_config(|config| {
 		if let Some(mode) = requested_mode {
 			config.mode = mode;
@@ -56,8 +60,13 @@ pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 			config.worker_mcp_ceiling = value.clone();
 		}
 	});
+	if config.mode != previous_mode {
+		crate::request_agent_rebuild();
+	}
 	if !wants_compact(args) {
-		return serde_json::to_string_pretty(&config).map_err(|e| e.to_string());
+		return serde_json::to_string_pretty(&config)
+			.map_err(|e| e.to_string())
+			.map_err(Error::from);
 	}
 	let view = CompactConfigView {
 		mode: config.mode.as_str(),
@@ -68,5 +77,7 @@ pub(super) fn apply(args: &SwarmOrchestrateArgs) -> Result<String, String> {
 		witness_enabled: config.witness_enabled,
 		local_orchestration: config.local_orchestration,
 	};
-	serde_json::to_string_pretty(&view).map_err(|e| e.to_string())
+	serde_json::to_string_pretty(&view)
+		.map_err(|e| e.to_string())
+		.map_err(Error::from)
 }

@@ -21,6 +21,8 @@ use refinery_tools::workspace::{content_revision, is_secret_path};
 pub mod io;
 
 use io::{current_root, read_bounded_regular};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 pub const CHANGE_SPEC_SCHEMA_VERSION: u32 = 1;
 pub const STANDARD_ACCEPTANCE: [&str; 3] = [
@@ -56,12 +58,13 @@ const fn default_max_turns() -> usize {
 }
 
 impl ChangeSpec {
-	pub fn validate(&mut self) -> Result<(), String> {
+	pub fn validate(&mut self) -> Result<(), Error> {
 		if self.schema_version != CHANGE_SPEC_SCHEMA_VERSION {
 			return Err(format!(
 				"unsupported ChangeSpec schema_version {}; expected {CHANGE_SPEC_SCHEMA_VERSION}",
 				self.schema_version
-			));
+			)
+			.into());
 		}
 		self.title = self.title.trim().to_string();
 		self.goal = self.goal.trim().to_string();
@@ -75,15 +78,15 @@ impl ChangeSpec {
 		for path in &self.allowed_paths {
 			let path = normalize_scope(path)?;
 			if !seen.insert(path.clone()) {
-				return Err(format!("duplicate allowed_paths entry `{path}`"));
+				return Err(format!("duplicate allowed_paths entry `{path}`").into());
 			}
 			normalized.push(path);
 		}
 		self.allowed_paths = normalized;
 		if self.max_turns == 0 || self.max_turns > MAX_SUBAGENT_TURNS_CEILING {
-			return Err(format!(
-				"max_turns must be within 1..={MAX_SUBAGENT_TURNS_CEILING}"
-			));
+			return Err(
+				format!("max_turns must be within 1..={MAX_SUBAGENT_TURNS_CEILING}").into(),
+			);
 		}
 		if let Some(filter) = &mut self.acceptance.test_filter {
 			*filter = filter.trim().to_string();
@@ -94,8 +97,8 @@ impl ChangeSpec {
 
 	/// Stable semantic fingerprint of the parsed spec, not of incidental TOML formatting.
 	/// FNV-1a is used for drift detection only; this is not a security signature.
-	pub fn fingerprint(&self) -> Result<String, String> {
-		let canonical = serde_json::to_string(self).map_err(|error| error.to_string())?;
+	pub fn fingerprint(&self) -> Result<String, Error> {
+		let canonical = serde_json::to_string(self)?;
 		Ok(content_revision(&canonical))
 	}
 
@@ -118,35 +121,33 @@ fn validate_bounded_text(
 	value: &str,
 	max_chars: usize,
 	allow_newlines: bool,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	if value.is_empty() {
-		return Err(format!("{field} must not be empty"));
+		return Err(format!("{field} must not be empty").into());
 	}
 	if value.chars().count() > max_chars {
-		return Err(format!("{field} exceeds the {max_chars}-character limit"));
+		return Err(format!("{field} exceeds the {max_chars}-character limit").into());
 	}
 	if value.chars().any(|c| c == '\0') {
-		return Err(format!("{field} contains a forbidden control character"));
+		return Err(format!("{field} contains a forbidden control character").into());
 	}
 	if !allow_newlines && (value.contains('\n') || value.contains('\r')) {
-		return Err(format!("{field} must be a single line"));
+		return Err(format!("{field} must be a single line").into());
 	}
 	Ok(())
 }
 
-fn normalize_scope(raw: &str) -> Result<String, String> {
+fn normalize_scope(raw: &str) -> Result<String, Error> {
 	let raw = raw.trim();
 	if raw.is_empty() || raw.chars().count() > 240 {
 		return Err("each allowed path must contain 1..=240 characters".into());
 	}
 	if raw.contains('\\') || raw.contains('*') || raw.contains('\0') {
-		return Err(format!(
-			"allowed path `{raw}` contains a forbidden character"
-		));
+		return Err(format!("allowed path `{raw}` contains a forbidden character").into());
 	}
 	let path = Path::new(raw);
 	if path.is_absolute() {
-		return Err(format!("allowed path `{raw}` must be workspace-relative"));
+		return Err(format!("allowed path `{raw}` must be workspace-relative").into());
 	}
 	let mut parts = Vec::new();
 	for component in path.components() {
@@ -156,7 +157,7 @@ fn normalize_scope(raw: &str) -> Result<String, String> {
 					.to_str()
 					.ok_or_else(|| format!("allowed path `{raw}` is not valid UTF-8"))?;
 				if part == ".git" || part == "config.json" || is_secret_path(Path::new(part)) {
-					return Err(format!("allowed path `{raw}` targets protected state"));
+					return Err(format!("allowed path `{raw}` targets protected state").into());
 				}
 				parts.push(part);
 			}
@@ -166,24 +167,24 @@ fn normalize_scope(raw: &str) -> Result<String, String> {
 			| Component::Prefix(_) => {
 				return Err(format!(
 					"allowed path `{raw}` must not contain `.`, `..`, roots, or prefixes"
-				));
+				)
+				.into());
 			}
 		}
 	}
 	if parts.is_empty() {
-		return Err(format!("allowed path `{raw}` is empty"));
+		return Err(format!("allowed path `{raw}` is empty").into());
 	}
 	Ok(parts.join("/"))
 }
 
-pub fn parse_change_spec(raw: &str) -> Result<ChangeSpec, String> {
-	let mut spec: ChangeSpec =
-		toml::from_str(raw).map_err(|error| format!("invalid ChangeSpec TOML: {error}"))?;
+pub fn parse_change_spec(raw: &str) -> Result<ChangeSpec, Error> {
+	let mut spec: ChangeSpec = toml::from_str(raw).context("invalid ChangeSpec TOML")?;
 	spec.validate()?;
 	Ok(spec)
 }
 
-pub fn compile_change_spec(spec: &ChangeSpec, dispatch: bool) -> Result<Value, String> {
+pub fn compile_change_spec(spec: &ChangeSpec, dispatch: bool) -> Result<Value, Error> {
 	let mut normalized = spec.clone();
 	normalized.validate()?;
 	let landing_instruction = if normalized.allow_host_commit {
@@ -230,7 +231,7 @@ pub fn compile_change_spec(spec: &ChangeSpec, dispatch: bool) -> Result<Value, S
 
 /// The contract at `raw_path`, read from the directory the command was run in: a relative path
 /// is under it, and the reader's limits are the reader's to say.
-pub fn load_change_spec(raw_path: &str) -> Result<ChangeSpec, String> {
+pub fn load_change_spec(raw_path: &str) -> Result<ChangeSpec, Error> {
 	let root = current_root()?;
 	let raw = read_bounded_regular(&root, raw_path)?;
 	parse_change_spec(&raw)

@@ -7,10 +7,11 @@ use rig::Agent;
 use refinery_base::ModelSpec;
 use refinery_base::{Result, dotenv::Provider};
 use refinery_tools::session::with_session_scope;
-use refinery_tui::{InlineTui, SecretPrompt};
+use refinery_tui::{FrontEnd, SecretPrompt};
 
 use super::{
-	session, swarm_commands,
+	commands::{ParsedCommand, parse_slash_command},
+	resume, session, swarm_commands,
 	turns::{SessionTurn, restore_session_turn, take_session_turn, turn_index},
 	workbench_sync::{commit_tab_list, sync_tab_metadata, sync_workbench_sessions},
 };
@@ -19,13 +20,14 @@ use super::{
 /// command is not a Workbench verb. Close is validated before Workbench can remove any state.
 fn try_handle_workbench_command(
 	raw: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut Vec<session::SessionState>,
 	turns: &mut Vec<SessionTurn<'_>>,
 ) -> Result<bool> {
 	let before_active = tui.workbench().active_id();
 	let before_output = tui.output_session();
 	let before_len = tui.workbench().tabs().len();
+	let before_unread = tui.workbench().unread_total();
 	// What a jump could reach before the command runs: nothing, when no other tab waits.
 	let waited_elsewhere = tui.workbench().waiting_elsewhere();
 	let inherited_verbosity = sessions
@@ -38,7 +40,7 @@ fn try_handle_workbench_command(
 	let close_target = match session::tab_close_target(raw, before_active) {
 		Some(Ok(target)) => Some(target),
 		Some(Err(error)) => {
-			tui.commit_error(&error)?;
+			tui.commit_error(&error.to_string())?;
 			return Ok(true);
 		}
 		None => None,
@@ -99,6 +101,13 @@ fn try_handle_workbench_command(
 	if before_output != after_active || tui.output_session() != after_active {
 		tui.set_output_session(after_active);
 	}
+	// The switch is where the taken-up tab's unread mark is cleared, so the window title the
+	// notice raised is settled here too: the count still unread, or the name when nothing is.
+	// With the bell off, a notice never raised a title, and nothing is written to settle one.
+	let unread = tui.workbench().unread_total();
+	if tui.bell_enabled() && (before_active != after_active || before_unread != unread) {
+		tui.settle_unread_title(unread)?;
+	}
 	if session::is_tab_new_command(raw) && tui.workbench().tabs().len() == before_len {
 		tui.commit_error("could not create tab: the Workbench tab limit has been reached")?;
 	}
@@ -123,7 +132,7 @@ fn try_handle_workbench_command(
 pub(super) struct CommandDispatch<'a, 'b> {
 	pub raw: &'b str,
 	pub agent: &'a Agent,
-	pub tui: &'b mut InlineTui,
+	pub tui: &'b mut dyn FrontEnd,
 	pub sessions: &'b mut Vec<session::SessionState>,
 	pub turns: &'b mut Vec<SessionTurn<'a>>,
 	pub current_model: &'b ModelSpec,
@@ -159,6 +168,11 @@ pub(super) async fn dispatch_command<'a, 'b>(
 	if try_handle_workbench_command(raw, tui, sessions, turns)? {
 		return Ok(session::SessionAction::Continue);
 	}
+	// `/resume` reads the file and lands a conversation in a tab, which only here can reach.
+	if let ParsedCommand::Resume(arg) = parse_slash_command(raw) {
+		resume::handle(resume::ask(arg), tui, sessions, turns).await?;
+		return Ok(session::SessionAction::Continue);
+	}
 
 	// Existing command helpers operate on one Option. Temporarily move only the visible tab's
 	// turn out of the vector, then restore it on both success and error without cancellation.
@@ -177,6 +191,7 @@ pub(super) async fn dispatch_command<'a, 'b>(
 				agent,
 				tui: &mut *tui,
 				messages: &mut state.messages,
+				conversation: &mut state.conversation,
 				verbosity: &mut state.verbosity,
 				mode: &mut state.mode,
 				current_model,
@@ -204,6 +219,10 @@ pub(super) async fn dispatch_command<'a, 'b>(
 		}
 		Ok(session::SessionAction::OffMcp(target)) => {
 			*pending_mcp = Some(session::McpToggle::Off(target));
+			Ok(session::SessionAction::Continue)
+		}
+		Ok(session::SessionAction::AllowMcp(target)) => {
+			*pending_mcp = Some(session::McpToggle::Allow(target));
 			Ok(session::SessionAction::Continue)
 		}
 		other => other,

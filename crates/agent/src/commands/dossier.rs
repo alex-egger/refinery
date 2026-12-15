@@ -15,7 +15,7 @@ use ratatui::text::Line;
 
 use refinery_base::Result;
 use refinery_memory::{Opened, open, take_notice};
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::muted;
 
 use draw::draw;
@@ -26,7 +26,7 @@ use remove::remove;
 /// <file>.md [<name>]` writes a Markdown file: the entities, the relations with their citations
 /// and a Mermaid graph. `/dossier remove <name> <[S#]>` removes an entity, only with the number
 /// of the source it was added from.
-pub(super) async fn handle_dossier_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_dossier_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(reason) => {
@@ -60,6 +60,6 @@ fn help(text: &str) -> Line<'static> {
 }
 
 /// The file is off for this run, and this is why.
-fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
+fn off(tui: &mut dyn FrontEnd, reason: &str) -> Result<()> {
 	tui.commit_system_note("dossier", vec![Line::from(muted(reason.to_string()))])
 }

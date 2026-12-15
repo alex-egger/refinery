@@ -80,7 +80,14 @@ fn typed_failure_with_cancel_text_is_not_classified_as_cancellation() {
 }
 
 #[tokio::test]
+#[allow(
+	clippy::await_holding_lock,
+	reason = "serializes test access to shared globals across in-memory futures"
+)]
 async fn shutdown_subagents_signals_and_drains_spawned_tasks() {
+	// The shutdown cancels every handle in the map, the other tests' among them, so it waits
+	// its turn.
+	let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 	let id = 1_910_004;
 	let (cancel_tx, cancel_rx) = watch::channel(false);
 	let (steer_tx, _steer_rx) = mpsc::unbounded_channel();

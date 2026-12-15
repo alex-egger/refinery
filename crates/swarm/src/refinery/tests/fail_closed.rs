@@ -19,10 +19,13 @@ async fn dirty_host_preflight_refuses_before_any_mutation() {
 	let error = run_refinery_with_verifier(&crate_dir, &[candidate], true, &never_verifier)
 		.await
 		.expect_err("dirty host must be refused");
-	assert!(error.contains("dirty host working tree"), "{error}");
-	assert!(error.contains("lib.rs"), "{error}");
-	assert!(error.contains("untracked.txt"), "{error}");
-	assert!(error.contains("git status --short"), "{error}");
+	assert!(
+		error.to_string().contains("dirty host working tree"),
+		"{error}"
+	);
+	assert!(error.to_string().contains("lib.rs"), "{error}");
+	assert!(error.to_string().contains("untracked.txt"), "{error}");
+	assert!(error.to_string().contains("git status --short"), "{error}");
 
 	assert_eq!(
 		head_commit_sha(&repo_root).expect("head after"),

@@ -12,7 +12,7 @@ use ratatui::{
 use refinery_base::Result;
 use refinery_tui::cards::{accent, body, muted};
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	command_table::COMMANDS,
 	theme::{ACCENT_WARN, BRAND_VIOLET},
 };
@@ -33,7 +33,7 @@ fn key_row(head: &str, tail: &str, colour: ratatui::style::Color) -> Line<'stati
 	])
 }
 
-pub(super) fn commit_help(tui: &mut InlineTui) -> Result<()> {
+pub(super) fn commit_help(tui: &mut dyn FrontEnd) -> Result<()> {
 	let mut lines: Vec<Line<'static>> = COMMANDS
 		.iter()
 		.map(|spec| {

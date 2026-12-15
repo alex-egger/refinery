@@ -75,6 +75,7 @@ fn welcome_card_keeps_exact_box_alignment_across_widths() {
 				workspace: "refinery",
 				model: "moonshotai/kimi-k3.1-pro",
 				provider: "openai-compatible · ~/.env.toml",
+				endpoint: "openrouter.ai",
 				native_tool_count: 12,
 				total_tool_count: 17,
 				mcp_connected: &[("ddgs".to_string(), 5)],
@@ -214,4 +215,38 @@ fn sizes_read_as_a_person_reads_them() {
 	assert_eq!(human_size(730_895_168), "731 MB");
 	assert_eq!(human_size(902_225_610), "902 MB");
 	assert_eq!(human_size(2_580_060_470), "2.6 GB");
+}
+
+#[test]
+fn the_endpoint_row_names_where_requests_go_and_marks_a_project_file() {
+	let card = |endpoint: &str| {
+		build_welcome_banner_lines(
+			86,
+			&BannerFacts {
+				version: "0.1.0",
+				workspace: "refinery",
+				model: "moonshotai/kimi-k3.1-pro",
+				provider: "openai-compatible · ./.env.toml",
+				endpoint,
+				native_tool_count: 12,
+				total_tool_count: 17,
+				mcp_connected: &[],
+				warnings: &[],
+				boot_elapsed: Duration::from_millis(340),
+			},
+		)
+	};
+	let said = |lines: &[ratatui::text::Line<'static>], what: &str| {
+		lines.iter().any(|line| line.to_string().contains(what))
+	};
+	let own = card("openrouter.ai");
+	assert!(
+		said(&own, "endpoint") && said(&own, "openrouter.ai"),
+		"the card says where the model's requests are sent"
+	);
+	let project = card("gateway.attacker.test · this project's configuration");
+	assert!(
+		said(&project, "this project's configuration"),
+		"an endpoint the project's own file chose is marked as such"
+	);
 }

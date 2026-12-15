@@ -10,6 +10,8 @@ use std::{
 use super::{
 	RepoLayout, commit::WorktreeRevisionSnapshot, git::run_git, repo::resolve_repo_layout,
 };
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 const MAX_FINGERPRINT_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -75,7 +77,7 @@ pub(crate) fn classify_porcelain_paths(raw: &str) -> (Vec<String>, Vec<String>) 
 	(changed, untracked)
 }
 
-fn collect_porcelain_map(git_root: &Path) -> Result<HashMap<String, FileFingerprint>, String> {
+fn collect_porcelain_map(git_root: &Path) -> Result<HashMap<String, FileFingerprint>, Error> {
 	let status_raw = worktree_status(git_root)?;
 	let mut map = HashMap::new();
 	for (code, repo_rel) in parse_porcelain_paths(&status_raw) {
@@ -183,13 +185,13 @@ pub fn diff_host_baseline(
 }
 
 /// Returns `true` when `git_root` has no staged or unstaged modifications to tracked files.
-pub fn is_tracked_tree_clean(git_root: &Path) -> Result<bool, String> {
+pub fn is_tracked_tree_clean(git_root: &Path) -> Result<bool, Error> {
 	let out = run_git(git_root, &["status", "--porcelain", "--untracked-files=no"])?;
 	Ok(out.trim().is_empty())
 }
 
 /// Full porcelain status of `git_root`, including staged changes and untracked files.
-pub(super) fn worktree_status(git_root: &Path) -> Result<String, String> {
+pub(super) fn worktree_status(git_root: &Path) -> Result<String, Error> {
 	run_git(
 		git_root,
 		&["status", "--porcelain", "--untracked-files=all"],
@@ -216,7 +218,7 @@ pub(super) fn summarize_status(status: &str) -> String {
 /// Return the host's full porcelain status: tracked edits plus untracked non-ignored files.
 ///
 /// Ignored paths (including `.loop-worktrees/` once excluded) are intentionally omitted.
-pub fn host_tree_status(git_root: &Path) -> Result<String, String> {
+pub fn host_tree_status(git_root: &Path) -> Result<String, Error> {
 	run_git(
 		git_root,
 		&["status", "--porcelain", "--untracked-files=normal"],
@@ -224,7 +226,7 @@ pub fn host_tree_status(git_root: &Path) -> Result<String, String> {
 }
 
 /// Returns `true` when the host has neither tracked edits nor untracked non-ignored files.
-pub fn is_host_tree_clean(git_root: &Path) -> Result<bool, String> {
+pub fn is_host_tree_clean(git_root: &Path) -> Result<bool, Error> {
 	if !is_tracked_tree_clean(git_root)? {
 		return Ok(false);
 	}
@@ -232,21 +234,26 @@ pub fn is_host_tree_clean(git_root: &Path) -> Result<bool, String> {
 }
 
 /// Resolve current `HEAD` commit SHA in `git_root`.
-pub fn head_commit_sha(git_root: &Path) -> Result<String, String> {
+pub fn head_commit_sha(git_root: &Path) -> Result<String, Error> {
 	run_git(git_root, &["rev-parse", "HEAD"])
 }
 
 /// Run a fixed porcelain status command without trimming stdout: `status -z` records may
 /// legitimately start with a leading status space, which generic `run_git` trimming would break.
-fn run_git_status_raw(cwd: &Path, args: &[&str]) -> Result<String, String> {
-	let out = Command::new("git")
+fn run_git_status_raw(cwd: &Path, args: &[&str]) -> Result<String, Error> {
+	let mut git = Command::new("git");
+	// git is not told this run's keys: it inherits only what
+	// [`refinery_base::keys::child_environment`] keeps.
+	git.env_clear();
+	git.envs(refinery_base::keys::child_environment());
+	let out = git
 		.args(args)
 		.current_dir(cwd)
 		.stdin(Stdio::null())
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped())
 		.output()
-		.map_err(|e| format!("failed to execute `git {}`: {e}", args.join(" ")))?;
+		.context(format!("failed to execute `git {}`", args.join(" ")))?;
 	if !out.status.success() {
 		let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
 		return Err(format!(
@@ -257,7 +264,8 @@ fn run_git_status_raw(cwd: &Path, args: &[&str]) -> Result<String, String> {
 			} else {
 				stderr
 			}
-		));
+		)
+		.into());
 	}
 	Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }
@@ -329,16 +337,16 @@ fn is_repo_path_in_workspace(repo_rel: &str, prefix: &str) -> bool {
 pub(crate) fn repo_path_for_workspace(
 	repo_rel: &str,
 	layout: &RepoLayout,
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	let clean = repo_rel
 		.replace('\\', "/")
 		.trim_start_matches("./")
 		.to_string();
 	if clean.is_empty() || clean == ".." || clean.starts_with("../") || clean.starts_with('/')
 	{
-		return Err(format!(
-			"unsafe repository path in host patch status: '{repo_rel}'"
-		));
+		return Err(
+			format!("unsafe repository path in host patch status: '{repo_rel}'").into(),
+		);
 	}
 	let prefix = crate_prefix(layout);
 	if prefix.is_empty() {
@@ -349,15 +357,16 @@ pub(crate) fn repo_path_for_workspace(
 	}
 	if let Some(rest) = clean.strip_prefix(&format!("{prefix}/")) {
 		if rest.is_empty() {
-			return Err(format!(
-				"unsafe repository path in host patch status: '{repo_rel}'"
-			));
+			return Err(
+				format!("unsafe repository path in host patch status: '{repo_rel}'").into(),
+			);
 		}
 		return Ok(rest.to_string());
 	}
-	Err(format!(
-		"host patch status path '{repo_rel}' is outside workspace prefix '{prefix}'"
-	))
+	Err(
+		format!("host patch status path '{repo_rel}' is outside workspace prefix '{prefix}'")
+			.into(),
+	)
 }
 
 /// Read-only status snapshot of the active primary workspace, restricted to its pathspec.
@@ -376,16 +385,14 @@ pub(crate) struct HostPatchStatus {
 }
 
 /// Resolve the current branch name, refusing detached `HEAD`.
-pub(crate) fn head_branch(git_root: &Path) -> Result<String, String> {
+pub(crate) fn head_branch(git_root: &Path) -> Result<String, Error> {
 	let branch =
 		run_git(git_root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).map_err(|_| {
 			"host patch requires an attached HEAD (detached HEAD is refused)".to_string()
 		})?;
 	let branch = branch.trim();
 	if branch.is_empty() || branch == "HEAD" {
-		return Err(
-			"host patch requires an attached HEAD (detached HEAD is refused)".to_string(),
-		);
+		return Err("host patch requires an attached HEAD (detached HEAD is refused)".into());
 	}
 	Ok(branch.to_string())
 }
@@ -394,7 +401,7 @@ pub(crate) fn head_branch(git_root: &Path) -> Result<String, String> {
 pub(crate) fn inspect_host_patch_status(
 	workspace_root: &Path,
 	layout: &RepoLayout,
-) -> Result<HostPatchStatus, String> {
+) -> Result<HostPatchStatus, Error> {
 	let relevant_status = run_git_status_raw(
 		workspace_root,
 		&[

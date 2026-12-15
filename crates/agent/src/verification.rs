@@ -6,13 +6,13 @@ use ratatui::text::Line;
 
 use refinery_base::Result;
 use refinery_catalog::workspace_pending_verification;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::{body, warn};
 
 /// Queue one verification follow-up turn when build files changed without a green
 /// check + test cycle. The gate is used at most once per user prompt.
 pub(super) fn maybe_enqueue_verification_gate(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	queued_prompts: &mut VecDeque<String>,
 	auto_verify_used: &mut bool,
 ) -> Result<()> {

@@ -1,0 +1,6 @@
+# aws-lc-sys, which the TLS is built on, links an AWS-LC that pkg-config finds installed on
+# the machine, and the binary then needs that library wherever it runs. refinery's build
+# carries its own, so that the only C in the build is the same on every machine. A packager
+# who wants the system's sets AWS_LC_SYS_USE_SYSTEM=1 in the environment, which wins here.
+[env]
+AWS_LC_SYS_USE_SYSTEM = { value = "0", force = false }

@@ -49,6 +49,17 @@ impl SharedBudget {
 		(spent >= cap).then_some((spent, cap))
 	}
 
+	/// One more model call whose cost the provider never reported.
+	pub fn record_unpriced_request(&self) {
+		self.session_unpriced.fetch_add(1, Ordering::Relaxed);
+	}
+
+	/// How many of this session's model calls carry no price. The session's dollar total is a
+	/// sum of reported costs only, so whoever prints it says how many calls it leaves out.
+	pub fn session_unpriced_requests(&self) -> u64 {
+		self.session_unpriced.load(Ordering::Relaxed)
+	}
+
 	pub fn set_last_exhausted_note(&self, note: String) {
 		if let Ok(mut g) = self.last_exhausted_note.write() {
 			*g = Some(note);
@@ -63,6 +74,45 @@ impl SharedBudget {
 			.write()
 			.ok()
 			.and_then(|mut g| g.take())
+	}
+
+	/// Keep the sentence said once for a run's unpriced calls, until it is shown where the
+	/// budget notices are shown.
+	pub fn set_unpriced_notice(&self, note: String) {
+		if let Ok(mut g) = self.unpriced_notice.write() {
+			*g = Some(note);
+		}
+	}
+
+	/// The unpriced sentence, taken so it is said once.
+	pub fn take_unpriced_notice(&self) -> Option<String> {
+		self.unpriced_notice.write().ok().and_then(|mut g| g.take())
+	}
+}
+
+/// Whether a turn's usage names no price: the provider did not report one for the call. Its
+/// cost is not zero, it is unknown, which is a different fact and worth keeping distinct.
+pub fn unpriced(summary: &TurnUsageSummary) -> bool {
+	summary.turn_cost.is_none()
+}
+
+/// What is said after a dollar total about the calls it leaves out: `", and 12 calls with no
+/// price"`, or nothing when every call in the total was priced. A total with nothing unpriced
+/// in it prints exactly as it did before.
+pub fn unpriced_note(count: u64) -> String {
+	match count {
+		0 => String::new(),
+		1 => ", and 1 call with no price".to_string(),
+		n => format!(", and {n} calls with no price"),
+	}
+}
+
+/// The same fact, short enough for the status line: `" +12"`, or nothing. The dollars there
+/// are the lower bound, and the count is what they leave out.
+pub fn unpriced_tag(count: u64) -> String {
+	match count {
+		0 => String::new(),
+		n => format!(" +{n}"),
 	}
 }
 
@@ -126,3 +176,6 @@ pub fn estimate_arc_history_tokens(history: &[Arc<Message>]) -> usize {
 	}
 	chars / 4
 }
+
+#[cfg(test)]
+mod tests;

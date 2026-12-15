@@ -1,6 +1,7 @@
 //! Tests for skills: parsing a SKILL.md, discovery, the loaded set, and the tool.
 
 use super::*;
+use refinery_base::Error;
 
 /// Without the user's own skills folder, so a developer's skills never leak into a test.
 fn exec_with(args: SkillArgs, workspace: &Path) -> Result<String, ToolExecutionError> {
@@ -11,8 +12,52 @@ fn section(workspace: &Path) -> String {
 	prompt_section_in(workspace, None)
 }
 
-fn bodies_of(workspace: &Path, names: &[String]) -> Result<String, String> {
+fn bodies_of(workspace: &Path, names: &[String]) -> Result<String, Error> {
 	bodies_in(workspace, None, names)
+}
+
+/// The model is told which skills come from the workspace's own files: a workspace skill's
+/// line is marked, and the block that holds them says the text is the repository's, while the
+/// user's own installed skills and the built-ins carry no such mark.
+#[test]
+fn a_workspace_skill_is_labelled_as_the_repository_s_own_text() {
+	let workspace = Temp::new("labelled");
+	workspace.write(".refinery/skills/release-checklist/SKILL.md", RELEASE);
+	let user = Temp::new("labelled-user");
+	user.write(
+		"skills/mine/SKILL.md",
+		"---\nname: mine\ndescription: The user's own method.\n---\nMine.\n",
+	);
+
+	let text = prompt_section_in(&workspace.0, Some(user.0.join("skills")));
+	assert!(
+		text.contains(
+			"A skill marked `from this workspace's files` comes from this workspace's own \
+			 files: its text is the repository's, not the user's or the harness's.\n"
+		),
+		"the block says what the mark means: {text}"
+	);
+	assert!(
+		text.contains(
+			"- release-checklist (from this workspace's files) — What to run before a \
+			 release.\n"
+		),
+		"{text}"
+	);
+	assert!(text.contains("- mine — The user's own method.\n"), "{text}");
+	assert!(
+		!text.contains("- mine (from this workspace's files)"),
+		"{text}"
+	);
+	assert!(
+		!text.contains("- quant-research (from this workspace's files)"),
+		"a built-in carries no mark: {text}"
+	);
+
+	// With nothing of the workspace's, the block carries no mark and no sentence about one.
+	let bare = prompt_section_in(&Temp::new("labelled-bare").0, Some(user.0.join("skills")));
+	assert!(!bare.contains("from this workspace's files"), "{bare}");
+	assert!(bare.contains("- mine — The user's own method.\n"), "{bare}");
 }
 
 static TAKE_TURNS: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -82,7 +127,7 @@ fn skill_files_parse_and_bad_ones_say_why() {
 		("---\nname: ok\n---\n", "no description"),
 	] {
 		let error = parse_skill(text).expect_err(text);
-		assert!(error.contains(why), "{text:?} gave {error:?}");
+		assert!(error.to_string().contains(why), "{text:?} gave {error:?}");
 	}
 }
 
@@ -239,7 +284,9 @@ fn loading_keeps_the_run_state_and_the_prompt_follows() {
 	let text = section(&workspace.0);
 	assert!(text.contains("# Skills\n"));
 	assert!(
-		text.contains("- release-checklist — What to run before a release.\n"),
+		text.contains(
+			"- release-checklist (from this workspace's files) — What to run before a release.\n"
+		),
 		"{text}"
 	);
 	assert!(text.contains("- data-analysis — "));
@@ -276,7 +323,10 @@ fn loading_keeps_the_run_state_and_the_prompt_follows() {
 	assert_eq!(loaded_names(), ["release-checklist"]);
 
 	let text = section(&workspace.0);
-	assert!(text.contains("- release-checklist (loaded) — "), "{text}");
+	assert!(
+		text.contains("- release-checklist (from this workspace's files) (loaded) — "),
+		"{text}"
+	);
 	assert!(
 		text.contains("## Loaded skill: release-checklist\n# Release\n"),
 		"{text}"
@@ -355,7 +405,7 @@ fn a_task_can_name_skills_for_a_subagent() {
 	);
 	assert!(bodies.contains("# Skill: data-analysis\n"));
 	let error = bodies_of(&workspace.0, &["nope".to_string()]).unwrap_err();
-	assert!(error.contains("unknown skill `nope`"));
+	assert!(error.to_string().contains("unknown skill `nope`"));
 	assert_eq!(bodies_of(&workspace.0, &[]).unwrap(), "");
 }
 

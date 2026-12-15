@@ -7,7 +7,7 @@ use rig::message::Message;
 use refinery_base::Result;
 use refinery_compaction::{CompactionConfig, CompactionMode, GLOBAL_COMPACTION};
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	cards::{accent, body, ok},
 };
 
@@ -21,7 +21,7 @@ use super::compact::keep_messages;
 pub(super) fn show(
 	cfg: &CompactionConfig,
 	messages: &[Message],
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 ) -> Result<()> {
 	tui.commit_system_note(
 		"compaction configuration",
@@ -30,7 +30,7 @@ pub(super) fn show(
 }
 
 /// Put the profile back to its defaults, and show what it is now.
-pub(super) fn reset(messages: &[Message], tui: &mut InlineTui) -> Result<()> {
+pub(super) fn reset(messages: &[Message], tui: &mut dyn FrontEnd) -> Result<()> {
 	GLOBAL_COMPACTION.replace(CompactionConfig::default());
 	let reset_cfg = GLOBAL_COMPACTION.snapshot();
 	let mut lines = vec![Line::from(ok("compaction profile reset to defaults"))];
@@ -39,7 +39,11 @@ pub(super) fn reset(messages: &[Message], tui: &mut InlineTui) -> Result<()> {
 }
 
 /// Switch the persistent mode, leaving the current messages alone.
-pub(super) fn set_mode(level: &str, messages: &[Message], tui: &mut InlineTui) -> Result<()> {
+pub(super) fn set_mode(
+	level: &str,
+	messages: &[Message],
+	tui: &mut dyn FrontEnd,
+) -> Result<()> {
 	let level = level.trim();
 	let Some(mode) = CompactionMode::parse(level) else {
 		tui.commit_error(&format!(
@@ -62,7 +66,7 @@ pub(super) fn activate(
 	arg: &str,
 	cfg: &CompactionConfig,
 	messages: &mut Vec<Message>,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 ) -> Result<()> {
 	if let Some(mode) = CompactionMode::parse(arg) {
 		let mode_cfg = GLOBAL_COMPACTION.set_mode(mode);

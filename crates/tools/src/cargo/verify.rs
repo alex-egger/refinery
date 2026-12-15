@@ -23,7 +23,10 @@ use super::manifest::{
 	now_unix_ms,
 };
 use super::run::combine_raw_streams;
-use super::test::{run_fused_verify_test_unlocked, run_test_unlocked};
+use super::test::{
+	checked_test_filter, judge_filtered_test_run, run_fused_verify_test_unlocked,
+	run_test_unlocked,
+};
 
 // ── Scheduled / Coalesced / Cached Verification Pipeline ─────────────────────
 #[derive(Debug, Clone)]
@@ -368,6 +371,11 @@ async fn run_live_cargo_verify_pipeline(
 		let (test_ok, test_summary, test_rendered, test_raw) =
 			run_test_unlocked(trimmed_filter, false).await?;
 		let combined_raw = combine_raw_streams(&check_raw, &test_raw);
+		// This result decides an acceptance: cargo exits 0 when the filter matches nothing,
+		// so zero tests executed is judged here, not by the exit code.
+		if let Some(filter) = trimmed_filter {
+			judge_filtered_test_run(filter, test_ok, &test_summary)?;
+		}
 		if !test_ok {
 			return Ok(VerifyRunOutcome {
 				ok: false,
@@ -408,8 +416,8 @@ async fn run_live_cargo_verify_pipeline(
 #[rig::rig_tool(
 	description = "Run cargo fmt + check + test. Short-circuits on error or marks '[workspace verified ✓]'.",
 	params(
-		auto_fmt = "Run fmt first (default: true)",
-		clippy = "Run clippy instead of check (default: false)",
+		auto_fmt = "Run fmt first (default true)",
+		clippy = "Run clippy instead of check",
 		filter = "Optional test filter"
 	)
 )]
@@ -432,6 +440,11 @@ async fn cargo_verify_chain(
 	let do_fmt = auto_fmt.unwrap_or(true);
 	let use_clippy = clippy.unwrap_or(false);
 	let trimmed_filter = filter.as_deref().map(str::trim).filter(|s| !s.is_empty());
+	if let Some(f) = trimmed_filter {
+		// Refused here, before anything runs: judged only at the test sink, `cargo fmt` and
+		// the check would run first and only the test would be turned away.
+		checked_test_filter(f)?;
+	}
 	let cache_enabled = !is_verify_cache_disabled();
 	let toolchain = active_toolchain_identity();
 

@@ -13,7 +13,7 @@ fn info(merge_class: WorktreeMergeClass, is_refinery: bool) -> ManagedWorktreeIn
 
 #[test]
 fn classification_failure_fails_closed_as_unknown_and_actionable() {
-	let failed = Err("git branch --merged failed".to_string());
+	let failed = Err("git branch --merged failed".into());
 	assert_eq!(
 		classify_merge_class(&failed, "loop/task-1"),
 		WorktreeMergeClass::Unknown

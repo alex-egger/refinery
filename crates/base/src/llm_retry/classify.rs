@@ -95,9 +95,10 @@ impl LlmErrorKind {
 			Self::ProviderOverloaded => Some(
 				"tip: upstream model host is overloaded — retry shortly or switch presets with `/model glm` / `/model cheap`",
 			),
-			Self::NetworkTransient => {
-				Some("tip: check network connectivity or `or_url` endpoint in `.env.toml`")
-			}
+			Self::NetworkTransient => Some(
+				"tip: check network connectivity or `or_url` endpoint in `.env.toml`; a model that \
+				 sends nothing for `reply_timeout` seconds is given up as this",
+			),
 			Self::ContextLengthExceeded => Some(
 				"tip: run `/c` (`:c`) to compact conversation history, or `/clear` to start fresh",
 			),

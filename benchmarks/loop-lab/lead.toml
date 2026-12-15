@@ -1,4 +1,4 @@
-schema_version = 2
+schema_version = 3
 name = "lead-default"
 # The swarm's configured lead model (`SwarmConfig::default().lead_model`, `z-ai/glm-5.3`).
 # Every other field matches cheap.toml, so the only difference between the two candidates is

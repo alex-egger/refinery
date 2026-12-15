@@ -96,7 +96,9 @@ fn a_stem_reads_its_file_and_a_path_reads_itself() {
 	);
 	let error = read_scenario("../outside/the-workspace").expect_err("refused");
 	assert!(
-		error.contains("not a scenario this workspace holds"),
+		error
+			.to_string()
+			.contains("not a scenario this workspace holds"),
 		"{error}"
 	);
 }
@@ -142,7 +144,7 @@ fn the_flags_after_a_scenario_are_read_and_the_scenario_is_left() {
 	);
 
 	let refused = split_args("strait --turns 0").expect_err("no turns is no game");
-	assert!(refused.contains("1 to 30"), "{refused}");
+	assert!(refused.to_string().contains("1 to 30"), "{refused}");
 	assert!(split_args("strait --turns 31").is_err());
 	assert!(split_args("strait --turns many").is_err());
 	assert!(split_args("strait --turns").is_err());

@@ -64,7 +64,7 @@ impl rig::tool::Tool for AstQuery {
 				"mode": {
 					"type": "string",
 					"enum": ["signatures", "item", "impls", "calls", "validate"],
-					"description": "Query mode (default: 'signatures' or 'item')"
+					"description": "'item' when `item` is given, else 'signatures'"
 				}
 			}
 		})

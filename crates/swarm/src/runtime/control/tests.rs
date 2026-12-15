@@ -1,4 +1,5 @@
 use super::*;
+use refinery_base::Error;
 
 #[test]
 fn absent_state_is_running_and_pause_resume_status_is_per_convoy() {
@@ -40,7 +41,7 @@ fn absent_state_is_running_and_pause_resume_status_is_per_convoy() {
 fn paused_automatic_claim_and_refinery_admission_are_rejected() {
 	let id = "supervisor-test-paused-gates";
 	pause_convoy(id).expect("pause");
-	let claimed = claim_automatic(id, || -> Result<(), String> {
+	let claimed = claim_automatic(id, || -> Result<(), Error> {
 		panic!("a paused automatic claim must not call the Convoy store")
 	})
 	.expect("paused claim is not an error");

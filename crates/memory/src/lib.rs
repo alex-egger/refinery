@@ -1,13 +1,16 @@
 #![forbid(unsafe_code)]
 
-//! Notes the model keeps between sessions, a ledger of what each run cost and did, and the
-//! sources: what a tool fetched, kept so that a report can cite it.
+//! Notes the model keeps between sessions, a ledger of what each run cost and did, the sources:
+//! what a tool fetched, kept so that a report can cite it, and the conversations, so that a
+//! later run can take one up again.
 //!
-//! All are in one SQLite file, `memory.db`, under the user's data directory. Nothing in it is
-//! a prompt or a reply: a note is text the model chose to save, the ledger holds counts, and a
-//! source is what a tool fetched, a dated snapshot with a number. Every query is checked against
-//! the real schema when the crate is built, from the metadata in `.sqlx/`, so a column that
-//! moves is a compile error and not a surprise at runtime.
+//! All are in one SQLite file, `memory.db`, under the user's data directory. A note is text the
+//! model chose to save, the ledger holds counts, and a source is what a tool fetched, a dated
+//! snapshot with a number. A conversation is the one thing in the file that holds prompts and
+//! replies, in plain text, with a key of the run that came back in them taken out; `[memory]`
+//! conversations = false` saves none of them. Every query is
+//! checked against the real schema when the crate is built, from the metadata in `.sqlx/`, so a
+//! column that moves is a compile error and not a surprise at runtime.
 //!
 //! The file is opened on the first prompt of a run, so starting the harness costs nothing here.
 //! When it cannot be opened the harness runs as it did before and says so once. `[memory]
@@ -15,6 +18,7 @@
 
 mod ach;
 pub mod cite;
+mod conversations;
 mod decisions;
 mod dossier;
 mod games;
@@ -29,6 +33,7 @@ mod watches;
 // pass the matrix whole.
 pub use ach::{AchEvidence, AchHypothesis, AchMatrix, AchRating};
 pub use cite::{Checked, check as check_citations};
+pub use conversations::{Conversation, Listed, Written};
 pub use decisions::Decision;
 // The pieces a decision is made of are named by the tests that build one by hand; the code
 // passes the decision whole.
@@ -54,7 +59,10 @@ pub use dossier::{DossierEntity, DossierRelation};
 use std::{
 	collections::HashMap,
 	path::Path,
-	sync::{Arc, RwLock},
+	sync::{
+		Arc, RwLock,
+		atomic::{AtomicBool, Ordering},
+	},
 	time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -63,6 +71,7 @@ use sqlx::{
 	sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
 };
 
+use refinery_base::error::Context as _;
 use refinery_base::{
 	Result,
 	dates::civil_from_days,
@@ -237,6 +246,13 @@ impl Store {
 	async fn open_chain(path: &Path, workspace: &str) -> Result<Self> {
 		if let Some(dir) = path.parent() {
 			std::fs::create_dir_all(dir)?;
+			#[cfg(unix)]
+			{
+				use std::os::unix::fs::PermissionsExt;
+				// The directory holds the conversations and the ledger in plain text: it is the
+				// user's alone.
+				let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+			}
 		}
 		let options = SqliteConnectOptions::new()
 			.filename(path)
@@ -251,8 +267,10 @@ impl Store {
 		let pool = SqlitePoolOptions::new()
 			.max_connections(CONNECTIONS)
 			.connect_with(options)
-			.await?;
-		MIGRATOR.run(&pool).await?;
+			.await
+			.kept()?;
+		MIGRATOR.run(&pool).await.kept()?;
+		set_private(path);
 		Ok(Self::on(pool, workspace))
 	}
 
@@ -280,6 +298,30 @@ impl Store {
 			Scope::Workspace => &self.workspace,
 			Scope::Global => "",
 		}
+	}
+}
+
+/// The store's files are the user's alone, and are made so on every open: the database, its
+/// write-ahead log and its shared-memory file each hold a conversation or a ledger of this
+/// machine, and a store an older build made at the default mode is brought in line here. A
+/// mode that cannot be set is left alone rather than keeping the session from its memory; the
+/// next open sets it again.
+#[cfg(unix)]
+fn set_private(path: &Path) {
+	use std::os::unix::fs::PermissionsExt;
+	let name = path
+		.file_name()
+		.map(|name| name.to_os_string())
+		.unwrap_or_default();
+	let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+	let mut beside = name.clone();
+	beside.push("-wal");
+	let log = dir.join(&beside);
+	beside = name;
+	beside.push("-shm");
+	let shm = dir.join(&beside);
+	for file in [path.to_path_buf(), log, shm] {
+		let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
 	}
 }
 
@@ -315,15 +357,26 @@ pub fn configure(env: &Env) {
 	#[cfg(test)]
 	let _ = env;
 	#[cfg(not(test))]
-	if !env.memory.enabled {
-		let mut memory = memory();
-		if matches!(&*memory, Memory::Unset) {
-			*memory = Memory::Off {
-				reason: "`[memory] enabled = false` in the configuration: no note is saved, and this run is not recorded".to_string(),
-				shown: false,
-			};
+	{
+		CONVERSATIONS.store(env.memory.conversations, Ordering::Relaxed);
+		if !env.memory.enabled {
+			let mut memory = memory();
+			if matches!(&*memory, Memory::Unset) {
+				*memory = Memory::Off {
+					reason: "`[memory] enabled = false` in the configuration: no note is saved, and this run is not recorded".to_string(),
+					shown: false,
+				};
+			}
 		}
 	}
+}
+
+/// Whether a tab's conversation is kept in the file. On until `[memory] conversations = false`.
+static CONVERSATIONS: AtomicBool = AtomicBool::new(true);
+
+/// Whether a tab's conversation is kept in the file for this run.
+pub fn conversations_enabled() -> bool {
+	CONVERSATIONS.load(Ordering::Relaxed)
 }
 
 /// The open file, for the hooks, the tools and the commands. `None` before the first prompt has
@@ -445,7 +498,7 @@ pub fn take_notice() -> Option<String> {
 }
 
 /// A write failed. The rest of the run goes without the ledger, and the TUI is told once.
-fn fail(what: &str, error: impl std::fmt::Display) {
+pub fn fail(what: &str, error: impl std::fmt::Display) {
 	let mut memory = memory();
 	if matches!(&*memory, Memory::Open(_)) {
 		*memory = Memory::Off {

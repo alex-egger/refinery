@@ -77,7 +77,7 @@ tool_impl! {
 		args: AdvisoryLookupArgs,
 		description: "What NVD and CISA's known-exploited list publish about a vulnerability. By CVE ID: whether it is known to be exploited and since when, the score, the products its configuration names, where the affected ranges end, and the references with their tags. By words: the known-exploited entries that hold them, and what NVD published with them in the last 90 days, the newest first.",
 		parameters: json!({"type":"object","properties":{
-					"id":{"type":"string","description":"A CVE ID, such as CVE-2024-3094"},
+					"id":{"type":"string","description":"A CVE ID, as CVE-2024-3094"},
 					"keyword":{"type":"string","description":"Words to look for, when no ID is given: a product, a vendor"},
 					"source":{"type":"string","enum":["both","nvd","kev"],"description":"both unless asked"},
 					"days":{"type":"integer","description":"For words, how far back NVD is asked; 90 unless asked, 120 at most"},

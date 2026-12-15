@@ -77,15 +77,12 @@ tool_impl! {
 		name: "host_audit",
 		args: HostAuditArgs,
 		description: "Read this machine for what should not be running, listening or starting on its own: \
-				 what listens and what connects out, the processes and where they run from, what starts \
-				 by itself, the accounts, the kernel and boot state, the logins, the files changed \
-				 lately, the trust anchors and proxy variables, and the distribution's own package \
-				 check. Read-only: it changes nothing, never runs sudo, reaches no network, and never \
-				 prints a secret. It is the machine telling on itself, and no run of it calls a machine \
-				 clean. What it reads goes to the model that called it, so a local model keeps it on \
-				 this machine.",
+			 what listens and connects out, the processes and where they run from, what starts by \
+			 itself, the accounts, kernel and boot, the logins, files changed lately, the trust \
+			 anchors, and the distribution's package check. Read-only: changes nothing, never runs \
+			 sudo, reaches no network, never prints a secret, and no run calls a machine clean.",
 		parameters: json!({"type":"object","required":["action"],"properties":{
-					"action":{"type":"string","enum":ACTIONS,"description":"listeners, processes, persistence, accounts, boot, logins, changes, trust, packages, or summary for the quick layers' flags"},
+					"action":{"type":"string","enum":ACTIONS,"description":"summary runs the quick layers' flags in one answer"},
 					"days":{"type":"integer","description":"For changes: files changed in the last N days, 1 to 30 (default 3)"}
 				}}),
 		call: args => host_audit_in(&args, common::now()).await,

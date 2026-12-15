@@ -21,6 +21,10 @@
 //!   a live runtime.
 //! - `prompts`: Orchestrator/role prompts, Mayor tool policy, and escalation signalling.
 //! - `escalate`: Worker `escalate_blocker` tool with turn-stop signalling for the Budget hook.
+//! - [`board`]: The convoy board (`post`, `board`) and what reaches a worker between turns.
+
+pub mod board;
+use core::sync::atomic::AtomicBool;
 
 pub(crate) mod capability;
 pub mod change_spec;
@@ -44,6 +48,22 @@ pub(crate) mod worker_result;
 pub mod worktree;
 
 pub(crate) mod prompts;
+
+/// Whether the session loop should build its agent again: a runtime config change altered what
+/// the composed prompt says, so the Mayor contract arrives (or leaves) at the next rebuild,
+/// between turns, where compaction cannot drop it.
+static AGENT_REBUILD_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+/// Ask for the agent to be built again; called when a `swarm_orchestrate(action: 'config')`
+/// changed something the composed prompt follows.
+pub fn request_agent_rebuild() {
+	AGENT_REBUILD_REQUESTED.store(true, core::sync::atomic::Ordering::Release);
+}
+
+/// Take the request; the caller is about to build the agent again.
+pub fn take_agent_rebuild_request() -> bool {
+	AGENT_REBUILD_REQUESTED.swap(false, core::sync::atomic::Ordering::AcqRel)
+}
 
 pub(crate) use contract::EvidenceKind;
 #[cfg(test)]

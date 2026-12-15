@@ -46,10 +46,10 @@ fn a_name_with_any_address_inward_is_refused_whole() {
 	assert!(vetted("a.test", vec![public]).is_ok());
 	assert!(vetted("a.test", vec![public, public]).is_ok());
 	let said = vetted("a.test", vec![public, inward]).unwrap_err();
-	assert!(said.contains("refused"), "{said}");
-	assert!(said.contains("127.0.0.1"), "{said}");
+	assert!(said.to_string().contains("refused"), "{said}");
+	assert!(said.to_string().contains("127.0.0.1"), "{said}");
 	let said = vetted("a.test", vec![]).unwrap_err();
-	assert!(said.contains("no address"), "{said}");
+	assert!(said.to_string().contains("no address"), "{said}");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn a_url_written_as_an_address_inward_is_refused_and_a_name_is_not_judged() {
 		"http://[::ffff:127.0.0.1]/",
 	] {
 		let said = refuse_private_literal(&Url::parse(raw).unwrap()).unwrap_err();
-		assert!(said.contains("refused"), "{raw}: {said}");
+		assert!(said.to_string().contains("refused"), "{raw}: {said}");
 	}
 	for raw in [
 		"https://example.com/x",
@@ -170,4 +170,25 @@ fn a_refusal_names_the_host_and_status_and_never_a_key() {
 	);
 	// The body is shown as the source sent it; the query is not repeated.
 	assert!(!said.contains("x-api-key"), "{said}");
+}
+
+#[tokio::test]
+async fn ask_refuses_a_failed_answer_in_the_hosts_words_and_keeps_a_success_whole() {
+	let (base, _seen) = standin::serve(vec![
+		standin::route("/gone", 404, "text/plain", "nothing here"),
+		standin::route("/here", 200, "application/json", r#"{"a":1}"#),
+	]);
+	let gone = Url::parse(&format!("{base}/gone")).unwrap();
+	let said = ask(&gone, "application/json", &[])
+		.await
+		.expect_err("a refusal");
+	assert!(
+		said.to_string()
+			.contains("answered 404 (nothing is at this address)"),
+		"{said}"
+	);
+	assert!(said.to_string().contains("nothing here"), "{said}");
+	let here = Url::parse(&format!("{base}/here")).unwrap();
+	let answer = ask(&here, "application/json", &[]).await.unwrap();
+	assert_eq!(answer.body, br#"{"a":1}"#);
 }

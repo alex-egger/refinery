@@ -1,10 +1,14 @@
 //! Repository layout resolution and local (non-tracked) Git exclude maintenance.
 
+use refinery_base::Error;
 use refinery_base::paths::CanonicalizeExt;
 use std::{
 	fs,
 	path::{Path, PathBuf},
-	sync::atomic::{AtomicU8, Ordering},
+	sync::{
+		Mutex, MutexGuard,
+		atomic::{AtomicU8, Ordering},
+	},
 };
 
 use super::{git::run_git, layout::RepoLayout};
@@ -42,9 +46,48 @@ pub fn workspace_is_git_repo() -> bool {
 	}
 }
 
+/// Why this session runs degraded, when it does: the workspace is a git repository, but the
+/// convoy state could not be opened at boot — the lock is held by another harness process, or
+/// the snapshot cannot be read — so the session runs without convoys, worktrees and the
+/// Refinery. The reason is what the terminal said at start; it names the file.
+static DEGRADED: Mutex<Option<String>> = Mutex::new(None);
+
+fn degraded_guard() -> MutexGuard<'static, Option<String>> {
+	DEGRADED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether this session is degraded, and why. `None` when it is not: a plain session, or one
+/// outside a git repository, which never had the features to lose.
+pub fn session_degraded() -> Option<String> {
+	degraded_guard().clone()
+}
+
+/// Run this session without the repository-backed features, even though the workspace is one.
+/// Set once at boot, before the first tool list is built, and never cleared: the failed
+/// attempt is the session's fact, not a state to retry.
+pub fn degrade_session(reason: String) {
+	*degraded_guard() = Some(reason);
+}
+
+/// Whether the repository-backed features of this session are available: the workspace is a
+/// git repository, and the session's convoy state opened. One question answers both ways a
+/// session runs without them — outside a repository, and degraded — so every consumer, from
+/// the tools offered to the prompt and the slash commands, takes the same path and the two
+/// cannot drift apart.
+pub fn git_backed_features_available() -> bool {
+	session_degraded().is_none() && workspace_is_git_repo()
+}
+
+/// A test that degrades the session clears it, so tests run side by side do not see each
+/// other's state.
+#[cfg(any(test, feature = "test-support"))]
+pub fn clear_degraded_for_tests() {
+	*degraded_guard() = None;
+}
+
 /// Resolve the Git repository layout containing `host_workspace`.
-pub fn resolve_repo_layout(host_workspace: &Path) -> Result<RepoLayout, String> {
-	static HOST_LAYOUT: std::sync::OnceLock<Result<RepoLayout, String>> =
+pub fn resolve_repo_layout(host_workspace: &Path) -> Result<RepoLayout, Error> {
+	static HOST_LAYOUT: std::sync::OnceLock<Result<RepoLayout, Error>> =
 		std::sync::OnceLock::new();
 	if host_workspace == super::WORKSPACE_ROOT.as_path() {
 		return HOST_LAYOUT
@@ -54,7 +97,7 @@ pub fn resolve_repo_layout(host_workspace: &Path) -> Result<RepoLayout, String> 
 	resolve_repo_layout_uncached(host_workspace)
 }
 
-fn resolve_repo_layout_uncached(host_workspace: &Path) -> Result<RepoLayout, String> {
+fn resolve_repo_layout_uncached(host_workspace: &Path) -> Result<RepoLayout, Error> {
 	let canonical_ws = host_workspace.canonicalize_plain().map_err(|e| {
 		format!(
 			"failed to canonicalize workspace {}: {e}",

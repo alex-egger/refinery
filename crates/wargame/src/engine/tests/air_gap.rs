@@ -199,7 +199,10 @@ fn a_local_game_refuses_a_leaf_that_names_a_hosted_model() {
 	let env = local_at("http://127.0.0.1:18421/v1");
 	let refused = leaf_model(Some(ModelSpec::Cheap), &env).expect_err("a hosted model");
 	// The refusal names the model as it would have been sent: the provider id behind the alias.
-	assert!(refused.contains("tencent/hy4-flash"), "{refused}");
+	assert!(
+		refused.to_string().contains("tencent/hy4-flash"),
+		"{refused}"
+	);
 	assert_eq!(
 		leaf_model(Some(ModelSpec::Local), &env).expect("the machine's own model"),
 		Some(ModelSpec::Local)
@@ -217,5 +220,8 @@ fn a_local_game_refuses_a_leaf_that_names_a_hosted_model() {
 	// and a side recorded as having run on it would never have reached it.
 	let refused =
 		leaf_model(Some(ModelSpec::Local), &hosted()).expect_err("the machine's model");
-	assert!(refused.contains("lfm2.5-1.2b-instruct"), "{refused}");
+	assert!(
+		refused.to_string().contains("lfm2.5-1.2b-instruct"),
+		"{refused}"
+	);
 }

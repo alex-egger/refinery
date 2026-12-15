@@ -423,7 +423,7 @@ fn stale_resolution_is_rejected_without_partial_mutation() {
 	let history_len = get_convoy(&convoy.id).expect("convoy").history.len();
 
 	let error = resolve_escalation(escalation.id, "stale decision", true).unwrap_err();
-	assert!(error.contains("stale"), "{error}");
+	assert!(error.to_string().contains("stale"), "{error}");
 	let stored = list_escalations(false)
 		.into_iter()
 		.find(|record| record.id == escalation.id)
@@ -461,7 +461,7 @@ fn resolution_requires_escalated_task_and_legacy_attempt_zero_is_scoped() {
 		task.status = ConvoyTaskStatus::Completed;
 	});
 	let error = resolve_escalation(escalation.id, "too late", true).unwrap_err();
-	assert!(error.contains("not escalated"), "{error}");
+	assert!(error.to_string().contains("not escalated"), "{error}");
 	assert_eq!(task_of(&convoy.id).status, ConvoyTaskStatus::Completed);
 	assert_eq!(task_of(&convoy.id).attempt, 1);
 	assert!(
@@ -501,10 +501,10 @@ fn already_resolved_escalation_cannot_be_resolved_twice() {
 
 	for resolution in ["second", "third"] {
 		let error = resolve_escalation(escalation.id, resolution, true).unwrap_err();
-		assert!(error.contains("already resolved"), "{error}");
+		assert!(error.to_string().contains("already resolved"), "{error}");
 	}
 	let error = resolve_escalation(escalation.id, "no requeue", false).unwrap_err();
-	assert!(error.contains("already resolved"), "{error}");
+	assert!(error.to_string().contains("already resolved"), "{error}");
 	let stored = list_escalations(false)
 		.into_iter()
 		.find(|record| record.id == escalation.id)

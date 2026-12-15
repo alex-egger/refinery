@@ -37,7 +37,7 @@ impl AgentLoop {
 			// the Refinery are off for the session; the tools that need them are not offered.
 			let recovery_report = if workspace_is_git_repo() {
 				persistence::initialize_from_workspace().map_err(|e| {
-					refinery_base::AnyError::from(format!(
+					refinery_base::Error::from(format!(
 						"convoy persistence initialization failed: {e}. Fix the snapshot/lock issue before launching workers."
 					))
 				})?
@@ -78,12 +78,26 @@ impl AgentLoop {
 			}
 			_ => None,
 		};
-		// Fail before any worker can launch if the snapshot is corrupt or the repo is locked by
-		// another harness process; memory-only operation is never treated as durable.
+		// Before any worker can launch: an unattended run refuses a corrupt snapshot or a repo
+		// another harness process holds (`initialize_from_workspace`), and an interactive
+		// session degrades instead — convoys, worktrees and the Refinery off the way they are
+		// outside a repository, the reason on the opening cards, nothing written.
 		let git = workspace_is_git_repo();
-		let recovery_report = Self::initialize_from_workspace()?;
+		let recovery_report = if git {
+			persistence::initialize_from_workspace_degraded()
+		} else {
+			RecoveryReport::default()
+		};
+		// The grants this workspace keeps are read into the rules before the first tool asks. A
+		// file that cannot be parsed is refused — nothing from it is applied — and named on the
+		// first prompt, so the session goes on without it rather than failing.
+		let _ = refinery_tools::permissions::load();
 		update_swarm_config(|config| *config = env.swarm.clone());
 		refinery_compaction::GLOBAL_COMPACTION.replace(env.compaction.clone());
+		// A server of the workspace's own configuration waits for the user's ok before its
+		// first start in this run, in either MCP mode; the hub reads this where it would spawn,
+		// and the opening cards ask for it by name.
+		refinery_mcp::hold::install(env.effective_mcp_servers());
 		let registry = if env.mcp.lazy {
 			ToolRegistry::new_lazy(env.effective_mcp_servers())
 		} else {
@@ -138,9 +152,41 @@ impl AgentLoop {
 		}
 		self.registry.rebuild_root_server();
 		self.agent = build_with_live_prompt(&self.env, &self.active_model, &self.registry);
-		Ok(format!(
+		let mut line = format!(
 			"attempted {} server(s) · connected {} · discovered {} tool schema(s)",
 			summary.attempted, summary.connected, summary.tools
-		))
+		);
+		// A server still held was not attempted: say what waits, so `/mcp on *` does not look
+		// like it forgot one.
+		let held = refinery_mcp::hold::held();
+		if !held.is_empty() {
+			let names = held
+				.iter()
+				.map(|spec| spec.name.to_string())
+				.collect::<Vec<_>>()
+				.join(", ");
+			line.push_str(&format!(
+				"; held for your ok: {names} (/mcp allow [server|*])"
+			));
+		}
+		Ok(line)
+	}
+
+	/// The user allowed a held server for this run: take it out of the held set, then connect it
+	/// the way `/mcp on` does.
+	pub(super) async fn allow_mcp(&mut self, target: &str) -> Result<String> {
+		let allowed = refinery_mcp::hold::allow(target);
+		if allowed.is_empty() {
+			return Ok(format!(
+				"nothing is held for '{target}'; /mcp lists what is off"
+			));
+		}
+		let names = allowed
+			.iter()
+			.map(|spec| spec.name.to_string())
+			.collect::<Vec<_>>()
+			.join(", ");
+		let summary = self.discover_mcp(target).await?;
+		Ok(format!("allowed for this run: {names} · {summary}"))
 	}
 }

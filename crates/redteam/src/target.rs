@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use refinery_base::Error;
 use refinery_tools::workspace::{display_relative, resolve_workspace_path};
 
 /// The text given by hand is cut here before it is quoted into five prompts; a file is not
@@ -64,10 +65,10 @@ impl Target {
 /// Read the argument of `/redteam`: a file of the workspace when one answers, the text
 /// itself otherwise. A name that looks like a path but answers with no file is refused, so a
 /// typo never turns a file's name into the text that is attacked.
-pub fn resolve_target(arg: &str) -> Result<Target, String> {
+pub fn resolve_target(arg: &str) -> Result<Target, Error> {
 	let arg = arg.trim();
 	if arg.is_empty() {
-		return Err("`/redteam` needs a file of the workspace or the text itself".to_string());
+		return Err("`/redteam` needs a file of the workspace or the text itself".into());
 	}
 	if let Ok(path) = resolve_workspace_path(arg)
 		&& path.is_file()
@@ -82,7 +83,8 @@ pub fn resolve_target(arg: &str) -> Result<Target, String> {
 	if looks_like_path(arg) {
 		return Err(format!(
 			"no file '{arg}' in this workspace; give a file of the workspace, or the text itself"
-		));
+		)
+		.into());
 	}
 	let name = name_for_text(arg);
 	Ok(Target::Text {

@@ -407,6 +407,7 @@ fn exact_width_chrome_is_unicode_safe_at_narrow_and_wide_widths() {
 		verbosity: super::super::state::Verbosity::Verbose,
 		session_cost: 0.01,
 		max_session_cost_usd: Some(2.0),
+		session_unpriced: 0,
 		session_tokens: 100,
 		session_cached_tokens: 0,
 		queued_prompts: 1,

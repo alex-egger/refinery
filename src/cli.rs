@@ -20,6 +20,8 @@ use std::{io::Write, process::ExitCode};
 use clap::{ArgGroup, Args, CommandFactory, Parser, Subcommand};
 
 use crate::AgentLoop;
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_wargame::scenario::MAX_TURNS;
 
 /// The command line: what `refinery` is asked to do when it starts.
@@ -75,6 +77,11 @@ pub enum Command {
 	/// session of its own: every line typed there is its next question, and its answers stay in
 	/// that tab's chat. With a question the first run starts as the UI opens.
 	BuildChain(BuildChainArgs),
+	/// Open the terminal UI with a saved conversation back in its tab.
+	///
+	/// Pre-runs `/resume [id]`: the conversations this workspace saved are listed as the UI
+	/// opens, and with a number or `latest` that one is taken up again in the main tab.
+	Resume(ResumeArgs),
 	/// The headless JSON control facade for swarms, as `refinery swarm --headless`.
 	///
 	/// Takes one JSON object, or `-` to read one from stdin, and prints one JSON value.
@@ -295,6 +302,29 @@ impl BuildChainArgs {
 	}
 }
 
+/// `refinery resume`: the terminal UI with a saved conversation back in its tab.
+#[derive(Debug, Args)]
+pub struct ResumeArgs {
+	#[command(flatten)]
+	pub common: Common,
+	/// The conversation to take up again: its number, as `/resume` lists them, or `latest`.
+	/// Without it the conversations this workspace saved are listed as the UI opens.
+	#[arg(value_name = "ID|latest")]
+	pub id: Option<String>,
+}
+
+impl ResumeArgs {
+	/// The slash commands this state pre-runs, in order.
+	pub fn pre_run(&self) -> Vec<String> {
+		let mut commands = self.common.head();
+		commands.push(match &self.id {
+			Some(id) => format!("/resume {id}"),
+			None => "/resume".to_string(),
+		});
+		commands
+	}
+}
+
 /// What a chain state pre-runs: a tab of the analyst's own, then the session in it. The tab is
 /// named for the analyst, so the question and the answer sit together in one chat.
 fn chain_pre_run(
@@ -371,13 +401,13 @@ pub struct CompletionArgs {
 }
 
 /// `--turns`: a whole number of turns, within what a scenario may ask for.
-fn parse_turns(raw: &str) -> Result<u32, String> {
+fn parse_turns(raw: &str) -> Result<u32, Error> {
 	let turns: u32 = raw
 		.trim()
 		.parse()
-		.map_err(|_| format!("`{raw}` is not a whole number of turns"))?;
+		.explained(|_| format!("`{raw}` is not a whole number of turns"))?;
 	if !(1..=MAX_TURNS as u32).contains(&turns) {
-		return Err(format!("a game runs 1 to {MAX_TURNS} turns"));
+		return Err(format!("a game runs 1 to {MAX_TURNS} turns").into());
 	}
 	Ok(turns)
 }
@@ -386,25 +416,25 @@ fn parse_turns(raw: &str) -> Result<u32, String> {
 const MAX_RUN_TIMEOUT_SECS: u64 = 86_400;
 
 /// `--timeout`: a whole number of seconds, within what a run may be asked to wait.
-fn parse_timeout(raw: &str) -> Result<u64, String> {
+fn parse_timeout(raw: &str) -> Result<u64, Error> {
 	let secs: u64 = raw
 		.trim()
 		.parse()
-		.map_err(|_| format!("`{raw}` is not a whole number of seconds"))?;
+		.explained(|_| format!("`{raw}` is not a whole number of seconds"))?;
 	if !(1..=MAX_RUN_TIMEOUT_SECS).contains(&secs) {
-		return Err(format!("a run waits 1 to {MAX_RUN_TIMEOUT_SECS} seconds"));
+		return Err(format!("a run waits 1 to {MAX_RUN_TIMEOUT_SECS} seconds").into());
 	}
 	Ok(secs)
 }
 
 /// `--depth`: how deep a swarm may delegate, the range `/swarm depth` takes.
-fn parse_depth(raw: &str) -> Result<u8, String> {
+fn parse_depth(raw: &str) -> Result<u8, Error> {
 	let depth: u8 = raw
 		.trim()
 		.parse()
-		.map_err(|_| format!("`{raw}` is not a whole number"))?;
+		.explained(|_| format!("`{raw}` is not a whole number"))?;
 	if !(1..=8).contains(&depth) {
-		return Err("a swarm delegates 1 to 8 deep".to_string());
+		return Err("a swarm delegates 1 to 8 deep".into());
 	}
 	Ok(depth)
 }
@@ -571,6 +601,7 @@ impl Command {
 			Self::Design(args) => open_or_print(args.common.dry_run, args.pre_run()),
 			Self::KillChain(args) => open_or_print(args.common.dry_run, args.pre_run()),
 			Self::BuildChain(args) => open_or_print(args.common.dry_run, args.pre_run()),
+			Self::Resume(args) => open_or_print(args.common.dry_run, args.pre_run()),
 			Self::Headless(args) => crate::headless::run_swarm_cli(&args.args),
 			Self::Memory(args) => crate::run_memory_cli(&args.args),
 			Self::Proofpatch(args) => refinery_lab::proofpatch::run_proofpatch_cli(&args.args),
@@ -671,6 +702,13 @@ mod tests {
 			}
 		}
 
+		fn as_resume(&self) -> &ResumeArgs {
+			match self {
+				Self::Resume(args) => args,
+				other => panic!("not the resume state: {other:?}"),
+			}
+		}
+
 		fn as_design(&self) -> &DesignArgs {
 			match self {
 				Self::Design(args) => args,
@@ -733,6 +771,24 @@ mod tests {
 		assert_eq!(
 			parse(&["refinery", "design"]).as_design().pre_run(),
 			["/design"]
+		);
+		assert_eq!(
+			parse(&["refinery", "resume"]).as_resume().pre_run(),
+			["/resume"]
+		);
+	}
+
+	#[test]
+	fn the_resume_state_takes_up_the_conversation_it_is_given() {
+		assert_eq!(
+			parse(&["refinery", "resume", "latest"])
+				.as_resume()
+				.pre_run(),
+			["/resume latest"]
+		);
+		assert_eq!(
+			parse(&["refinery", "resume", "12"]).as_resume().pre_run(),
+			["/resume 12"]
 		);
 	}
 

@@ -50,11 +50,11 @@ fn usage_and_model_switch_queues_remain_session_local() {
 
 #[test]
 fn close_parsing_never_turns_an_invalid_id_into_close_active() {
-	assert_eq!(tab_close_target("/tabclose", 7), Some(Ok(7)));
-	assert_eq!(tab_close_target("/tab close 3", 7), Some(Ok(3)));
+	assert_eq!(tab_close_target("/tabclose", 7).unwrap().unwrap(), 7);
+	assert_eq!(tab_close_target("/tab close 3", 7).unwrap().unwrap(), 3);
 	assert!(tab_close_target("/tabclose nope", 7).unwrap().is_err());
 	assert!(tab_close_target("/tab close nope", 7).unwrap().is_err());
-	assert_eq!(tab_close_target("/tabnext", 7), None);
+	assert!(tab_close_target("/tabnext", 7).is_none());
 	assert!(is_tab_list_command("/tabs"));
 	assert!(is_tab_list_command("/tab list"));
 	assert!(is_tab_new_command("/tab new research"));

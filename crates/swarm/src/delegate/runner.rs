@@ -5,9 +5,10 @@
 //! after-action leaf are briefed runs; a delegated worker is not.
 
 use std::borrow::Cow;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rig::{
 	agent::Agent,
@@ -16,7 +17,7 @@ use rig::{
 
 use crate::worktree::{
 	capture_host_baseline, diff_host_baseline, inspect_uncommitted_worktree,
-	normalize_repo_changed_path, take_worktree_commit_snapshot,
+	normalize_repo_changed_path, run_git, take_worktree_commit_snapshot,
 };
 use refinery_base::ModelSpec;
 use refinery_base::swarm_config_snapshot;
@@ -26,7 +27,7 @@ use refinery_base::{
 };
 use refinery_budget::FINAL_MARKER;
 use refinery_budget::{
-	BudgetEnforcementHook, BudgetStepEvent, SubagentRunLimits, active_budget,
+	BudgetEnforcementHook, BudgetStepEvent, RetryCarry, SubagentRunLimits, active_budget,
 };
 use refinery_models::model::{RunKind, build_agent_with_hook};
 use refinery_toolpack::mounting::mount;
@@ -54,6 +55,34 @@ pub(super) struct SubagentExecReport {
 	pub(super) role: &'static str,
 	pub(super) model: String,
 	pub(super) output: String,
+}
+
+/// Git's own count of the commits `head` holds over `base` in `git_root`.
+///
+/// Whether a worker's branch holds a commit over its base is read from git at the finish
+/// boundary, through the plumbing the worktree code already uses; the worker's word is never
+/// asked. `None` says git could not be asked, so nothing is claimed either way.
+fn commits_over_base(git_root: &Path, base: &str, head: &str) -> Option<u64> {
+	run_git(
+		git_root,
+		&["rev-list", "--count", &format!("{base}..{head}")],
+	)
+	.ok()
+	.and_then(|raw| raw.trim().parse::<u64>().ok())
+}
+
+/// Measure the finished worker's branch against its base and record emptiness on its record.
+fn mark_empty_branch_over_base(
+	task_id: usize,
+	git_root: &Path,
+	base: &str,
+	head: Option<&str>,
+) {
+	if let Some(head) = head
+		&& commits_over_base(git_root, base, head) == Some(0)
+	{
+		super::state::mark_empty_branch(task_id, base);
+	}
 }
 
 pub(super) async fn run_single_subagent(
@@ -98,6 +127,8 @@ pub(super) async fn drive_subagent_execution(
 	if let Some(assignment) = &assignment {
 		context.convoy_id = Some(assignment.convoy_id.clone());
 		context.convoy_task_id = Some(assignment.task_id.clone());
+		// A spawn's process-group record is fenced against the attempt it belongs to.
+		context.convoy_attempt = Some(assignment.attempt);
 	}
 	if let Some(worktree) = &task_worktree {
 		context.branch = Some(worktree.branch.clone());
@@ -110,6 +141,9 @@ pub(super) async fn drive_subagent_execution(
 	let verification_tracker = context.verify.clone();
 	let (inner_result, elapsed_ms) =
 		with_task_workspace(context, drive_subagent_execution_inner(prepared, env)).await;
+	// The task is over, however it ended: its pad dies with it, so the run's own memory of a
+	// finished worker never lingers.
+	refinery_tools::run_state::release_task(task_id);
 	let verification = verification_tracker.worker_evidence_at(&verification_root);
 	let budget_stop = get_subagent_record(task_id).and_then(|r| r.budget_exhausted);
 
@@ -143,6 +177,14 @@ pub(super) async fn drive_subagent_execution(
 		Err(WorkerFailure::Failed(error)) => WorkerOutcome::Failed(error.clone()),
 		Err(WorkerFailure::Cancelled) => WorkerOutcome::Cancelled,
 	};
+	if matches!(outcome, WorkerOutcome::Cancelled)
+		&& let Some(assignment) = &assignment
+	{
+		// The attempt ended cancelled: its notes are dropped with it, so they never reach
+		// another worker, and its questions expire, for no one can answer them now.
+		crate::board::drop_task_notes(&assignment.convoy_id, &assignment.task_id);
+		crate::board::expire_questions_for_target(&assignment.convoy_id, task_id);
+	}
 
 	let git_note = crate::runtime::finish_delegated_worker(
 		task_id,
@@ -162,6 +204,14 @@ pub(super) async fn drive_subagent_execution(
 			.map(|p| normalize_repo_changed_path(&WORKSPACE_ROOT, p))
 			.collect();
 		let off_scope_files = scope.off_scope_files_rel(&changed_files);
+		// The task may rightly have ended with no change, but the fact is the harness's to say:
+		// the record carries it, and every read of the worker names the empty branch.
+		mark_empty_branch_over_base(
+			task_id,
+			&wt.worktree_git_root,
+			&snap.base_revision,
+			snap.head_revision.as_deref(),
+		);
 		update_subagent_revision_metadata(
 			task_id,
 			Some(snap.base_revision),
@@ -332,16 +382,40 @@ async fn drive_subagent_execution_inner(
 				r.budget_exhausted = Some(format!("{reason} ({mode})"));
 			}
 		}
+		BudgetStepEvent::Witness { verdict } => {
+			if let Ok(mut records) = SUBAGENT_RECORDS.write()
+				&& let Some(r) = records.iter_mut().find(|r| r.id == task_id)
+			{
+				r.witness = Some(verdict);
+			}
+		}
 	});
 
 	let engine_max_turns = prepared.limits.max_turns.saturating_add(2);
-	let hook = BudgetEnforcementHook::subagent(
+	// What the task's attempts spend and commit together: the hook seeds each attempt with
+	// what the finished ones spent, keeps what this one spends for the next, and carries the
+	// failed attempt's turns into the retry, so the task's caps bound all of its attempts and
+	// the model continues rather than repeats. The carry is armed and disarmed by the retry
+	// loop itself, so the steering follow-up below begins as it always did.
+	let carry = Arc::new(RetryCarry::default());
+	let mut hook = BudgetEnforcementHook::subagent(
 		active_budget(),
 		prepared.limits,
 		Some(steer_shared.clone()),
 		Some(on_step),
+		model_spec.clone(),
 	)
-	.with_active_tools(prepared.exposure_plan.active_tools());
+	.with_active_tools(prepared.exposure_plan.active_tools())
+	.with_goal(prepared.goal.take())
+	.with_retry_carry(Arc::clone(&carry));
+	// A convoy worker reads its board's notes between turns, after the lead's steering: the
+	// hook appends what the board returns, and nothing reads that block as an instruction.
+	if let Some(assignment) = prepared.convoy_assignment.as_ref() {
+		let convoy = assignment.convoy_id.clone();
+		hook = hook.with_board_notes(Arc::new(move |turn| {
+			crate::board::between_turns(task_id, &convoy, turn)
+		}));
+	}
 	let tool_server = prepared.exposure_plan.build_server();
 	let agent = build_agent_with_hook(
 		env,
@@ -358,6 +432,8 @@ async fn drive_subagent_execution_inner(
 		effective_prompt.clone(),
 		prepared.cancel_rx.clone(),
 		task_id,
+		env.reply_limit(),
+		Arc::clone(&carry),
 	)
 	.await;
 
@@ -536,6 +612,13 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 		} => {
 			let _ = record_turn_telemetry(task_id, turn, max_turns, &usage, 0);
 		}
+		BudgetStepEvent::Witness { verdict } => {
+			if let Ok(mut records) = SUBAGENT_RECORDS.write()
+				&& let Some(r) = records.iter_mut().find(|r| r.id == task_id)
+			{
+				r.witness = Some(verdict);
+			}
+		}
 		BudgetStepEvent::BudgetTriggered { reason, .. } => {
 			if let Ok(mut records) = SUBAGENT_RECORDS.write()
 				&& let Some(r) = records.iter_mut().find(|r| r.id == task_id)
@@ -546,12 +629,18 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	});
 
 	let engine_max_turns = brief.limits.max_turns.saturating_add(2);
+	// What the task's attempts spend and commit together, as a delegated worker's do: the
+	// hook seeds each attempt with what the finished ones spent, keeps what this one spends
+	// for the next, and carries the failed attempt's turns into the retry.
+	let carry = Arc::new(RetryCarry::default());
 	let hook = BudgetEnforcementHook::subagent(
 		active_budget(),
 		brief.limits.clone(),
 		Some(Arc::clone(&steer_shared)),
 		Some(Arc::clone(&on_step)),
-	);
+		model_spec.clone(),
+	)
+	.with_retry_carry(Arc::clone(&carry));
 	let mut server = rig::tool::server::ToolServer::new();
 	for tool in brief.extra_tools {
 		server = server.registered_tool(tool);
@@ -569,7 +658,15 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 		hook,
 	);
 
-	let mut res = prompt_with_retries(&agent, brief.prompt.clone(), cancel_rx, task_id).await;
+	let mut res = prompt_with_retries(
+		&agent,
+		brief.prompt.clone(),
+		cancel_rx,
+		task_id,
+		env.reply_limit(),
+		Arc::clone(&carry),
+	)
+	.await;
 
 	// Anything the referee or the user said while the run was on its way goes in now, as it does
 	// for a delegated worker.
@@ -634,6 +731,10 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 	}
 }
 
+/// How many more times a prompt is begun again after an attempt that took the whole reply limit
+/// to fail.
+const MOST_AGAIN: u32 = 1;
+
 /// One prompt against `agent`, retried while the provider says to come back, until it answers, a
 /// tool result ends the run with [`FINAL_MARKER`], or the run is cancelled.
 ///
@@ -641,16 +742,38 @@ async fn drive_briefed(brief: Brief, env: &Env) -> BriefedReport {
 /// whose reason carries the tool result: the marker and its report are recovered out of that text
 /// and returned as the run's answer. Every other error is classified and retried on its backoff
 /// while it is transient and retries are left.
+///
+/// A reply that never came is one of those, and it takes `reply_limit` to find out, which is how
+/// long the model's client waits before it gives a request up. The sentence rig has for it is
+/// the sentence for a connection that was refused, so the clock tells the two apart: an attempt
+/// that failed no sooner than that is begun again no more than [`MOST_AGAIN`] times. One more ask
+/// rules out a connection that stuck, and a model too slow to answer in time is too slow the
+/// second time.
+///
+/// The clock measures the whole attempt, so one that did some turns of work and then failed on a
+/// quick error is held to the same two tries. A prompt begun again does not start over: what the
+/// attempts spent is kept, so the task's dollar, token and turn caps bound them together, and
+/// what the failed attempt committed is carried into the next one, so the model continues where
+/// it stopped rather than repeating the work. An attempt that lost nothing — a failure before
+/// its first turn — is begun again from the task's first prompt, as ever. The steering follow-up
+/// a worker answers after all this begins on its own scratchpad and its own conversation, as it
+/// always did: the carry is the loop's, and it is disarmed when the loop is over. With no limit
+/// there is nothing to tell, and the retries are as they were.
 async fn prompt_with_retries(
 	agent: &Agent,
 	prompt: String,
 	cancel_rx: tokio::sync::watch::Receiver<bool>,
 	task_id: usize,
+	reply_limit: Option<Duration>,
+	carry: Arc<RetryCarry>,
 ) -> Result<String, WorkerFailure> {
+	carry.arm();
 	let mut cancel_rx = cancel_rx;
 	let mut retry_attempt = 0u32;
-	loop {
-		let prompt_fut = agent.prompt(prompt.clone());
+	let mut slow_failures = 0u32;
+	let outcome = loop {
+		let prompt_fut = begin_attempt(agent, &prompt, &carry);
+		let started = Instant::now();
 		let outcome = tokio::select! {
 			biased;
 			_ = cancel_rx.changed() => {
@@ -673,8 +796,16 @@ async fn prompt_with_retries(
 				if info.kind == LlmErrorKind::RateLimited {
 					GLOBAL_RATE_PACER.note_rate_limited();
 				}
-				let max_retries = info.kind.max_retries().min(4);
-				if info.kind.is_retryable() && retry_attempt < max_retries {
+				let slow = reply_limit.is_some_and(|limit| started.elapsed() >= limit);
+				if slow {
+					slow_failures += 1;
+				}
+				let again = if slow {
+					slow_failures <= MOST_AGAIN
+				} else {
+					retry_attempt < info.kind.max_retries().min(4)
+				};
+				if info.kind.is_retryable() && again {
 					retry_attempt += 1;
 					record_subagent_retry(task_id);
 					let delay = compute_backoff_delay(&info, retry_attempt);
@@ -693,5 +824,23 @@ async fn prompt_with_retries(
 				)));
 			}
 		}
+	};
+	carry.disarm();
+	outcome
+}
+
+/// What one attempt of the loop begins with: when the carry holds a conversation the failed
+/// attempt committed, the attempt continues it — its first call is the one the failed attempt
+/// was about to make, with the turns before it as history. When there is nothing to carry,
+/// the attempt is the task's first prompt, as the first attempt began it.
+fn begin_attempt(agent: &Agent, prompt: &str, carry: &RetryCarry) -> rig::AgentRunner {
+	match carry.resume_from() {
+		Some((history, pending)) if !history.is_empty() => {
+			agent.prompt(pending).history(history)
+		}
+		_ => agent.prompt(prompt.to_string()),
 	}
 }
+
+#[cfg(test)]
+mod tests;

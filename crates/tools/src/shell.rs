@@ -112,7 +112,7 @@ tool_impl! {
 					"required": ["command"],
 					"properties": {
 						"command": { "type": "string", "description": "Exact command for /bin/sh -c (cmd /C on Windows)" },
-						"cwd": { "type": "string", "description": "Workspace-relative working directory (default '.')" },
+						"cwd": { "type": "string", "description": "Workspace-relative working directory" },
 						"timeout_secs": { "type": "integer", "minimum": 1, "maximum": 300, "description": "How long the command may run, in seconds (default 60)" }
 					}
 				}),
@@ -177,11 +177,11 @@ pub async fn shell_exec(args: ShellArgs) -> Result<String, ToolExecutionError> {
 			display_relative(&cwd),
 			timeout_secs,
 		)
-		.map_err(ToolExecutionError::permission_denied)?;
+		.map_err(|refusal| ToolExecutionError::permission_denied(refusal.to_string()))?;
 		let approval_wait = timeout.max(APPROVAL_WAIT);
 		let resolution = match tokio::time::timeout(approval_wait, wait.wait()).await {
 			Ok(Ok(resolution)) => resolution,
-			Ok(Err(error)) => return Err(ToolExecutionError::other(error)),
+			Ok(Err(error)) => return Err(error.into()),
 			Err(_) => {
 				return Err(ToolExecutionError::other(format!(
 					"shell approval timed out after {timeout_secs}s; command was not executed"
@@ -312,6 +312,11 @@ async fn run_process(
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped())
 		.kill_on_drop(true);
+	// The command runs with the user's privileges, and whatever it starts — a build script, a
+	// test, a tool of its own — reads the shell's environment, so the shell is not told this
+	// run's keys: it inherits only what [`refinery_base::keys::child_environment`] keeps.
+	process.env_clear();
+	process.envs(refinery_base::keys::child_environment());
 	isolate(&mut process);
 	let mut child = process.spawn().map_err(|error| {
 		ToolExecutionError::other(format!("failed to spawn shell: {error}"))

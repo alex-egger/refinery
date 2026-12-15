@@ -73,9 +73,16 @@ pub fn resolve_workspace_path(raw: &str) -> Result<PathBuf, ToolExecutionError> 
 	}
 
 	if !resolved.starts_with(&active_root) {
+		// The refusal stays in the workspace's own terms: the path as it was given, and which
+		// boundary it crossed. An absolute path of the host would tell whoever led the model
+		// here who and where its user is.
+		let boundary = if super::is_isolated_worktree() {
+			"the task's worktree"
+		} else {
+			"the workspace"
+		};
 		return Err(ToolExecutionError::permission_denied(format!(
-			"path '{trimmed}' resolves outside workspace '{}'",
-			active_root.display()
+			"path '{trimmed}' resolves outside {boundary}"
 		)));
 	}
 
@@ -100,10 +107,11 @@ fn canonical_rel_in_root(root: &Path, resolved: &Path) -> Result<String, ToolExe
 	match resolved.strip_prefix(root) {
 		Ok(rel) if rel.as_os_str().is_empty() => Ok(".".to_string()),
 		Ok(rel) => Ok(rel.to_string_lossy().replace('\\', "/")),
+		// Said in the workspace's own words too: where the path sits inside the workspace,
+		// never the absolute paths of the task's root or the host's home beside it.
 		Err(_) => Err(ToolExecutionError::permission_denied(format!(
-			"path '{}' resolves outside workspace '{}'",
-			resolved.display(),
-			root.display()
+			"path '{}' resolves outside this task's own root",
+			display_relative(resolved)
 		))),
 	}
 }
@@ -136,6 +144,9 @@ pub fn ensure_workspace_read_allowed(resolved: &Path) -> Result<(), ToolExecutio
 
 /// Enforce task-local write scope, including a stable interactive-session fallback.
 pub fn ensure_workspace_write_allowed(resolved: &Path) -> Result<(), ToolExecutionError> {
+	// Above every scope, in the root session and a delegated task alike: no context, no grant,
+	// and no `owns` lets a model-driven write into the git directory.
+	super::protected::refuse_git_dir_write(resolved)?;
 	let Some(ctx) = active_workspace_context() else {
 		return Ok(());
 	};
@@ -167,6 +178,9 @@ pub fn ensure_workspace_write_allowed(resolved: &Path) -> Result<(), ToolExecuti
 /// Resolve a user/model-supplied path safely inside [`workspace_root`] and enforce `owns` write scope.
 pub fn resolve_workspace_write_path(raw: &str) -> Result<PathBuf, ToolExecutionError> {
 	let resolved = resolve_workspace_path(raw)?;
+	// The resolved path is checked in `ensure_workspace_write_allowed`; the raw spelling is
+	// checked here, because only it can carry a `\` that pretends to be a separator.
+	super::protected::refuse_git_dir_alias(&resolved, raw)?;
 	ensure_workspace_write_allowed(&resolved)?;
 	Ok(resolved)
 }
@@ -206,6 +220,10 @@ pub fn is_secret_path(path: &Path) -> bool {
 		".npmrc"
 			| ".pypirc"
 			| ".netrc"
+			| "_netrc"
+			| ".git-credentials"
+			| ".envrc"
+			| "credentials"
 			| "id_rsa"
 			| "id_ed25519"
 			| "id_ecdsa"

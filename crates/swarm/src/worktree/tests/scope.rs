@@ -109,7 +109,10 @@ fn task_scope_exact_descendant_matching_and_legacy_unrestricted() {
 	// Escaping paths are rejected during construction.
 	let err = TaskScope::try_for_workspace(&repo_root, ["../escape.rs"], Vec::<&str>::new())
 		.expect_err("reject parent escape");
-	assert!(err.contains("escapes workspace root"), "err={err}");
+	assert!(
+		err.to_string().contains("escapes workspace root"),
+		"err={err}"
+	);
 
 	// Off-scope file detection.
 	let changed = vec![

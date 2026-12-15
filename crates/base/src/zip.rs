@@ -6,6 +6,8 @@ use std::{
 	path::{Path, PathBuf},
 };
 
+use crate::Error;
+use crate::error::Context as _;
 use flate2::{CrcReader, read::DeflateDecoder};
 
 const END: [u8; 4] = [0x50, 0x4b, 0x05, 0x06];
@@ -37,18 +39,18 @@ fn u32_at(bytes: &[u8], at: usize) -> u32 {
 }
 
 /// The archive's files, in the order its directory lists them.
-pub fn directory(archive: &mut (impl Read + Seek)) -> Result<Vec<Entry>, String> {
+pub fn directory(archive: &mut (impl Read + Seek)) -> Result<Vec<Entry>, Error> {
 	let length = archive
 		.seek(SeekFrom::End(0))
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	let tail_length = length.min(END_LONGEST);
 	let mut tail = vec![0; tail_length as usize];
 	archive
 		.seek(SeekFrom::Start(length - tail_length))
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	archive
 		.read_exact(&mut tail)
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	// The end record is the last thing in the archive, so its comment ends where the file does.
 	let end = (0..=tail.len().saturating_sub(22))
 		.rev()
@@ -61,17 +63,17 @@ pub fn directory(archive: &mut (impl Read + Seek)) -> Result<Vec<Entry>, String>
 	let directory_at = u64::from(u32_at(&tail, end + 16));
 	if listed == 0xFFFF || directory_at == 0xFFFF_FFFF {
 		return Err(
-			"the engine's archive is a zip64 one, which is more than this reads".to_string(),
+			"the engine's archive is a zip64 one, which is more than this reads".into(),
 		);
 	}
 	let directory_length = u64::from(u32_at(&tail, end + 12));
 	let mut directory = vec![0; directory_length as usize];
 	archive
 		.seek(SeekFrom::Start(directory_at))
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	archive
 		.read_exact(&mut directory)
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 
 	let mut entries = Vec::new();
 	let mut at = 0;
@@ -81,8 +83,7 @@ pub fn directory(archive: &mut (impl Read + Seek)) -> Result<Vec<Entry>, String>
 			.is_none_or(|head| head[..4] != DIRECTORY)
 		{
 			return Err(
-				"the engine's archive lists its files in a form this does not read"
-					.to_string(),
+				"the engine's archive lists its files in a form this does not read".into(),
 			);
 		}
 		let name_length = usize::from(u16_at(&directory, at + 28));
@@ -136,28 +137,28 @@ pub fn unpack(
 	archive: &mut (impl Read + Seek),
 	entry: &Entry,
 	dest: &Path,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let mut head = [0; 30];
 	archive
 		.seek(SeekFrom::Start(entry.data_at))
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	archive
 		.read_exact(&mut head)
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	if head[..4] != FILE {
-		return Err(format!("{} is not where the archive says", entry.name));
+		return Err(format!("{} is not where the archive says", entry.name).into());
 	}
 	let data_at =
 		entry.data_at + 30 + u64::from(u16_at(&head, 26)) + u64::from(u16_at(&head, 28));
 	archive
 		.seek(SeekFrom::Start(data_at))
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	if let Some(parent) = dest.parent() {
 		std::fs::create_dir_all(parent)
-			.map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+			.context(format!("could not create {}", parent.display()))?;
 	}
-	let mut file = std::fs::File::create(dest)
-		.map_err(|e| format!("could not write {}: {e}", dest.display()))?;
+	let mut file =
+		std::fs::File::create(dest).context(format!("could not write {}", dest.display()))?;
 	// The archive's sum is of the file as it is written, not of the bytes as they are kept.
 	let compressed = (&mut *archive).take(entry.compressed);
 	let mut source = CrcReader::new(if entry.deflated {
@@ -167,13 +168,10 @@ pub fn unpack(
 	});
 	let copied = std::io::copy(&mut source, &mut file)
 		.and_then(|copied| file.flush().map(|()| copied))
-		.map_err(|e| format!("could not write {}: {e}", dest.display()))?;
+		.context(format!("could not write {}", dest.display()))?;
 	if copied != entry.size || source.crc().sum() != entry.crc32 {
 		let _ = std::fs::remove_file(dest);
-		return Err(format!(
-			"{} did not come out of the archive whole",
-			entry.name
-		));
+		return Err(format!("{} did not come out of the archive whole", entry.name).into());
 	}
 	#[cfg(unix)]
 	{
@@ -189,28 +187,29 @@ pub fn read(
 	archive: &mut (impl Read + Seek),
 	entry: &Entry,
 	cap: u64,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, Error> {
 	if entry.size > cap {
 		return Err(format!(
 			"{} is {} bytes; the most read at once is {cap}",
 			entry.name, entry.size
-		));
+		)
+		.into());
 	}
 	let mut head = [0; 30];
 	archive
 		.seek(SeekFrom::Start(entry.data_at))
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	archive
 		.read_exact(&mut head)
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	if head[..4] != FILE {
-		return Err(format!("{} is not where the archive says", entry.name));
+		return Err(format!("{} is not where the archive says", entry.name).into());
 	}
 	let data_at =
 		entry.data_at + 30 + u64::from(u16_at(&head, 26)) + u64::from(u16_at(&head, 28));
 	archive
 		.seek(SeekFrom::Start(data_at))
-		.map_err(|e| format!("could not read the archive: {e}"))?;
+		.context("could not read the archive")?;
 	// The archive's sum is of the file as it is written, not of the bytes as they are kept.
 	let compressed = (&mut *archive).take(entry.compressed);
 	let mut source = CrcReader::new(if entry.deflated {
@@ -224,12 +223,9 @@ pub fn read(
 	(&mut source)
 		.take(entry.size + 1)
 		.read_to_end(&mut bytes)
-		.map_err(|e| format!("could not read {}: {e}", entry.name))?;
+		.context(format!("could not read {}", entry.name))?;
 	if bytes.len() as u64 != entry.size || source.crc().sum() != entry.crc32 {
-		return Err(format!(
-			"{} did not come out of the archive whole",
-			entry.name
-		));
+		return Err(format!("{} did not come out of the archive whole", entry.name).into());
 	}
 	Ok(bytes)
 }

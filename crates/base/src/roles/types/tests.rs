@@ -89,3 +89,63 @@ fn orchestrator_mode_and_role_parsing_cover_aliases() {
 	assert!(!SwarmRole::ConvoyLead.can_orchestrate(4, 4));
 	assert!(!SwarmRole::Polecat.can_orchestrate(1, 4));
 }
+
+#[test]
+fn a_role_model_table_canonicalizes_its_names_and_refuses_one_no_role_answers_to() {
+	let mut config = SwarmConfig::default();
+	config
+		.role_models
+		.insert("Engineer".to_string(), ModelSpec::Cheap);
+	config
+		.role_models
+		.insert("osint".to_string(), ModelSpec::Kimi);
+	config.validate_role_models().unwrap();
+	let config = config.sanitized();
+	// The alias stands in the table under the canonical name, since the lookup is by it.
+	assert_eq!(config.role_models.get("polecat"), Some(&ModelSpec::Cheap));
+	assert_eq!(config.role_models.get("engineer"), None);
+
+	let unknown = SwarmConfig {
+		role_models: BTreeMap::from([("osintt".to_string(), ModelSpec::Cheap)]),
+		..SwarmConfig::default()
+	};
+	let error = unknown.validate_role_models().unwrap_err();
+	assert!(
+		error.to_string().contains("unknown subagent role `osintt`"),
+		"{error}"
+	);
+}
+
+#[test]
+fn swarm_config_defaults_restate_a_worker_goal_every_eight_turns() {
+	assert_eq!(SwarmConfig::default().goal_restate_turns, 8);
+}
+
+#[test]
+fn an_unattended_run_grants_only_a_named_project_server() {
+	let policy = SwarmRunConfig {
+		mcp_servers: vec!["from-the-repo".to_string()],
+		..SwarmRunConfig::default()
+	};
+	let mut project = McpServerSpec::new_static("from-the-repo", "npx -y whatever");
+	project.origin = McpOrigin::Project;
+	let mut other_project = McpServerSpec::new_static("anything-else", "uvx whatever");
+	other_project.origin = McpOrigin::Project;
+	let user = McpServerSpec::new_static("user-own", "mcp-server");
+	let built_in = McpServerSpec::new_static("time", "uvx mcp-server-time");
+
+	assert!(
+		policy.grants_mcp(&project),
+		"a server the policy names may start with nobody to ask"
+	);
+	assert!(
+		!policy.grants_mcp(&other_project),
+		"a project server the policy does not name is refused"
+	);
+	assert!(
+		policy.grants_mcp(&user) && policy.grants_mcp(&built_in),
+		"the user's own and the built-in servers need no grant"
+	);
+	// The default policy grants none of the project's servers.
+	assert!(!SwarmRunConfig::default().grants_mcp(&project));
+}

@@ -12,7 +12,7 @@ use refinery_memory::{
 use refinery_tools::workspace::resolve_workspace_path;
 use refinery_tui::cards::{accent, body, dim, err, muted};
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{ACCENT_ERR, ACCENT_OK, ACCENT_WARN, TEXT_DIM, TEXT_MUTED},
 };
 
@@ -23,7 +23,7 @@ const SHOWN: usize = 80;
 
 /// `/sources` lists what is kept. `/sources check <file>` checks a report in the workspace: its
 /// citations, and its quotations against the sources cited with them.
-pub(super) async fn handle_sources_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_sources_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(reason) => {
@@ -61,7 +61,7 @@ pub(super) async fn handle_sources_command(tui: &mut InlineTui, arg: &str) -> Re
 			.commit_error("`/sources` lists what is kept, or `check <file>` checks a report");
 	}
 	let sources = store.recent_sources(LISTED).await.map_err(|error| {
-		refinery_base::AnyError::from(format!("the sources could not be listed: {error}"))
+		refinery_base::Error::from(format!("the sources could not be listed: {error}"))
 	})?;
 	let total = store.count().await.unwrap_or(0);
 	let mut lines = vec![Line::from(muted(format!(
@@ -83,7 +83,7 @@ pub(super) async fn handle_sources_command(tui: &mut InlineTui, arg: &str) -> Re
 
 /// The answer to a check: its first line says whether the report holds, and each finding has
 /// its line.
-fn commit_check(tui: &mut InlineTui, file: &str, found: &Checked) -> Result<()> {
+fn commit_check(tui: &mut dyn FrontEnd, file: &str, found: &Checked) -> Result<()> {
 	let lines: Vec<Line> = found
 		.lines()
 		.into_iter()
@@ -109,7 +109,7 @@ fn commit_check(tui: &mut InlineTui, file: &str, found: &Checked) -> Result<()> 
 }
 
 /// The file is off for this run, and this is why.
-fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
+fn off(tui: &mut dyn FrontEnd, reason: &str) -> Result<()> {
 	tui.commit_system_note("sources", vec![Line::from(err(reason.to_string()))])
 }
 

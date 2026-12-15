@@ -29,15 +29,12 @@ pub(super) async fn arxiv(
 		.append_pair("start", "0")
 		.append_pair("max_results", &limit.to_string())
 		.append_pair("sortBy", "relevance");
-	let answer = http::get(
+	let answer = http::ask(
 		&url,
 		"application/atom+xml, application/xml;q=0.9, */*;q=0.5",
 		&[],
 	)
 	.await?;
-	if !answer.ok() {
-		return Err(http::refused(&answer));
-	}
 	arxiv_entries(&String::from_utf8_lossy(&answer.body), limit)
 }
 

@@ -25,14 +25,14 @@ use std::{
 use bytes::Bytes;
 use http::HeaderMap;
 use rig::{
-	http_client::{
-		DynHttpClient, Exchange, HttpMiddleware, ReqwestClient, Result as HttpResult,
-	},
+	http_client::{DynHttpClient, Exchange, HttpMiddleware, Result as HttpResult},
 	wasm_compat::WasmBoxedFuture,
 };
 use tokio::process::{Child, Command};
 
+use refinery_base::Error;
 pub use refinery_base::cache_dir;
+use refinery_base::error::Context as _;
 
 /// The mistral.rs release the engine comes from, with the checksum GitHub reports for each file.
 /// An Intel Mac has no build.
@@ -147,10 +147,11 @@ pub(crate) fn wire_model_id() -> &'static str {
 	MODEL_ID.get().map(String::as_str).unwrap_or(OWNED_MODEL_ID)
 }
 
-/// An HTTP client for the server on this machine: the usual one, with the system prompt put back
-/// into the shape the server takes, and thinking turned off.
-pub(crate) fn http_client() -> DynHttpClient {
-	DynHttpClient::new(ReqwestClient::default())
+/// An HTTP client for the server on this machine: the one every model is talked to through,
+/// with `wait` to answer, and with the system prompt put back into the shape the server takes,
+/// and thinking turned off.
+pub(crate) fn http_client(wait: Option<Duration>) -> DynHttpClient {
+	DynHttpClient::new(super::model::transport(wait))
 		.with_middleware(PlainSystemPrompt)
 		.with_middleware(NoThinking)
 }
@@ -290,11 +291,11 @@ impl LocalServer {
 	/// nothing does.
 	pub fn start_chat<'a>(
 		file: &'a Path,
-	) -> refinery_base::BoxedFuture<'a, Result<Self, String>> {
+	) -> refinery_base::BoxedFuture<'a, Result<Self, Error>> {
 		std::boxed::Box::pin(Self::start_chat_chain(file))
 	}
 
-	async fn start_chat_chain(file: &Path) -> Result<Self, String> {
+	async fn start_chat_chain(file: &Path) -> Result<Self, Error> {
 		let server =
 			Self::start_at(&base_url(), port(), Served::File(file), "mistralrs.log").await?;
 		let _ = MODEL_ID.set(server.serving.clone());
@@ -304,11 +305,11 @@ impl LocalServer {
 	/// The same for the vision model in `dir`, at [`vision_base_url`].
 	pub fn start_vision<'a>(
 		dir: &'a Path,
-	) -> refinery_base::BoxedFuture<'a, Result<Self, String>> {
+	) -> refinery_base::BoxedFuture<'a, Result<Self, Error>> {
 		std::boxed::Box::pin(Self::start_vision_chain(dir))
 	}
 
-	async fn start_vision_chain(dir: &Path) -> Result<Self, String> {
+	async fn start_vision_chain(dir: &Path) -> Result<Self, Error> {
 		Self::start_at(
 			&vision_base_url(),
 			vision_port(),
@@ -324,7 +325,7 @@ impl LocalServer {
 		port: u16,
 		served: Served<'_>,
 		log: &str,
-	) -> Result<Self, String> {
+	) -> Result<Self, Error> {
 		if let Some(id) = probe(base).await {
 			return Ok(Self {
 				child: None,
@@ -337,7 +338,7 @@ impl LocalServer {
 			return Err(format!(
 				"there is no model at {}: `refinery doctor --fetch` brings the one that answers, and /models install <id> puts any of them there",
 				model.display()
-			));
+			).into());
 		}
 		let engine = fetch_engine().await?;
 		let cache = cache_dir().ok_or_else(no_home)?;
@@ -351,7 +352,7 @@ impl LocalServer {
 		log: PathBuf,
 		port: u16,
 		served: Served<'_>,
-	) -> Result<Self, String> {
+	) -> Result<Self, Error> {
 		let started = Instant::now();
 		let mut child = spawn(engine, &log, port, served).await?;
 		// The engine answers once the model is in memory.
@@ -362,18 +363,20 @@ impl LocalServer {
 					serving: id,
 				});
 			}
-			if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+			if let Some(status) = child.try_wait()? {
 				return Err(format!(
 					"the local engine stopped while starting ({status}). {}",
 					last_log_line(&log).await
-				));
+				)
+				.into());
 			}
 			if started.elapsed() > START_TIMEOUT {
 				return Err(format!(
 					"the local engine did not answer in {}s. {}",
 					START_TIMEOUT.as_secs(),
 					last_log_line(&log).await
-				));
+				)
+				.into());
 			}
 			tokio::time::sleep(Duration::from_millis(250)).await;
 		}
@@ -399,11 +402,11 @@ async fn spawn(
 	log: &Path,
 	port: u16,
 	served: Served<'_>,
-) -> Result<Child, String> {
+) -> Result<Child, Error> {
 	if let Some(dir) = log.parent() {
 		tokio::fs::create_dir_all(dir)
 			.await
-			.map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+			.context(format!("could not create {}", dir.display()))?;
 	}
 	let over = matches!(tokio::fs::metadata(log).await, Ok(meta) if meta.len() > LOG_LIMIT);
 	let mut options = tokio::fs::OpenOptions::new();
@@ -411,17 +414,22 @@ async fn spawn(
 	let out = options
 		.open(log)
 		.await
-		.map_err(|e| format!("could not write {}: {e}", log.display()))?;
+		.context(format!("could not write {}", log.display()))?;
 	let out = out.into_std().await;
 	let err = out
 		.try_clone()
-		.map_err(|e| format!("could not write {}: {e}", log.display()))?;
+		.context(format!("could not write {}", log.display()))?;
 	let threads = std::thread::available_parallelism()
 		.map(|n| n.get())
 		.unwrap_or(1)
 		.min(MAX_THREADS)
 		.to_string();
 	let mut command = Command::new(engine);
+	// The engine serves this session, and is a child all the same: it is not told this run's
+	// keys, only what [`refinery_base::keys::child_environment`] keeps, and the thread and
+	// cache variables it is set on purpose below.
+	command.env_clear();
+	command.envs(refinery_base::keys::child_environment());
 	command
 		.args(arguments(port, served))
 		.env("RAYON_NUM_THREADS", &threads)
@@ -436,12 +444,15 @@ async fn spawn(
 		.kill_on_drop(true);
 	// It stays in the TUI's process group on purpose. The TUI reads Ctrl-C as a key in raw mode,
 	// and a terminal that goes away takes the engine with it instead of leaving it running.
-	command.spawn().map_err(|e| {
-		format!(
-			"could not start the local engine at {}: {e}",
-			engine.display()
-		)
-	})
+	command
+		.spawn()
+		.map_err(|e| {
+			format!(
+				"could not start the local engine at {}: {e}",
+				engine.display()
+			)
+		})
+		.map_err(Error::from)
 }
 
 /// What the engine is started with. A GGUF file goes under `-f`: given as `-m`, the engine's
@@ -513,11 +524,11 @@ fn plain(line: &str) -> String {
 }
 
 /// Put the engine at its place, downloading it from the release if it is not there yet.
-pub fn fetch_engine() -> refinery_base::BoxedFuture<'static, Result<PathBuf, String>> {
+pub fn fetch_engine() -> refinery_base::BoxedFuture<'static, Result<PathBuf, Error>> {
 	std::boxed::Box::pin(fetch_engine_chain())
 }
 
-async fn fetch_engine_chain() -> Result<PathBuf, String> {
+async fn fetch_engine_chain() -> Result<PathBuf, Error> {
 	let dir = engine_dir().ok_or_else(no_home)?;
 	let path = dir.join(BINARY);
 	if path.is_file() {
@@ -528,11 +539,11 @@ async fn fetch_engine_chain() -> Result<PathBuf, String> {
 			"no API key was found, and mistral.rs has no build for this platform. Put a `{BINARY}` binary at {} yourself, or add a key. {}",
 			path.display(),
 			refinery_base::dotenv::key_lookup_message()
-		));
+		).into());
 	};
 	tokio::fs::create_dir_all(&dir)
 		.await
-		.map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+		.context(format!("could not create {}", dir.display()))?;
 	// Each session downloads under a name of its own, so two starting at once never write to one
 	// file, and a half-written download is never mistaken for the engine.
 	let download = dir.join(format!("download-{}", std::process::id()));
@@ -549,7 +560,7 @@ async fn fetch_engine_chain() -> Result<PathBuf, String> {
 		return Err(format!(
 			"the download from mistral.rs held no engine for this platform; nothing was installed at {}",
 			path.display()
-		));
+		).into());
 	}
 	Ok(path)
 }
@@ -559,12 +570,12 @@ async fn fetch_and_unpack(
 	checksum: &str,
 	dir: &Path,
 	download: &Path,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	refinery_base::install_tls_provider();
 	let client = reqwest::Client::builder()
 		.timeout(Duration::from_secs(10 * 60))
 		.build()
-		.map_err(|e| format!("HTTP client setup failed: {e}"))?;
+		.context("HTTP client setup failed")?;
 	let unreachable =
 		|e: reqwest::Error| format!("could not download the mistral.rs engine: {e}");
 	let response = client
@@ -575,35 +586,32 @@ async fn fetch_and_unpack(
 		.map_err(unreachable)?;
 	let bytes = response.bytes().await.map_err(unreachable)?;
 	// The engine is some tens of megabytes, small enough to hold in memory while it is checked.
-	let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
-	if hex(digest.as_ref()) != checksum {
+	if refinery_base::sha256_hex(&bytes) != checksum {
 		return Err(
-			"the mistral.rs engine did not match the checksum its release reports, so it was not installed".to_string(),
+			"the mistral.rs engine did not match the checksum its release reports, so it was not installed".into(),
 		);
 	}
 	tokio::fs::write(download, &bytes)
 		.await
-		.map_err(|e| format!("could not write {}: {e}", download.display()))?;
+		.context(format!("could not write {}", download.display()))?;
 	// `tar` unpacks both shapes the release comes in, on every system it is built for.
 	let unzip = if cfg!(windows) { "-xf" } else { "-xzf" };
-	let status = Command::new("tar")
+	let mut tar = Command::new("tar");
+	// Even the unpacker is a child, and gets the filtered environment like the rest.
+	tar.env_clear();
+	tar.envs(refinery_base::keys::child_environment());
+	let status = tar
 		.arg(unzip)
 		.arg(download)
 		.arg("-C")
 		.arg(dir)
 		.status()
 		.await
-		.map_err(|e| format!("could not unpack the engine, `tar` would not run: {e}"))?;
+		.context("could not unpack the engine, `tar` would not run")?;
 	if !status.success() {
-		return Err(format!(
-			"could not unpack the engine: `tar` exited with {status}"
-		));
+		return Err(format!("could not unpack the engine: `tar` exited with {status}").into());
 	}
 	Ok(())
-}
-
-fn hex(bytes: &[u8]) -> String {
-	bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ use super::{DEFAULT_EXECUTOR, DEFAULT_HARNESS_VERSION};
 mod checks;
 
 pub(crate) use checks::validate_report;
+use refinery_base::Error;
 
 /// Honest aggregate statistics for a run. Cost per verified patch includes *all* completed trial
 /// costs (failed attempts cost money) and is available only when every completed trial reported
@@ -167,20 +168,20 @@ fn summarize_trials(trials: &[TrialRecord], planned_trials: usize) -> RunSummary
 	}
 }
 
-fn same_count(field: &str, stored: usize, observed: usize) -> Result<(), String> {
+fn same_count(field: &str, stored: usize, observed: usize) -> Result<(), Error> {
 	if stored == observed {
 		Ok(())
 	} else {
-		Err(format!("summary.{field} {stored} != observed {observed}"))
+		Err(format!("summary.{field} {stored} != observed {observed}").into())
 	}
 }
 
-fn same_cost(field: &str, stored: f64, observed: f64) -> Result<(), String> {
+fn same_cost(field: &str, stored: f64, observed: f64) -> Result<(), Error> {
 	let tolerance = 1e-9 * (1.0 + stored.abs().max(observed.abs()));
 	if (stored - observed).abs() <= tolerance {
 		Ok(())
 	} else {
-		Err(format!("summary.{field} {stored} != observed {observed}"))
+		Err(format!("summary.{field} {stored} != observed {observed}").into())
 	}
 }
 
@@ -188,18 +189,16 @@ fn same_optional_cost(
 	field: &str,
 	stored: Option<f64>,
 	observed: Option<f64>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	match (stored, observed) {
 		(Some(stored), Some(observed)) => same_cost(field, stored, observed),
 		(None, None) => Ok(()),
-		_ => Err(format!(
-			"summary.{field} {stored:?} != observed {observed:?}"
-		)),
+		_ => Err(format!("summary.{field} {stored:?} != observed {observed:?}").into()),
 	}
 }
 
 impl LabRunReport {
-	pub(crate) fn validate(&self) -> Result<(), String> {
+	pub(crate) fn validate(&self) -> Result<(), Error> {
 		validate_report(self)
 	}
 }

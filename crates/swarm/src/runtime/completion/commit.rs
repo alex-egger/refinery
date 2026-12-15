@@ -75,8 +75,12 @@ pub(super) async fn commit_and_advance(
 			)
 			.await
 		}
-		Err(error) => {
-			failed::commit_failed(subagent_id, assignment, &branch, &worktree_path, error)
-		}
+		Err(error) => failed::commit_failed(
+			subagent_id,
+			assignment,
+			&branch,
+			&worktree_path,
+			error.to_string(),
+		),
 	}
 }

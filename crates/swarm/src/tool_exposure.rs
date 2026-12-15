@@ -87,7 +87,9 @@ pub fn compile_exposure_plan(
 	};
 
 	ToolExposurePlan {
-		native_tools,
+		// The last word is the run's own: what a lab run switched out is offered nowhere, so
+		// the subtraction is the final step of the worker list.
+		native_tools: refinery_toolpack::switches::apply(native_tools),
 		mcp_tools,
 	}
 }

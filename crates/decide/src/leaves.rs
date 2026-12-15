@@ -7,8 +7,10 @@ use std::{borrow::Cow, future::Future};
 use rig::tool::RegisteredTool;
 
 use crate::tool::Decide;
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::dotenv::Env;
+use refinery_base::error::Context as _;
 use refinery_base::{SwarmConfig, swarm_config_snapshot};
 use refinery_budget::SubagentRunLimits;
 use refinery_memory::Decision;
@@ -52,7 +54,7 @@ pub struct LeafRun {
 /// put a fake in its place, which writes into the store through the same `decide` actions a
 /// real leaf would call.
 pub trait LeafRunner: Send + Sync + 'static {
-	fn run_leaf(&self, run: LeafRun) -> impl Future<Output = Result<String, String>> + Send;
+	fn run_leaf(&self, run: LeafRun) -> impl Future<Output = Result<String, Error>> + Send;
 }
 
 /// The runner a real decision runs on: each leaf is a briefed run under the caller's session
@@ -67,8 +69,8 @@ pub(super) fn leaf_model(config: &SwarmConfig) -> Option<ModelSpec> {
 }
 
 impl LeafRunner for RealLeaves {
-	async fn run_leaf(&self, run: LeafRun) -> Result<String, String> {
-		let env = Env::new().map_err(|error| format!("env error: {error}"))?;
+	async fn run_leaf(&self, run: LeafRun) -> Result<String, Error> {
+		let env = Env::new().context("env error")?;
 		let brief = Brief {
 			label: run.label,
 			instructions: run.instructions,
@@ -82,7 +84,7 @@ impl LeafRunner for RealLeaves {
 		let said = report.final_report.unwrap_or(report.output);
 		let trimmed = said.trim();
 		if trimmed.is_empty() {
-			return Err("the run ended without a word".to_string());
+			return Err("the run ended without a word".into());
 		}
 		Ok(trimmed.to_string())
 	}

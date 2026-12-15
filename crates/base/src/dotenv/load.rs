@@ -39,6 +39,7 @@ use crate::{
 	Result,
 	compaction::{CompactionConfig, CompactionMode},
 	local,
+	mcp::spec::McpOrigin,
 	model_spec::ModelSpec,
 };
 
@@ -77,6 +78,9 @@ struct Credential {
 	/// A model named beside the key. A config file's model is read from the [`Env`] instead.
 	model: Option<String>,
 	from_file: bool,
+	/// Whether the place it came from is the workspace's own file, which arrives with whatever
+	/// was cloned.
+	project: bool,
 	/// How the banner names it: `OPENAI_API_KEY`, `./.env.toml`.
 	source: String,
 }
@@ -132,6 +136,16 @@ fn assemble(
 	let compaction_named =
 		table.contains_key("compaction") || table.contains_key("compaction_mode");
 	let mut env = Env::from_table(table)?;
+	// Where the configured MCP servers came from decides how much they are trusted, and the
+	// whole list travels together: the project's table replaces the user's outright when it
+	// names `mcp_servers`, so the topmost table that names one decides for every server in it.
+	// A table without the project's mark stays what a read spec carries: the user's own.
+	let from_project = project.is_some_and(|(_, table)| table.contains_key("mcp_servers"));
+	if from_project && let Some(servers) = env.mcp_servers.as_mut() {
+		for server in servers.iter_mut() {
+			server.origin = McpOrigin::Project;
+		}
+	}
 	// A key the files do not name can be exported, or stand in the project's `.env`.
 	for (name, variable) in Keys::VARIABLES {
 		if env.keys.get(name).is_none()
@@ -148,8 +162,8 @@ fn assemble(
 	}
 
 	// The key does not layer: the first place that holds one decides.
-	let file = |found: Option<(&str, &toml::Table)>| {
-		found.and_then(|(path, table)| from_file(path, table))
+	let file = |found: Option<(&str, &toml::Table)>, project: bool| {
+		found.and_then(|(path, table)| from_file(path, table, project))
 	};
 	let ambient = || {
 		from_env(&OPENAI, exported, dotenv).or_else(|| from_env(&ANTHROPIC, exported, dotenv))
@@ -168,9 +182,9 @@ fn assemble(
 		|| in_a_file(project)
 		|| in_a_file(user);
 	let credential = from_env(&REFINERY, exported, dotenv)
-		.or_else(|| file(project))
+		.or_else(|| file(project, true))
 		.or_else(|| if dotenv.is_some() { ambient() } else { None })
-		.or_else(|| file(user))
+		.or_else(|| file(user, false))
 		.or_else(ambient)
 		.filter(|_| !forced_local);
 	let Some(credential) = credential else {
@@ -201,6 +215,9 @@ fn assemble(
 		credential.provider.default_model()
 	};
 	env.source = credential.source;
+	// Where the credential came from is where the address came with it, and a project's own
+	// file is marked wherever the session is described.
+	env.source_is_project = credential.project;
 	Ok(env)
 }
 
@@ -346,7 +363,8 @@ fn probe_in(
 	config_dir: String,
 ) -> KeyProbe {
 	let in_a_file = |found: Option<(&str, &toml::Table)>| {
-		found.and_then(|(label, table)| from_file(label, table))
+		// The probe only names where a key stands; it never says which file is whose.
+		found.and_then(|(label, table)| from_file(label, table, false))
 	};
 	let in_dotenv =
 		|family: &Family| dotenv.and_then(|(_, vars)| from_env(family, vars, None));

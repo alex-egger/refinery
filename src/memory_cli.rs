@@ -7,6 +7,8 @@
 use std::process::ExitCode;
 
 use refinery_base::Result;
+use refinery_base::accounting::unpriced_note;
+use refinery_base::error::Context as _;
 use refinery_memory::{Note, Store, cite::check, counted, memory_file};
 use refinery_tools::{watch, workspace::WORKSPACE_ROOT};
 use refinery_tui::theme::format_tokens;
@@ -117,7 +119,7 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 		},
 		"check" if args.len() == 2 => {
 			let text = std::fs::read_to_string(&args[1])
-				.map_err(|error| format!("cannot read '{}': {error}", args[1]))?;
+				.context(format!("cannot read '{}'", args[1]))?;
 			let found = check(&store, &text).await;
 			let mut said = String::new();
 			for line in found.lines() {
@@ -134,8 +136,8 @@ async fn run_on_file(args: &[String]) -> Result<ExitCode> {
 			let id = args[1]
 				.trim_start_matches('#')
 				.parse::<i64>()
-				.map_err(|_| format!("`{}` is not a note's number", args[1]))?;
-			if !store.forget(id).await? {
+				.explained(|_| format!("`{}` is not a note's number", args[1]))?;
+			if !store.forget(id).await.kept()? {
 				eprintln!("refinery memory: there is no note #{id} here");
 				return Ok(ExitCode::FAILURE);
 			}
@@ -165,13 +167,14 @@ pub(crate) async fn stats_text(store: &Store) -> String {
 	));
 	if let Ok(all) = store.lifetime().await {
 		out.push_str(&format!(
-			"every run in this file: {} with model calls · {} · {} in · {} out · ${:.4}\n  \
+			"every run in this file: {} with model calls · {} · {} in · {} out · ${:.4}{}\n  \
 			{}, {} refused\n",
 			counted(all.sessions, "session"),
 			counted(all.calls, "call"),
 			format_tokens(all.input.max(0) as u64),
 			format_tokens(all.output.max(0) as u64),
 			all.cost,
+			unpriced_note(all.unpriced.max(0) as u64),
 			counted(all.tools.max(0), "tool call"),
 			all.denied
 		));
@@ -181,10 +184,11 @@ pub(crate) async fn stats_text(store: &Store) -> String {
 		out.push_str("by model:\n");
 		for model in models {
 			out.push_str(&format!(
-				"  {:<28} {:>8}   ${:.4}\n",
+				"  {:<28} {:>8}   ${:.4}{}\n",
 				model.model,
 				counted(model.calls, "call"),
-				model.cost
+				model.cost,
+				unpriced_note(model.unpriced.max(0) as u64)
 			));
 		}
 	}

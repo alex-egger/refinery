@@ -13,7 +13,7 @@ use refinery_memory::{AchMatrix, Opened, Store, counted, open, take_notice};
 use refinery_tools::ach::{AchArgs, By, ach_in, diagnostics, layout, totals_line};
 use refinery_tui::cards::{body, dim, muted};
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{ACCENT_OK, ACCENT_WARN, TEXT_BODY, TEXT_MUTED},
 };
 
@@ -24,7 +24,7 @@ const RATE_USAGE: &str = "`/ach rate <matrix> <evidence> <hypothesis> <score> [n
 
 /// `/ach` draws the latest matrix. `/ach rate <matrix> <evidence> <hypothesis> <score> [note]`
 /// overrides a rating.
-pub(super) async fn handle_ach_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_ach_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(reason) => {
@@ -161,9 +161,9 @@ fn matrix_lines(matrix: &AchMatrix) -> Vec<Line<'static>> {
 }
 
 /// The latest matrix, or how the first one is started.
-async fn show(tui: &mut InlineTui, store: &Arc<Store>) -> Result<()> {
+async fn show(tui: &mut dyn FrontEnd, store: &Arc<Store>) -> Result<()> {
 	let could_not = |what: &str, error: sqlx::Error| {
-		refinery_base::AnyError::from(format!("the matrix could not be {what}: {error}"))
+		refinery_base::Error::from(format!("the matrix could not be {what}: {error}"))
 	};
 	let Some(id) = store
 		.ach_latest()
@@ -190,7 +190,7 @@ async fn show(tui: &mut InlineTui, store: &Arc<Store>) -> Result<()> {
 }
 
 /// The file is off for this run, and this is why.
-fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
+fn off(tui: &mut dyn FrontEnd, reason: &str) -> Result<()> {
 	tui.commit_system_note("ach", vec![Line::from(dim(reason.to_string()))])
 }
 

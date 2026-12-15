@@ -1,5 +1,6 @@
 //! Canonicalization, containment, and overlap matching of task read/write scopes.
 
+use refinery_base::Error;
 use refinery_base::paths::CanonicalizeExt;
 use std::path::Path;
 
@@ -47,7 +48,7 @@ pub fn scope_entry_matches(scope_entry: &str, candidate_rel: &str) -> bool {
 pub fn normalize_scope_entry_for_workspace(
 	host_workspace: &Path,
 	raw: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Error> {
 	let trimmed = raw.trim();
 	if trimmed.is_empty() {
 		return Ok(None);
@@ -79,7 +80,9 @@ pub fn normalize_scope_entry_for_workspace(
 				std::path::Component::CurDir => {}
 				std::path::Component::ParentDir => {
 					if !clean_abs.pop() {
-						return Err(format!("scope path '{trimmed}' escapes root directory"));
+						return Err(
+							format!("scope path '{trimmed}' escapes root directory").into()
+						);
 					}
 				}
 				std::path::Component::Normal(seg) => clean_abs.push(seg),
@@ -109,7 +112,8 @@ pub fn normalize_scope_entry_for_workspace(
 		return Err(format!(
 			"scope path '{trimmed}' resolves outside workspace '{}'",
 			host_workspace.display()
-		));
+		)
+		.into());
 	}
 
 	let mut stack: Vec<&str> = Vec::new();
@@ -118,7 +122,9 @@ pub fn normalize_scope_entry_for_workspace(
 			"" | "." => {}
 			".." => {
 				if stack.pop().is_none() {
-					return Err(format!("scope path '{trimmed}' escapes workspace root"));
+					return Err(
+						format!("scope path '{trimmed}' escapes workspace root").into()
+					);
 				}
 			}
 			seg => stack.push(seg),
@@ -151,7 +157,7 @@ pub fn normalize_scope_entry_for_workspace(
 	Ok(Some(joined))
 }
 
-fn normalize_scope_list<I, S>(host_workspace: &Path, items: I) -> Result<Vec<String>, String>
+fn normalize_scope_list<I, S>(host_workspace: &Path, items: I) -> Result<Vec<String>, Error>
 where
 	I: IntoIterator<Item = S>,
 	S: AsRef<str>,
@@ -185,7 +191,7 @@ impl TaskScope {
 	}
 
 	#[cfg(any(test, feature = "test-support"))]
-	pub fn try_new<IO, IR, SO, SR>(owns: IO, reads: IR) -> Result<Self, String>
+	pub fn try_new<IO, IR, SO, SR>(owns: IO, reads: IR) -> Result<Self, Error>
 	where
 		IO: IntoIterator<Item = SO>,
 		IR: IntoIterator<Item = SR>,
@@ -200,7 +206,7 @@ impl TaskScope {
 		host_workspace: &Path,
 		owns: IO,
 		reads: IR,
-	) -> Result<Self, String>
+	) -> Result<Self, Error>
 	where
 		IO: IntoIterator<Item = SO>,
 		IR: IntoIterator<Item = SR>,
@@ -218,7 +224,7 @@ impl TaskScope {
 		host_workspace: &Path,
 		owns: Option<&[String]>,
 		reads: Option<&[String]>,
-	) -> Result<Self, String> {
+	) -> Result<Self, Error> {
 		Self::try_for_workspace(
 			host_workspace,
 			owns.unwrap_or(&[]).iter().map(String::as_str),
@@ -348,7 +354,7 @@ impl TaskScope {
 	/// Validate that `child` does not widen `self` on either read or write access.
 	/// For the tests.
 	#[cfg(test)]
-	pub fn ensure_contains(&self, child: &Self) -> Result<(), String> {
+	pub fn ensure_contains(&self, child: &Self) -> Result<(), Error> {
 		self.ensure_contains_with_mode(child, true)
 	}
 
@@ -358,11 +364,10 @@ impl TaskScope {
 		&self,
 		child: &Self,
 		require_owns_when_parent_restricted: bool,
-	) -> Result<(), String> {
+	) -> Result<(), Error> {
 		if self.read_only && !child.read_only {
 			return Err(
-				"nested child scope cannot remove a parent's read-only restriction"
-					.to_string(),
+				"nested child scope cannot remove a parent's read-only restriction".into(),
 			);
 		}
 		if !self.owns.is_empty() {
@@ -371,7 +376,8 @@ impl TaskScope {
 					return Err(format!(
 						"nested child scope cannot have unrestricted `owns` when parent owns [{}]",
 						self.owns.join(", ")
-					));
+					)
+					.into());
 				}
 			} else {
 				for owned in &child.owns {
@@ -379,7 +385,8 @@ impl TaskScope {
 						return Err(format!(
 							"nested child owns path '{owned}' is outside parent owns scope [{}]",
 							self.owns.join(", ")
-						));
+						)
+						.into());
 					}
 				}
 			}
@@ -389,7 +396,8 @@ impl TaskScope {
 					return Err(format!(
 						"nested child owns path '{owned}' is outside parent read scope [{}]",
 						self.effective_reads().join(", ")
-					));
+					)
+					.into());
 				}
 			}
 		}
@@ -399,14 +407,15 @@ impl TaskScope {
 				return Err(format!(
 					"nested child scope cannot have unrestricted `reads` when parent reads are restricted to [{}]",
 					self.effective_reads().join(", ")
-				));
+				).into());
 			}
 			for read_path in &child.reads {
 				if !self.allows_read_rel(read_path) {
 					return Err(format!(
 						"nested child reads path '{read_path}' is outside parent read scope [{}]",
 						self.effective_reads().join(", ")
-					));
+					)
+					.into());
 				}
 			}
 		}
@@ -424,7 +433,7 @@ impl TaskScope {
 		child_owns: Option<&[String]>,
 		child_reads: Option<&[String]>,
 		inherit_owns_when_omitted: bool,
-	) -> Result<Self, String> {
+	) -> Result<Self, Error> {
 		let explicit_owns = child_owns.is_some();
 		let owns = match child_owns {
 			Some(list) => {

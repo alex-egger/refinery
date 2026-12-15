@@ -2,6 +2,9 @@ use super::*;
 
 #[tokio::test]
 async fn subagent_cancellation_mechanism_signals_active_workers() {
+	// It asserts that nothing has signalled its handle yet, so it takes the lock the tests
+	// that cancel every handle hold.
+	let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 	let (cancel_tx, mut cancel_rx) = watch::channel(false);
 	let (steer_tx, _steer_rx) = mpsc::unbounded_channel();
 	let test_id = 9999;
@@ -75,6 +78,8 @@ fn steer_on_finished_or_unknown_subagent_fails_gracefully() {
 
 #[tokio::test]
 async fn cancel_all_subagents_signals_all_handles() {
+	// It cancels every handle in the map, the other tests' among them, so it waits its turn.
+	let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 	let (tx1, mut rx1) = watch::channel(false);
 	let (tx2, mut rx2) = watch::channel(false);
 	let (stx1, _srx1) = mpsc::unbounded_channel();

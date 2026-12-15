@@ -75,10 +75,7 @@ async fn read_chain(
 			("per_page", "100"),
 		],
 	)?;
-	let answer = http::get(&url, "application/json", &[]).await?;
-	if !answer.ok() {
-		return Err(http::refused(&answer));
-	}
+	let answer = http::ask(&url, "application/json", &[]).await?;
 	let value: Value = serde_json::from_slice(&answer.body).map_err(|_| {
 		ToolExecutionError::other("the World Bank did not answer JSON as it was asked")
 	})?;

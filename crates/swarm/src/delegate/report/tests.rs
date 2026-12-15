@@ -89,3 +89,56 @@ fn compact_status_json_omits_prompt_and_reports_omissions() {
 	assert!(!compact.contains("SECRET_PROMPT"), "{compact}");
 	remove_records();
 }
+
+/// The status answers where a worker is and what the witness last said: the manifest carries
+/// the worker's loop log from the `ooda` store and the record's last witness verdict, and
+/// the human detail says both.
+#[test]
+fn a_status_carries_the_worker_s_loop_log_and_the_witness_s_last_verdict() {
+	let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+	let id = 910_004;
+	refinery_tools::ooda::run(
+		&refinery_tools::ooda::OodaArgs {
+			phase: "observe".to_string(),
+			text: "the gate is red".to_string(),
+		},
+		&refinery_tools::run_state::RunOwner::Task(id),
+	)
+	.expect("the phase is recorded");
+	refinery_tools::ooda::run(
+		&refinery_tools::ooda::OodaArgs {
+			phase: "orient".to_string(),
+			text: "the lever is the only line that fits".to_string(),
+		},
+		&refinery_tools::run_state::RunOwner::Task(id),
+	)
+	.expect("the phase is recorded");
+	let mut record = fixture_record(id);
+	record.witness = Some("nudge: the same call three turns in a row".to_string());
+	let manifest = SubagentManifest::from_record(&record);
+	let logged = manifest
+		.ooda
+		.as_deref()
+		.expect("the loop log is on the status");
+	assert_eq!(
+		logged, "task #910004: loop 1 holds observe, orient",
+		"{logged}"
+	);
+	assert_eq!(
+		manifest.witness.as_deref(),
+		Some("nudge: the same call three turns in a row")
+	);
+	let detail = record_meta(&record);
+	assert!(
+		detail
+			.iter()
+			.any(|line| line.starts_with("ooda: task #910004")),
+		"{detail:?}"
+	);
+	assert!(
+		detail
+			.iter()
+			.any(|line| line.starts_with("witness: nudge:")),
+		"{detail:?}"
+	);
+}

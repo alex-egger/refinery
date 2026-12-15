@@ -245,7 +245,7 @@ fn store_persistent_entry(
 		version: VERIFY_CACHE_SCHEMA_VERSION,
 		entries,
 	};
-	let payload = serde_json::to_vec_pretty(&envelope).map_err(std::io::Error::other)?;
+	let payload = serde_json::to_vec_pretty(&envelope)?;
 
 	let seq = PERSIST_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
 	let base_name = path

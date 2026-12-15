@@ -6,6 +6,7 @@ use std::{borrow::Cow, future::Future};
 
 use futures::future::join_all;
 
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::dotenv::Env;
 use refinery_base::{SwarmConfig, swarm_config_snapshot};
@@ -45,7 +46,7 @@ pub struct LeafRun {
 /// the run is recorded as having cost either way.
 #[derive(Debug, Clone)]
 pub struct LeafOutcome {
-	pub(crate) body: Result<String, String>,
+	pub(crate) body: Result<String, Error>,
 	pub(crate) cost_usd: f64,
 }
 
@@ -82,12 +83,12 @@ impl LeafRunner for RealLeaves {
 /// What a briefed run's output means for a leaf. `run_briefed` answers a run that did not
 /// finish with one of three sentences, and everything else is the critique itself: the leaf
 /// has no ending tool, so its final prose is the report.
-fn leaf_outcome(output: String) -> Result<String, String> {
+fn leaf_outcome(output: String) -> Result<String, Error> {
 	if output == "the run was cancelled"
 		|| output.starts_with("subagent execution failed: ")
 		|| output.starts_with("briefed run failed to join: ")
 	{
-		Err(output)
+		Err(output.into())
 	} else {
 		Ok(output)
 	}
@@ -115,7 +116,7 @@ const MIN_CRITIQUES: usize = 3;
 pub async fn run_redteam<R: LeafRunner>(
 	target: &Target,
 	runner: R,
-) -> Result<RedteamOutcome, String> {
+) -> Result<RedteamOutcome, Error> {
 	let name = target.name().to_string();
 	let briefs: Vec<LeafRun> = STANCES
 		.iter()
@@ -136,7 +137,7 @@ pub async fn run_redteam<R: LeafRunner>(
 			Err(error) => failed.push(FailedLeaf {
 				name: stance.name,
 				label: stance.label,
-				error,
+				error: error.to_string(),
 			}),
 		}
 	}
@@ -147,7 +148,8 @@ pub async fn run_redteam<R: LeafRunner>(
 			critiques.len(),
 			spent = spent_usd,
 			cap = LEAF_MAX_COST_USD * STANCES.len() as f64,
-		));
+		)
+		.into());
 	}
 
 	let synthesis = runner
@@ -160,7 +162,7 @@ pub async fn run_redteam<R: LeafRunner>(
 	let body = synthesis.body.map_err(|error| {
 		format!(
 			"the red team of \"{name}\" stopped at the synthesis: {one}; ${spent:.2} was spent",
-			one = one_line(&error),
+			one = one_line(&error.to_string()),
 			spent = spent_with_synthesis,
 		)
 	})?;

@@ -294,3 +294,30 @@ fn compressed_mayor_contract_keeps_mandatory_semantics_and_byte_budget() {
 		contract.len()
 	);
 }
+
+/// A standard startup carries the note that says how to switch and not the contract itself:
+/// the roughly 790 tokens bind only the sessions that go mayor, and the contract is put into
+/// the preamble at the switch, where compaction cannot drop it.
+#[test]
+fn the_standard_prompt_says_how_to_switch_and_not_the_contract() {
+	let standard = orchestrator_system_prompt("base", &SwarmConfig::default());
+	assert!(
+		!standard.contains(MAYOR_SYSTEM_PROMPT),
+		"a standard session must not carry the Mayor contract"
+	);
+	assert!(
+		standard.contains("mode: 'mayor'"),
+		"the standard prompt must say how to switch"
+	);
+
+	let mayor = SwarmConfig {
+		mode: OrchestratorMode::Mayor,
+		..SwarmConfig::default()
+	};
+	let prompt = orchestrator_system_prompt("base", &mayor);
+	assert!(
+		prompt.contains(MAYOR_SYSTEM_PROMPT),
+		"a mayor session carries the contract as before"
+	);
+	assert!(prompt.contains("Startup mode: `mayor`"));
+}

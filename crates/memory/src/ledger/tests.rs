@@ -98,6 +98,7 @@ async fn model_calls_and_tool_calls_are_counted_per_agent(pool: SqlitePool) {
 					outcome,
 					asked_user: asked,
 					duration: Some(Duration::from_secs(2)),
+					cost: None,
 				},
 			)
 			.await
@@ -113,6 +114,7 @@ async fn model_calls_and_tool_calls_are_counted_per_agent(pool: SqlitePool) {
 				outcome: Outcome::Error,
 				asked_user: false,
 				duration: None,
+				cost: None,
 			},
 		)
 		.await
@@ -132,10 +134,12 @@ async fn model_calls_and_tool_calls_are_counted_per_agent(pool: SqlitePool) {
 		(root.cost - 0.0042).abs() < 1e-12,
 		"a call with no cost adds nothing"
 	);
+	assert_eq!(root.unpriced, 1, "the call that named no price is counted");
 	assert_eq!(
 		(analyst.agent.as_str(), analyst.calls, analyst.input),
 		("analyst", 1, 1_000)
 	);
+	assert_eq!(analyst.unpriced, 0, "a priced call is priced");
 
 	assert_eq!(usage.ran.len(), 2);
 	let line = |agent: &str| usage.ran.iter().find(|line| line.agent == agent).unwrap();
@@ -202,6 +206,7 @@ async fn the_whole_file_is_summed_and_an_empty_one_is_zero(pool: SqlitePool) {
 				outcome: Outcome::Denied,
 				asked_user: true,
 				duration: None,
+				cost: None,
 			},
 		)
 		.await
@@ -213,6 +218,7 @@ async fn the_whole_file_is_summed_and_an_empty_one_is_zero(pool: SqlitePool) {
 		(2, 3, 3_000, 600)
 	);
 	assert!((all.cost - 0.014).abs() < 1e-12);
+	assert_eq!(all.unpriced, 0, "every call in this file was priced");
 	assert_eq!((all.tools, all.denied), (1, 1));
 	assert_eq!(
 		store
@@ -271,6 +277,7 @@ async fn the_hook_writes_through_the_installed_file_and_never_opens_one() {
 			..Default::default()
 		},
 		Outcome::Ok,
+		None,
 	)
 	.await;
 	assert!(crate::take_notice().is_none());
@@ -292,6 +299,7 @@ async fn the_hook_writes_through_the_installed_file_and_never_opens_one() {
 			..Default::default()
 		},
 		Outcome::Ok,
+		None,
 	)
 	.await;
 	hook.tool_call(
@@ -303,6 +311,7 @@ async fn the_hook_writes_through_the_installed_file_and_never_opens_one() {
 			..Default::default()
 		},
 		Outcome::Denied,
+		None,
 	)
 	.await;
 	let usage = store
@@ -395,4 +404,136 @@ fn the_hook_watches_a_run_from_its_start_to_its_settle() {
 	assert!(hook.observes(StepEventKind::RunSettled));
 	assert!(hook.observes(StepEventKind::ToolDispatch));
 	assert!(!hook.observes(StepEventKind::CompletionDispatch));
+}
+
+#[sqlx::test]
+async fn a_call_that_reports_no_cost_is_stored_unpriced_and_an_old_row_is_judged_by_its_cost(
+	pool: SqlitePool,
+) {
+	let store = app(pool);
+	let session = store.session(Some(1)).await.unwrap();
+	store
+		.model_request(session, "root", "z-ai/glm-5.3", &usage(0.5), Duration::ZERO)
+		.await
+		.unwrap();
+	// A reported zero is a price: the provider said this call costs nothing.
+	store
+		.model_request(session, "root", "z-ai/glm-5.3", &usage(0.0), Duration::ZERO)
+		.await
+		.unwrap();
+	store
+		.model_request(
+			session,
+			"root",
+			"z-ai/glm-5.3",
+			&TurnUsageSummary::default(),
+			Duration::ZERO,
+		)
+		.await
+		.unwrap();
+	// A row written before the column was kept: only its cost of 0 hints that no price came.
+	sqlx::query(
+		r#"
+		INSERT INTO model_requests
+			(session_id, agent, model, input_tokens, output_tokens, reasoning_tokens,
+			 cached_tokens, cost_usd, latency_ms, recorded_at)
+		VALUES (?1, ?2, ?3, 10, 5, 0, 0, 0.0, 0, ?4)
+		"#,
+	)
+	.bind(session)
+	.bind("root")
+	.bind("z-ai/glm-5.3")
+	.bind(now())
+	.execute(&store.pool)
+	.await
+	.unwrap();
+
+	let mut spent = store.usage(session).await.unwrap().spent;
+	assert_eq!(spent.len(), 1);
+	let line = spent.pop().unwrap();
+	assert_eq!(
+		(line.calls, line.cost > 0.0, line.unpriced),
+		(4, true, 2),
+		"the new row that named no price, and the old one with only a zero in it"
+	);
+	let all = store.lifetime().await.unwrap();
+	assert_eq!((all.calls, all.unpriced), (4, 2));
+	assert!(
+		(all.cost - 0.5).abs() < 1e-12,
+		"the total still sums what was reported"
+	);
+	let models = store.by_model().await.unwrap();
+	assert_eq!(
+		models
+			.iter()
+			.map(|m| (m.calls, m.unpriced))
+			.collect::<Vec<_>>(),
+		[(4, 2)]
+	);
+}
+
+#[sqlx::test]
+async fn a_tool_run_carries_the_price_its_tool_published_and_a_refusal_carries_none(
+	pool: SqlitePool,
+) {
+	let store = app(pool);
+	let session = store.session(Some(1)).await.unwrap();
+	store
+		.tool_run(
+			session,
+			ToolCall {
+				agent: "root",
+				tool: "image_gen",
+				class: "other",
+				outcome: Outcome::Ok,
+				asked_user: true,
+				duration: Some(Duration::from_secs(9)),
+				cost: Some(0.010),
+			},
+		)
+		.await
+		.unwrap();
+	store
+		.tool_run(
+			session,
+			ToolCall {
+				agent: "root",
+				tool: "shell",
+				class: "run",
+				outcome: Outcome::Denied,
+				asked_user: false,
+				duration: None,
+				cost: None,
+			},
+		)
+		.await
+		.unwrap();
+	let rows = sqlx::query!(r#"SELECT tool, outcome, cost_usd FROM tool_runs"#)
+		.fetch_all(&store.pool)
+		.await
+		.unwrap();
+	assert_eq!(rows.len(), 2);
+	let priced = rows.iter().find(|row| row.tool == "image_gen").unwrap();
+	assert_eq!(
+		(priced.outcome.as_str(), priced.cost_usd),
+		("ok", Some(0.010)),
+		"the price lands on the run that earned it"
+	);
+	let refused = rows.iter().find(|row| row.tool == "shell").unwrap();
+	assert_eq!(
+		(refused.outcome.as_str(), refused.cost_usd),
+		("denied", None)
+	);
+}
+
+#[test]
+fn the_ledger_takes_what_a_tool_published_about_its_own_cost() {
+	assert!(published_cost(None).is_none(), "no call, nothing published");
+	let mut ctx = ToolContext::new();
+	assert!(
+		published_cost(Some(&ctx)).is_none(),
+		"a tool that prices nothing publishes nothing"
+	);
+	ctx.insert_result(ToolCostUsd(0.010)).unwrap();
+	assert_eq!(published_cost(Some(&ctx)), Some(0.010));
 }

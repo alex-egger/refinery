@@ -8,12 +8,12 @@ use ratatui::text::Line;
 
 use refinery_base::Result;
 use refinery_budget::{MAX_ORCHESTRATOR_TURNS_CEILING, active_budget, parse_turn_limit};
-use refinery_tui::{InlineTui, cards::ok};
+use refinery_tui::{FrontEnd, cards::ok};
 
 mod setters;
 mod status;
 
-pub(super) fn handle_budget_command(raw_arg: &str, tui: &mut InlineTui) -> Result<()> {
+pub(super) fn handle_budget_command(raw_arg: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	let trimmed = raw_arg.trim();
 	if trimmed.is_empty() {
 		tui.commit_system_note("execution & spend budget", status::lines())?;

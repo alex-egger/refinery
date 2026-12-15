@@ -241,7 +241,7 @@ fn compare_rejects_incomplete_and_mismatched_reports() {
 	let mut wrong_executor = candidate_report.clone();
 	wrong_executor.executor = "fake_executor".to_string();
 	let error = compare(&baseline, &wrong_executor).unwrap_err();
-	assert!(error.contains("executor mismatch"), "{error}");
+	assert!(error.to_string().contains("executor mismatch"), "{error}");
 
 	let mut wrong_repetitions = candidate_report.clone();
 	wrong_repetitions.repetitions = 3;
@@ -273,12 +273,18 @@ fn compare_binds_fixture_identity_across_repetitions_and_reports() {
 	cross_drift.trials[0].fixture.digest = "fixture-b".to_string();
 	cross_drift.trials[1].fixture.digest = "fixture-b".to_string();
 	let error = compare(&baseline, &cross_drift).unwrap_err();
-	assert!(error.contains("fixture identity mismatch"), "{error}");
+	assert!(
+		error.to_string().contains("fixture identity mismatch"),
+		"{error}"
+	);
 
 	let mut internal_drift = candidate_report.clone();
 	internal_drift.trials[1].fixture.base_commit = "base-two".to_string();
 	let error = compare(&baseline, &internal_drift).unwrap_err();
-	assert!(error.contains("fixture identity drift"), "{error}");
+	assert!(
+		error.to_string().contains("fixture identity drift"),
+		"{error}"
+	);
 }
 
 #[test]
@@ -393,5 +399,5 @@ fn two_runs_of_one_configuration_are_refused() {
 		four_trials([true; 4], [0.1; 4], [true; 4]),
 	);
 	let error = compare(&baseline, &same).unwrap_err();
-	assert!(error.contains("nothing was changed"), "{error}");
+	assert!(error.to_string().contains("nothing was changed"), "{error}");
 }

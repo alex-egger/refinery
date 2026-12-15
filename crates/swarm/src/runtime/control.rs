@@ -12,6 +12,7 @@ use std::{
 };
 
 use crate::convoy;
+use refinery_base::Error;
 
 /// Whether automatic advancement is enabled for one Convoy in this process.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -83,7 +84,7 @@ fn control_for(convoy_id: &str) -> Arc<ConvoyControl> {
 /// The persisted flag is written while the linearization lock is held, so no claim can slip
 /// between the durable write and the in-process gate. A failed write leaves the Convoy running
 /// and returns the error rather than reporting a pause that would not survive a restart.
-pub(crate) fn pause_convoy(convoy_id: &str) -> Result<ConvoySupervisorState, String> {
+pub(crate) fn pause_convoy(convoy_id: &str) -> Result<ConvoySupervisorState, Error> {
 	let control = control_for(convoy_id);
 	let mut state = control
 		.state
@@ -96,7 +97,7 @@ pub(crate) fn pause_convoy(convoy_id: &str) -> Result<ConvoySupervisorState, Str
 
 /// Mark a Convoy running without scanning or advancing it, clearing the durable pause flag. The
 /// scheduler's public resume entry point follows this with targeted advancement.
-pub(super) fn resume_convoy(convoy_id: &str) -> Result<ConvoySupervisorState, String> {
+pub(super) fn resume_convoy(convoy_id: &str) -> Result<ConvoySupervisorState, Error> {
 	let control = control_for(convoy_id);
 	let mut state = control
 		.state

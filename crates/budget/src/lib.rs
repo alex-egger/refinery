@@ -23,7 +23,7 @@ pub use config::{
 	BudgetConfig, DEFAULT_SUBAGENT_MAX_TURNS, ENGINE_HARD_MAX_TURNS, GLOBAL_BUDGET,
 	MAX_ORCHESTRATOR_TURNS_CEILING, MAX_SUBAGENT_TURNS_CEILING, active_budget,
 };
-pub use hook::BudgetEnforcementHook;
+pub use hook::{BudgetEnforcementHook, RetryCarry};
 pub use limits::{
 	BudgetStepEvent, SubagentRunLimits, parse_token_budget, parse_turn_limit, parse_usd_budget,
 };

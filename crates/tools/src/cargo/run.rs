@@ -34,6 +34,11 @@ pub(super) async fn run_cargo_command(
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped())
 		.kill_on_drop(true);
+	// Cargo runs build scripts and test binaries, which read the environment they are given,
+	// so cargo is not told this run's keys: it inherits only what
+	// [`refinery_base::keys::child_environment`] keeps.
+	cmd.env_clear();
+	cmd.envs(refinery_base::keys::child_environment());
 	if is_isolated_worktree() && std::env::var_os("CARGO_TARGET_DIR").is_none() {
 		cmd.env("CARGO_TARGET_DIR", shared_host_target_dir());
 	}

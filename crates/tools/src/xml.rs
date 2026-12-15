@@ -11,6 +11,8 @@ use quick_xml::{
 	events::{BytesRef, Event},
 	name::QName,
 };
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// Attributes as written, by name (`href`, `rel`).
 pub type Attributes = Vec<(String, String)>;
@@ -58,7 +60,7 @@ pub fn among<'a>(attributes: &'a [(String, String)], name: &str) -> Option<&'a s
 
 /// Every element named `container`, wherever it is, each with the text of the children named in
 /// `fields`. Names are compared as written, prefix included: `w:t` is not `t`.
-pub fn children(xml: &str, container: &str, fields: &[&str]) -> Result<Vec<Found>, String> {
+pub fn children(xml: &str, container: &str, fields: &[&str]) -> Result<Vec<Found>, Error> {
 	let mut reader = Reader::from_str(xml);
 	let mut found: Vec<Found> = Vec::new();
 	// How many elements are open, the item among them, and the child of the item being read.
@@ -66,9 +68,7 @@ pub fn children(xml: &str, container: &str, fields: &[&str]) -> Result<Vec<Found
 	let mut item: Option<(usize, Found)> = None;
 	let mut child: Option<Child> = None;
 	loop {
-		let event = reader
-			.read_event()
-			.map_err(|error| format!("the XML could not be read: {error}"))?;
+		let event = reader.read_event().context("the XML could not be read")?;
 		match event {
 			Event::Start(element) => {
 				let name = named(element.name()).to_string();
@@ -146,7 +146,7 @@ pub fn children(xml: &str, container: &str, fields: &[&str]) -> Result<Vec<Found
 			Event::Eof => {
 				// A document that ends with an element open is not read as if it were whole.
 				if depth != 0 {
-					return Err("the XML ends with an element left open".to_string());
+					return Err("the XML ends with an element left open".into());
 				}
 				break;
 			}
@@ -164,7 +164,7 @@ struct Child {
 
 /// For each element named `container`, the text of every `leaf` inside it, as one line. A
 /// paragraph of a Word file is its `w:t` runs; a line of a slide is its `a:t` runs.
-pub fn passages(xml: &str, container: &str, leaf: &str) -> Result<Vec<String>, String> {
+pub fn passages(xml: &str, container: &str, leaf: &str) -> Result<Vec<String>, Error> {
 	let mut reader = Reader::from_str(xml);
 	let mut passages = Vec::new();
 	// How many of the containers are open, and whether a leaf is.
@@ -172,9 +172,7 @@ pub fn passages(xml: &str, container: &str, leaf: &str) -> Result<Vec<String>, S
 	let mut in_leaf = false;
 	let mut words: Vec<String> = Vec::new();
 	loop {
-		let event = reader
-			.read_event()
-			.map_err(|error| format!("the XML could not be read: {error}"))?;
+		let event = reader.read_event().context("the XML could not be read")?;
 		match event {
 			Event::Start(element) => match named(element.name()) {
 				name if name == container => open += 1,
@@ -209,7 +207,7 @@ pub fn passages(xml: &str, container: &str, leaf: &str) -> Result<Vec<String>, S
 			},
 			Event::Eof => {
 				if open != 0 {
-					return Err("the XML ends with an element left open".to_string());
+					return Err("the XML ends with an element left open".into());
 				}
 				break;
 			}
@@ -286,17 +284,17 @@ impl Tree {
 /// Every element named `container`, wherever it is, each as a [`Tree`]. A name is compared as
 /// written, without its prefix. A document that ends with an element open is refused: it was cut
 /// short, and what it holds is not known to be whole.
-pub fn trees(xml: &str, container: &str) -> Result<Vec<Tree>, String> {
+pub fn trees(xml: &str, container: &str) -> Result<Vec<Tree>, Error> {
 	read(xml, container, true)
 }
 
 /// The first element named `container` in a document that is cut short after it, as a list's
 /// publish date is read from the first few thousand characters of a list thirty megabytes long.
-pub fn first(xml: &str, container: &str) -> Result<Option<Tree>, String> {
+pub fn first(xml: &str, container: &str) -> Result<Option<Tree>, Error> {
 	Ok(read(xml, container, false)?.into_iter().next())
 }
 
-fn read(xml: &str, container: &str, whole: bool) -> Result<Vec<Tree>, String> {
+fn read(xml: &str, container: &str, whole: bool) -> Result<Vec<Tree>, Error> {
 	let mut reader = Reader::from_str(xml);
 	let mut found: Vec<Tree> = Vec::new();
 	// The element being read and the depth it is at; under it, the names that are open, how
@@ -312,7 +310,7 @@ fn read(xml: &str, container: &str, whole: bool) -> Result<Vec<Tree>, String> {
 			Ok(event) => event,
 			// A document that was cut short may be cut inside a tag: what was whole is kept.
 			Err(_) if !whole => break,
-			Err(error) => return Err(format!("the XML could not be read: {error}")),
+			Err(error) => return Err(format!("the XML could not be read: {error}").into()),
 		};
 		match event {
 			Event::Start(element) => {
@@ -368,7 +366,7 @@ fn read(xml: &str, container: &str, whole: bool) -> Result<Vec<Tree>, String> {
 			Event::Eof => {
 				// A document that ends with an element open is not read as if it were whole.
 				if whole && depth != 0 {
-					return Err("the XML ends with an element left open".to_string());
+					return Err("the XML ends with an element left open".into());
 				}
 				break;
 			}
@@ -428,10 +426,9 @@ fn plain(text: &str) -> String {
 /// The element's attributes as written.
 fn attributes(
 	list: quick_xml::events::attributes::Attributes<'_>,
-) -> Result<Vec<(String, String)>, String> {
+) -> Result<Vec<(String, String)>, Error> {
 	list.map(|attribute| {
-		let attribute =
-			attribute.map_err(|error| format!("an attribute could not be read: {error}"))?;
+		let attribute = attribute.context("an attribute could not be read")?;
 		// As written, with the entity references read; one that is not defined leaves the rest.
 		let value = unescape(&attribute.value).unwrap_or(Cow::Borrowed(&attribute.value));
 		Ok((named(attribute.key).to_string(), value.into_owned()))

@@ -1,10 +1,11 @@
 //! Strongly-typed model presets (`ModelSpec`), client construction, and token/cost accounting.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, time::Duration};
 
 use refinery_base::ModelSpec;
 use rig::{
 	Agent, AgentBuilder, DynModel,
+	http_client::ReqwestClient,
 	operation::Completion,
 	providers::{
 		anthropic::AnthropicConfig,
@@ -17,9 +18,14 @@ use crate::local;
 use refinery_base::dotenv::{CompletionRoute, Env, Provider};
 use refinery_memory::LedgerHook;
 
+/// How long a connection to a model may take to open.
+const CONNECT: Duration = Duration::from_secs(30);
+
 /// The model the agent talks to, on the API its key unlocks.
 pub fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 	refinery_base::install_tls_provider();
+	// How long a model may take to answer before its request is given up as hung.
+	let wait = env.reply_limit();
 	// An empty base URL leaves the provider's own address in place.
 	match env.provider {
 		Provider::Anthropic => {
@@ -29,7 +35,10 @@ pub fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 			} else {
 				config.with_base_url(&env.base_url)
 			};
-			config.client().completion(model_spec.as_str()).erase()
+			config
+				.connect(transport(wait))
+				.completion(model_spec.as_str())
+				.erase()
 		}
 		Provider::OpenAi | Provider::Compatible => {
 			let config = OpenAIConfig::new(&env.api_key);
@@ -42,7 +51,10 @@ pub fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 				Some(route) => config.with_route(route),
 				None => config,
 			};
-			config.client().completion(model_spec.as_str()).erase()
+			config
+				.connect(transport(wait))
+				.completion(model_spec.as_str())
+				.erase()
 		}
 		// The server on this machine is talked to on chat completions: it is the one route on
 		// which the small model comes back from a tool call. It serves one model, whatever a
@@ -50,10 +62,29 @@ pub fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 		Provider::Local => OpenAIConfig::new("local")
 			.with_base_url(&env.base_url)
 			.with_route(Route::Chat)
-			.connect(local::http_client())
+			.connect(local::http_client(wait))
 			.completion(local::wire_model_id())
 			.erase(),
 	}
+}
+
+/// The HTTP client a model is talked to through. The one rig shares has no deadline at all, and
+/// on its side a reply that is not streamed is never timed, so a connection that never opened
+/// and a reply that never came held a worker for good. Here a connection has [`CONNECT`] to
+/// open, and a reply has `wait` to send its next bytes, which for one that is not streamed is
+/// the whole of it. On a host whose root certificates keep the client from being built, the one
+/// rig shares is used, as it was before.
+pub(crate) fn transport(wait: Option<Duration>) -> ReqwestClient {
+	let builder = reqwest::Client::builder()
+		// rig follows a redirect itself, and leaves out what a hop to another origin must not
+		// carry. reqwest is told to stand back, as it is in rig's own client.
+		.redirect(reqwest::redirect::Policy::none())
+		.connect_timeout(CONNECT);
+	let built = match wait {
+		Some(wait) => builder.read_timeout(wait).build(),
+		None => builder.build(),
+	};
+	built.map_or_else(|_| ReqwestClient::default(), ReqwestClient::from)
 }
 
 /// Which completion endpoint an OpenAI-shaped provider is talked to on, when the choice is not
@@ -186,6 +217,8 @@ where
 
 #[cfg(test)]
 mod tests {
+	use std::io::Write as _;
+
 	use super::*;
 
 	#[test]
@@ -228,6 +261,86 @@ mod tests {
 			completion_route(&env),
 			Some(Route::Responses),
 			"a word in the configuration wins over the address"
+		);
+	}
+
+	/// A server on this machine that takes a connection, and answers it `delay` later, or never
+	/// when the delay is longer than any test here.
+	fn server(delay: Duration) -> String {
+		// One answer from a chat-completions endpoint, as an OpenAI-shaped server gives it.
+		const ANSWER: &str = concat!(
+			r#"{"id":"chatcmpl-1","object":"chat.completion","created":1700000000,"model":"m","#,
+			r#""choices":[{"index":0,"message":{"role":"assistant","content":"fine"},"#,
+			r#""finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"#,
+			r#""total_tokens":2}}"#
+		);
+		let listener =
+			std::net::TcpListener::bind("127.0.0.1:0").expect("a port on this machine");
+		let base = format!("http://{}/v1", listener.local_addr().expect("its address"));
+		std::thread::spawn(move || {
+			for stream in listener.incoming().flatten() {
+				let mut stream = stream;
+				let mut request = [0; 4096];
+				let _ = std::io::Read::read(&mut stream, &mut request);
+				std::thread::sleep(delay);
+				let _ = write!(
+					stream,
+					"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+					 Content-Length: {}\r\nConnection: close\r\n\r\n{ANSWER}",
+					ANSWER.len()
+				);
+			}
+		});
+		base
+	}
+
+	/// A session whose model is the server at `base`, which has `reply_timeout` seconds to come
+	/// back with a reply.
+	fn asking(base: &str, reply_timeout: u64) -> Env {
+		Env::from_toml_str(&format!(
+			"personal = \"not-a-key\"\nprovider = \"compatible\"\nor_url = \"{base}\"\n\
+			 reply_timeout = {reply_timeout}"
+		))
+		.expect("a configuration")
+	}
+
+	/// What the model at `base` says when it is asked, or that it did not answer in twenty
+	/// seconds, which no test here waits longer than.
+	async fn asked(base: &str, reply_timeout: u64) -> Result<String, String> {
+		let env = asking(base, reply_timeout);
+		let agent = AgentBuilder::new(client(&env, &env.model))
+			.preamble("short".to_string())
+			.build();
+		match tokio::time::timeout(
+			Duration::from_secs(20),
+			agent.prompt("why is the gate red"),
+		)
+		.await
+		{
+			Err(_) => Err("still waiting after twenty seconds".to_string()),
+			Ok(Ok(answer)) => Ok(answer.output().to_string()),
+			Ok(Err(error)) => Err(error.to_string()),
+		}
+	}
+
+	#[tokio::test]
+	async fn a_reply_that_never_comes_is_given_up() {
+		// The client rig shares, which this one stands in for, waits for good. rig's sentence for
+		// a request given up is its sentence for a connection that was refused.
+		let error = asked(&server(Duration::from_secs(600)), 1).await;
+		let error = error.expect_err("a server that never answers gets no answer");
+		assert!(error.contains("error sending request"), "{error}");
+	}
+
+	#[tokio::test]
+	async fn a_slow_reply_is_had_while_it_is_within_the_limit() {
+		let said = asked(&server(Duration::from_secs(2)), 30).await;
+		assert_eq!(said.expect("a slow server still answers"), "fine");
+		let error = asked(&server(Duration::from_secs(2)), 1).await;
+		assert!(
+			error
+				.expect_err("too slow for this limit")
+				.contains("error sending request")
 		);
 	}
 }

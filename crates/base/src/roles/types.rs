@@ -1,5 +1,7 @@
 //! Core swarm types: orchestrator mode, role taxonomy, runtime configuration, and depth limits.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::specialists::{
@@ -8,7 +10,10 @@ use super::specialists::{
 };
 #[cfg(any(test, feature = "test-support"))]
 use super::specialists::{swarm_role_every, swarm_role_is_specialist};
-use crate::ModelSpec;
+use crate::{
+	Error, ModelSpec,
+	mcp::spec::{McpOrigin, McpServerSpec},
+};
 
 /// Default maximum swarm hierarchy depth:
 /// Depth 0 (Mayor) -> Depth 1 (Rig Lead) -> Depth 2 (Convoy Lead) -> Depth 3..4 (Polecats / Scouts).
@@ -149,6 +154,10 @@ pub struct SwarmConfig {
 	pub max_refinery_retries: u32,
 	/// Deterministic Witness stall/loop detection for subagents.
 	pub witness_enabled: bool,
+	/// Every `goal_restate_turns` turns of a worker run, the goal it was given is said again on
+	/// its own, so a long run does not drift from it. `0` turns the standalone restatement off;
+	/// a Witness nudge ends with the goal whatever this is.
+	pub goal_restate_turns: usize,
 	/// Offer the local model the swarm orchestration tools (`delegate_task`,
 	/// `swarm_orchestrate`, `escalate_blocker`). Off by default: those three schemas cost
 	/// roughly 3,500 tokens of context every turn a local model runs.
@@ -157,6 +166,10 @@ pub struct SwarmConfig {
 	pub lead_model: ModelSpec,
 	/// Default model for leaf `polecat` and `research` workers.
 	pub worker_model: ModelSpec,
+	/// A model per role (`[swarm.role_models]` in a config file), named the way a task names
+	/// its role. Consulted when a task names no model of its own, before the role's default, so
+	/// one specialist can be sent somewhere cheaper than the tier it sits in.
+	pub role_models: BTreeMap<String, ModelSpec>,
 	/// MCP server/tool allowlist exposed to the Mayor in `Mayor` mode (default: `["sequential_thinking"]`).
 	pub mayor_mcp_allowlist: Vec<String>,
 	/// MCP server/tool ceiling exposed to workers and subagents (default: empty `[]`).
@@ -182,9 +195,11 @@ impl Default for SwarmConfig {
 			auto_refinery: true,
 			max_refinery_retries: 2,
 			witness_enabled: true,
+			goal_restate_turns: 8,
 			local_orchestration: false,
 			lead_model: ModelSpec::Glm,
 			worker_model: ModelSpec::Cheap,
+			role_models: BTreeMap::new(),
 			mayor_mcp_allowlist: vec!["sequential_thinking".to_string()],
 			worker_mcp_ceiling: Vec::new(),
 			root_mcp_exposure: Vec::new(),
@@ -197,7 +212,33 @@ impl SwarmConfig {
 	pub fn sanitized(mut self) -> Self {
 		self.max_depth = self.max_depth.clamp(1, MAX_SWARM_DEPTH_CEILING);
 		self.max_refinery_retries = self.max_refinery_retries.min(5);
+		// A task may name a role by any name the role table answers to, and a lookup is by the
+		// canonical name, so an alias written here is put in its canonical form. Validation has
+		// refused every name that is not a role's by the time this runs.
+		self.role_models = self
+			.role_models
+			.into_iter()
+			.map(|(name, model)| {
+				let name = name.trim().to_ascii_lowercase();
+				let canonical = SwarmRole::ALIASES
+					.iter()
+					.find(|(known, _)| *known == name.as_str())
+					.map_or(name.as_str(), |(_, role)| role.as_str());
+				(canonical.to_string(), model)
+			})
+			.collect();
 		self
+	}
+
+	/// Refuse a `[swarm.role_models]` that names a role nothing answers to. A model name is
+	/// refused with its own wording while the table is read, since a value is parsed as one.
+	/// Nothing here is defaulted: a typo must not quietly send a specialist to another role's
+	/// model.
+	pub fn validate_role_models(&self) -> Result<(), Error> {
+		for name in self.role_models.keys() {
+			crate::role_launch::parse(Some(name))?;
+		}
+		Ok(())
 	}
 }
 
@@ -209,6 +250,23 @@ pub struct SwarmRunConfig {
 	pub timeout_secs: Option<u64>,
 	/// The shell commands an unattended run may execute, by role. Empty means none may.
 	pub shell: Vec<ShellGrant>,
+	/// The MCP servers of the project's own configuration an unattended run may start, by the
+	/// name each was given (`[swarm.run] mcp_servers`). The user's own and the built-in servers
+	/// need no grant; a project's does, because its `.env.toml` arrives with whatever was
+	/// cloned, and a run has nobody to ask. Empty grants none of them.
+	pub mcp_servers: Vec<String>,
+}
+
+impl SwarmRunConfig {
+	/// Whether an unattended run may start `spec` with nobody to ask: anything but a server of
+	/// the project's own configuration, or one of those this policy names.
+	pub fn grants_mcp(&self, spec: &McpServerSpec) -> bool {
+		spec.origin != McpOrigin::Project
+			|| self
+				.mcp_servers
+				.iter()
+				.any(|name| name.trim() == spec.name.as_ref())
+	}
 }
 
 /// One role's permission to run shell commands in an unattended run.

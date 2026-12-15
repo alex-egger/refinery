@@ -5,17 +5,17 @@ use std::time::Duration;
 use ratatui::text::Line;
 
 use super::super::AgentLoop;
-use crate::{session, swarm_commands};
+use crate::{conversation, session, swarm_commands};
 use refinery_base::Result;
 use refinery_tools::approval::set_approval_listener;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 
 impl AgentLoop {
 	/// Close the session: nothing left waiting may be answered, nothing started keeps running,
 	/// and the tabs add up to one summary.
 	pub(super) async fn finish_session(
 		&mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		sessions: &[session::SessionState],
 	) -> Result<()> {
 		// Anything still waiting is refused on the way out.
@@ -26,6 +26,8 @@ impl AgentLoop {
 		let _ = self.registry.shutdown().await;
 		// The vision model's server, if this session started one.
 		refinery_image::vision::stop().await;
+		// What a tab asked to have written on the way out is written, or the wait is given up.
+		conversation::flush(sessions, Duration::from_secs(2)).await;
 
 		let message_count = sessions.iter().map(|state| state.messages.len()).sum();
 		let session_tokens = sessions.iter().map(|state| state.session_tokens).sum();

@@ -3,7 +3,7 @@
 use refinery_base::{Result, dotenv::Provider};
 use refinery_image::clipboard::ClipboardImage;
 use refinery_tui::cards::{body, dim};
-use refinery_tui::{Composer, InlineTui};
+use refinery_tui::{Composer, FrontEnd};
 
 const USAGE: &str = "/paste · /paste drop";
 
@@ -59,7 +59,7 @@ fn drop_note(dropped: usize) -> String {
 
 pub(crate) async fn handle_paste_command(
 	arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	composer: &mut Composer,
 	provider: Provider,
 ) -> Result<()> {

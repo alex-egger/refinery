@@ -1,4 +1,4 @@
-schema_version = 2
+schema_version = 3
 name = "loop-lab-rust-smoke"
 # Five repetitions per case, not one. A single trial per case is a coin flip the comparator
 # cannot tell from a real change, so `repetitions = 1` reports noise as a result.

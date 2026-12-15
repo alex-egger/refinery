@@ -8,7 +8,7 @@ fn the_flags_that_mean_nothing_without_a_key_are_refused() {
 	assert!(beside_a_key(None, Some("openai"), true).is_ok());
 
 	let refused = beside_a_key(Some("https://x/v1"), None, false).unwrap_err();
-	assert!(refused.contains("--key-stdin"), "{refused}");
+	assert!(refused.to_string().contains("--key-stdin"), "{refused}");
 	assert!(beside_a_key(None, Some("openai"), false).is_err());
 }
 

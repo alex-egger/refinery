@@ -5,6 +5,9 @@
 // and the method sends the analyst into the budget-walk method, which reads an exhibit as a sheet.
 pub(super) const DEFENSE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	WEB,
 	"pdf_read",
@@ -21,6 +24,9 @@ pub(super) const DEFENSE_TOOLS: &[&str] = pack![
 /// sheet, a table of organization, and the public record of awards, bills and reports.
 pub(super) const DEFENSE_SHEET_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",
@@ -39,6 +45,9 @@ pub(super) const MISSILE_TOOLS: &[&str] = DEFENSE_SHEET_TOOLS;
 /// The same, with the web searched.
 pub(super) const DEFENSE_SEARCH_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	"web_search",
 	WEB_SOURCES,
@@ -66,6 +75,9 @@ pub(super) const KILL_CHAIN_TOOLS: &[&str] = DEFENSE_SEARCH_TOOLS;
 /// is in the air over a place, and looks at a picture of the system it reads about.
 pub(super) const DRONE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	"csv_profile",
 	WEB,
 	"pdf_read",
@@ -86,6 +98,9 @@ pub(super) const DRONE_TOOLS: &[&str] = pack![
 /// weighs hypotheses, never people.
 pub(super) const COUNTERINTEL_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	"web_search",
 	WEB,
 	"dns_lookup",
@@ -112,6 +127,9 @@ pub(super) const COUNTERINTEL_TOOLS: &[&str] = pack![
 /// An aircraft is read like a part: its fact sheet, its budget line, a table of hours and costs.
 pub(super) const AERIAL_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	"grep",
 	TABLES,
 	"pdf_read",
@@ -124,6 +142,9 @@ pub(super) const AERIAL_TOOLS: &[&str] = pack![
 /// and the vessels in a box of sea as they broadcast themselves.
 pub(super) const MARITIME_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",
@@ -138,6 +159,9 @@ pub(super) const MARITIME_TOOLS: &[&str] = pack![
 /// aircraft over a place as they broadcast themselves.
 pub(super) const AIR_SUPREMACY_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",
@@ -152,6 +176,9 @@ pub(super) const AIR_SUPREMACY_TOOLS: &[&str] = pack![
 /// the air and on the water now.
 pub(super) const SURVEILLANCE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",
@@ -168,6 +195,9 @@ pub(super) const SURVEILLANCE_TOOLS: &[&str] = pack![
 /// solicitation read at SAM.gov.
 pub(super) const LOGISTICS_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	WEB,
 	"sanctions_check",
@@ -185,6 +215,9 @@ pub(super) const LOGISTICS_TOOLS: &[&str] = pack![
 /// screened against the sanctions lists.
 pub(super) const INDUSTRY_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	WEB,
 	"sanctions_check",
@@ -202,6 +235,9 @@ pub(super) const INDUSTRY_TOOLS: &[&str] = pack![
 /// picture tool is its own.
 pub(super) const LOITERING_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	"web_search",
 	WEB_SOURCES,
@@ -216,6 +252,9 @@ pub(super) const LOITERING_TOOLS: &[&str] = pack![
 /// matrix its indicators are argued in.
 pub(super) const HUNTER_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	"web_search",
 	WEB_SOURCES,
@@ -230,6 +269,9 @@ pub(super) const HUNTER_TOOLS: &[&str] = pack![
 /// or a cost table, and the published figure found on the web.
 pub(super) const AEROSPACE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	"grep",
 	TABLES,
 	"pdf_read",
@@ -243,6 +285,9 @@ pub(super) const AEROSPACE_TOOLS: &[&str] = pack![
 /// the systems.
 pub(super) const ARSENAL_OS_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	"grep",
 	"csv_profile",
 	WEB_SOURCES,

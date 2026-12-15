@@ -1,5 +1,6 @@
 //! Unit tests for the Git worktree helpers.
 
+use refinery_base::Error;
 use refinery_base::build_info::SourceRevision;
 use refinery_base::paths::CanonicalizeExt;
 use refinery_tools::workspace::{SwarmTaskContext, with_task_workspace};
@@ -24,9 +25,9 @@ fn land_verified_host_patch<F>(
 	message: &str,
 	verification: &HostPatchVerification,
 	checkpoint: F,
-) -> Result<super::types::HostPatchOutcome, String>
+) -> Result<super::types::HostPatchOutcome, Error>
 where
-	F: FnOnce(&HostPatchPlan) -> Result<String, String>,
+	F: FnOnce(&HostPatchPlan) -> Result<String, Error>,
 {
 	let expected = SourceRevision::new("fnv1a64:test-only", 0);
 	let injected = expected.clone();
@@ -49,7 +50,7 @@ fn verified_boundary() -> HostPatchVerification {
 	.expect("full verification marker")
 }
 
-fn test_checkpoint(_plan: &HostPatchPlan) -> Result<String, String> {
+fn test_checkpoint(_plan: &HostPatchPlan) -> Result<String, Error> {
 	Ok("test-host-patch-checkpoint".to_string())
 }
 

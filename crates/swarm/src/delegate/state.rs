@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Semaphore, broadcast};
 
 use crate::worker_result::StructuredWorkerResult;
-use refinery_base::TurnUsageSummary;
+use refinery_base::{TurnUsageSummary, accounting::unpriced};
 use refinery_budget::DEFAULT_SUBAGENT_MAX_TURNS;
 use refinery_tools::workspace::{WorkerVerificationEvidence, WorkerVerificationState};
 
@@ -46,6 +46,10 @@ pub struct SubagentRecord {
 	/// Whether at least one provider response included a real cost field (including a reported zero).
 	#[serde(default)]
 	pub cost_reported: bool,
+	/// How many of the worker's turns named no price at all, so `cost_usd` is not the whole of
+	/// what the worker took.
+	#[serde(default)]
+	pub unpriced_calls: u64,
 	#[serde(default)]
 	pub retries: u32,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -56,6 +60,10 @@ pub struct SubagentRecord {
 	pub structured: Option<StructuredWorkerResult>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub error: Option<String>,
+	/// The witness's last verdict that spoke, as `nudge: ...` or `abort: ...`; a healthy run
+	/// says nothing. Told to the record through the run's telemetry.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub witness: Option<String>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub steering_notes: Vec<String>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -76,6 +84,11 @@ pub struct SubagentRecord {
 	pub off_scope_files: Vec<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub diff_stat: Option<String>,
+	/// Set when the harness measured, through git, that the worker's branch held no commit over
+	/// its base at the finish boundary; the value is the base it was measured against. A research
+	/// task may rightly end with no change, so this is a fact shown, not a failure.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub empty_branch: Option<String>,
 	#[serde(default)]
 	pub verification: WorkerVerificationEvidence,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -198,7 +211,9 @@ pub(super) static QUEUED_SUBAGENTS: AtomicUsize = AtomicUsize::new(0);
 pub(super) static ACTIVE_SUBAGENTS: AtomicUsize = AtomicUsize::new(0);
 pub(super) static COMPLETED_SUBAGENTS: AtomicUsize = AtomicUsize::new(0);
 pub(super) static FAILED_SUBAGENTS: AtomicUsize = AtomicUsize::new(0);
-pub(super) static SUBAGENT_RECORDS: RwLock<Vec<SubagentRecord>> = RwLock::new(Vec::new());
+/// The registry itself, crate-visible so the board's tests can install a record and take it
+/// back out; the write guard keeps every mutation inside this module.
+pub(crate) static SUBAGENT_RECORDS: RwLock<Vec<SubagentRecord>> = RwLock::new(Vec::new());
 const MAX_SUBAGENT_RECORDS: usize = 2000;
 
 pub(super) fn register_subagent_record(record: SubagentRecord) {
@@ -325,6 +340,9 @@ pub(super) fn record_turn_telemetry(
 		r.cost_reported |= usage
 			.turn_cost
 			.is_some_and(|cost| cost.is_finite() && cost >= 0.0);
+		if unpriced(usage) {
+			r.unpriced_calls += 1;
+		}
 		r.elapsed_ms = elapsed_ms;
 	}
 	(delta_tokens, delta_cached_tokens, delta_cost_usd)
@@ -358,6 +376,15 @@ pub(super) fn update_subagent_revision_metadata(
 		r.changed_files = changed_files;
 		r.off_scope_files = off_scope_files;
 		r.diff_stat = diff_stat;
+	}
+}
+
+/// Record, on the worker's own registry entry, that its branch held no commit over `base`.
+pub(super) fn mark_empty_branch(task_id: usize, base: &str) {
+	if let Ok(mut records) = SUBAGENT_RECORDS.write()
+		&& let Some(r) = records.iter_mut().find(|r| r.id == task_id)
+	{
+		r.empty_branch = Some(base.to_string());
 	}
 }
 

@@ -71,3 +71,65 @@ async fn host_dirtied_during_verification_skips_ff_without_stash_or_reset() {
 	);
 	let _ = fs::remove_dir_all(&repo_root);
 }
+
+#[tokio::test]
+async fn an_empty_queue_names_the_branches_that_held_no_commit() {
+	let (repo_root, crate_dir) = init_temp_git_repo(None);
+	let base = head_commit_sha(&repo_root).expect("base revision");
+	let record_id = 94_500;
+	{
+		use crate::delegate::{SUBAGENT_RECORDS, SubagentRecord};
+		let mut records = SUBAGENT_RECORDS
+			.write()
+			.unwrap_or_else(|error| error.into_inner());
+		records.push(SubagentRecord {
+			id: record_id,
+			role: "polecat".to_string(),
+			model: "cheap".to_string(),
+			prompt: "research only".to_string(),
+			status: "completed".to_string(),
+			branch: Some("loop/task-94500".to_string()),
+			base_revision: Some(base.clone()),
+			head_revision: Some(base.clone()),
+			empty_branch: Some(base),
+			..Default::default()
+		});
+	}
+
+	let outcome = run_refinery_with_verifier(&crate_dir, &[], false, &never_verifier)
+		.await
+		.expect("empty batch runs");
+	assert!(
+		outcome.summary.contains("`loop/task-94500`"),
+		"the summary names the empty branch: {}",
+		outcome.summary
+	);
+	assert!(
+		outcome.summary.contains("no commit over"),
+		"{}",
+		outcome.summary
+	);
+	assert!(
+		!outcome.summary.contains("queue is empty"),
+		"an empty branch is not read as an empty queue: {}",
+		outcome.summary
+	);
+
+	// With the registry quiet again, the queue says it is empty as it always did.
+	{
+		use crate::delegate::SUBAGENT_RECORDS;
+		let mut records = SUBAGENT_RECORDS
+			.write()
+			.unwrap_or_else(|error| error.into_inner());
+		records.retain(|record| record.id != record_id);
+	}
+	let outcome = run_refinery_with_verifier(&crate_dir, &[], false, &never_verifier)
+		.await
+		.expect("empty batch runs");
+	assert!(
+		outcome.summary.contains("Refinery queue is empty"),
+		"{}",
+		outcome.summary
+	);
+	let _ = fs::remove_dir_all(&repo_root);
+}

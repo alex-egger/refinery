@@ -25,6 +25,7 @@ fn task() -> ConvoyTask {
 		autonomy: None,
 		tool_policy: None,
 		evidence: Vec::new(),
+		process_groups: Vec::new(),
 	}
 }
 

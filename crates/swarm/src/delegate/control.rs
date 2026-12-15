@@ -6,6 +6,7 @@
 
 use std::sync::RwLock;
 
+use refinery_base::Error;
 use tokio::sync::{mpsc, watch};
 
 pub(super) struct SubagentControlHandle {
@@ -49,10 +50,10 @@ pub fn cancel_all_subagents() -> usize {
 }
 
 /// Send a live steering directive to an active or queued subagent task.
-pub fn steer_subagent(task_id: usize, directive: &str) -> Result<String, String> {
+pub fn steer_subagent(task_id: usize, directive: &str) -> Result<String, Error> {
 	let trimmed = directive.trim();
 	if trimmed.is_empty() {
-		return Err("steering directive cannot be empty".to_string());
+		return Err("steering directive cannot be empty".into());
 	}
 
 	if let Ok(handles) = SUBAGENT_HANDLES.read()
@@ -79,8 +80,9 @@ pub fn steer_subagent(task_id: usize, directive: &str) -> Result<String, String>
 		return Err(format!(
 			"subagent task #{task_id} is already in '{}' state and cannot be steered",
 			r.status
-		));
+		)
+		.into());
 	}
 
-	Err(format!("subagent task #{task_id} not found"))
+	Err(format!("subagent task #{task_id} not found").into())
 }

@@ -15,7 +15,7 @@ use rig::{
 
 use refinery_base::Result;
 use refinery_budget::active_budget;
-use refinery_tui::{InlineTui, LivePart, Verbosity};
+use refinery_tui::{FrontEnd, LivePart, Verbosity};
 
 use super::ActiveTurn;
 
@@ -57,7 +57,7 @@ impl<'a> ActiveTurn<'a> {
 
 	pub fn flush_live_to_scrollback(
 		&mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<()> {
 		let prev = std::mem::replace(&mut self.ui.live, LivePart::None);
@@ -80,7 +80,7 @@ impl<'a> ActiveTurn<'a> {
 		&mut self,
 		next: LivePart,
 		already: impl Fn(&LivePart) -> bool,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<bool> {
 		if already(&self.ui.live) {
@@ -95,7 +95,7 @@ impl<'a> ActiveTurn<'a> {
 	pub fn handle_stream_item(
 		&mut self,
 		item: MultiTurnStreamItem,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 		session_cost: &mut f64,
 		session_tokens: &mut u64,

@@ -9,6 +9,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
 pub use refinery_base::AutonomyEnvelope;
+use refinery_base::Error;
 
 use super::convoy::ConvoyTask;
 use super::worker_result::clip_chars;
@@ -131,7 +132,7 @@ pub(crate) fn default_task_contract(
 pub(crate) fn validate_no_amplification(
 	parent: Option<&AutonomyEnvelope>,
 	requested: Option<&AutonomyEnvelope>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let Some(requested) = requested else {
 		return Ok(());
 	};
@@ -139,10 +140,11 @@ pub(crate) fn validate_no_amplification(
 		return Err(format!(
 			"requested autonomy max_depth {} is outside 1..={MAX_SWARM_DEPTH_CEILING}",
 			requested.max_depth
-		));
+		)
+		.into());
 	}
 	if requested.max_turns == Some(0) {
-		return Err("requested autonomy max_turns must be greater than zero".to_string());
+		return Err("requested autonomy max_turns must be greater than zero".into());
 	}
 
 	let Some(parent) = parent else {
@@ -152,24 +154,27 @@ pub(crate) fn validate_no_amplification(
 		return Err(format!(
 			"parent autonomy max_depth {} is outside 1..={MAX_SWARM_DEPTH_CEILING}",
 			parent.max_depth
-		));
+		)
+		.into());
 	}
 	if requested.max_depth > parent.max_depth {
 		return Err(format!(
 			"child autonomy max_depth {} exceeds parent max_depth {}",
 			requested.max_depth, parent.max_depth
-		));
+		)
+		.into());
 	}
 	if !parent.may_delegate && requested.may_delegate {
-		return Err("child cannot enable delegation forbidden by parent autonomy".to_string());
+		return Err("child cannot enable delegation forbidden by parent autonomy".into());
 	}
 	match (parent.max_turns, requested.max_turns) {
-		(Some(parent_cap), None) => Err(format!(
-			"child cannot remove parent turn cap of {parent_cap} turns"
-		)),
+		(Some(parent_cap), None) => {
+			Err(format!("child cannot remove parent turn cap of {parent_cap} turns").into())
+		}
 		(Some(parent_cap), Some(child_cap)) if child_cap > parent_cap => Err(format!(
 			"child turn cap {child_cap} exceeds parent turn cap {parent_cap}"
-		)),
+		)
+		.into()),
 		_ => Ok(()),
 	}
 }
@@ -191,7 +196,7 @@ pub(crate) fn resolve_child_envelope(
 	role: SwarmRole,
 	depth: usize,
 	config_max_depth: usize,
-) -> Result<AutonomyEnvelope, String> {
+) -> Result<AutonomyEnvelope, Error> {
 	validate_no_amplification(parent, requested)?;
 
 	let configured_depth = config_max_depth.clamp(1, MAX_SWARM_DEPTH_CEILING);
@@ -200,7 +205,7 @@ pub(crate) fn resolve_child_envelope(
 		..AutonomyEnvelope::default()
 	});
 	if inherited.max_turns == Some(0) {
-		return Err("inherited autonomy max_turns is invalid (zero)".to_string());
+		return Err("inherited autonomy max_turns is invalid (zero)".into());
 	}
 	let effective_max_depth = inherited
 		.max_depth
@@ -210,7 +215,8 @@ pub(crate) fn resolve_child_envelope(
 	if depth > effective_max_depth {
 		return Err(format!(
 			"child depth {depth} exceeds effective autonomy max_depth {effective_max_depth}"
-		));
+		)
+		.into());
 	}
 
 	Ok(AutonomyEnvelope {

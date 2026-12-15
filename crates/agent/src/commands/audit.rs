@@ -18,7 +18,9 @@ use ratatui::{
 	text::{Line, Span},
 };
 
+use refinery_base::Error;
 use refinery_base::SwarmRole;
+use refinery_base::error::Context as _;
 use refinery_base::{Result, dotenv::Env};
 use refinery_budget::SubagentRunLimits;
 use refinery_swarm::{
@@ -32,7 +34,7 @@ use refinery_tools::{
 	workspace::{current_interactive_session, workspace_root},
 };
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{TEXT_BODY, TEXT_DIM},
 };
 
@@ -154,12 +156,12 @@ impl AuditJob {
 
 	/// Write the report and answer with its path and its first lines. The report is the run's
 	/// final prose when it ended with one, and everything it wrote otherwise.
-	fn finished(&self, report: &BriefedReport) -> std::result::Result<String, String> {
+	fn finished(&self, report: &BriefedReport) -> std::result::Result<String, Error> {
 		let report = report.final_report.as_deref().unwrap_or(&report.output);
 		let path = self.report_path();
 		if let Some(parent) = path.parent() {
 			std::fs::create_dir_all(parent)
-				.map_err(|error| format!("the report directory could not be made: {error}"))?;
+				.context("the report directory could not be made")?;
 		}
 		std::fs::write(&path, report).map_err(|error| {
 			format!(
@@ -182,7 +184,7 @@ pub(crate) trait AuditRunner: Send + Sync + 'static {
 	fn run_audit(
 		&self,
 		job: AuditJob,
-	) -> impl std::future::Future<Output = std::result::Result<String, String>> + Send;
+	) -> impl std::future::Future<Output = std::result::Result<String, Error>> + Send;
 }
 
 /// The runner a real audit runs on: a briefed run on the specialist's pack, and the report
@@ -192,7 +194,7 @@ struct RealAudit {
 }
 
 impl AuditRunner for RealAudit {
-	async fn run_audit(&self, job: AuditJob) -> std::result::Result<String, String> {
+	async fn run_audit(&self, job: AuditJob) -> std::result::Result<String, Error> {
 		let report = run_briefed(job.brief(), &self.env).await;
 		job.finished(&report)
 	}
@@ -218,7 +220,7 @@ fn parse(arg: &str) -> (Vec<&'static str>, String) {
 
 /// `/audit` prints the usage when it is bare, commits its one line when it runs, and starts
 /// the job on the real runner.
-pub(super) async fn handle_audit_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_audit_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let arg = arg.trim();
 	if arg.is_empty() {
 		return tui.commit_system_note("audit", usage_lines());
@@ -240,7 +242,7 @@ pub(super) async fn handle_audit_command(tui: &mut InlineTui, arg: &str) -> Resu
 /// runner it is given. The runner rides the job by its `Arc`, because the job outlives the
 /// command that started it.
 async fn start<R: AuditRunner>(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	arg: &str,
 	runner: &std::sync::Arc<R>,
 ) -> Result<()> {

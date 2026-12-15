@@ -1,4 +1,4 @@
-schema_version = 2
+schema_version = 3
 name = "cheap-default"
 model = "cheap"
 # Sized from a measured trial rather than guessed: one add-one trial on this model used 12 turns

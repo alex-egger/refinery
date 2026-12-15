@@ -15,6 +15,7 @@ use crate::{
 	text::first_line_cut,
 	tools::move_call_in_text,
 };
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::dotenv::{Env, Provider};
 use refinery_budget::SubagentRunLimits;
@@ -151,7 +152,7 @@ const NETWORK_TOOLS: &[&str] = &["web_search", "web_fetch"];
 pub(crate) fn leaf_model(
 	named: Option<ModelSpec>,
 	env: &Env,
-) -> Result<Option<ModelSpec>, String> {
+) -> Result<Option<ModelSpec>, Error> {
 	let model = match named {
 		Some(spec) => leaf_on(spec, is_local(env))?,
 		None => env.model.clone(),
@@ -199,7 +200,7 @@ impl SideRunner for RealRunner {
 			Ok(model) => model,
 			Err(why) => {
 				return SideOutcome {
-					note: first_line_cut(&why, NOTE_MAX),
+					note: first_line_cut(&why.to_string(), NOTE_MAX),
 					..SideOutcome::default()
 				};
 			}

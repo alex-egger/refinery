@@ -1,6 +1,8 @@
 //! `crs_search`: the Congressional Research Service's reports, by title or by number, through
 //! EveryCRSReport's index of every current report.
 
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_base::tool_impl;
 use std::path::Path;
 
@@ -45,15 +47,14 @@ const CRS_READ: Spec = Spec {
 static CRS: Kept<Index> = Kept::new();
 
 /// The index's CSV: `number,url,sha1,latestPubDate,title,latestPDF,latestHTML`.
-fn crs(text: &str) -> Result<Index, String> {
+fn crs(text: &str) -> Result<Index, Error> {
 	let mut reader = csv::ReaderBuilder::new()
 		.has_headers(true)
 		.flexible(true)
 		.from_reader(text.as_bytes());
 	let mut reports = Vec::new();
 	for record in reader.records() {
-		let record =
-			record.map_err(|error| format!("the index's CSV could not be read: {error}"))?;
+		let record = record.context("the index's CSV could not be read")?;
 		let cell = |at: usize| record.get(at).unwrap_or_default().trim().to_string();
 		reports.push(Report {
 			number: cell(0),
@@ -62,7 +63,7 @@ fn crs(text: &str) -> Result<Index, String> {
 		});
 	}
 	if reports.is_empty() {
-		return Err("the index holds no report".to_string());
+		return Err("the index holds no report".into());
 	}
 	let newest = reports
 		.iter()

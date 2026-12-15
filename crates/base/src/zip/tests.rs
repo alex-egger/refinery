@@ -11,6 +11,7 @@ fn an_entry_is_read_whole_within_a_cap() {
 	assert!(
 		read(&mut cursor, &entry, 3)
 			.unwrap_err()
+			.to_string()
 			.contains("is 11 bytes; the most read at once is 3")
 	);
 }

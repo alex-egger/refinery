@@ -1,6 +1,10 @@
-use std::collections::{BTreeMap, HashMap};
+#![forbid(unsafe_code)]
+
+//! A shorter way to run commands and to walk paths: `Command::sh("ls -la")`, and `ls`,
+//! `walkdir`, `find` and `grep` on anything that is a path.
+
+use std::collections::BTreeMap;
 use std::error::Error;
-use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::{env, fs};
@@ -23,10 +27,12 @@ pub trait PathExt {
 	fn ext(&self) -> &str;
 
 	// eventually this becomes a gitignore finder
-	const skip_dirs: &[&str] = &["venv", "target", "node_modu", ".loop", ".git"];
+	const SKIP_DIRS: &[&str] = &["venv", "target", "node_modu", ".loop", ".git"];
 
-	fn home() -> PathBuf;
-	fn cwd() -> PathBuf;
+	/// This account's home directory, or an error when the machine has none.
+	fn home() -> Result<PathBuf>;
+	/// The directory the process is working in.
+	fn cwd() -> Result<PathBuf>;
 	fn tmp() -> PathBuf;
 
 	// changes to the dir of the given path
@@ -57,7 +63,7 @@ impl<T: AsRef<Path>> PathExt for T {
 		for p in self.ls()? {
 			if p.is_dir() {
 				let n = p.to_string_lossy();
-				if Self::skip_dirs.iter().any(|pat| n.contains(pat)) {
+				if Self::SKIP_DIRS.iter().any(|pat| n.contains(pat)) {
 					continue;
 				}
 				let mut recursed = p.walkdir()?;
@@ -105,12 +111,12 @@ impl<T: AsRef<Path>> PathExt for T {
 			.unwrap_or("")
 	}
 
-	fn home() -> PathBuf {
-		env::home_dir().expect("no home dir found")
+	fn home() -> Result<PathBuf> {
+		env::home_dir().ok_or_else(|| "no home directory was found".into())
 	}
 
-	fn cwd() -> PathBuf {
-		env::current_dir().expect("unable to read cwd")
+	fn cwd() -> Result<PathBuf> {
+		Ok(env::current_dir()?)
 	}
 
 	fn tmp() -> PathBuf {
@@ -124,17 +130,31 @@ impl<T: AsRef<Path>> PathExt for T {
 }
 
 impl ProcExt for Command {
+	/// A command as it is typed, split on its whitespace; no shell reads it. An empty command
+	/// is built, and starting it fails as a program that is not there does.
 	fn sh(cmd: &str) -> Self {
-		let args: Vec<_> = cmd.trim().split_whitespace().collect();
-		let mut proc = Command::new(&args[0]);
-		proc.args(&args[1..]);
+		let mut words = cmd.split_whitespace();
+		let mut proc = Command::new(words.next().unwrap_or(""));
+		proc.args(words);
 		proc
 	}
 
+	/// The first command's output becomes the second's input. The first is started here; the
+	/// second is returned, ready to run.
 	fn pipe(mut self, proc2: &str) -> Result<Self> {
+		self.stdout(Stdio::piped());
 		let mut proc1 = self.spawn()?;
 		let mut proc2 = Self::sh(proc2);
-		proc2.stdin(proc1.stdout.take().unwrap());
+		let stdout = proc1
+			.stdout
+			.take()
+			.ok_or("the first process was started with nothing to pipe from")?;
+		proc2.stdin(stdout);
+		// Only the second command leaves this function, so the first is waited for from a
+		// thread of its own: a child nobody waits for stays behind as a zombie.
+		std::thread::spawn(move || {
+			let _status = proc1.wait();
+		});
 		Ok(proc2)
 	}
 
@@ -157,49 +177,48 @@ impl ProcExt for Command {
 
 #[macro_export]
 macro_rules! cmd {
-	  ($cmd:expr) => {
-		    Command::sh(format!($cmd))
-	  };
+  ($cmd:expr) => {
+	    <::std::process::Command as $crate::ProcExt>::sh(&$cmd)
+  };
 
     ($($cmd:expr),+) => {
         [$(
-            cmd!($cmd)
+            $crate::cmd!($cmd)
         ),+]
     };
 }
 
 #[macro_export]
 macro_rules! shx {
-	  ($cmd:expr) => {
-		    cmd!($cmd).status();
-	  };
+  ($cmd:expr) => {
+	    $crate::cmd!($cmd).status()
+  };
 
     ($($cmd:expr),+) => {
         $(
-            shx!($cmd);
+            $crate::shx!($cmd);
         )+
-    }
+    };
 }
 
 // work in progress
 #[macro_export]
 macro_rules! include_dir {
 	($dir:expr) => {
-		map_dir($dir)
+		$crate::map_dir($dir)
 	};
 }
 
-// include dir macro func, return map of file pathbufs and their contents
-fn map_dir(dir: impl AsRef<Path>) -> BTreeMap<PathBuf, String> {
-	let files = dir.walkdir().expect("map dir macro failed");
-	let map = files
+/// Every file under a directory, with what it holds.
+pub fn map_dir(dir: impl AsRef<Path>) -> Result<BTreeMap<PathBuf, String>> {
+	dir.walkdir()?
 		.into_iter()
 		.map(|p| {
 			let src = p.read_string()?;
 			Ok((p, src))
 		})
-		.collect::<Result<BTreeMap<_, _>>>()
-		.expect("failed to run include dir macro");
-
-	map
+		.collect()
 }
+
+#[cfg(test)]
+mod tests;

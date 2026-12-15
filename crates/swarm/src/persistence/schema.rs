@@ -14,6 +14,8 @@ use std::fs::File;
 use serde::{Deserialize, Serialize};
 
 use crate::convoy::{Convoy, EscalationRecord};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// Snapshot schema version. Unknown versions are rejected instead of being interpreted.
 pub(crate) const SNAPSHOT_VERSION: u32 = 1;
@@ -80,22 +82,22 @@ impl From<SnapshotFile> for ConvoyStore {
 	}
 }
 
-pub(super) fn load_snapshot(path: &Path) -> Result<Option<SnapshotFile>, String> {
+pub(super) fn load_snapshot(path: &Path) -> Result<Option<SnapshotFile>, Error> {
 	let metadata = match fs::symlink_metadata(path) {
 		Ok(metadata) => metadata,
 		Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
 		Err(e) => {
-			return Err(format!(
-				"cannot inspect convoy snapshot `{}`: {e}",
-				path.display()
-			));
+			return Err(
+				format!("cannot inspect convoy snapshot `{}`: {e}", path.display()).into(),
+			);
 		}
 	};
 	if !metadata.file_type().is_file() {
 		return Err(format!(
 			"convoy snapshot `{}` is not a regular file; refusing to overwrite it",
 			path.display()
-		));
+		)
+		.into());
 	}
 	if metadata.len() > MAX_SNAPSHOT_BYTES {
 		return Err(format!(
@@ -103,15 +105,17 @@ pub(super) fn load_snapshot(path: &Path) -> Result<Option<SnapshotFile>, String>
 			path.display(),
 			metadata.len(),
 			MAX_SNAPSHOT_BYTES
-		));
+		)
+		.into());
 	}
-	let bytes = fs::read(path)
-		.map_err(|e| format!("cannot read convoy snapshot `{}`: {e}", path.display()))?;
+	let bytes =
+		fs::read(path).context(format!("cannot read convoy snapshot `{}`", path.display()))?;
 	if bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
 		return Err(format!(
 			"convoy snapshot `{}` exceeds the size limit; refusing to overwrite it",
 			path.display()
-		));
+		)
+		.into());
 	}
 	let snapshot: SnapshotFile = serde_json::from_slice(&bytes).map_err(|e| {
 		format!(
@@ -123,13 +127,13 @@ pub(super) fn load_snapshot(path: &Path) -> Result<Option<SnapshotFile>, String>
 	Ok(Some(snapshot))
 }
 
-fn validate_snapshot(snapshot: &SnapshotFile, path: &Path) -> Result<(), String> {
+fn validate_snapshot(snapshot: &SnapshotFile, path: &Path) -> Result<(), Error> {
 	if snapshot.version != SNAPSHOT_VERSION {
 		return Err(format!(
 			"convoy snapshot `{}` has unsupported version {} (expected {SNAPSHOT_VERSION}); upgrade the harness or move the file aside before restarting; it was left untouched",
 			path.display(),
 			snapshot.version
-		));
+		).into());
 	}
 	let mut convoy_ids = std::collections::HashSet::new();
 	for convoy in &snapshot.convoys {
@@ -138,7 +142,8 @@ fn validate_snapshot(snapshot: &SnapshotFile, path: &Path) -> Result<(), String>
 				"malformed convoy snapshot `{}`: empty or duplicate convoy id `{}`",
 				path.display(),
 				convoy.id
-			));
+			)
+			.into());
 		}
 		let mut task_ids = std::collections::HashSet::new();
 		for task in &convoy.tasks {
@@ -148,7 +153,8 @@ fn validate_snapshot(snapshot: &SnapshotFile, path: &Path) -> Result<(), String>
 					path.display(),
 					task.id,
 					convoy.id
-				));
+				)
+				.into());
 			}
 		}
 	}
@@ -159,7 +165,8 @@ fn validate_snapshot(snapshot: &SnapshotFile, path: &Path) -> Result<(), String>
 				"malformed convoy snapshot `{}`: duplicate escalation id {}",
 				path.display(),
 				escalation.id
-			));
+			)
+			.into());
 		}
 	}
 	Ok(())
@@ -169,7 +176,7 @@ fn validate_snapshot(snapshot: &SnapshotFile, path: &Path) -> Result<(), String>
 pub(super) fn write_snapshot_atomic(
 	path: &Path,
 	snapshot: &SnapshotFile,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let parent = path.parent().ok_or_else(|| {
 		format!(
 			"convoy snapshot `{}` has no parent directory",
@@ -182,8 +189,8 @@ pub(super) fn write_snapshot_atomic(
 			parent.display()
 		)
 	})?;
-	let mut bytes = serde_json::to_vec_pretty(snapshot)
-		.map_err(|e| format!("cannot serialize convoy snapshot: {e}"))?;
+	let mut bytes =
+		serde_json::to_vec_pretty(snapshot).context("cannot serialize convoy snapshot")?;
 	bytes.push(b'\n');
 
 	let name = path
@@ -192,16 +199,23 @@ pub(super) fn write_snapshot_atomic(
 		.ok_or_else(|| format!("invalid convoy snapshot path `{}`", path.display()))?;
 	let unique = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
 	let temp = parent.join(format!(".{name}.{}.{}.tmp", std::process::id(), unique));
-	let result = (|| -> Result<(), String> {
-		let mut file = OpenOptions::new()
-			.write(true)
-			.create_new(true)
+	let result = (|| -> Result<(), Error> {
+		// The snapshot holds every convoy and escalation of this machine, in plain text, so it
+		// is private from its first byte; the rename carries the mode to the file beside it.
+		let mut options = OpenOptions::new();
+		options.write(true).create_new(true);
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::OpenOptionsExt;
+			options.mode(0o600);
+		}
+		let mut file = options
 			.open(&temp)
-			.map_err(|e| format!("cannot create temp snapshot `{}`: {e}", temp.display()))?;
+			.context(format!("cannot create temp snapshot `{}`", temp.display()))?;
 		file.write_all(&bytes)
-			.map_err(|e| format!("cannot write temp snapshot `{}`: {e}", temp.display()))?;
+			.context(format!("cannot write temp snapshot `{}`", temp.display()))?;
 		file.sync_all()
-			.map_err(|e| format!("cannot fsync temp snapshot `{}`: {e}", temp.display()))?;
+			.context(format!("cannot fsync temp snapshot `{}`", temp.display()))?;
 		drop(file);
 		fs::rename(&temp, path).map_err(|e| {
 			format!(

@@ -6,13 +6,13 @@ use rig::message::Message;
 
 use refinery_base::Result;
 use refinery_compaction::{CompactionConfig, GLOBAL_COMPACTION};
-use refinery_tui::{InlineTui, cards::ok};
+use refinery_tui::{FrontEnd, cards::ok};
 
 use super::super::profile::{compaction_profile_lines, parse_bool_arg, parse_token_count};
 
 /// Apply the setting `arg` names, where `arg` is the whole `/c set <key> <value>` tail. An
 /// unknown key or a value that does not parse is an error, and nothing is written.
-pub(super) fn apply(arg: &str, messages: &[Message], tui: &mut InlineTui) -> Result<()> {
+pub(super) fn apply(arg: &str, messages: &[Message], tui: &mut dyn FrontEnd) -> Result<()> {
 	let mut kv = arg[4..].trim().splitn(2, char::is_whitespace);
 	let key = kv.next().unwrap_or("").to_ascii_lowercase();
 	let Some(val) = kv.next().map(str::trim).filter(|v| !v.is_empty()) else {

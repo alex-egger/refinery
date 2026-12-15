@@ -125,10 +125,17 @@ async fn a_server_that_refuses_is_said_with_its_status_and_its_first_line() {
 	let error = ask(&format!("{base}/v1"), "default", &picture(), None)
 		.await
 		.err()
+		.map(|error| error.to_string())
 		.unwrap_or_default();
-	assert!(error.contains("the vision model answered 500"), "{error}");
-	assert!(error.contains("the model would not load"), "{error}");
-	assert!(!error.contains("second line"), "{error}");
+	assert!(
+		error.to_string().contains("the vision model answered 500"),
+		"{error}"
+	);
+	assert!(
+		error.to_string().contains("the model would not load"),
+		"{error}"
+	);
+	assert!(!error.to_string().contains("second line"), "{error}");
 }
 
 #[tokio::test]
@@ -144,9 +151,16 @@ async fn a_body_that_is_not_the_answer_expected_is_said() {
 	let error = ask(&format!("{base}/v1"), "default", &picture, None)
 		.await
 		.err()
+		.map(|error| error.to_string())
 		.unwrap_or_default();
-	assert!(error.contains("something this does not read"), "{error}");
-	assert!(error.contains("not a reading at all"), "{error}");
+	assert!(
+		error.to_string().contains("something this does not read"),
+		"{error}"
+	);
+	assert!(
+		error.to_string().contains("not a reading at all"),
+		"{error}"
+	);
 
 	// JSON, but with no reading and no counts in it.
 	for body in [
@@ -163,9 +177,10 @@ async fn a_body_that_is_not_the_answer_expected_is_said() {
 		let error = ask(&format!("{base}/v1"), "default", &picture, None)
 			.await
 			.err()
+			.map(|error| error.to_string())
 			.unwrap_or_default();
 		assert!(
-			error.contains("something this does not read"),
+			error.to_string().contains("something this does not read"),
 			"{body} said: {error}"
 		);
 	}
@@ -182,6 +197,7 @@ async fn a_reading_of_nothing_but_spaces_is_refused_in_a_plain_sentence() {
 	let error = ask(&format!("{base}/v1"), "default", &picture(), None)
 		.await
 		.err()
+		.map(|error| error.to_string())
 		.unwrap_or_default();
 	assert_eq!(error, "the vision model said nothing of the picture");
 }
@@ -194,6 +210,7 @@ async fn a_server_that_cannot_be_reached_is_said() {
 	let error = ask("http://127.0.0.1:0/v1", "default", &picture(), None)
 		.await
 		.err()
+		.map(|error| error.to_string())
 		.unwrap_or_default();
-	assert!(error.contains("could not be asked"), "{error}");
+	assert!(error.to_string().contains("could not be asked"), "{error}");
 }

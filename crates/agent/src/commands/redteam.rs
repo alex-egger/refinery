@@ -4,23 +4,25 @@
 use ratatui::text::Line;
 
 use super::super::swarm_jobs::{job_sink, swarm_job_future, track_job_handle};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_base::{Result, dotenv::Env};
 use refinery_redteam::{RealLeaves, resolve_target, run_redteam, start_line};
 use refinery_tools::{
 	session::{SessionScope, spawn_with_session_scope},
 	workspace::{atomic_write_file, current_interactive_session, workspace_root},
 };
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::body;
 
 /// `/redteam <file | text>`: a file of the workspace or the text as given, attacked by four
 /// briefed leaves, one stance each, and ranked by a synthesis into `redteam/<slug>.md`. The
 /// work runs as a background job under the tab's session scope; its card lands when it is
 /// done, with the report's path and the ranked claims.
-pub(super) fn handle_redteam_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) fn handle_redteam_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let target = match resolve_target(arg) {
 		Ok(target) => target,
-		Err(message) => return tui.commit_error(&message),
+		Err(message) => return tui.commit_error(&message.to_string()),
 	};
 	let (session, tx) = match job_sink() {
 		Some(pair) => pair,
@@ -52,8 +54,8 @@ pub(super) fn handle_redteam_command(tui: &mut InlineTui, arg: &str) -> Result<(
 			.join("redteam")
 			.join(format!("{}.md", target.slug()));
 		atomic_write_file(&path, outcome.markdown.as_bytes())
-			.map_err(|error| format!("the report could not be written: {error}"))?;
-		Ok::<String, String>(outcome.output)
+			.context("the report could not be written")?;
+		Ok::<String, Error>(outcome.output)
 	};
 	let run = swarm_job_future(
 		format!("red team {name}"),

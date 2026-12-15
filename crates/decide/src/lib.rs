@@ -30,15 +30,18 @@ use crate::tool::{DecideArgs, decide_in};
 use refinery_memory::{Decision, Store, closed_reason, open_store};
 
 pub use leaves::{LeafRunner, RealLeaves};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// The job `/decide <question>` runs: three leaves, then `show`, then the report. The answer
 /// is the path and the ranking, one line an option; a leaf that failed is named in it.
-pub async fn run_job<R: LeafRunner>(question: &str, runner: &R) -> Result<String, String> {
+pub async fn run_job<R: LeafRunner>(question: &str, runner: &R) -> Result<String, Error> {
 	let Some(store) = open_store() else {
 		return Err(format!(
 			"decide weighs its decisions in the memory file, and none is open: {}",
 			closed_reason()
-		));
+		)
+		.into());
 	};
 	let question = question.trim();
 	// The draft first: it opens the decision, and nothing stands without it.
@@ -58,7 +61,7 @@ pub async fn run_job<R: LeafRunner>(question: &str, runner: &R) -> Result<String
 	let decision = store
 		.decide_decision(drafted.id)
 		.await
-		.map_err(|error| format!("the decision could not be read: {error}"))?
+		.context("the decision could not be read")?
 		.ok_or_else(|| format!("decision #{} is gone from the file", drafted.id))?;
 	let shown = decide_in(
 		&DecideArgs {
@@ -69,9 +72,9 @@ pub async fn run_job<R: LeafRunner>(question: &str, runner: &R) -> Result<String
 		Some(Arc::clone(&store)),
 	)
 	.await
-	.map_err(|error| format!("the decision could not be shown: {error}"))?;
+	.context("the decision could not be shown")?;
 	let (path, _markdown) = report::write(&decision, &shown, &failed)
-		.map_err(|error| format!("the report could not be written: {error}"))?;
+		.context("the report could not be written")?;
 	let mut out = format!("{path} written · the ranking:\n");
 	for (at, (option, total)) in report::ranking(&decision).iter().enumerate() {
 		out.push_str(&format!("  {}. {option} {total} of 5.00\n", at + 1));
@@ -92,16 +95,17 @@ async fn draft_leaf<R: LeafRunner>(
 	question: &str,
 	runner: &R,
 	store: &Arc<Store>,
-) -> Result<Decision, String> {
+) -> Result<Decision, Error> {
 	runner
 		.run_leaf(leaves::draft(question))
 		.await
-		.map_err(|error| format!("the draft leaf failed: {error}"))?;
+		.context("the draft leaf failed")?;
 	store
 		.decision_by_question(question)
 		.await
-		.map_err(|error| format!("the decision could not be read: {error}"))?
+		.context("the decision could not be read")?
 		.ok_or_else(|| {
 			format!("the draft leaf opened no decision for \"{question}\": nothing is kept")
 		})
+		.map_err(Error::from)
 }

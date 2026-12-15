@@ -35,6 +35,26 @@ pub(super) fn session_spend_reason(live_cost: f64, cap: f64) -> String {
 	format!("session spend budget reached (${live_cost:.4} / ${cap:.2})")
 }
 
+/// Said once when a run has spent ninety percent of a dollar cap: how much is left, and to
+/// finish and report. `what` names the cap the dollars belong to, as `task` or `session`.
+pub(super) fn cost_warning(what: &str, used: f64, cap: f64) -> String {
+	let left = (cap - used).max(0.0);
+	format!(
+		"[{what} DOLLAR BUDGET AT 90% — FINISH AND REPORT]: ${used:.4} of ${cap:.2} spent, \
+		 ${left:.2} left. Finish the task and report now."
+	)
+}
+
+/// Said once for a run whose hosted model priced nothing: what that does to the run's dollar
+/// total and to the cap that watches it. A model on this machine prices nothing because
+/// nobody charges for it, so its runs keep quiet.
+pub(super) fn unpriced_notice(model: &str) -> String {
+	format!(
+		"the provider reported no price for a call on {model}; this run's dollar total leaves \
+		 such calls out, and the session cap cannot see them"
+	)
+}
+
 /// Tail notice injected into the final synthesis completion when soft landing is enabled.
 pub(super) fn synthesis_notice(reason: &str, steered: &[String]) -> String {
 	let mut notice = format!(
@@ -56,6 +76,50 @@ pub(super) fn steering_directive_block(steered: &[String]) -> String {
 		"[LIVE STEERING DIRECTIVE — adapt your remaining steps accordingly]:\n- {}",
 		steered.join("\n- ")
 	)
+}
+
+/// Ceiling on a goal's restatement, in characters. The first prompt carried the goal in full;
+/// a restatement is a reminder, so one sentence is enough.
+const GOAL_RESTATEMENT_MAX_CHARS: usize = 200;
+
+/// One short sentence restating the goal a worker is serving, as a nudge's closing line.
+pub(super) fn goal_sentence(goal: &str) -> String {
+	let short = short_goal(goal);
+	if short.ends_with(['.', '!', '?']) {
+		format!("The goal you are serving: {short}")
+	} else {
+		format!("The goal you are serving: {short}.")
+	}
+}
+
+/// Standalone restatement said on its own every N turns of a worker run.
+pub(super) fn goal_restated(goal: &str) -> String {
+	format!(
+		"[GOAL RESTATED — re-anchor your remaining steps to it]: {}",
+		goal_sentence(goal)
+	)
+}
+
+/// A goal shortened for a restatement: its first sentence, or its first 200 characters.
+fn short_goal(goal: &str) -> String {
+	let trimmed = goal.trim();
+	if trimmed.is_empty() {
+		return String::new();
+	}
+	let first_sentence = match trimmed.find(['.', '?', '!', '\n']) {
+		Some(end) => trimmed[..end + 1].trim_end(),
+		None => trimmed,
+	};
+	if first_sentence.chars().count() <= GOAL_RESTATEMENT_MAX_CHARS {
+		first_sentence.to_string()
+	} else {
+		first_sentence
+			.chars()
+			.take(GOAL_RESTATEMENT_MAX_CHARS)
+			.collect::<String>()
+			.trim_end()
+			.to_string()
+	}
 }
 
 /// Append a notice to any pending tail notice, or install it as the pending notice.

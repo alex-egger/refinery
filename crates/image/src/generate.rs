@@ -1,10 +1,11 @@
 //! `image_gen`: an image drawn into the workspace, on this machine or on the provider's image
 //! model.
 
-use refinery_base::tool_impl;
+use refinery_base::error::Context as _;
+use refinery_base::{ToolCostUsd, tool_impl};
 use std::path::{Path, PathBuf};
 
-use rig::tool::ToolExecutionError;
+use rig::tool::{ToolContext, ToolExecutionError};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -37,21 +38,24 @@ tool_impl! {
 		name: "image_gen",
 		args: ImageGenArgs,
 		description: "Draw an image into the workspace as a PNG and give its path. You do not see the result, \
-				 so say what you asked for, not what it shows. `engine` \"local\" is SD-Turbo on this \
-				 machine: free, private, 512 px, about fifteen seconds. \"cloud\" is the provider's image \
-				 model: sharper, about one US cent. Default: cloud where the provider has one, else \
-				 local.",
+				 so say what to draw, not what it shows. `engine` \"local\" is SD-Turbo here: free, \
+				 private, 512 px, about fifteen seconds; \"cloud\" is the provider's model: sharper, \
+				 about one US cent. Default: cloud where the provider has one, else local.",
 		parameters: json!({"type":"object","required":["prompt"],"properties":{
 					"prompt":{"type":"string","description":"What to draw, as a short caption"},
 					"path":{"type":"string","description":"PNG path under the workspace. Default images/<prompt>.png"},
-					"engine":{"type":"string","enum":["local","cloud"],"description":"local: SD-Turbo on this machine. cloud: the provider's image model"},
+					"engine":{"type":"string","enum":["local","cloud"]},
 					"aspect":{"type":"string","enum":["square","landscape","portrait"],"description":"Default square"}
 				}}),
-		call: args => draw(args).await,
+		context: ctx,
+		call: args => draw(ctx, args).await,
 	}
 }
 
-async fn draw(args: ImageGenArgs) -> Result<String, ToolExecutionError> {
+async fn draw(
+	ctx: &mut ToolContext,
+	args: ImageGenArgs,
+) -> Result<String, ToolExecutionError> {
 	let prompt = args.prompt.trim();
 	if prompt.is_empty() {
 		return Err(ToolExecutionError::other("prompt cannot be empty"));
@@ -59,14 +63,21 @@ async fn draw(args: ImageGenArgs) -> Result<String, ToolExecutionError> {
 	let plan = crate::plan(
 		args.engine.as_deref().unwrap_or_default(),
 		args.aspect.as_deref().unwrap_or_default(),
-	)
-	.map_err(ToolExecutionError::other)?;
+	)?;
 	let (dest, path) = target(args.path.as_deref(), prompt)?;
-	let drawn = crate::draw(&plan, prompt)
-		.await
-		.map_err(ToolExecutionError::other)?;
+	let drawn = crate::draw(&plan, prompt).await?;
+	publish_price(ctx, &drawn);
 	write(&dest, &drawn.png)?;
 	Ok(report(&path, &plan, &drawn))
+}
+
+/// Say what the drawing charged on the call itself, so the ledger's row for it carries the
+/// price instead of only the result line. A drawing that cost nothing to know publishes
+/// nothing, and the row keeps no cost.
+pub(crate) fn publish_price(ctx: &mut ToolContext, drawn: &Drawing) {
+	if let Some(usd) = drawn.cost_usd {
+		let _ = ctx.insert_result(ToolCostUsd(usd));
+	}
 }
 
 /// `images/<prompt>.png`: the prompt's first words, as a file name.
@@ -138,15 +149,15 @@ fn write(dest: &Path, png: &[u8]) -> Result<(), ToolExecutionError> {
 	}
 	let beside = dest.with_extension(format!("png.part-{}", std::process::id()));
 	let outcome = std::fs::write(&beside, png)
-		.map_err(|e| format!("could not write {}: {e}", dest.display()))
+		.context(format!("could not write {}", dest.display()))
 		.and_then(|_| {
 			std::fs::rename(&beside, dest)
-				.map_err(|e| format!("could not write {}: {e}", dest.display()))
+				.context(format!("could not write {}", dest.display()))
 		});
 	if outcome.is_err() {
 		let _ = std::fs::remove_file(&beside);
 	}
-	outcome.map_err(ToolExecutionError::other)
+	outcome.map_err(ToolExecutionError::from)
 }
 
 /// What the model is told, as a record: where the image is, how it came out, and what it cost.

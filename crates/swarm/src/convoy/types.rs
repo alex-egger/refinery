@@ -165,6 +165,29 @@ pub struct TaskFeedback {
 	pub detail: String,
 }
 
+/// A process group one of a task's tools started, recorded with the task so a restart can
+/// end what the death of the harness left behind. The leader's start time and the boot keep
+/// a reused id from ever being signalled; the session's keeps another terminal's live
+/// workers untouched. Newest-last, bounded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProcessGroupRecord {
+	/// The boot the ids belong to. A record from an earlier boot is never acted on.
+	pub boot_id: String,
+	/// The child's process group, whose id is the leader's pid.
+	pub pgid: u32,
+	/// What /proc said the leader's start time was, in clock ticks since the boot.
+	pub leader_start_ticks: u64,
+	/// The harness process that started the child, and when it started.
+	pub session_pid: u32,
+	pub session_start_ticks: u64,
+	/// When the spawn was recorded, in seconds since the epoch.
+	pub recorded_at_secs: u64,
+}
+
+/// How many recorded groups one task keeps. Records whose session is gone are ended and
+/// dropped at the next start; this cap only bounds what a long-lived harness collects.
+pub const MAX_RECORDED_GROUPS: usize = 16;
+
 /// Live runtime state of a single task node in a [`Convoy`] DAG.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConvoyTask {
@@ -199,6 +222,10 @@ pub struct ConvoyTask {
 	pub tool_policy: Option<super::super::tool_exposure::TaskToolPolicy>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub evidence: Vec<EvidenceReceipt>,
+	/// Process groups this task's tools started and may still be running, recorded so a
+	/// restart can end what the death of the harness left behind.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub process_groups: Vec<ProcessGroupRecord>,
 }
 
 impl ConvoyTask {

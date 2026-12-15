@@ -247,3 +247,99 @@ async fn prepared_subagent_retains_complete_originating_session() {
 		false,
 	);
 }
+
+#[tokio::test]
+#[allow(
+	clippy::await_holding_lock,
+	reason = "serializes test access to shared globals across in-memory futures"
+)]
+async fn an_empty_branch_is_said_by_the_status_and_result_reads_and_a_committed_one_is_not() {
+	let _guard = COUNTER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+	let base = "528c41a12b34";
+	let empty_id = 94_001;
+	let worked_id = 94_002;
+	if let Ok(mut records) = SUBAGENT_RECORDS.write() {
+		let mut empty = make_record(empty_id, "completed");
+		empty.branch = Some("loop/task-9401".to_string());
+		empty.base_revision = Some(base.to_string());
+		empty.head_revision = Some(base.to_string());
+		empty.result = Some("researched the call sites; nothing needed changing".to_string());
+		records.push(empty);
+		records.push(make_record(worked_id, "completed"));
+	}
+	super::super::state::mark_empty_branch(empty_id, base);
+
+	let sentence = format!("finished with an empty branch: no commit over {base}");
+
+	// The result read, in full and in summary, names the empty branch.
+	for summary_only in [false, true] {
+		let mut args = json!({ "action": "result", "task_id": empty_id });
+		if summary_only {
+			args["summary_only"] = json!(true);
+		}
+		let shown = super::super::tool::delegate_task_exec(
+			serde_json::from_value(args).expect("valid args"),
+		)
+		.await
+		.expect("result read");
+		assert!(
+			shown.contains(&sentence),
+			"summary_only={summary_only}: {shown}"
+		);
+	}
+
+	// The status read names it, in the table and in the manifest.
+	let shown = super::super::tool::delegate_task_exec(
+		serde_json::from_value(json!({
+			"action": "status",
+			"status_filter": "completed",
+			"limit": 20
+		}))
+		.expect("valid args"),
+	)
+	.await
+	.expect("status read");
+	assert!(
+		shown.contains(&format!("#{empty_id} {sentence}")),
+		"{shown}"
+	);
+	let manifest = super::super::tool::delegate_task_exec(
+		serde_json::from_value(json!({
+			"action": "status",
+			"status_filter": "completed",
+			"limit": 20,
+			"json_output": true
+		}))
+		.expect("valid args"),
+	)
+	.await
+	.expect("status manifest");
+	let value: serde_json::Value = serde_json::from_str(&manifest).expect("valid json");
+	let tasks = value["tasks"].as_array().expect("tasks listed");
+	let empty = tasks
+		.iter()
+		.find(|task| task["id"].as_u64() == Some(empty_id as u64))
+		.expect("the empty worker is listed");
+	assert_eq!(empty["empty_branch"].as_str(), Some(base));
+	let worked = tasks
+		.iter()
+		.find(|task| task["id"].as_u64() == Some(worked_id as u64))
+		.expect("the committed worker is listed");
+	assert!(worked.get("empty_branch").is_none());
+
+	// A worker whose branch holds a commit over its base says nothing of the kind.
+	let shown = super::super::tool::delegate_task_exec(
+		serde_json::from_value(json!({
+			"action": "result",
+			"task_id": worked_id,
+			"summary_only": true
+		}))
+		.expect("valid args"),
+	)
+	.await
+	.expect("committed result read");
+	assert!(!shown.contains("empty branch"), "{shown}");
+
+	drop_record(empty_id);
+	drop_record(worked_id);
+}

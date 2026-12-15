@@ -47,7 +47,7 @@ tool_impl! {
 	ImageRead {
 		name: "image_read",
 		args: ImageReadArgs,
-		description: "What is in an image file of the workspace: a photo, a screenshot, a scan, a diagram. On a provider it makes one call of the session's model with the picture and the question, and a call is spent; its answer is what the model says it sees, which can be wrong. With the model on this machine a small vision model beside it reads the picture, fetched on the first call.",
+		description: "What is in an image file of the workspace: a photo, a screenshot, a scan, a diagram. On a provider one call of the session's model is spent, and the answer is what the model says it sees, which can be wrong. Locally a small vision model beside the session reads it, fetched on the first call.",
 		parameters: json!({"type":"object","required":["file"],"properties":{
 					"file":{"type":"string","description":"An image in the workspace"},
 					"question":{"type":"string","description":"What to look at, when the question is a narrow one"}
@@ -74,7 +74,7 @@ pub(crate) async fn image_read_in(
 	let picture = ClipboardImage::from_bytes(std::fs::read(&path).map_err(|error| {
 		ToolExecutionError::other(format!("{file} could not be read: {error}"))
 	})?)
-	.map_err(|why| not_a_picture(&file, why))?;
+	.map_err(|why| not_a_picture(&file, why.to_string()))?;
 	match session {
 		Some(session) => {
 			asked_of_provider(session, &args.question, &picture, &file, bytes).await
@@ -125,9 +125,7 @@ async fn local_read(
 	file: &str,
 	bytes: u64,
 ) -> Result<String, ToolExecutionError> {
-	let reading = vision::read(&picture.to_content(), question)
-		.await
-		.map_err(ToolExecutionError::other)?;
+	let reading = vision::read(&picture.to_content(), question).await?;
 	Ok(local_answer(file, picture, bytes, &reading))
 }
 

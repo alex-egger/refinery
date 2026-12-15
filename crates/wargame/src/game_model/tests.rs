@@ -70,8 +70,8 @@ fn a_named_model_runs_on_the_sessions_provider() {
 fn a_hosted_model_is_refused_on_a_session_that_cannot_reach_one() {
 	let refused =
 		game_env(Some("glm"), &on_this_machine()).expect_err("nothing here serves it");
-	assert!(refused.contains("glm"), "{refused}");
-	assert!(refused.contains("local"), "{refused}");
+	assert!(refused.to_string().contains("glm"), "{refused}");
+	assert!(refused.to_string().contains("local"), "{refused}");
 	// The same session can still play a game on the machine it has.
 	assert!(is_local(
 		&game_env(Some("local"), &on_this_machine()).expect("a local game")
@@ -81,7 +81,7 @@ fn a_hosted_model_is_refused_on_a_session_that_cannot_reach_one() {
 #[test]
 fn a_removed_preset_is_refused_in_words() {
 	let refused = game_env(Some("flash"), &hosted()).expect_err("a removed preset");
-	assert!(refused.contains("flash"), "{refused}");
+	assert!(refused.to_string().contains("flash"), "{refused}");
 }
 
 #[test]
@@ -96,8 +96,8 @@ fn a_side_naming_a_hosted_model_is_refused_inside_a_local_game() {
 	let local = game_env(Some("local"), &hosted()).expect("a local game");
 	let refused = check_scenario(&scenario_with(Some("cheap")), &local)
 		.expect_err("a local game cannot reach a hosted model");
-	assert!(refused.contains("blue"), "{refused}");
-	assert!(refused.contains("cheap"), "{refused}");
+	assert!(refused.to_string().contains("blue"), "{refused}");
+	assert!(refused.to_string().contains("cheap"), "{refused}");
 	// A side may still name the model on this machine, and a side that names none is fine.
 	check_scenario(&scenario_with(Some("local")), &local).expect("the machine's own model");
 	check_scenario(&scenario_with(None), &local).expect("no name is the game's own");
@@ -107,8 +107,8 @@ fn a_side_naming_a_hosted_model_is_refused_inside_a_local_game() {
 fn a_side_naming_a_model_that_cannot_be_run_is_refused() {
 	let refused = check_scenario(&scenario_with(Some("flash")), &hosted())
 		.expect_err("a removed preset");
-	assert!(refused.contains("blue"), "{refused}");
-	assert!(refused.contains("flash"), "{refused}");
+	assert!(refused.to_string().contains("blue"), "{refused}");
+	assert!(refused.to_string().contains("flash"), "{refused}");
 }
 
 #[test]
@@ -133,20 +133,23 @@ fn a_leaf_runs_on_the_model_it_names_or_else_the_games_own() {
 fn a_name_that_is_not_a_model_is_refused_rather_than_dropped() {
 	let refused =
 		leaf_spec(Some("flash"), &ModelSpec::Kimi, false).expect_err("a removed preset");
-	assert!(refused.contains("flash"), "{refused}");
+	assert!(refused.to_string().contains("flash"), "{refused}");
 }
 
 #[test]
 fn a_game_answered_elsewhere_refuses_a_leaf_that_names_the_model_on_this_machine() {
 	let refused = leaf_spec(Some("local"), &ModelSpec::Kimi, false)
 		.expect_err("nothing it answers through serves it");
-	assert!(refused.contains("lfm2.5-1.2b-instruct"), "{refused}");
-	assert!(refused.contains("--model local"), "{refused}");
+	assert!(
+		refused.to_string().contains("lfm2.5-1.2b-instruct"),
+		"{refused}"
+	);
+	assert!(refused.to_string().contains("--model local"), "{refused}");
 	// The scenario check says the same, with the side named.
 	let refused = check_scenario(&scenario_with(Some("local")), &hosted())
 		.expect_err("a hosted game cannot reach it");
-	assert!(refused.contains("blue"), "{refused}");
-	assert!(refused.contains("local"), "{refused}");
+	assert!(refused.to_string().contains("blue"), "{refused}");
+	assert!(refused.to_string().contains("local"), "{refused}");
 }
 
 #[test]
@@ -158,7 +161,10 @@ fn a_game_on_this_machine_takes_its_own_model_and_no_other() {
 	);
 	assert_eq!(leaf_spec(None, &local, true).expect("no name"), local);
 	let refused = leaf_spec(Some("cheap"), &local, true).expect_err("a hosted model");
-	assert!(refused.contains("tencent/hy4-flash"), "{refused}");
+	assert!(
+		refused.to_string().contains("tencent/hy4-flash"),
+		"{refused}"
+	);
 }
 
 #[test]
@@ -169,5 +175,5 @@ fn every_sides_model_is_resolved_by_side_id() {
 	assert_eq!(models["red"], ModelSpec::Kimi);
 	let refused = side_models(&scenario_with(Some("local")), &ModelSpec::Kimi, false)
 		.expect_err("nothing serves it");
-	assert!(refused.contains("blue"), "{refused}");
+	assert!(refused.to_string().contains("blue"), "{refused}");
 }

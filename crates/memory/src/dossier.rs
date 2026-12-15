@@ -28,6 +28,8 @@ pub use query::DossierQuery;
 use rig::tool::ToolExecutionError;
 
 use super::{Store, date_of, sources::pattern};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// The most characters of a name or an alias.
 const NAME_MAX: usize = 120;
@@ -329,9 +331,8 @@ async fn resolve_entity_chain(
 		.await
 		.map_err(|error| other(format!("the dossier could not be read: {error}")))?;
 	if found.len() == 1 {
-		return Ok(found
-			.pop()
-			.unwrap_or_else(|| unreachable("the lookup answered one")));
+		// The one answer, taken out of the list that holds it.
+		return Ok(found.remove(0));
 	}
 	if found.is_empty() {
 		let mut out = format!("no entity named {word:?} is kept in the dossier");
@@ -363,11 +364,6 @@ async fn resolve_entity_chain(
 		"the name {word:?} is kept by more than one entity: {named}. Name one of them in full, \
 		 or give one of them a fresh alias with dossier_add, so the two can be told apart"
 	)))
-}
-
-/// A shape the match above makes unreachable; a panic here would be a bug in the match.
-fn unreachable(what: &str) -> Neighbour {
-	panic!("{what}, but the list came back empty")
 }
 
 // ---------------------------------------------------------------------------------------
@@ -567,7 +563,7 @@ impl Store {
 		&'a self,
 		entity_id: i64,
 		cited: i64,
-	) -> refinery_base::BoxedFuture<'a, Result<String, String>> {
+	) -> refinery_base::BoxedFuture<'a, Result<String, Error>> {
 		std::boxed::Box::pin(self.dossier_remove_checked_chain(entity_id, cited))
 	}
 
@@ -575,11 +571,11 @@ impl Store {
 		&self,
 		entity_id: i64,
 		cited: i64,
-	) -> Result<String, String> {
+	) -> Result<String, Error> {
 		let entity = self
 			.dossier_entity(entity_id)
 			.await
-			.map_err(|error| format!("the dossier could not be read: {error}"))?
+			.context("the dossier could not be read")?
 			.ok_or_else(|| format!("no entity #{entity_id} is kept in the dossier"))?;
 		if entity.source_id != cited {
 			return Err(format!(
@@ -590,16 +586,17 @@ impl Store {
 				kind = entity.kind,
 				name = entity.name,
 				from = entity.source_id,
-			));
+			)
+			.into());
 		}
 		let neighbour = self
 			.dossier_neighbour(entity)
 			.await
-			.map_err(|error| format!("the dossier could not be read: {error}"))?;
+			.context("the dossier could not be read")?;
 		let linked = self
 			.dossier_remove(entity_id)
 			.await
-			.map_err(|error| format!("the entity could not be removed: {error}"))?;
+			.context("the entity could not be removed")?;
 		let mut out = format!(
 			"dossier_remove: {} removed · kept from [S{}]\n",
 			neighbour.title(),

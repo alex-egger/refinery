@@ -33,7 +33,7 @@ impl Skill {
 	pub fn body(&self) -> Result<String, ToolExecutionError> {
 		parse_skill(&self.text()?)
 			.map(|file| file.body.to_string())
-			.map_err(ToolExecutionError::other)
+			.map_err(ToolExecutionError::from)
 	}
 
 	/// Where the skill comes from, as a person reads it: a folder, or "built in".

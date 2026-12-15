@@ -5,12 +5,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use ratatui::text::Line;
 
 use refinery_base::Result;
+use refinery_base::accounting::unpriced_note;
 use refinery_memory::{
 	AttemptRecord, Note, Opened, Store, counted, date_of, open, preamble, take_notice, times,
 };
 use refinery_tools::workspace::current_interactive_session;
 use refinery_tui::cards::{accent, body, dim, err, muted};
-use refinery_tui::{InlineTui, theme::format_tokens};
+use refinery_tui::{FrontEnd, theme::format_tokens};
 
 /// The most notes `/memory` lists.
 const LISTED: usize = 50;
@@ -26,7 +27,7 @@ static WHERE_SAID: AtomicBool = AtomicBool::new(false);
 
 /// A tab's first prompt goes to the model with the notes earlier sessions left that match it.
 /// On screen: where the file is, the first time, and what was found.
-pub(crate) async fn first_prompt_notes(input: &str, tui: &mut InlineTui) -> Result<String> {
+pub(crate) async fn first_prompt_notes(input: &str, tui: &mut dyn FrontEnd) -> Result<String> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(_) => {
@@ -90,7 +91,7 @@ async fn notes_count(store: &Store) -> i64 {
 }
 
 /// `/memory` lists the notes. `/memory forget <id>` removes one.
-pub(super) async fn handle_memory_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_memory_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(reason) => {
@@ -116,7 +117,7 @@ pub(super) async fn handle_memory_command(tui: &mut InlineTui, arg: &str) -> Res
 		return tui.commit_error("`/memory` lists the notes, or `forget <id>` removes one");
 	}
 	let notes = store.recent(LISTED).await.map_err(|error| {
-		refinery_base::AnyError::from(format!("the notes could not be listed: {error}"))
+		refinery_base::Error::from(format!("the notes could not be listed: {error}"))
 	})?;
 	let mut lines = vec![Line::from(muted(format!(
 		"{} · {} for this workspace and everywhere, {} shown",
@@ -138,7 +139,7 @@ pub(super) async fn handle_memory_command(tui: &mut InlineTui, arg: &str) -> Res
 }
 
 /// `/usage`: what this run's model calls took, how its tool calls ended, and what was refused.
-pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
+pub(super) async fn handle_usage_command(tui: &mut dyn FrontEnd) -> Result<()> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(reason) => {
@@ -150,10 +151,10 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 		.session(current_interactive_session())
 		.await
 		.map_err(|error| {
-			refinery_base::AnyError::from(format!("the ledger could not be read: {error}"))
+			refinery_base::Error::from(format!("the ledger could not be read: {error}"))
 		})?;
 	let usage = store.usage(session).await.map_err(|error| {
-		refinery_base::AnyError::from(format!("the ledger could not be read: {error}"))
+		refinery_base::Error::from(format!("the ledger could not be read: {error}"))
 	})?;
 	let mut lines: Vec<Line> = Vec::new();
 	if usage.spent.is_empty() && usage.ran.is_empty() {
@@ -179,7 +180,11 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 			accent(format!("{:<14} ", spent.agent)),
 			dim(format!("{:<24} ", spent.model)),
 			body(text),
-			body(format!("   ${:.4}", spent.cost)),
+			body(format!(
+				"   ${:.4}{}",
+				spent.cost,
+				unpriced_note(spent.unpriced.max(0) as u64)
+			)),
 		]));
 	}
 	for ran in &usage.ran {
@@ -215,10 +220,11 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 	}
 	if let Ok(all) = store.lifetime().await {
 		lines.push(Line::from(muted(format!(
-			"every run in this file: {} with model calls · {} · ${:.4} · {}, {} refused",
+			"every run in this file: {} with model calls · {} · ${:.4}{} · {}, {} refused",
 			counted(all.sessions, "session"),
 			counted(all.calls, "call"),
 			all.cost,
+			unpriced_note(all.unpriced.max(0) as u64),
 			counted(all.tools.max(0), "tool call"),
 			all.denied
 		))));
@@ -227,7 +233,7 @@ pub(super) async fn handle_usage_command(tui: &mut InlineTui) -> Result<()> {
 }
 
 /// Memory is off for this run, and this is why.
-fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
+fn off(tui: &mut dyn FrontEnd, reason: &str) -> Result<()> {
 	tui.commit_system_note("memory", vec![Line::from(err(reason.to_string()))])
 }
 

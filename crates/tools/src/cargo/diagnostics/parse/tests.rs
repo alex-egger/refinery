@@ -161,3 +161,37 @@ test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; 
 	assert!(anchors[0].contains("--> src/lib.rs:1"));
 	assert!(anchors[0].contains("1#"));
 }
+
+/// The tests a run executed are counted from cargo's own `running N tests` line per test
+/// binary, in the plural and the singular, across every binary the workspace runs. A filter
+/// that matches nothing reports exit 0 with this count at zero.
+#[test]
+fn the_tests_a_run_executed_are_counted_from_the_running_lines() {
+	let stdout = "\
+running 12 tests
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+running 1 test
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+Doc-tests demo
+running 2 tests
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+";
+	let summary = parse_test_summary(stdout);
+	assert_eq!(summary.ran, 15, "{summary:?}");
+	assert_eq!(summary.suites, 3);
+
+	let matched_nothing = parse_test_summary(
+		"\
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s
+
+Doc-tests demo
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+",
+	);
+	assert_eq!(matched_nothing.ran, 0, "{matched_nothing:?}");
+	assert_eq!(matched_nothing.suites, 2, "{matched_nothing:?}");
+}

@@ -6,6 +6,7 @@
 //! with [`ESCALATION_SIGNAL_PREFIX`] so `BudgetEnforcementHook` stops the child turn
 //! immediately instead of burning more completion tokens.
 
+use refinery_base::Error;
 use refinery_base::tool_impl;
 use rig::tool::ToolExecutionError;
 use serde::Deserialize;
@@ -51,7 +52,7 @@ tool_impl! {
 	EscalateBlocker {
 		name: "escalate_blocker",
 		args: EscalateBlockerArgs,
-		description: "Escalate a blocking decision to the Mayor/Lead when the task contract conflicts with existing code or exceeds your scope. Records a structured escalation with your current subagent/Convoy/task/branch context and immediately ends this worker turn; do not call other tools afterward.",
+		description: "Escalate a blocking decision to the Mayor/Lead when the task contract conflicts with existing code or exceeds your scope. Records an escalation with your context and immediately ends this worker turn; call nothing afterward.",
 		parameters: json!({
 					"type": "object",
 					"required": ["summary", "details"],
@@ -71,7 +72,7 @@ tool_impl! {
 						},
 						"json_output": {
 							"type": "boolean",
-							"description": "Prefix the turn-stop signal to a JSON escalation record (default: false)"
+							"description": "Prefix the turn-stop signal to a JSON escalation record"
 						}
 					}
 				}),
@@ -83,14 +84,14 @@ tool_impl! {
 pub(crate) fn prepare_escalation(
 	ctx: &SwarmTaskContext,
 	args: EscalateBlockerArgs,
-) -> Result<EscalationCall, String> {
+) -> Result<EscalationCall, Error> {
 	let summary = args.summary.trim().to_string();
 	let details = args.details.trim().to_string();
 	if summary.is_empty() {
-		return Err("`summary` is required to escalate".to_string());
+		return Err("`summary` is required to escalate".into());
 	}
 	if details.is_empty() {
-		return Err("`details` is required to escalate".to_string());
+		return Err("`details` is required to escalate".into());
 	}
 	let options = args
 		.options
@@ -117,9 +118,9 @@ pub(crate) fn prepare_escalation(
 pub(crate) fn render_escalation(
 	record: &EscalationRecord,
 	json_output: bool,
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	if json_output {
-		let payload = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
+		let payload = serde_json::to_string_pretty(record)?;
 		return Ok(format!("{ESCALATION_SIGNAL_PREFIX} {payload}"));
 	}
 
@@ -158,9 +159,9 @@ where
 			"escalate_blocker is only available inside a delegated swarm task",
 		)
 	})?;
-	let call = prepare_escalation(&ctx, args).map_err(ToolExecutionError::other)?;
+	let call = prepare_escalation(&ctx, args)?;
 	let escalation = record(&call);
-	render_escalation(&escalation, call.json_output).map_err(ToolExecutionError::other)
+	render_escalation(&escalation, call.json_output).map_err(ToolExecutionError::from)
 }
 
 /// Production entry point: persist the escalation, then stop the child turn cleanly.

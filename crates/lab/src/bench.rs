@@ -17,7 +17,9 @@ use std::{
 };
 
 use refinery_agent::context_estimate::estimate_system_prompt_cost;
+use refinery_base::Error;
 use refinery_base::ModelSpec;
+use refinery_base::error::Context as _;
 use refinery_base::{OrchestratorMode, SwarmConfig};
 use refinery_catalog::estimate_active_tools_schema_cost;
 use refinery_toolpack::root_tools;
@@ -86,11 +88,11 @@ pub fn run_bench_cli(args: &[String]) -> i32 {
 	}
 }
 
-fn run_all_benchmarks(quick: bool) -> Result<BenchReport, String> {
+fn run_all_benchmarks(quick: bool) -> Result<BenchReport, Error> {
 	let rt = tokio::runtime::Builder::new_current_thread()
 		.enable_all()
 		.build()
-		.map_err(|error| format!("tokio runtime: {error}"))?;
+		.context("tokio runtime")?;
 
 	let root = WORKSPACE_ROOT.clone();
 	let files = collect_rust_files(&root);
@@ -151,12 +153,12 @@ fn run_all_benchmarks(quick: bool) -> Result<BenchReport, String> {
 			push_run(
 				&mut runs,
 				"read_file",
-				Err("no Rust files in workspace".to_string()),
+				Err("no Rust files in workspace".into()),
 			);
 			push_run(
 				&mut runs,
 				"file_outline",
-				Err("no Rust files in workspace".to_string()),
+				Err("no Rust files in workspace".into()),
 			);
 		}
 	}
@@ -169,11 +171,7 @@ fn run_all_benchmarks(quick: bool) -> Result<BenchReport, String> {
 				bench_diff(&file_lines[..diff_lines], rel, quick),
 			);
 		}
-		None => push_run(
-			&mut runs,
-			"diff",
-			Err("no Rust files in workspace".to_string()),
-		),
+		None => push_run(&mut runs, "diff", Err("no Rust files in workspace".into())),
 	}
 	push_run(&mut runs, "anchors", bench_anchors(&lines, quick));
 	push_run(&mut runs, "prune", bench_prune(&history, quick));
@@ -224,8 +222,8 @@ fn fixed_cost() -> FixedCost {
 	}
 }
 
-fn push_run(runs: &mut Vec<BenchRun>, name: &'static str, result: Result<BenchRun, String>) {
-	runs.push(result.unwrap_or_else(|note| BenchRun::skipped(name, note)));
+fn push_run(runs: &mut Vec<BenchRun>, name: &'static str, result: Result<BenchRun, Error>) {
+	runs.push(result.unwrap_or_else(|note| BenchRun::skipped(name, note.to_string())));
 }
 
 /// Collect every workspace `*.rs` file below the root, skipping VCS and build directories.

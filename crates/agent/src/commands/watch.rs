@@ -10,13 +10,13 @@ use refinery_memory::{Opened, open, take_notice};
 use refinery_tools::watch::{list_text, run_due_text, run_named_text, unix_now};
 use refinery_tui::cards::err;
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{ACCENT_WARN, TEXT_BODY, TEXT_MUTED},
 };
 
 /// `/watch` lists the watches and when each is next due. `/watch run [name]` runs what is
 /// named, or every watch that is due, and shows what is new.
-pub(super) async fn handle_watch_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_watch_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let store = match open().await {
 		Opened::Ready(store) => store,
 		Opened::Off(reason) => {
@@ -62,7 +62,7 @@ fn card_lines(text: &str) -> Vec<Line<'static>> {
 }
 
 /// The file is off for this run, and this is why.
-fn off(tui: &mut InlineTui, reason: &str) -> Result<()> {
+fn off(tui: &mut dyn FrontEnd, reason: &str) -> Result<()> {
 	tui.commit_system_note("watch", vec![Line::from(err(reason.to_string()))])
 }
 

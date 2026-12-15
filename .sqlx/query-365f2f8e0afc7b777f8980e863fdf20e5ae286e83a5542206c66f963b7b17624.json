@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n\t\t\tDELETE FROM conversations\n\t\t\tWHERE workspace = ?1 AND id NOT IN (\n\t\t\t\tSELECT id FROM conversations\n\t\t\t\tWHERE workspace = ?1\n\t\t\t\tORDER BY updated_at DESC, id DESC\n\t\t\t\tLIMIT ?2\n\t\t\t)\n\t\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "365f2f8e0afc7b777f8980e863fdf20e5ae286e83a5542206c66f963b7b17624"
+}

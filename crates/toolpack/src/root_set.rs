@@ -30,6 +30,8 @@ const ROOT_STANDARD_TOOL_NAMES: &[&str] = pack![
 	"skill",
 	"recall",
 	"remember",
+	"scratchpad",
+	"ooda",
 	SOURCES,
 	"ach",
 	"decide",
@@ -57,6 +59,8 @@ pub fn mayor_allowed_tool_names(cfg: &SwarmConfig) -> Vec<String> {
 		"skill",
 		"recall",
 		"remember",
+		"scratchpad",
+		"ooda",
 		"grep",
 		"find_symbol",
 		"ast_query",
@@ -113,6 +117,8 @@ pub const MAYOR_NATIVE_TOOL_NAMES: &[&str] = pack![
 	"skill",
 	"recall",
 	"remember",
+	"scratchpad",
+	"ooda",
 	"pdf_read",
 ];
 
@@ -133,7 +139,9 @@ pub fn root_allowed_tool_names_for_model(
 	root_mcp: &[String],
 	model: &ModelSpec,
 ) -> Vec<String> {
-	let git = refinery_tools::workspace::repo::workspace_is_git_repo();
+	// One gate for both ways a session runs without the repository's tools: outside a
+	// repository, and degraded because the convoy state could not be opened at boot.
+	let git = refinery_tools::workspace::repo::git_backed_features_available();
 	let images = refinery_image::available();
 	root_tools(mode, swarm, root_mcp, model, git, images)
 }
@@ -186,7 +194,9 @@ pub fn root_tools(
 	if !images {
 		tools.retain(|name| name != "image_gen");
 	}
-	tools
+	// The last word is the run's own: what a lab run switched out is offered nowhere, so the
+	// subtraction is the final step of every list this crate finishes.
+	super::switches::apply(tools)
 }
 
 #[cfg(test)]

@@ -6,6 +6,8 @@ use crate::{
 	osint::cut,
 	xml::{Tree, first, trees},
 };
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// One entry of a list: a name, its alternate names, and what else the list says.
 #[derive(Debug, Clone)]
@@ -87,11 +89,11 @@ impl List {
 }
 
 /// The OFAC SDN list, read flat.
-pub(super) fn sdn(xml: &str) -> Result<List, String> {
+pub(super) fn sdn(xml: &str) -> Result<List, Error> {
 	// The start of a list thirty megabytes long, cut on purpose.
 	let head: String = xml.chars().take(3_000).collect();
 	let published = first(&head, "publshInformation")
-		.map_err(|error| format!("the SDN list could not be read: {error}"))?
+		.context("the SDN list could not be read")?
 		.as_ref()
 		.and_then(|info| info.get("Publish_Date").map(str::to_string))
 		.and_then(|date| {
@@ -101,7 +103,7 @@ pub(super) fn sdn(xml: &str) -> Result<List, String> {
 		})
 		.unwrap_or_default();
 	let entries = trees(xml, "sdnEntry")
-		.map_err(|error| format!("the SDN list could not be read: {error}"))?
+		.context("the SDN list could not be read")?
 		.iter()
 		.filter_map(sdn_entry)
 		.collect();
@@ -188,7 +190,7 @@ fn sdn_entry(tree: &Tree) -> Option<Entry> {
 
 /// The UN Security Council's consolidated list. A person's names are in four parts; an entity's
 /// whole name is in the first.
-pub(super) fn un(xml: &str) -> Result<List, String> {
+pub(super) fn un(xml: &str) -> Result<List, Error> {
 	// The root says when it was generated, in an attribute.
 	let head: String = xml.chars().take(600).collect();
 	let published = head
@@ -200,8 +202,7 @@ pub(super) fn un(xml: &str) -> Result<List, String> {
 		.to_string();
 	let mut entries = Vec::new();
 	for (kind, container) in [("Individual", "INDIVIDUAL"), ("Entity", "ENTITY")] {
-		let found = trees(xml, container)
-			.map_err(|error| format!("the UN list could not be read: {error}"))?;
+		let found = trees(xml, container).context("the UN list could not be read")?;
 		entries.extend(found.iter().filter_map(|tree| un_entry(tree, kind)));
 	}
 	Ok(List {

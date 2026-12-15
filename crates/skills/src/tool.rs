@@ -34,7 +34,7 @@ tool_impl! {
 		args: SkillArgs,
 		description: "Skills on this machine: methods for kinds of work. `list` names them, `load` puts one into your instructions, `read` opens a file beside it.",
 		parameters: json!({"type":"object","properties":{
-					"action":{"type":"string","enum":["list","load","read"],"description":"Default list"},
+					"action":{"type":"string","enum":["list","load","read"]},
 					"name":{"type":"string","description":"Skill name, for load and read"},
 					"path":{"type":"string","description":"File inside the skill's folder, for read"}
 				}}),

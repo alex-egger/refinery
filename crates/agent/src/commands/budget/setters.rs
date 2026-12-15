@@ -9,12 +9,12 @@ use refinery_budget::{
 	parse_token_budget, parse_turn_limit, parse_usd_budget,
 };
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	cards::{ok, warn},
 };
 
 /// Apply one subcommand, or say what the command takes when `sub` is not one of them.
-pub(super) fn apply(sub: &str, val: &str, tui: &mut InlineTui) -> Result<()> {
+pub(super) fn apply(sub: &str, val: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	match sub {
 		"reset" | "default" | "unlimited" => reset(tui),
 		"turns" | "max-turns" | "max_turns" => set_turns(val, tui),
@@ -29,7 +29,7 @@ pub(super) fn apply(sub: &str, val: &str, tui: &mut InlineTui) -> Result<()> {
 	}
 }
 
-fn reset(tui: &mut InlineTui) -> Result<()> {
+fn reset(tui: &mut dyn FrontEnd) -> Result<()> {
 	active_budget().replace_config(BudgetConfig::default());
 	let d = BudgetConfig::default();
 	tui.commit_system_note(
@@ -41,7 +41,7 @@ fn reset(tui: &mut InlineTui) -> Result<()> {
 	)
 }
 
-fn set_turns(val: &str, tui: &mut InlineTui) -> Result<()> {
+fn set_turns(val: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	match parse_turn_limit(val, MAX_ORCHESTRATOR_TURNS_CEILING) {
 		Ok(n) => {
 			active_budget().update(|cfg| cfg.max_turns = n);
@@ -50,11 +50,11 @@ fn set_turns(val: &str, tui: &mut InlineTui) -> Result<()> {
 				vec![Line::from(ok(format!("set orchestrator max_turns = {n}")))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 
-fn set_sub_turns(val: &str, tui: &mut InlineTui) -> Result<()> {
+fn set_sub_turns(val: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	match parse_turn_limit(val, MAX_SUBAGENT_TURNS_CEILING) {
 		Ok(n) => {
 			active_budget().update(|cfg| cfg.subagent_max_turns = n);
@@ -65,11 +65,11 @@ fn set_sub_turns(val: &str, tui: &mut InlineTui) -> Result<()> {
 				)))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 
-fn set_tokens(val: &str, tui: &mut InlineTui) -> Result<()> {
+fn set_tokens(val: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	match parse_token_budget(val) {
 		Ok(cap) => {
 			active_budget().update(|cfg| cfg.max_turn_tokens = cap);
@@ -83,11 +83,11 @@ fn set_tokens(val: &str, tui: &mut InlineTui) -> Result<()> {
 				)))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 
-fn set_turn_cost(val: &str, tui: &mut InlineTui) -> Result<()> {
+fn set_turn_cost(val: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	match parse_usd_budget(val) {
 		Ok(cap) => {
 			active_budget().update(|cfg| cfg.max_turn_cost_usd = cap);
@@ -101,11 +101,11 @@ fn set_turn_cost(val: &str, tui: &mut InlineTui) -> Result<()> {
 				)))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 
-fn set_session_cost(val: &str, tui: &mut InlineTui) -> Result<()> {
+fn set_session_cost(val: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	match parse_usd_budget(val) {
 		Ok(cap) => {
 			active_budget().update(|cfg| cfg.max_session_cost_usd = cap);
@@ -119,11 +119,11 @@ fn set_session_cost(val: &str, tui: &mut InlineTui) -> Result<()> {
 				)))],
 			)
 		}
-		Err(e) => tui.commit_error(&e),
+		Err(e) => tui.commit_error(&e.to_string()),
 	}
 }
 
-fn set_soft_landing(val: &str, tui: &mut InlineTui) -> Result<()> {
+fn set_soft_landing(val: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	match val.to_ascii_lowercase().as_str() {
 		"on" | "true" | "1" | "yes" => {
 			active_budget().update(|cfg| cfg.soft_landing = true);

@@ -20,16 +20,18 @@ pub(crate) use parse::{parse_candidate_config_toml, parse_lab_suite_toml};
 pub(crate) use report::{
 	LabRunReport, RunSummary, honest_cost_per_verified, summarize, validate_report,
 };
-pub(crate) use suite::{CandidateConfig, LabCase, LabSuite};
+pub(crate) use suite::{CandidateConfig, CandidateTopology, LabCase, LabSuite};
 pub(crate) use trial::{AcceptanceRecord, AgentTelemetry, FixtureEvidence, TrialRecord};
 pub(crate) use validate::{bounded_text, validate_safe_token};
 
 /// Only Loop Lab schema version understood by this crate.
 ///
-/// Version 2 requires held-out acceptance evidence on every trial. A version 1 report was
-/// judged only by the test the agent was told about, so it can measure a patch that teaches
-/// to the test and nothing else; it is refused rather than compared.
-pub(crate) const LAB_SCHEMA_VERSION: u32 = 2;
+/// Version 3 lets a candidate name a convoy topology, so a run reports how a topology solves
+/// a fixture rather than only how one worker does. Version 2 required held-out acceptance
+/// evidence on every trial. A version 1 report was judged only by the test the agent was told
+/// about, so it can measure a patch that teaches to the test and nothing else; it is refused
+/// rather than compared.
+pub(crate) const LAB_SCHEMA_VERSION: u32 = 3;
 /// Hard ceiling on a raw TOML/JSON input document (1 MiB, matching ProofPatch inputs).
 pub(crate) const MAX_RAW_INPUT_BYTES: usize = 1024 * 1024;
 

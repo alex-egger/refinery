@@ -33,6 +33,7 @@ fn convoy_with(dependency_summary: Option<String>, dependencies: Vec<String>) ->
 				autonomy: None,
 				tool_policy: None,
 				evidence: Vec::new(),
+				process_groups: Vec::new(),
 			},
 			ConvoyTask {
 				id: "downstream".to_string(),
@@ -57,6 +58,7 @@ fn convoy_with(dependency_summary: Option<String>, dependencies: Vec<String>) ->
 				autonomy: None,
 				tool_policy: None,
 				evidence: Vec::new(),
+				process_groups: Vec::new(),
 			},
 		],
 		created_at_secs: 0,

@@ -144,6 +144,7 @@ y * pad;\n\tz + {i}\n}}\n"
 		ws.write("denied/b.rs", "pub fn out_of_scope() {}\n");
 		ws.write(".env", "SECRET_TOKEN=1\n");
 		let canonical = ws.path().canonicalize_plain().unwrap();
+		let shown = canonical.display().to_string().to_lowercase();
 		let scope = TaskScope::try_for_workspace(&canonical, ["allowed/**"], ["allowed"])
 			.expect("valid scope");
 		let ctx = SwarmTaskContext::new_root(1, 4)
@@ -166,8 +167,10 @@ y * pad;\n\tz + {i}\n}}\n"
 			let err =
 				code_context_exec(args_with(&[], &["../outside.rs"], &[], None, None, None))
 					.unwrap_err();
+			// The refusal names the crossed boundary, never the host's own paths.
 			let msg = err.to_string().to_lowercase();
-			assert!(msg.contains("outside workspace") || msg.contains("escapes"));
+			assert!(msg.contains("outside"), "{msg}");
+			assert!(!msg.contains(&shown));
 
 			let err = code_context_exec(args_with(&[], &[".env"], &[], None, None, None))
 				.unwrap_err();

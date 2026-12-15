@@ -187,6 +187,7 @@ pub(super) async fn openwaters_track(
 			.unwrap_or_default()
 			.trim()
 			.to_string(),
+		mmsi: mmsi.to_string(),
 		points,
 		attribution: attribution(&found["attribution"]),
 		note: Some(format!(

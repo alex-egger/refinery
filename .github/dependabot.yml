@@ -13,17 +13,11 @@ updates:
         update-types: ["minor", "patch"]
     ignore:
       # printpdf 0.13 is a rewrite that pulls a font-shaping stack (allsorts-azul,
-      # pathfinder) and a crypto stack (aes/cbc/cipher) into a binary that promises 46 MB
-      # and "the only C in the build is ring and SQLite". Writing PDFs stays on 0.7; the
+      # pathfinder) and a crypto stack (aes/cbc/cipher) into a binary that promises
+      # "the only C in the build is aws-lc and SQLite". Writing PDFs stays on 0.7; the
       # reader of untrusted PDFs is pdf-extract, already on the patched lopdf.
       - dependency-name: "printpdf"
         update-types: ["version-update:semver-major"]
-      # rustls 0.23.48 deprecates ring's default provider and offers no ring replacement:
-      # the only other provider is aws-lc-rs, which needs cmake and NASM and would break
-      # the documented build. Pinned at 0.23.47 until the provider question is settled,
-      # which also means no TLS updates until then.
-      - dependency-name: "rustls"
-        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
 
   - package-ecosystem: github-actions
     directory: /

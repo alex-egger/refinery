@@ -9,10 +9,11 @@ use super::super::SwarmOrchestrate;
 use super::*;
 use crate::contract::{EvidenceKind, EvidenceReceipt};
 use crate::convoy::{
-	ConvoyTaskSpec, create_convoy, list_convoys, state::set_test_store_mode,
-	try_update_convoy_task,
+	ConvoyTaskSpec, EscalationInput, create_convoy, list_convoys, list_escalations,
+	record_escalation, state::set_test_store_mode, try_update_convoy_task,
 };
 use refinery_base::swarm_config_snapshot;
+use refinery_tools::workspace::{SwarmTaskContext, with_task_workspace};
 
 const CREATE_TITLE: &str = "dispatch-preflight-create-sentinel";
 const CONFIG_SENTINEL: &str = "dispatch-preflight-config-sentinel";
@@ -41,7 +42,7 @@ async fn memory_only_create_is_rejected_before_a_convoy_is_added() {
 	})))
 	.await
 	.unwrap_err();
-	assert!(error.contains("MEMORY-ONLY"), "{error}");
+	assert!(error.to_string().contains("MEMORY-ONLY"), "{error}");
 	assert!(
 		!list_convoys().iter().any(|c| c.title == CREATE_TITLE),
 		"create side effect escaped preflight"
@@ -66,7 +67,7 @@ async fn memory_only_config_is_rejected_before_global_config_changes() {
 	})))
 	.await
 	.unwrap_err();
-	assert!(error.contains("MEMORY-ONLY"), "{error}");
+	assert!(error.to_string().contains("MEMORY-ONLY"), "{error}");
 	assert_eq!(
 		swarm_config_snapshot(),
 		before,
@@ -88,12 +89,56 @@ async fn sticky_preflight_error_rejects_config_without_changing_it() {
 	)
 	.await
 	.unwrap_err();
-	assert!(error.contains("snapshot disk full"), "{error}");
+	assert!(error.to_string().contains("snapshot disk full"), "{error}");
 	assert_eq!(
 		swarm_config_snapshot(),
 		before,
 		"sticky error did not gate config"
 	);
+}
+
+/// A mode that the config actually changes asks the session loop to build the agent again, so
+/// the Mayor contract arrives (or leaves) the preamble at the switch; a config that names the
+/// mode it is already in asks for nothing.
+#[tokio::test]
+async fn a_mode_change_asks_for_a_rebuild_and_unchanged_mode_does_not() {
+	let original = swarm_config_snapshot().mode;
+	let target = match original {
+		refinery_base::OrchestratorMode::Mayor => "standard",
+		refinery_base::OrchestratorMode::Standard => "mayor",
+	};
+	assert!(
+		!crate::take_agent_rebuild_request(),
+		"a stale rebuild request was left over"
+	);
+
+	handle_with_health(args(json!({ "action": "config", "mode": target })), || {
+		sample_health(true, 0, None)
+	})
+	.await
+	.expect("config applies");
+	assert!(
+		crate::take_agent_rebuild_request(),
+		"the switch asks for the agent to be built again"
+	);
+	assert!(
+		!crate::take_agent_rebuild_request(),
+		"the request is taken once"
+	);
+
+	handle_with_health(args(json!({ "action": "config", "mode": target })), || {
+		sample_health(true, 0, None)
+	})
+	.await
+	.expect("config applies again");
+	assert!(
+		!crate::take_agent_rebuild_request(),
+		"the same mode again is not a change"
+	);
+
+	// Back the way the test found it; a direct snapshot write does not go through `apply`,
+	// so it sets no rebuild request.
+	refinery_base::update_swarm_config(|config| config.mode = original);
 }
 
 #[tokio::test]
@@ -144,8 +189,11 @@ async fn failure_recorded_during_action_is_surfaced_with_action_error() {
 	.unwrap_err();
 
 	assert_eq!(reads.load(Ordering::SeqCst), 2);
-	assert!(error.contains("unknown convoy"), "{error}");
-	assert!(error.contains("snapshot write rejected"), "{error}");
+	assert!(error.to_string().contains("unknown convoy"), "{error}");
+	assert!(
+		error.to_string().contains("snapshot write rejected"),
+		"{error}"
+	);
 }
 
 #[tokio::test]
@@ -279,4 +327,114 @@ fn status_reports_dirty_host_fixture_and_does_not_claim_landing() {
 	);
 	assert_ne!(clean_value["host"]["landing_state"], "landed");
 	let _ = fs::remove_dir_all(&repo_root);
+}
+
+/// An escalation to resolve, raised by task `raiser` with no convoy behind it: resolving it
+/// touches the store and nothing else.
+fn an_escalation_raised_by(raiser: usize) -> usize {
+	record_escalation(EscalationInput {
+		subagent_id: Some(raiser),
+		convoy_id: None,
+		convoy_task_id: None,
+		branch: None,
+		summary: "blocked on the reviewer's answer".to_string(),
+		details: "the fixture escalation".to_string(),
+		options: vec!["wait for another lead".to_string()],
+	})
+	.id
+}
+
+/// The task context of a lead, the way delegation installs it.
+fn a_lead(task_id: usize) -> SwarmTaskContext {
+	let mut ctx = SwarmTaskContext::new_root(1, 4);
+	ctx.task_id = Some(task_id);
+	ctx
+}
+
+/// A lead that raised an escalation may not settle it: being able to resolve its own blocker
+/// would make the escalation a suggestion.
+#[tokio::test]
+async fn the_lead_that_raised_an_escalation_cannot_resolve_it() {
+	let id = an_escalation_raised_by(7);
+	with_task_workspace(a_lead(7), async {
+		let error = escalations::resolve(&args(json!({
+			"action": "resolve_escalation",
+			"escalation_id": id,
+			"resolution": "call it done"
+		})))
+		.await
+		.expect_err("the raiser is refused");
+		assert!(
+			error
+				.to_string()
+				.contains("may not resolve its own escalation"),
+			"{error}"
+		);
+	})
+	.await;
+	let record = list_escalations(false)
+		.into_iter()
+		.find(|record| record.id == id)
+		.expect("the escalation is still there");
+	assert!(
+		!record.resolved,
+		"the refusal must not settle the escalation"
+	);
+}
+
+#[tokio::test]
+async fn another_lead_resolves_the_escalation() {
+	let id = an_escalation_raised_by(7);
+	with_task_workspace(a_lead(8), async {
+		let output = escalations::resolve(&args(json!({
+			"action": "resolve_escalation",
+			"escalation_id": id,
+			"resolution": "the reviewer answered: go on"
+		})))
+		.await
+		.expect("another lead resolves it");
+		assert!(output.contains("Resolved escalation"), "{output}");
+	})
+	.await;
+}
+
+#[tokio::test]
+async fn the_interactive_root_resolves_any_escalation() {
+	let id = an_escalation_raised_by(7);
+	// No task context stands behind this caller: it is the user's own session.
+	let output = escalations::resolve(&args(json!({
+		"action": "resolve_escalation",
+		"escalation_id": id,
+		"resolution": "the user answers it here"
+	})))
+	.await
+	.expect("the interactive root resolves it");
+	assert!(output.contains("Resolved escalation"), "{output}");
+}
+
+/// The health report is the one answer that runs with no durable store under it: it reports
+/// the state it can see and says which parts need the repository and are skipped. A sticky
+/// write error stays fatal for it, as for every action.
+#[tokio::test]
+async fn memory_only_health_answers_and_says_what_is_skipped() {
+	set_test_store_mode(false);
+
+	// The facade that carries the report answers JSON, so the report is judged in its JSON
+	// shape, as a caller of `refinery swarm --headless` reads it.
+	let output = handle_swarm_orchestrate(args(json!({
+		"action": "health",
+		"json_output": true
+	})))
+	.await
+	.unwrap_or_else(|error| panic!("the health report runs everywhere: {error}"));
+	assert!(output.contains("\"durable\": false"), "{output}");
+	assert!(output.contains("skipped"), "{output}");
+	assert!(output.contains("repository"), "{output}");
+
+	// A sticky write error is fatal for every action, the health report included.
+	let sticky = sample_health(true, 2, Some("snapshot disk full"));
+	let error = handle_with_health(args(json!({ "action": "health" })), || sticky.clone())
+		.await
+		.unwrap_err();
+	assert!(error.to_string().contains("snapshot disk full"), "{error}");
 }

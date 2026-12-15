@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use crate::worker_result::{StructuredWorkerResult, concise_summary};
+use refinery_base::accounting::unpriced_note;
 use refinery_tools::workspace::WorkerVerificationEvidence;
 use rig::tool::ToolExecutionError;
 use serde::Serialize;
@@ -16,6 +17,15 @@ use super::state::{
 
 const JSON_SUMMARY_MAX_CHARS: usize = 240;
 const HUMAN_SUMMARY_MAX_CHARS: usize = 240;
+
+/// The one sentence an empty worker branch says: the fact the harness measured, with the base
+/// it measured against, in place of presenting the task as delivered.
+fn empty_branch_note(r: &SubagentRecord) -> Option<String> {
+	let base: String = r.empty_branch.as_deref()?.chars().take(12).collect();
+	Some(format!(
+		"finished with an empty branch: no commit over {base}"
+	))
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct ReportOptions {
@@ -50,7 +60,16 @@ pub struct SubagentManifest {
 	pub cached_tokens: u64,
 	pub cost_usd: f64,
 	pub cost_reported: bool,
+	/// How many turns named no price, so `cost_usd` is a sum of the turns that did.
+	pub unpriced_calls: u64,
 	pub retries: u32,
+	/// The worker's loop log, as the `ooda` tool holds it; none for a task that never logged
+	/// a phase.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub ooda: Option<String>,
+	/// The witness's last verdict that spoke; none for a run it found healthy.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub witness: Option<String>,
 	pub owns: Vec<String>,
 	pub reads: Vec<String>,
 	#[serde(skip_serializing_if = "Option::is_none")]
@@ -65,6 +84,10 @@ pub struct SubagentManifest {
 	pub off_scope_files: Vec<String>,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub diff_stat: Option<String>,
+	/// Set when the harness measured that the worker's branch held no commit over its base; the
+	/// value is the base it was measured against.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub empty_branch: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub budget_exhausted: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none")]
@@ -161,7 +184,10 @@ impl SubagentManifest {
 			cached_tokens: r.cached_tokens,
 			cost_usd: r.cost_usd,
 			cost_reported: r.cost_reported || r.cost_usd > 0.0,
+			unpriced_calls: r.unpriced_calls,
 			retries: r.retries,
+			ooda: refinery_tools::ooda::log_for_task(r.id),
+			witness: r.witness.clone(),
 			owns: r.owns.clone(),
 			reads: r.reads.clone(),
 			branch: r.branch.clone(),
@@ -171,6 +197,7 @@ impl SubagentManifest {
 			changed_files: r.changed_files.clone(),
 			off_scope_files: r.off_scope_files.clone(),
 			diff_stat: r.diff_stat.clone(),
+			empty_branch: r.empty_branch.clone(),
 			budget_exhausted: r.budget_exhausted.clone(),
 			stop_reason: r
 				.budget_exhausted
@@ -205,7 +232,11 @@ pub(super) fn record_meta(r: &SubagentRecord) -> Vec<String> {
 		.map(|value| value.to_string())
 		.unwrap_or_else(|| "?".to_string());
 	let spend = if r.cost_reported || r.cost_usd > 0.0 {
-		format!("spend: ${:.5}", r.cost_usd)
+		format!(
+			"spend: ${:.5}{}",
+			r.cost_usd,
+			unpriced_note(r.unpriced_calls)
+		)
 	} else {
 		"spend: unavailable".to_string()
 	};
@@ -218,8 +249,17 @@ pub(super) fn record_meta(r: &SubagentRecord) -> Vec<String> {
 		),
 		spend,
 	];
+	if let Some(note) = empty_branch_note(r) {
+		meta.push(note);
+	}
 	if r.retries > 0 {
 		meta.push(format!("retries: {}", r.retries));
+	}
+	if let Some(ooda) = refinery_tools::ooda::log_for_task(r.id) {
+		meta.push(format!("ooda: {ooda}"));
+	}
+	if let Some(witness) = &r.witness {
+		meta.push(format!("witness: {witness}"));
 	}
 	if let Some(budget) = &r.budget_exhausted {
 		meta.push(format!("stop: budget_exhausted · budget: {budget}"));
@@ -432,6 +472,13 @@ pub(super) fn status(
 				format!("{:.1}s", (r.elapsed_ms as f64) / 1000.0),
 				preview_clipped
 			));
+		}
+	}
+	// An empty branch is a fact shown, not a failure: named under the table so a finished
+	// worker is never read as delivered when its branch holds no commit over its base.
+	for r in selected.iter().filter(|r| r.empty_branch.is_some()) {
+		if let Some(note) = empty_branch_note(r) {
+			lines.push(format!("#{} {}", r.id, note));
 		}
 	}
 	if omitted > 0 {

@@ -8,7 +8,7 @@ use refinery_base::Result;
 use refinery_memory::{GameRow, Opened, open, take_notice};
 use refinery_tools::workspace::{resolve_workspace_write_path, workspace_root};
 use refinery_tui::cards::{body, dim, muted, warn};
-use refinery_tui::{InlineTui, SessionId};
+use refinery_tui::{FrontEnd, SessionId};
 use refinery_wargame::{
 	engine::{GameEvent, Spend},
 	log,
@@ -18,7 +18,7 @@ use refinery_wargame::{
 /// `/game auto` hands every table from here on to the white cell; `/game end` finishes the game
 /// where it stands; `/game log` shows the moves, or names the log once it has ended; `/game
 /// export <file>` writes the rendered log to a path in the workspace. A bare `/game` says this.
-pub(super) async fn handle_game_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_game_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let tab = tui.workbench().active_id();
 	if tabs::with_game(tab, |_| ()).is_none() {
 		return tui
@@ -58,7 +58,7 @@ pub(super) async fn handle_game_command(tui: &mut InlineTui, arg: &str) -> Resul
 
 /// What the game's events and the white cell's words draw in the tab they belong to. Called by
 /// the loop's game arm, one notice at a time.
-pub(crate) fn render_notice(tui: &mut InlineTui, notice: TabNotice) -> Result<()> {
+pub(crate) fn render_notice(tui: &mut dyn FrontEnd, notice: TabNotice) -> Result<()> {
 	let TabNotice { session, kind } = notice;
 	tui.set_output_session(session);
 	match kind {
@@ -156,7 +156,7 @@ pub(crate) fn render_notice(tui: &mut InlineTui, notice: TabNotice) -> Result<()
 
 /// `/game end`: the game finishes where it stands. The sides' runs in flight are cancelled, the
 /// log is written with the moves there are, and no after-action runs — the line says all three.
-async fn end(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
+async fn end(tui: &mut dyn FrontEnd, tab: SessionId) -> Result<()> {
 	let Some(ended) = tabs::end(tab) else {
 		return tui.commit_error("no game runs in this tab");
 	};
@@ -180,9 +180,7 @@ async fn end(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
 		.finish_game(game_id, "ended by `/game end`", ended.spent)
 		.await
 		.map_err(|error| {
-			refinery_base::AnyError::from(format!(
-				"the game's row could not be closed ({error})"
-			))
+			refinery_base::Error::from(format!("the game's row could not be closed ({error})"))
 		})?;
 	let turns = store
 		.game_moves(game_id)
@@ -208,7 +206,7 @@ async fn end(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
 
 /// `/game log`: while the game runs, the moves so far, a table a turn; once it has ended, the
 /// file its log is in.
-async fn log_(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
+async fn log_(tui: &mut dyn FrontEnd, tab: SessionId) -> Result<()> {
 	let Some((game_id, running)) = tabs::with_game(tab, |game| (game.game_id, game.running))
 	else {
 		return tui.commit_error("no game runs in this tab");
@@ -267,7 +265,7 @@ async fn log_(tui: &mut InlineTui, tab: SessionId) -> Result<()> {
 }
 
 /// `/game export <file>`: the rendered log of an ended game, written to a path in the workspace.
-async fn export(tui: &mut InlineTui, tab: SessionId, file: &str) -> Result<()> {
+async fn export(tui: &mut dyn FrontEnd, tab: SessionId, file: &str) -> Result<()> {
 	if file.is_empty() {
 		return tui.commit_error(
 			"usage: /game export <file> — the log of the ended game, \
@@ -326,7 +324,7 @@ async fn export(tui: &mut InlineTui, tab: SessionId, file: &str) -> Result<()> {
 }
 
 /// The usage card: what `/game` takes.
-fn usage(tui: &mut InlineTui) -> Result<()> {
+fn usage(tui: &mut dyn FrontEnd) -> Result<()> {
 	tui.commit_system_note(
 		"game",
 		vec![

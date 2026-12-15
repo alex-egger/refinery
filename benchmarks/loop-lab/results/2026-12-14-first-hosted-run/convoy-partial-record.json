@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "what": "the convoy arm, stopped at 10 of 30 trials by decision after ten trials with no verified result",
+  "suite": "loop-lab-first-hosted-comparison (six multi-step fixtures, repetitions 5, timeout_secs 600, max_total_cost_usd 0.25)",
+  "candidate": "hosted-convoy-cheap (model cheap, [topology] lead_role convoy_lead, worker_role engineer, worker_model cheap, depth 2)",
+  "stopped_because": "all ten trials ended at the trial's own 600 s deadline with stop_reason timeout and the lead task still running; none verified, none varied",
+  "finding": "the cheap model as a convoy lead does not finish inside the trial's deadline: the harness clock, not the acceptance tests, is what ends these trials",
+  "trials_completed": 10,
+  "trials_planned": 30,
+  "verified": 0,
+  "infrastructure_note": "these deaths carry stop_reason timeout: a harness deadline, not a model answer; counted as harness-clock deaths, not model failures",
+  "spend_usd": 0.012981,
+  "trials": [
+    {
+      "trial_id": "census-answers-r1",
+      "status": "failed",
+      "cost_usd": 0.000822,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 4,
+      "tokens_used": 24777,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    },
+    {
+      "trial_id": "census-answers-r2",
+      "status": "failed",
+      "cost_usd": 0.002085,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 14,
+      "tokens_used": 148403,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    },
+    {
+      "trial_id": "census-answers-r3",
+      "status": "failed",
+      "cost_usd": 0.001165,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 4,
+      "tokens_used": 25744,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    },
+    {
+      "trial_id": "census-answers-r4",
+      "status": "failed",
+      "cost_usd": 0.000806,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 4,
+      "tokens_used": 24844,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    },
+    {
+      "trial_id": "census-answers-r5",
+      "status": "failed",
+      "cost_usd": 0.00053,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 4,
+      "tokens_used": 24695,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    },
+    {
+      "trial_id": "ledger-sweep-r1",
+      "status": "failed",
+      "cost_usd": 0.001265,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 5,
+      "tokens_used": 43556,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    },
+    {
+      "trial_id": "ledger-sweep-r2",
+      "status": "failed",
+      "cost_usd": 0.001684,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 7,
+      "tokens_used": 76554,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    },
+    {
+      "trial_id": "ledger-sweep-r3",
+      "status": "failed",
+      "cost_usd": 0.001831,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 8,
+      "tokens_used": 94770,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    },
+    {
+      "trial_id": "ledger-sweep-r4",
+      "status": "failed",
+      "cost_usd": 0.001014,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 5,
+      "tokens_used": 42691,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    },
+    {
+      "trial_id": "ledger-sweep-r5",
+      "status": "failed",
+      "cost_usd": 0.001779,
+      "cost_reported": false,
+      "stop_reason": "timeout",
+      "turns_used": 7,
+      "tokens_used": 78482,
+      "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+    }
+  ],
+  "first_attempt": {
+    "what": "the same arm, killed by the operator's tooling mid-run (not by the lab, not by the cap); its six completed trials' telemetry, recovered from the trial artifacts",
+    "trials_completed": 6,
+    "spend_usd": 0.00433,
+    "trials": [
+      {
+        "trial_id": "census-answers-r1",
+        "status": "failed",
+        "cost_usd": 0.000526,
+        "cost_reported": false,
+        "stop_reason": "timeout",
+        "turns_used": 4,
+        "tokens_used": 24117,
+        "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+      },
+      {
+        "trial_id": "census-answers-r2",
+        "status": "failed",
+        "cost_usd": 0.000708,
+        "cost_reported": false,
+        "stop_reason": "timeout",
+        "turns_used": 4,
+        "tokens_used": 24895,
+        "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+      },
+      {
+        "trial_id": "census-answers-r3",
+        "status": "failed",
+        "cost_usd": 0.00089,
+        "cost_reported": false,
+        "stop_reason": "timeout",
+        "turns_used": 4,
+        "tokens_used": 24400,
+        "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+      },
+      {
+        "trial_id": "census-answers-r4",
+        "status": "failed",
+        "cost_usd": 0.00025,
+        "cost_reported": false,
+        "stop_reason": "timeout",
+        "turns_used": 4,
+        "tokens_used": 24098,
+        "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+      },
+      {
+        "trial_id": "census-answers-r5",
+        "status": "failed",
+        "cost_usd": 0.000681,
+        "cost_reported": false,
+        "stop_reason": "timeout",
+        "turns_used": 4,
+        "tokens_used": 25652,
+        "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+      },
+      {
+        "trial_id": "ledger-sweep-r1",
+        "status": "failed",
+        "cost_usd": 0.001275,
+        "cost_reported": false,
+        "stop_reason": "timeout",
+        "turns_used": 6,
+        "tokens_used": 61196,
+        "output": "convoy `convoy-1`: 1 task(s): trial-goal=running"
+      }
+    ]
+  }
+}

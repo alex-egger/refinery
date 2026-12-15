@@ -17,6 +17,7 @@ use crate::{
 	scenario::{Scenario, Side},
 	tools::{MakeMove, MoveSlot},
 };
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::dotenv::Env;
 
@@ -51,7 +52,7 @@ fn probe_run(scenario: &Scenario, side: &Side, model: ModelSpec) -> (MoveSlot, S
 /// The models a game will run on, each with the side whose leaf stands for it: every side's own
 /// model, and the environment's model for the leaves that name none — the white cell and the
 /// after-action. A model two sides share is asked once.
-fn models_to_probe(scenario: &Scenario, env: &Env) -> Result<Vec<(ModelSpec, usize)>, String> {
+fn models_to_probe(scenario: &Scenario, env: &Env) -> Result<Vec<(ModelSpec, usize)>, Error> {
 	// A leaf always has a model: its own, or the game's. A name this game cannot run — one
 	// that does not parse, or one nothing here serves — refuses the probe, and the game with it.
 	let models = side_models(scenario, &env.model, is_local(env))?;
@@ -80,7 +81,7 @@ pub async fn probe_models<R: SideRunner>(
 	env: &Env,
 	runner: &R,
 	ledger: &Ledger,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let probes: Vec<(ModelSpec, MoveSlot, SideRun)> = models_to_probe(scenario, env)?
 		.into_iter()
 		.map(|(model, index)| {
@@ -113,5 +114,5 @@ pub async fn probe_models<R: SideRunner>(
 		"the game cannot start: {} — a game on a model that does not call the harness's tool \
 		 plays with empty turns. Prove the model with the gate (docs/LOCAL_SWARM.md) and start again",
 		refused.join("; ")
-	))
+	).into())
 }

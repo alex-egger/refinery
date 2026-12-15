@@ -4,7 +4,7 @@ use rig::message::Message;
 
 use refinery_base::Result;
 use refinery_compaction::CompactionConfig;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 
 use super::super::profile::{
 	compact_and_prune_with_config, compact_to_target_and_report, compaction_result_lines,
@@ -17,7 +17,7 @@ pub(super) fn keep_messages(
 	cfg: &CompactionConfig,
 	keep: usize,
 	note: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 ) -> Result<()> {
 	let (before, after, before_tok, after_tok, stats) =
 		compact_and_prune_with_config(messages, cfg, keep);
@@ -32,7 +32,7 @@ pub(super) fn to_target(
 	raw: &str,
 	messages: &mut Vec<Message>,
 	cfg: &CompactionConfig,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 ) -> Result<()> {
 	let raw = raw.trim();
 	let Some(target) = parse_token_count(raw) else {

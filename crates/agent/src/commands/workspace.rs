@@ -14,6 +14,8 @@ use refinery_tui::theme::{ACCENT_OK, ACCENT_WARN, FLAME, TEXT_MUTED};
 pub(super) fn handle_clear_command(ctx: &mut CommandCtx<'_>) -> Result<SlashOutcome> {
 	let count = ctx.messages.len();
 	ctx.messages.clear();
+	// What was saved of the tab stays in the file; what is saved next is a new conversation.
+	ctx.conversation.start_over();
 	ctx.tui.commit_system_note(
 		"history cleared",
 		vec![Line::from(body(format!("cleared {count} messages")))],

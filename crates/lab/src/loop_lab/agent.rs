@@ -6,8 +6,10 @@ use rig::tool::{Tool, ToolContext};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::model::AgentTelemetry;
+use super::model::{AgentTelemetry, CandidateTopology};
 use refinery_agent::AgentLoop;
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_swarm::{
 	delegate::{
 		DelegateTask, DelegateTaskArgs, SubagentManifest, SubagentRecord,
@@ -16,10 +18,14 @@ use refinery_swarm::{
 	tool_exposure::TaskToolPolicy,
 };
 
-pub(crate) const LAB_AGENT_REQUEST_VERSION: u32 = 1;
+/// Version 3 carries the run's tool switches, so the child installs them before any offer list
+/// is built. Version 2 carried the optional convoy topology and the trial's deadline, so a
+/// convoy child can stop in time to report instead of being killed mid-convoy with nothing to
+/// show.
+pub(crate) const LAB_AGENT_REQUEST_VERSION: u32 = 3;
 const MAX_PROMPT_CHARS: usize = 32_768;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AgentRequest {
 	pub schema_version: u32,
@@ -29,42 +35,86 @@ pub(crate) struct AgentRequest {
 	pub max_tokens: Option<u64>,
 	pub max_cost_usd: f64,
 	pub allowed_paths: Vec<String>,
+	/// How long the whole trial may take, in seconds; `0` asks for no child-side deadline and
+	/// leaves the stopping to the parent's process-group kill.
+	#[serde(default)]
+	pub timeout_secs: u64,
+	/// Present, the child creates and runs a convoy in the fixture workspace instead of one
+	/// delegate worker.
+	#[serde(default)]
+	pub topology: Option<CandidateTopology>,
+	/// Tools every offer list of this run goes without. One of this and `keep_only`, never
+	/// both.
+	#[serde(default)]
+	pub leave_out: Option<Vec<String>>,
+	/// The only tools any offer list of this run keeps.
+	#[serde(default)]
+	pub keep_only: Option<Vec<String>>,
 }
 
 impl AgentRequest {
-	pub fn validate(&self) -> Result<(), String> {
+	pub fn validate(&self) -> Result<(), Error> {
 		if self.schema_version != LAB_AGENT_REQUEST_VERSION {
 			return Err(format!(
 				"unsupported lab agent request version {}",
 				self.schema_version
-			));
+			)
+			.into());
 		}
 		if self.prompt.trim().is_empty() || self.prompt.chars().count() > MAX_PROMPT_CHARS {
-			return Err(format!(
-				"lab agent prompt must contain 1..={MAX_PROMPT_CHARS} chars"
-			));
+			return Err(
+				format!("lab agent prompt must contain 1..={MAX_PROMPT_CHARS} chars").into(),
+			);
 		}
 		if !(1..=200).contains(&self.max_turns) {
-			return Err("lab agent max_turns must be in 1..=200".to_string());
+			return Err("lab agent max_turns must be in 1..=200".into());
 		}
 		if !self.max_cost_usd.is_finite() || self.max_cost_usd <= 0.0 {
-			return Err("lab agent max_cost_usd must be finite and positive".to_string());
+			return Err("lab agent max_cost_usd must be finite and positive".into());
 		}
 		if self.allowed_paths.is_empty() || self.allowed_paths.len() > 32 {
-			return Err("lab agent requires 1..=32 allowed paths".to_string());
+			return Err("lab agent requires 1..=32 allowed paths".into());
 		}
+		if let Some(topology) = &self.topology {
+			let mut topology = topology.clone();
+			topology.validate()?;
+		}
+		refinery_toolpack::switches::ToolSwitches::new(
+			self.leave_out.as_deref(),
+			self.keep_only.as_deref(),
+		)?;
 		Ok(())
 	}
 }
 
+/// Install the request's tool switches in this process. The lab-agent child calls this once,
+/// right after the request is read, so every offer list it goes on to build — the root's, a
+/// hosted worker's, the model on this machine's — is already subtracted. A request that names
+/// an unknown tool is an error here, before anything is offered.
+pub(crate) fn install_request_switches(request: &AgentRequest) -> Result<(), Error> {
+	let switches = refinery_toolpack::switches::ToolSwitches::new(
+		request.leave_out.as_deref(),
+		request.keep_only.as_deref(),
+	)?;
+	refinery_toolpack::switches::set(Some(switches));
+	Ok(())
+}
+
 /// Execute one bounded worker in the current fixture process. Credentials are discovered from
-/// ancestor `.env.toml` files and are never included in the request or response.
+/// ancestor `.env.toml` files and are never included in the request or response. A request with
+/// a topology runs a convoy instead; everything else is today's single delegate worker.
 pub(crate) async fn execute_agent_request(request: AgentRequest) -> AgentTelemetry {
 	if let Err(error) = request.validate() {
-		return failed_telemetry(&request, error);
+		return failed_telemetry(&request, error.to_string());
+	}
+	if let Err(error) = install_request_switches(&request) {
+		return failed_telemetry(&request, error.to_string());
 	}
 	if let Err(error) = AgentLoop::initialize_from_workspace() {
 		return failed_telemetry(&request, error.to_string());
+	}
+	if request.topology.is_some() {
+		return convoy::execute_convoy_request(request).await;
 	}
 	let args = DelegateTaskArgs {
 		task: Some(request.prompt.clone()),
@@ -216,18 +266,20 @@ fn integer(value: &Value, key: &str) -> Option<u64> {
 	value.get(key).and_then(Value::as_u64)
 }
 
-pub(crate) fn run_lab_agent(request: AgentRequest) -> Result<AgentTelemetry, String> {
+pub(crate) fn run_lab_agent(request: AgentRequest) -> Result<AgentTelemetry, Error> {
 	let runtime = tokio::runtime::Builder::new_multi_thread()
 		.enable_all()
 		.worker_threads(2)
 		.build()
-		.map_err(|error| format!("lab agent runtime: {error}"))?;
+		.context("lab agent runtime")?;
 	let telemetry = runtime.block_on(execute_agent_request(request));
 	let _ = runtime.block_on(refinery_swarm::delegate::shutdown_subagents(
 		Duration::from_secs(5),
 	));
 	Ok(telemetry)
 }
+
+mod convoy;
 
 #[cfg(test)]
 mod tests;

@@ -9,6 +9,7 @@ use crate::{
 	},
 	delegate::{SubagentSpec, discard_unspawned_subagent, prepare_subagent, spawn_subagent},
 };
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::dotenv::Env;
 use refinery_base::{SwarmConfig, swarm_config_snapshot};
@@ -77,6 +78,8 @@ fn dispatch_spec(convoy: &Convoy, task: &ConvoyTask, cfg: &SwarmConfig) -> Subag
 			.then(|| task.touch_paths.clone()),
 		autonomy: task.autonomy,
 		convoy_assignment: Some(assignment),
+		// The same goal the compiled prompt carries, so the hook can say it again mid-run.
+		goal: (!convoy.goal.trim().is_empty()).then(|| convoy.goal.clone()),
 		tool_policy: task.tool_policy.clone(),
 		..SubagentSpec::default()
 	}
@@ -111,7 +114,7 @@ fn pending_wave_models(convoy_id: &str, cfg: &SwarmConfig) -> Vec<ModelSpec> {
 ///
 /// This runs before the claim: refusing afterwards would leave tasks `Running` with no worker
 /// behind them, and the Convoy would look like it was making progress while nothing ran.
-async fn prove_wave_models(env: &Env, convoy_id: &str) -> Result<(), String> {
+async fn prove_wave_models(env: &Env, convoy_id: &str) -> Result<(), Error> {
 	let cfg = swarm_config_snapshot();
 	ensure_models_call_tools(&pending_wave_models(convoy_id, &cfg), env).await
 }
@@ -121,7 +124,7 @@ async fn prove_wave_models(env: &Env, convoy_id: &str) -> Result<(), String> {
 /// Manual dispatch stays ungated by the supervisor, but it deliberately does NOT un-pause a
 /// Convoy: an operator who paused automatic advancement must resume it explicitly, so a one-off
 /// manual wave cannot silently restart the automatic loop.
-pub(crate) async fn dispatch_ready_wave(env: &Env, convoy_id: &str) -> Result<String, String> {
+pub(crate) async fn dispatch_ready_wave(env: &Env, convoy_id: &str) -> Result<String, Error> {
 	prove_wave_models(env, convoy_id).await?;
 	let wave = claim_ready_wave(convoy_id)?;
 	dispatch_claimed_wave(env, convoy_id, wave)
@@ -132,7 +135,7 @@ pub(crate) async fn dispatch_ready_wave(env: &Env, convoy_id: &str) -> Result<St
 pub(super) async fn dispatch_ready_wave_automatic(
 	env: &Env,
 	convoy_id: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Error> {
 	#[cfg(test)]
 	if probe::PARK_BEFORE_AUTOMATIC_CLAIM.swap(false, std::sync::atomic::Ordering::SeqCst) {
 		probe::AUTOMATIC_CLAIM_PARKED.wait();
@@ -154,7 +157,7 @@ fn dispatch_claimed_wave(
 	env: &Env,
 	convoy_id: &str,
 	wave: Vec<(Convoy, ConvoyTask)>,
-) -> Result<String, String> {
+) -> Result<String, Error> {
 	if wave.is_empty() {
 		return Ok(format!(
 			"No dependency-ready tasks in `{convoy_id}` (tasks may be running, blocked, awaiting Refinery, or complete)."

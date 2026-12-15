@@ -54,16 +54,19 @@ fn what_is_not_an_image_says_so() {
 	assert!(
 		ClipboardImage::from_bytes(Vec::new())
 			.unwrap_err()
+			.to_string()
 			.contains("empty")
 	);
 	assert!(
 		ClipboardImage::from_bytes(b"plain text".to_vec())
 			.unwrap_err()
+			.to_string()
 			.contains("png, jpeg, gif and webp")
 	);
 	assert!(
 		ClipboardImage::from_bytes(vec![0xFF; MAX_BYTES + 1])
 			.unwrap_err()
+			.to_string()
 			.contains("more than the 12 MB")
 	);
 }

@@ -7,6 +7,8 @@ use std::{
 	sync::{LazyLock, Mutex},
 };
 
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_base::paths::CanonicalizeExt;
 use refinery_tools::{
 	checkpoint::MAX_CHECKPOINT_FILE_BYTES,
@@ -120,7 +122,7 @@ pub fn inspect_uncommitted_worktree(wt: &TaskWorktree) -> WorktreeRevisionSnapsh
 pub fn commit_worktree_changes(
 	wt: &TaskWorktree,
 	commit_subject: &str,
-) -> Result<WorktreeCommitOutcome, String> {
+) -> Result<WorktreeCommitOutcome, Error> {
 	let status = run_git(&wt.worktree_git_root, &["status", "--porcelain"])?;
 	if !status.trim().is_empty() {
 		run_git(&wt.worktree_git_root, &["add", "-A"])?;
@@ -218,20 +220,19 @@ const MAX_HOST_PATCH_REPORTED_FILES: usize = 64;
 const MAX_HOST_PATCH_DIFFSTAT_CHARS: usize = 4000;
 
 /// Validate and normalize a bounded, single-line host patch commit message.
-pub fn validate_host_patch_message(message: &str) -> Result<String, String> {
+pub fn validate_host_patch_message(message: &str) -> Result<String, Error> {
 	let subject = message.trim();
 	if subject.is_empty() {
-		return Err("commit message must not be empty".to_string());
+		return Err("commit message must not be empty".into());
 	}
 	if subject.chars().count() > MAX_HOST_PATCH_MESSAGE_CHARS {
 		return Err(format!(
 			"commit message exceeds {MAX_HOST_PATCH_MESSAGE_CHARS} characters"
-		));
+		)
+		.into());
 	}
 	if subject.chars().any(char::is_control) {
-		return Err(
-			"commit message must be a single line without control characters".to_string(),
-		);
+		return Err("commit message must be a single line without control characters".into());
 	}
 	Ok(subject.to_string())
 }
@@ -252,9 +253,9 @@ fn bounded_paths(paths: &[String]) -> String {
 fn path_has_symlink_or_secret_component(
 	workspace_root: &Path,
 	rel: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	if rel.is_empty() || rel == "." || Path::new(rel).is_absolute() {
-		return Err(format!("unsafe dirty path in host patch: '{rel}'"));
+		return Err(format!("unsafe dirty path in host patch: '{rel}'").into());
 	}
 	let mut current = workspace_root.to_path_buf();
 	for component in Path::new(rel).components() {
@@ -268,7 +269,8 @@ fn path_has_symlink_or_secret_component(
 							.strip_prefix(workspace_root)
 							.unwrap_or(&current)
 							.display()
-					));
+					)
+					.into());
 				}
 				if let Ok(meta) = fs::symlink_metadata(&current)
 					&& meta.file_type().is_symlink()
@@ -279,11 +281,12 @@ fn path_has_symlink_or_secret_component(
 							.strip_prefix(workspace_root)
 							.unwrap_or(&current)
 							.display()
-					));
+					)
+					.into());
 				}
 			}
 			Component::CurDir => {}
-			_ => return Err(format!("unsafe dirty path in host patch: '{rel}'")),
+			_ => return Err(format!("unsafe dirty path in host patch: '{rel}'").into()),
 		}
 	}
 	Ok(())
@@ -316,13 +319,13 @@ pub fn host_patch_checkpoint_eligible(workspace_root: &Path, rel: &str) -> bool 
 }
 
 /// Capture a read-only landing plan for the given (injectable) workspace root.
-pub fn plan_host_patch(workspace_root: &Path) -> Result<HostPatchPlan, String> {
+pub fn plan_host_patch(workspace_root: &Path) -> Result<HostPatchPlan, Error> {
 	let workspace = workspace_root
 		.canonicalize_plain()
-		.map_err(|e| format!("failed to canonicalize host workspace: {e}"))?;
+		.context("failed to canonicalize host workspace")?;
 	let layout = resolve_repo_layout(&workspace)?;
 	if workspace != layout.git_root && !workspace.starts_with(&layout.git_root) {
-		return Err("host workspace is outside the resolved Git repository".to_string());
+		return Err("host workspace is outside the resolved Git repository".into());
 	}
 	let status = inspect_host_patch_status(&workspace, &layout)?;
 	let mut dirty = BTreeSet::new();
@@ -330,13 +333,14 @@ pub fn plan_host_patch(workspace_root: &Path) -> Result<HostPatchPlan, String> {
 		if porcelain_is_unmerged(code) {
 			return Err(format!(
 				"host patch refuses unmerged path '{rel}'; resolve the conflict first"
-			));
+			)
+			.into());
 		}
 		dirty.insert(rel.clone());
 	}
 	let dirty: Vec<String> = dirty.into_iter().collect();
 	if status.branch.trim().is_empty() || status.branch == "HEAD" {
-		return Err("host patch requires an attached HEAD".to_string());
+		return Err("host patch requires an attached HEAD".into());
 	}
 	Ok(HostPatchPlan {
 		workspace_root: workspace,
@@ -351,15 +355,15 @@ pub fn plan_host_patch(workspace_root: &Path) -> Result<HostPatchPlan, String> {
 	})
 }
 
-fn validate_host_patch_plan(plan: &HostPatchPlan) -> Result<(), String> {
+fn validate_host_patch_plan(plan: &HostPatchPlan) -> Result<(), Error> {
 	if plan.dirty.is_empty() {
-		return Err("host patch refused: workspace has no changes to commit".to_string());
+		return Err("host patch refused: workspace has no changes to commit".into());
 	}
 	if !plan.staged_in_workspace.is_empty() {
 		return Err(format!(
 			"host patch refuses unsafe pre-staged overlap inside workspace: {}; unstage or commit those changes first",
 			bounded_paths(&plan.staged_in_workspace)
-		));
+		).into());
 	}
 	for rel in &plan.dirty {
 		path_has_symlink_or_secret_component(&plan.workspace_root, rel)?;
@@ -371,31 +375,31 @@ fn ensure_plan_unchanged(
 	before: &HostPatchPlan,
 	after: &HostPatchPlan,
 	phase: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	if after.head != before.head {
 		return Err(format!(
 			"HEAD moved from `{}` to `{}` during {phase}; refusing host patch",
 			&before.head[..before.head.len().min(12)],
 			&after.head[..after.head.len().min(12)]
-		));
+		)
+		.into());
 	}
 	if after.branch != before.branch {
-		return Err(format!(
-			"branch changed during {phase}; refusing host patch"
-		));
+		return Err(format!("branch changed during {phase}; refusing host patch").into());
 	}
 	if after.relevant_status != before.relevant_status {
 		return Err(format!(
 			"workspace dirty/staged state changed during {phase} ({}); refusing host patch",
 			summarize_status(&after.relevant_status.replace('\0', "\n"))
-		));
+		)
+		.into());
 	}
 	if after.staged_in_workspace != before.staged_in_workspace
 		|| after.staged_outside_workspace != before.staged_outside_workspace
 	{
-		return Err(format!(
-			"staged paths changed during {phase}; refusing host patch"
-		));
+		return Err(
+			format!("staged paths changed during {phase}; refusing host patch").into(),
+		);
 	}
 	Ok(())
 }
@@ -427,9 +431,9 @@ pub fn land_verified_host_patch<F>(
 	verification: &HostPatchVerification,
 	expected_source_revision: &SourceRevision,
 	checkpoint: F,
-) -> Result<HostPatchOutcome, String>
+) -> Result<HostPatchOutcome, Error>
 where
-	F: FnOnce(&HostPatchPlan) -> Result<String, String>,
+	F: FnOnce(&HostPatchPlan) -> Result<String, Error>,
 {
 	land_verified_host_patch_with_source_reader(
 		workspace_root,
@@ -450,9 +454,9 @@ pub(super) fn land_verified_host_patch_with_source_reader<F, S>(
 	expected_source_revision: &SourceRevision,
 	checkpoint: F,
 	source_reader: S,
-) -> Result<HostPatchOutcome, String>
+) -> Result<HostPatchOutcome, Error>
 where
-	F: FnOnce(&HostPatchPlan) -> Result<String, String>,
+	F: FnOnce(&HostPatchPlan) -> Result<String, Error>,
 	S: Fn(&Path) -> Option<SourceRevision>,
 {
 	let subject = validate_host_patch_message(message)?;
@@ -469,7 +473,7 @@ where
 
 	let checkpoint_name = checkpoint(&post_verify)?;
 	if checkpoint_name.trim().is_empty() {
-		return Err("host patch checkpoint callback returned an empty name".to_string());
+		return Err("host patch checkpoint callback returned an empty name".into());
 	}
 
 	// Serialize ref/index mutations with the other worktree admin operations.
@@ -479,7 +483,7 @@ where
 	validate_host_patch_plan(&pre_commit)?;
 	let live_head = head_commit_sha(&pre_commit.git_root)?;
 	if live_head != pre_commit.head {
-		return Err("HEAD moved immediately before host patch commit; refusing".to_string());
+		return Err("HEAD moved immediately before host patch commit; refusing".into());
 	}
 
 	run_git(&pre_commit.workspace_root, &["add", "-A", "--", "."])?;
@@ -496,7 +500,8 @@ where
 		return Err(format!(
 			"host patch source drift immediately before commit: verified={} current={}",
 			expected_source_revision.fingerprint, current_source.fingerprint
-		));
+		)
+		.into());
 	}
 	run_git(
 		&pre_commit.workspace_root,
@@ -517,7 +522,7 @@ where
 
 	let committed_head = head_commit_sha(&pre_commit.git_root)?;
 	if committed_head == pre_commit.head {
-		return Err("host patch commit reported success but HEAD did not move".to_string());
+		return Err("host patch commit reported success but HEAD did not move".into());
 	}
 
 	let after = plan_host_patch(workspace_root)?;
@@ -526,19 +531,20 @@ where
 			"HEAD moved after host patch commit (`{}` -> `{}`); commit result is not trustworthy",
 			&committed_head[..committed_head.len().min(12)],
 			&after.head[..after.head.len().min(12)]
-		));
+		)
+		.into());
 	}
 	if !after.relevant_status.is_empty() {
 		return Err(format!(
 			"host patch committed `{committed_head}` but workspace paths are still dirty ({}); treating as failure",
 			summarize_status(&after.relevant_status.replace('\0', "\n"))
-		));
+		).into());
 	}
 	if after.staged_outside_workspace != pre_commit.staged_outside_workspace {
 		return Err(format!(
 			"host patch committed `{committed_head}` but unrelated staged paths changed ({}); treating as failure",
 			bounded_paths(&after.staged_outside_workspace)
-		));
+		).into());
 	}
 
 	let range = format!("{}..{}", pre_commit.head, committed_head);
@@ -557,7 +563,7 @@ where
 	if changed_files.is_empty() {
 		return Err(format!(
 			"host patch committed `{committed_head}` but no workspace files changed; treating as failure"
-		));
+		).into());
 	}
 	let changed_file_count = changed_files.len();
 	let changed_files_omitted =

@@ -75,7 +75,7 @@ impl rig::tool::Tool for CodeContext {
 	type Output = String;
 
 	fn description(&self) -> String {
-		"Deterministic, budgeted code context for symbols/paths. Defaults to body-free definitions only (narrow); pass `include: ['imports','module_map']` for broad paths-only exploration, or references/calls/tests for usage context. Grouped by file with per-file revision IDs and opaque continuation cursors. Read-only; never invokes Cargo or an LLM."
+		"Budgeted code context for symbols/paths, grouped by file with per-file revisions and continuation cursors. Definitions only by default; `include: ['imports','module_map']` gives broad paths-only exploration, references/calls/tests the usage. Read-only; never runs Cargo or an LLM."
 			.to_string()
 	}
 
@@ -86,12 +86,12 @@ impl rig::tool::Tool for CodeContext {
 				"symbols": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "Symbol names or 'Type::method' paths to resolve (at least one of `symbols`/`paths` required; max 12)"
+					"description": "Symbol names or 'Type::method' paths (one of `symbols`/`paths` required; max 12)"
 				},
 				"paths": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "Workspace files or directories to scope the context to (sandbox-resolved; max 12)"
+					"description": "Workspace files or directories to scope to (max 12)"
 				},
 				"include": {
 					"type": "array",
@@ -99,22 +99,22 @@ impl rig::tool::Tool for CodeContext {
 						"type": "string",
 						"enum": ["definition", "definitions", "references", "calls", "tests", "imports", "module_map"]
 					},
-					"description": "Sections to include (default: definitions only; imports and module_map are explicit opt-in — add them for broad paths-only exploration)"
+					"description": "definitions only when omitted"
 				},
 				"token_budget": {
 					"type": "integer",
 					"minimum": 256,
 					"maximum": 16000,
-					"description": "Approximate output token budget (default 4000, clamped to 256..=16000)"
+					"description": "Output token budget, 4000 when omitted"
 				},
 				"detail": {
 					"type": "string",
 					"enum": ["signatures", "full"],
-					"description": "Definition rendering: body-free signatures (default) or bounded bodies"
+					"description": "Body-free signatures (default) or bounded bodies"
 				},
 				"continuation": {
 					"type": "string",
-					"description": "Opaque cursor from a prior result's 'continue:' line; re-send with the identical query args to resume exactly where the previous slice stopped"
+					"description": "Cursor from a prior result's 'continue:' line; re-send with identical query args"
 				}
 			}
 		})

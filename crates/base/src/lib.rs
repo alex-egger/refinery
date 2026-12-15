@@ -1,12 +1,8 @@
 #![forbid(unsafe_code)]
 
-//! The base everything else is built on: paths, model types, build provenance, retries, and
-//! the role table.
+//! The base everything else is built on: paths, model types, build provenance, retries, the
+//! one error type, and the role table.
 
-/// Crate-wide boxed error type.
-pub type AnyError = Box<dyn std::error::Error + Send + Sync>;
-/// Crate-wide result type.
-pub type Result<T> = std::result::Result<T, AnyError>;
 /// A future behind a trait object, for an async body that other crates await.
 ///
 /// The compiler compiles an async body again in every crate that awaits it. A crate that hands
@@ -19,12 +15,18 @@ pub type Result<T> = std::result::Result<T, AnyError>;
 pub type BoxedFuture<'a, T> =
 	std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 
-/// Make `ring` the process-wide rustls cryptography provider. The crate builds its TLS on
-/// `ring` (see `Cargo.toml`), and every HTTP client, rig's included, needs the provider
-/// installed before it is built. Idempotent; `main` calls it, and so does every place that
-/// builds a client.
+/// The cryptography provider every TLS connection in this build uses: `aws-lc-rs`, the one
+/// rustls leads with and the only one of its two that supports post-quantum key exchange. The
+/// crate builds its TLS on it (see `Cargo.toml`).
+pub fn tls_provider() -> rustls::crypto::CryptoProvider {
+	rustls::crypto::aws_lc_rs::default_provider()
+}
+
+/// Make [`tls_provider`] the process-wide one. Every HTTP client, rig's included, needs the
+/// provider installed before it is built. Idempotent; `main` calls it, and so does every place
+/// that builds a client.
 pub fn install_tls_provider() {
-	let _ = rustls::crypto::ring::default_provider().install_default();
+	let _ = tls_provider().install_default();
 }
 
 mod autonomy;
@@ -40,6 +42,12 @@ pub use cache_dir::cache_dir;
 pub mod compaction;
 pub mod dates;
 pub mod dotenv;
+/// The one type a failure comes back as, its kinds, and the way an error is kept under a
+/// sentence that says what was being done.
+pub mod error;
+pub use error::{AnyError, Error, ErrorKind, Result};
+mod hash;
+pub use hash::{Digest, Sha256, sha256, sha256_hex};
 mod json;
 pub use json::json_serialized_len;
 pub mod keys;
@@ -64,7 +72,11 @@ pub mod session;
 pub mod shipped;
 pub use shipped::{BUGS, invariant, shipped_pattern};
 mod tool_class;
-pub use tool_class::{CLASSES, Group, PermissionClass, SHELL, class_of, verb};
+pub use tool_class::{
+	CLASSES, Group, PermissionClass, SHELL, class_of, class_of_server_tool, verb,
+};
+pub mod tool_cost;
+pub use tool_cost::ToolCostUsd;
 mod tool_impl;
 mod usage;
 pub use usage::TurnUsageSummary;

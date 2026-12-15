@@ -12,6 +12,7 @@ use std::{
 use super::leaves::{LeafRun, leaf_model};
 use super::{LeafRunner, run_job};
 use crate::tool::{DecideArgs, decide_in};
+use refinery_base::Error;
 use refinery_base::ModelSpec;
 use refinery_base::SwarmConfig;
 use refinery_memory::{Store, TAKEN, install_for_tests, reset_for_tests};
@@ -55,16 +56,16 @@ struct Fake {
 }
 
 impl LeafRunner for Fake {
-	async fn run_leaf(&self, run: LeafRun) -> Result<String, String> {
+	async fn run_leaf(&self, run: LeafRun) -> Result<String, Error> {
 		let mode = match run.label.as_ref() {
 			"decide-draft" => self.draft,
 			"decide-challenge" => self.challenge,
 			"decide-score" => self.score,
-			other => return Err(format!("no leaf named {other}")),
+			other => return Err(format!("no leaf named {other}").into()),
 		};
 		match mode {
 			Mode::Words => Ok("words without work".to_string()),
-			Mode::Fails => Err("the model never answered".to_string()),
+			Mode::Fails => Err("the model never answered".into()),
 			Mode::Works => {
 				match run.label.as_ref() {
 					"decide-draft" => {
@@ -266,7 +267,8 @@ async fn a_draft_that_fails_fails_the_job_with_one_sentence() {
 		.await
 		.expect_err("the draft failed");
 	assert_eq!(
-		failed, "the draft leaf failed: the model never answered",
+		failed.to_string(),
+		"the draft leaf failed: the model never answered",
 		"one sentence, and nothing more: {failed}"
 	);
 	assert!(
@@ -291,7 +293,9 @@ async fn a_draft_that_opens_nothing_fails_the_job_with_one_sentence() {
 		.await
 		.expect_err("nothing was opened");
 	assert!(
-		failed.contains("the draft leaf opened no decision for"),
+		failed
+			.to_string()
+			.contains("the draft leaf opened no decision for"),
 		"{failed}"
 	);
 	reset_for_tests();
@@ -348,7 +352,9 @@ async fn without_the_file_open_the_job_says_so() {
 		.await
 		.expect_err("no file is open");
 	assert!(
-		failed.contains("decide weighs its decisions in the memory file, and none is open"),
+		failed
+			.to_string()
+			.contains("decide weighs its decisions in the memory file, and none is open"),
 		"{failed}"
 	);
 	reset_for_tests();

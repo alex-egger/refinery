@@ -119,7 +119,7 @@ fn a_patch_that_only_satisfies_the_shown_test_cannot_be_verified() {
 	trials[0].acceptance.held_out_exit_code = Some(101);
 	let mut taught = report(&suite, &candidate, trials);
 	let error = taught.validate().unwrap_err();
-	assert!(error.contains("held-out pass"), "{error}");
+	assert!(error.to_string().contains("held-out pass"), "{error}");
 
 	// And a held-out test that never ran is not evidence either way.
 	let mut unevaluated = report(
@@ -129,7 +129,10 @@ fn a_patch_that_only_satisfies_the_shown_test_cannot_be_verified() {
 	);
 	unevaluated.trials[0].acceptance.held_out_exit_code = None;
 	let error = unevaluated.validate().unwrap_err();
-	assert!(error.contains("held-out acceptance exit codes"), "{error}");
+	assert!(
+		error.to_string().contains("held-out acceptance exit codes"),
+		"{error}"
+	);
 
 	// Nor is one that passed before the patch was made.
 	let mut already_green = report(
@@ -142,13 +145,16 @@ fn a_patch_that_only_satisfies_the_shown_test_cannot_be_verified() {
 		.acceptance
 		.held_out_initial_exit_code = Some(0);
 	let error = already_green.validate().unwrap_err();
-	assert!(error.contains("held-out initial pass"), "{error}");
+	assert!(
+		error.to_string().contains("held-out initial pass"),
+		"{error}"
+	);
 
 	// The shown and held-out filters must not be the same test.
 	let mut same_test = suite.clone();
 	same_test.cases[0].held_out_filter = same_test.cases[0].cargo_test_filter.clone().unwrap();
 	let error = same_test.validate().unwrap_err();
-	assert!(error.contains("holds out nothing"), "{error}");
+	assert!(error.to_string().contains("holds out nothing"), "{error}");
 
 	// A version 1 report is refused outright rather than compared.
 	let mut old = report(
@@ -158,7 +164,7 @@ fn a_patch_that_only_satisfies_the_shown_test_cannot_be_verified() {
 	);
 	old.schema_version = 1;
 	let error = old.validate().unwrap_err();
-	assert!(error.contains("schema_version"), "{error}");
+	assert!(error.to_string().contains("schema_version"), "{error}");
 
 	taught.trials[0].verified = false;
 	taught.summary = summarize(&suite, &taught.trials);
@@ -182,7 +188,152 @@ fn validate_report_rejects_stale_candidate_fingerprint() {
 	let mut stale = valid;
 	stale.candidate_fingerprint = "0000000000000000".to_string();
 	let error = stale.validate().unwrap_err();
-	assert!(error.contains("candidate_fingerprint"), "{error}");
+	assert!(
+		error.to_string().contains("candidate_fingerprint"),
+		"{error}"
+	);
+}
+
+#[test]
+fn a_convoy_candidate_names_a_topology_the_comparator_can_tell_from_a_worker() {
+	let with_topology = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "lead"
+worker_role = "engineer"
+worker_model = "cheap"
+depth = 2
+"#,
+	)
+	.expect("valid convoy candidate");
+	let without = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+"#,
+	)
+	.expect("valid single-worker candidate");
+
+	// The topology is part of what a delta is attributed to: same name and model, different
+	// machinery, different fingerprint, so the comparator never reads one as the other.
+	assert_ne!(
+		with_topology.fingerprint().unwrap(),
+		without.fingerprint().unwrap()
+	);
+	let again = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+depth = 2
+lead_role = "lead"
+worker_model = "cheap"
+worker_role = "engineer"
+"#,
+	)
+	.expect("valid convoy candidate");
+	assert_eq!(
+		with_topology.fingerprint().unwrap(),
+		again.fingerprint().unwrap()
+	);
+}
+
+#[test]
+fn an_unrunnable_convoy_topology_is_refused_when_the_candidate_loads() {
+	let bad_role = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "not-a-role"
+worker_role = "engineer"
+worker_model = "cheap"
+depth = 2
+"#,
+	)
+	.unwrap_err();
+	assert!(bad_role.to_string().contains("lead_role"), "{bad_role}");
+
+	let bad_model = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "lead"
+worker_role = "engineer"
+worker_model = ""
+depth = 2
+"#,
+	)
+	.unwrap_err();
+	assert!(
+		bad_model.to_string().contains("worker_model"),
+		"{bad_model}"
+	);
+
+	let bad_depth = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "lead"
+worker_role = "engineer"
+worker_model = "cheap"
+depth = 0
+"#,
+	)
+	.unwrap_err();
+	assert!(
+		bad_depth.to_string().contains("topology.depth"),
+		"{bad_depth}"
+	);
+
+	let unknown_field = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "convoy"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+
+[topology]
+lead_role = "lead"
+worker_role = "engineer"
+worker_model = "cheap"
+depth = 2
+form = "star"
+"#,
+	)
+	.unwrap_err();
+	assert!(
+		unknown_field.to_string().contains("unknown field"),
+		"{unknown_field}"
+	);
 }
 
 #[test]
@@ -196,7 +347,9 @@ fn complete_reports_require_full_case_repetition_coverage() {
 	let mut partial = report(&suite, &candidate, fewer_trials);
 	let error = partial.validate().unwrap_err();
 	assert!(
-		error.contains("complete report must contain exactly"),
+		error
+			.to_string()
+			.contains("complete report must contain exactly"),
 		"{error}"
 	);
 
@@ -208,5 +361,111 @@ fn complete_reports_require_full_case_repetition_coverage() {
 	let error = report(&suite, &candidate, wrong_cases)
 		.validate()
 		.unwrap_err();
-	assert!(error.contains("distinct cases"), "{error}");
+	assert!(error.to_string().contains("distinct cases"), "{error}");
+}
+
+#[test]
+fn a_candidate_s_tool_switches_are_load_time_errors_or_a_different_fingerprint() {
+	let switched = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = ["web_fetch", "web_search"]
+"#,
+	)
+	.expect("valid switched candidate");
+	let plain = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+"#,
+	)
+	.expect("valid plain candidate");
+	// The switch is part of what a delta is attributed to: same name and model, a different
+	// set of offered tools, a different fingerprint.
+	assert_ne!(
+		switched.fingerprint().unwrap(),
+		plain.fingerprint().unwrap()
+	);
+	let reordered = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = ["web_search", "web_fetch"]
+"#,
+	)
+	.expect("valid switched candidate");
+	assert_eq!(
+		switched.fingerprint().unwrap(),
+		reordered.fingerprint().unwrap()
+	);
+
+	let unknown = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = ["not_a_tool"]
+"#,
+	)
+	.unwrap_err();
+	assert!(unknown.to_string().contains("not_a_tool"), "{unknown}");
+
+	let both = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = ["web_fetch"]
+keep_only = ["read_file"]
+"#,
+	)
+	.unwrap_err();
+	assert!(both.to_string().contains("one of them"), "{both}");
+
+	let keeps_nothing = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+keep_only = []
+"#,
+	)
+	.unwrap_err();
+	assert!(
+		keeps_nothing.to_string().contains("would offer nothing"),
+		"{keeps_nothing}"
+	);
+
+	// An empty leave_out is no switch at all, so it fingerprints as the plain candidate.
+	let subtracts_nothing = parse_candidate_config_toml(
+		r#"
+schema_version = 3
+name = "lean"
+model = "glm"
+max_turns = 20
+max_cost_usd = 0.2
+leave_out = []
+"#,
+	)
+	.expect("empty switch normalizes away");
+	assert_eq!(
+		subtracts_nothing.fingerprint().unwrap(),
+		plain.fingerprint().unwrap()
+	);
 }

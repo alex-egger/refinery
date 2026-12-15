@@ -5,7 +5,7 @@ use ratatui::text::Line;
 use super::{super::AgentLoop, state::LoopState};
 use crate::{build_with_live_prompt, session};
 use refinery_base::Result;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::{accent_bold, body};
 
 impl AgentLoop {
@@ -13,7 +13,7 @@ impl AgentLoop {
 	/// outer iteration, while no turn borrows the agent.
 	pub(super) async fn apply_pending_rebuilds(
 		&mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		state: &mut LoopState,
 	) -> Result<()> {
 		// A model may have been put on this machine by a job, or taken off by a command: what
@@ -34,6 +34,9 @@ impl AgentLoop {
 				session::McpToggle::Off(target) => {
 					("mcp off", None, self.off_mcp(&target).await)
 				}
+				session::McpToggle::Allow(target) => {
+					("mcp allow", None, self.allow_mcp(&target).await)
+				}
 			};
 			if let Some(working) = working {
 				tui.commit_system_note(title, vec![Line::from(working)])?;
@@ -49,6 +52,14 @@ impl AgentLoop {
 		// A skill was loaded while a turn ran. Once no turn is active the agent is built again,
 		// and the skill is in the instructions from then on.
 		if refinery_skills::take_rebuild_request() {
+			self.agent = build_with_live_prompt(&self.env, &self.active_model, &self.registry);
+			state.dirty = true;
+		}
+
+		// A `swarm_orchestrate(action: 'config')` changed the mode while a turn ran. Once no
+		// turn is active the agent is built again, so the Mayor contract arrives (or leaves)
+		// the preamble at the switch itself.
+		if refinery_swarm::take_agent_rebuild_request() {
 			self.agent = build_with_live_prompt(&self.env, &self.active_model, &self.registry);
 			state.dirty = true;
 		}

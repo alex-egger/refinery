@@ -5,14 +5,14 @@ use rig::streaming::{PartKind, StreamEvent};
 
 use crate::turn::ActiveTurn;
 use refinery_base::Result;
-use refinery_tui::{InlineTui, LivePart, Verbosity};
+use refinery_tui::{FrontEnd, LivePart, Verbosity};
 
 impl<'a> ActiveTurn<'a> {
 	/// One event of the response stream. `true` when it put something in the scrollback.
 	pub(super) fn on_stream_event(
 		&mut self,
 		ev: StreamEvent,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<bool> {
 		match ev {
@@ -74,7 +74,7 @@ impl<'a> ActiveTurn<'a> {
 	fn grow_reasoning(
 		&mut self,
 		text: &str,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<bool> {
 		let committed = self.open_live(
@@ -97,7 +97,7 @@ impl<'a> ActiveTurn<'a> {
 	fn grow_text(
 		&mut self,
 		text: &str,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<bool> {
 		let committed = self.open_live(
@@ -122,7 +122,7 @@ impl<'a> ActiveTurn<'a> {
 	fn grow_arguments(
 		&mut self,
 		json: &str,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<bool> {
 		let committed = self.open_live(

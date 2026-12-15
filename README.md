@@ -13,9 +13,11 @@ whose file access stays inside the workspace, and git-worktree-native swarms who
 your branch only after passing a verified merge queue. An API key is optional. With none, the model
 runs on your hardware and nothing the model sends leaves the machine.
 
-163k lines of Rust across eighteen crates and 1,452 tests. It starts in 5 ms, peaks at 13.2 MiB of
-memory and ships as a 48.9 MB release binary (46.6 MiB). Every figure here was measured on one
-laptop; the method and a recorded run are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+168k lines of Rust across twenty crates and 1,501 tests. It starts in 5 ms, peaks at 13.2 MiB of
+memory and ships as a 37.9 MB release binary (36.2 MiB). Every figure here was measured on one
+laptop: the lines, the tests and the binary on 2026-12-14, the rest as recorded in
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md). The repository is in active development, so expect them
+to have moved; they are measured again about once a week, and only then.
 
 ![refinery starting up, answering a question about its own source tree with tool calls, fanning a second prompt out to three research subagents, then asking before it runs a shell command](assets/refinery-demo.gif)
 
@@ -53,7 +55,7 @@ The model that runs on your own hardware has no build for an Intel Mac, and the 
 pictures has none for an Intel Mac or for Linux on Arm, so on those machines bring an API key.
 
 To build from source you need a Rust toolchain that supports edition 2024. The only C in
-the build is `ring` and the SQLite that sqlx brings, both built by the compiler a standard Rust
+the build is `aws-lc` and the SQLite that sqlx brings, both built by the compiler a standard Rust
 install already comes with, so there is nothing else to install on Linux, macOS, or Windows.
 
 ```bash
@@ -213,6 +215,11 @@ approval gate's blind spot under a subagent.
   notes that match a tab's first prompt go in front of it, marked as possibly stale. `/memory`
   lists them and removes one; the model can save and change a note, and only you can remove one.
   Every query is checked against the real schema at compile time. [docs/MEMORY.md](docs/MEMORY.md)
+- **Conversations that come back.** Each tab's conversation — the prompts, the model's answers and
+  its calls — is kept in the same file as it goes, and `/resume` lists what this workspace saved
+  and takes one up again where it left off; `refinery resume <id>` does the same from a shell. A
+  picture is left out and a line stands where it was, the run's keys never reach the file, and
+  `[memory] conversations = false` saves none. [docs/MEMORY.md](docs/MEMORY.md)
 - **A ledger of what a run took.** Every model call and every tool call is counted per agent:
   tokens, cost, latency, how the call ended, and how many times you were asked. `/usage` shows this
   tab's; `refinery memory stats` shows the whole file's.
@@ -280,19 +287,23 @@ approval gate's blind spot under a subagent.
   worktrees, and stale worker callbacks are rejected by attempt fences.
 - **The Refinery.** Finished task branches are merged into a staging worktree, verified with
   `fmt`/`check`/`test`, bisected on failure, journaled, and fast-forwarded only from a clean host.
-- **A workspace of eighteen crates, each depending only on the ones below it, with no `unsafe`.**
+- **A workspace of twenty crates, each depending only on the ones below it, with no `unsafe`.**
   Every crate root carries `#![forbid(unsafe_code)]`, so the compiler refuses it, not a
   convention. The base holds what every crate needs: paths, keys, configuration, retries, the
-  model presets, the roles, the class of a tool. The memory crate holds the SQLite file, the
-  notes, the ledger and the sources, and the seven tools the model works them with. The tools
+  one error type, the model presets, the roles, the class of a tool. The memory crate holds the SQLite file, the
+  notes, the ledger, the sources and the conversations, and the seven tools the model works them with. The tools
   crate holds sixty-one of the seventy-six native tools and the approval broker. The other
   fifteen are each in the crate that drives them: the two image tools, the skill tool, the
   swarm's own four and the decision tool, in the crates above. Over them stand the tool lists and
   the registry, the terminal, the agent and the lab, and the application at the root is the
   command line alone, which starts them; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the
-  map. Edition 2024, on tokio, 163k lines. The only C in the build is
-  `ring` and the copy of SQLite that comes with sqlx. 1,452 tests, and CI runs the gate on Linux,
-  macOS and Windows.
+  map. Edition 2024, on tokio, 168k lines. The only C in the build is `aws-lc` and the copy of
+  SQLite that comes with sqlx. 1,501 tests, and CI runs the gate on Linux, macOS and Windows.
+  The nineteenth crate is `rsdk-v1`, a shorter way to run commands and to walk
+  paths, which stands on none of the others and is used by none yet. The twentieth is `gui`, the
+  native window beside the terminal, built with `just gui`: its renderer is an optional
+  dependency that the gate and the terminal's binary never build, and
+  [docs/BLITZ.md](docs/BLITZ.md) says what it is and what it holds.
 
 The swarm role names (Mayor, Rig Lead, Convoy Lead, Polecat) follow Steve Yegge's
 [Gas Town](https://github.com/gastownhall/gastown) model.
@@ -304,7 +315,7 @@ every number here. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the method and a
 
 - **5 ms to start, 14 MB of memory.** `refinery swarm --headless '{"action":"health"}'` starts, reads its state and exits
   in about five milliseconds (median of 30 warm runs), and peaks at 13.2 MiB. The release binary on
-  Linux x86_64 is 48.9 MB (46.6 MiB), measured with `just release`; the static builds a tagged
+  Linux x86_64 is 40.1 MB (38.2 MiB), measured with `just release`; the static builds a tagged
   release publishes are not measured here.
 - **The harness stays out of a tool call's way.** Mounting the tool registry took 184 µs in the recorded bench run,
   reading the largest file 0.29 ms, a grep at its cap of 200 matches 0.7 ms, pruning a 400-message
@@ -390,18 +401,28 @@ This is an early project and these are real:
   included. MCP servers are off at launch now, but the built-in set still includes an unpinned
   `npx …@latest` if you turn it on.
 - A saved note is the model's word for it. Nothing checks a note before it goes in front of a later
-  prompt beyond the warning that it may be stale, and the file holds the notes in plain text.
-- The USD budget cap is skipped when the provider reports no cost, so it fails open rather than closed.
-- Subagent prompts have no timeout, and the stream watchdog pauses while a tool runs. The HTTP
-  clients are bounded: the tools' two stop at thirty seconds, a download that sends nothing
-  for a minute is tried again, and the cloud image call stops at three minutes.
+  prompt beyond the warning that it may be stale, and the file holds the notes in plain text — and
+  the conversations too, prompts and answers as they were said, with a key of the run taken out and
+  nothing else. Anyone who can read that file can read what was said; `[memory]
+  conversations = false` saves none from then on, and what was saved before stays until
+  `/resume forget <id>` removes it.
+- The USD budget cap sees only what the provider prices, so it still fails open — but no longer
+  in silence: a call with no reported cost is kept in the ledger as unpriced and counted, the
+  first one in a run on a hosted model is called out once, and every dollar total names the calls
+  it leaves out. The cap cannot count what it is not told.
+- A subagent's whole run has no timeout, only a deadline on each request to the model: a reply
+  that sends nothing for ten minutes is given up (`reply_timeout`), and the run is asked once
+  more and then fails. The stream watchdog pauses while a tool runs. The HTTP clients are
+  bounded: the tools' two stop at thirty seconds, a download that sends nothing for a minute is
+  tried again, and the cloud image call stops at three minutes.
 - The Refinery verifies by running the workspace's own `cargo test`. It cannot verify a non-Cargo
   repository, and scope checks are off by default.
 - The image engine has builds for Linux on x86_64 (glibc 2.38 or newer), Apple silicon, and Windows
   on x86_64, with none for an Intel Mac or for Linux on Arm; the model engine has none for an Intel
   Mac. Only the Linux builds have been run here; the others come from the same pinned releases,
-  unchecked. An image's price is on its result line but not in the session's spend, and the cloud
-  path was rehearsed against a stand-in rather than a paid API.
+  unchecked. An image's price is on its result line and on the call's row in the ledger, though
+  the session's dollar total and the cap still do not see it, and the cloud path was rehearsed
+  against a stand-in rather than a paid API.
 - **Some sites refuse scripts.** A page that answers a browser and not a script comes back as a
   sentence that says so, with the way around it that refinery has — save the page and add it to
   the library — and refinery does not work around a block.
@@ -416,7 +437,10 @@ This is an early project and these are real:
 - **A feed is what receivers heard.** `flight_track` and `ship_track` show what ADS-B and AIS
   receivers reported: an aircraft or a vessel out of range of every receiver, or transmitting
   nothing, is not in the picture, and each feed's terms travel with the answer.
-- Errors are mostly stringly typed.
+- **Most failures are still known by their sentence.** Every error keeps what caused it and
+  carries a kind to the model, but one written as a sentence is `other` unless an I/O error
+  underneath says otherwise: a timeout of an HTTP client or a database is still known by its
+  words, not its type.
 
 ## Documentation
 
@@ -430,14 +454,14 @@ This is an early project and these are real:
 - [TUI: keybindings, commands, and request resilience](docs/TUI.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Skills: the built-in methods, and your own](docs/SKILLS.md)
-- [Memory: saved notes, the ledger, and `refinery memory`](docs/MEMORY.md)
+- [Memory: saved notes, the ledger, the conversations, and `refinery memory`](docs/MEMORY.md)
 - [Development and the verification gate](docs/DEVELOPMENT.md)
 - [Benchmarks: what is timed, and a recorded run](docs/BENCHMARKS.md)
 - [Security: how to report a vulnerability, and what is a documented limitation](SECURITY.md)
 
 Deep dives: [Swarm Operator Runbook](docs/SWARM_RUNBOOK.md) ·
 [One Swarm foundation](docs/ONE_SWARM_FOUNDATION.md) · [ProofPatch](docs/PROOFPATCH.md) ·
-[Loop Lab](docs/LOOP_LAB.md) ·
+[Loop Lab](docs/LOOP_LAB.md) · [Blitz, the window beside the terminal: what was found](docs/BLITZ.md) ·
 [Local swarm](docs/LOCAL_SWARM.md) · [Local swarm concurrency](docs/LOCAL_SWARM_CONCURRENCY.md)
 
 ## License

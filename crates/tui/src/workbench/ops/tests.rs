@@ -13,6 +13,7 @@ fn ops_drawer_uses_real_counts_and_labels() {
 		verbosity: super::super::super::state::Verbosity::Compact,
 		session_cost: 0.123,
 		max_session_cost_usd: None,
+		session_unpriced: 0,
 		session_tokens: 512,
 		session_cached_tokens: 0,
 		queued_prompts: 4,

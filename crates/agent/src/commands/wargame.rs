@@ -8,6 +8,8 @@
 
 use ratatui::text::Line;
 
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_base::{
 	Result,
 	dotenv::{Env, Provider},
@@ -20,7 +22,7 @@ use refinery_tools::{
 		workspace_root,
 	},
 };
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_tui::cards::{body, body_bold, muted, warn};
 use refinery_wargame::{
 	engine::{Ledger, RealRunner, probe_models, spawn_game},
@@ -33,7 +35,7 @@ use refinery_wargame::{
 const MAX_SCENARIO_BYTES: u64 = 256 * 1024;
 
 /// `/wargame <scenario> [--turns <n>]` starts a game in this tab. `/wargame` alone says how.
-pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Result<()> {
+pub(super) async fn handle_wargame_command(tui: &mut dyn FrontEnd, arg: &str) -> Result<()> {
 	let tab = tui.workbench().active_id();
 	if tabs::running_in(tab) {
 		return tui.commit_error(
@@ -43,14 +45,14 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 	}
 	let asked = match split_args(arg.trim()) {
 		Ok(found) => found,
-		Err(sentence) => return tui.commit_error(&sentence),
+		Err(sentence) => return tui.commit_error(&sentence.to_string()),
 	};
 	if asked.name.is_empty() {
 		return usage(tui);
 	}
 	let (mut scenario, slug) = match read_scenario(&asked.name) {
 		Ok(found) => found,
-		Err(sentence) => return tui.commit_error(&sentence),
+		Err(sentence) => return tui.commit_error(&sentence.to_string()),
 	};
 	// A turn count asked for on the command line stands in for the scenario's own: the
 	// game, its log and its card all read the one the tab will play.
@@ -79,10 +81,10 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 	// that names a model this game cannot reach is refused rather than played on another one.
 	let env = match game_model::game_env(asked.model.as_deref(), &session_env) {
 		Ok(env) => env,
-		Err(sentence) => return tui.commit_error(&sentence),
+		Err(sentence) => return tui.commit_error(&sentence.to_string()),
 	};
 	if let Err(sentence) = game_model::check_scenario(&scenario, &env) {
-		return tui.commit_error(&sentence);
+		return tui.commit_error(&sentence.to_string());
 	}
 	let cap = scenario.max_cost_usd.unwrap_or_else(tabs::default_cap);
 	let token_cap = scenario.max_tokens.or_else(tabs::default_token_cap);
@@ -99,7 +101,7 @@ pub(super) async fn handle_wargame_command(tui: &mut InlineTui, arg: &str) -> Re
 	if let Err(sentence) =
 		probe_models(&scenario, &env, &RealRunner { env: env.clone() }, &ledger).await
 	{
-		return tui.commit_error(&sentence);
+		return tui.commit_error(&sentence.to_string());
 	}
 	let seed = refinery_wargame::engine::machine::GameSeed {
 		scenario: scenario.clone(),
@@ -207,7 +209,7 @@ pub(crate) fn started_note(
 }
 
 /// The usage card: what `/wargame` takes.
-fn usage(tui: &mut InlineTui) -> Result<()> {
+fn usage(tui: &mut dyn FrontEnd) -> Result<()> {
 	tui.commit_system_note(
 		"wargame",
 		vec![
@@ -246,7 +248,7 @@ struct Asked {
 /// or as one with `=` — read from the end. What is left is the scenario: a stem, or a path that
 /// may hold spaces. A stem that merely ends in a flag's word (`berlin--turns`) is a stem, and
 /// a flag with nothing after it is refused in words.
-fn split_args(arg: &str) -> std::result::Result<Asked, String> {
+fn split_args(arg: &str) -> std::result::Result<Asked, Error> {
 	let mut words: Vec<&str> = arg.split_whitespace().collect();
 	let mut turns = None;
 	let mut model = None;
@@ -278,7 +280,7 @@ fn split_args(arg: &str) -> std::result::Result<Asked, String> {
 	if let Some(last) = words.last()
 		&& matches!(*last, "--turns" | "--model")
 	{
-		return Err(format!("`{last}` takes a value after it"));
+		return Err(format!("`{last}` takes a value after it").into());
 	}
 	Ok(Asked {
 		name: words.join(" "),
@@ -288,27 +290,26 @@ fn split_args(arg: &str) -> std::result::Result<Asked, String> {
 }
 
 /// A turn count: a whole number of turns a game can run.
-fn parse_turns(raw: &str) -> std::result::Result<usize, String> {
+fn parse_turns(raw: &str) -> std::result::Result<usize, Error> {
 	let raw = raw.trim();
 	if raw.is_empty() || !raw.chars().all(|c| c.is_ascii_digit()) {
 		return Err(format!(
 			"`--turns {raw}` is not a whole number of turns, 1 to {MAX_TURNS}"
-		));
+		)
+		.into());
 	}
 	let turns: usize = raw
 		.parse()
-		.map_err(|_| format!("`--turns {raw}` is not a whole number of turns"))?;
+		.explained(|_| format!("`--turns {raw}` is not a whole number of turns"))?;
 	if !(1..=MAX_TURNS).contains(&turns) {
-		return Err(format!(
-			"`--turns {turns}`: a game runs 1 to {MAX_TURNS} turns"
-		));
+		return Err(format!("`--turns {turns}`: a game runs 1 to {MAX_TURNS} turns").into());
 	}
 	Ok(turns)
 }
 
 /// Read the scenario the argument names: a stem under `wargames/`, or a path in the workspace.
 /// The slug the game is kept under comes back beside it.
-fn read_scenario(arg: &str) -> std::result::Result<(Scenario, String), String> {
+fn read_scenario(arg: &str) -> std::result::Result<(Scenario, String), Error> {
 	let name_chars = |text: &str| {
 		!text.is_empty()
 			&& text
@@ -323,9 +324,9 @@ fn read_scenario(arg: &str) -> std::result::Result<(Scenario, String), String> {
 		format!("`{arg}` is not a scenario this workspace holds ({error})")
 	})?;
 	ensure_workspace_read_allowed(&path)
-		.map_err(|error| format!("`{arg}` cannot be read ({error})"))?;
+		.explained(|error| format!("`{arg}` cannot be read ({error})"))?;
 	let text = read_bounded_utf8(&path, MAX_SCENARIO_BYTES)
-		.map_err(|error| format!("`{arg}` cannot be read ({error})"))?;
+		.explained(|error| format!("`{arg}` cannot be read ({error})"))?;
 	let scenario = scenario::parse(&text)?;
 	let slug = path
 		.file_stem()

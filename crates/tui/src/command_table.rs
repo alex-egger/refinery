@@ -23,6 +23,7 @@ pub enum CommandId {
 	Tools,
 	Skills,
 	Memory,
+	Resume,
 	Usage,
 	Sources,
 	Ach,
@@ -193,6 +194,14 @@ pub const COMMANDS: &[CommandSpec] = &[
 		args: "[forget <id>]",
 		summary: "the notes kept for later sessions; forget one",
 		id: CommandId::Memory,
+	},
+	CommandSpec {
+		name: "/resume",
+		aliases: &[],
+		ex: &[],
+		args: "[<id> | latest | forget <id>]",
+		summary: "the conversations saved for this workspace; take one up again",
+		id: CommandId::Resume,
 	},
 	CommandSpec {
 		name: "/usage",

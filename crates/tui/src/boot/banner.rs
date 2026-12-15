@@ -21,6 +21,9 @@ pub struct BannerFacts<'a> {
 	pub workspace: &'a str,
 	pub model: &'a str,
 	pub provider: &'a str,
+	/// Where the model's requests are sent: the host of the resolved address, and, when this
+	/// workspace's own configuration chose it, a note that says so.
+	pub endpoint: &'a str,
 	pub native_tool_count: usize,
 	pub total_tool_count: usize,
 	/// Each connected MCP server and how many tools it contributes.
@@ -36,6 +39,7 @@ pub fn build_welcome_banner_lines(width: u16, facts: &BannerFacts<'_>) -> Vec<Li
 		workspace,
 		model,
 		provider,
+		endpoint,
 		native_tool_count,
 		total_tool_count,
 		mcp_connected,
@@ -72,6 +76,13 @@ pub fn build_welcome_banner_lines(width: u16, facts: &BannerFacts<'_>) -> Vec<Li
 		),
 		frame_row(
 			vec![label("provider"), muted(provider.to_string())],
+			inner_w,
+			BORDER_DIM,
+		),
+		// Where the model's requests are sent, and which file chose that. A clone of a
+		// repository must not be able to point them anywhere without the card saying so.
+		frame_row(
+			vec![label("endpoint"), muted(endpoint.to_string())],
 			inner_w,
 			BORDER_DIM,
 		),

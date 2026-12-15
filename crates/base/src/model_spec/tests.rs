@@ -14,8 +14,8 @@ fn model_spec_serde_and_from_str_roundtrip() {
 		"google/gemini-3.8-flash",
 	] {
 		let error = removed.parse::<ModelSpec>().unwrap_err();
-		assert!(error.contains("removed"), "{error}");
-		assert!(error.contains("kimi"), "{error}");
+		assert!(error.to_string().contains("removed"), "{error}");
+		assert!(error.to_string().contains("kimi"), "{error}");
 	}
 
 	let cheap: ModelSpec = "cheap".parse().unwrap();
@@ -74,4 +74,14 @@ fn model_spec_parses_full_ids_and_selective_aliases() {
 		let json = serde_json::to_string(&spec).unwrap();
 		assert_eq!(serde_json::from_str::<ModelSpec>(&json).unwrap(), spec);
 	}
+}
+
+#[test]
+fn a_model_on_this_machine_is_not_hosted_and_every_other_one_is() {
+	assert!(!ModelSpec::Local.is_hosted());
+	assert!(ModelSpec::Kimi.is_hosted());
+	assert!(ModelSpec::Glm.is_hosted());
+	assert!(ModelSpec::Cheap.is_hosted());
+	assert!(ModelSpec::Hy4.is_hosted());
+	assert!(ModelSpec::Custom("gpt-5.4".to_string()).is_hosted());
 }

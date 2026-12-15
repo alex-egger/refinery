@@ -37,10 +37,10 @@ const MAX_READ_FILES: usize = 12;
 #[rig::rig_tool(
 	description = "List directory entries as an indented tree (skips VCS/build dirs by default).",
 	params(
-		dir = "Directory path (default: '.')",
+		dir = "Workspace directory (default '.')",
 		max_depth = "Recursion depth 1..=8 (default: 2)",
-		include_ignored = "Include ignored build/VCS dirs (default: false)",
-		compact = "Return compact overview with file/line counts (default: false)"
+		include_ignored = "Include ignored build/VCS dirs",
+		compact = "Compact overview with file/line counts"
 	)
 )]
 pub fn read_directory(
@@ -242,7 +242,7 @@ impl rig::tool::Tool for ReadFile {
 	type Output = String;
 
 	fn description(&self) -> String {
-		"Read workspace file(s) as 'LINE#HASH|text'. Supports 'symbol', 'ranges', 'tail', and 'files' batching (max 12 files / 12 symbol queries; deduped and truncated with an explicit hint). Every file header carries a full-content `rev=<id>` for optimistic edit guards.".to_string()
+		"Read workspace file(s) as 'LINE#HASH|text', by symbol, by ranges, from the tail, or as a batch (max 12 files / 12 symbol queries). Every file header carries a full-content `rev=<id>` for optimistic edit guards.".to_string()
 	}
 
 	fn parameters(&self) -> Value {
@@ -251,21 +251,21 @@ impl rig::tool::Tool for ReadFile {
 			"properties": {
 				"file": {
 					"type": "string",
-					"description": "File path to read"
+					"description": "Workspace file path"
 				},
 				"files": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "Batch list of file paths to read (max 12; deduped in first-seen order; excess paths are dropped with a truncation hint)"
+					"description": "Batch of file paths (max 12)"
 				},
 				"symbol": {
 					"type": "string",
-					"description": "Symbol name or comma-separated symbol names/headings to read (max 12 distinct queries; deduped; excess queries are dropped with a truncation hint)"
+					"description": "Symbol name, or comma-separated names/headings (max 12 queries)"
 				},
 				"symbols": {
 					"type": "array",
 					"items": { "type": "string" },
-					"description": "Batch symbol names to read (max 12 distinct queries combined with `symbol`; deduped; excess queries are dropped with a truncation hint)"
+					"description": "Batch of symbol names (max 12 queries with `symbol`)"
 				},
 				"ranges": {
 					"description": "Multi-span selector: '1-25, 90-115, -20'",
@@ -285,7 +285,7 @@ impl rig::tool::Tool for ReadFile {
 				"start_line": {
 					"type": "integer",
 					"minimum": 1,
-					"description": "Start line (default: 1)"
+					"description": "Start line"
 				},
 				"end_line": {
 					"type": "integer",

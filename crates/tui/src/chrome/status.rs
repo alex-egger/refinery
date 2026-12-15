@@ -6,6 +6,8 @@
 
 use ratatui::text::{Line, Span};
 
+use refinery_base::accounting::unpriced_tag;
+
 use crate::{
 	composer::{Composer, VimMode},
 	state::StatusSnapshot,
@@ -82,16 +84,18 @@ fn short_model(model: &str) -> &str {
 	model.rsplit('/').next().unwrap_or(model)
 }
 
-/// The session's spend, with its cap when one is set. Nothing is shown for a session that has
-/// spent nothing and has no cap: the model on this machine never spends.
-fn spend_label(cost: f64, cap: Option<f64>) -> String {
-	if cost <= 0.0 && cap.is_none() {
+/// The session's spend, with its cap when one is set, and the calls the dollars leave out as
+/// ` +n`. Nothing is shown for a session that has spent nothing, priced everything, and has no
+/// cap: the model on this machine never spends.
+fn spend_label(cost: f64, cap: Option<f64>, unpriced: u64) -> String {
+	if cost <= 0.0 && cap.is_none() && unpriced == 0 {
 		return String::new();
 	}
-	match cap {
+	let dollars = match cap {
 		Some(cap) => format!("${cost:.4}/${cap:.2}"),
 		None => format!("${cost:.4}"),
-	}
+	};
+	format!("{dollars}{}", unpriced_tag(unpriced))
 }
 
 /// Lay out `left` and flush-right `right` spans across exact `width` columns. When both do not

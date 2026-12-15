@@ -98,7 +98,10 @@ async fn scheduler_validation_precedes_control_side_effects() {
 	})))
 	.await
 	.unwrap_err();
-	assert!(error.contains("unknown scheduler_action"), "{error}");
+	assert!(
+		error.to_string().contains("unknown scheduler_action"),
+		"{error}"
+	);
 	assert_eq!(
 		convoy_supervisor_status(&convoy.id).as_str(),
 		"running",
@@ -111,20 +114,23 @@ async fn scheduler_validation_precedes_control_side_effects() {
 		})))
 		.await
 		.unwrap_err();
-		assert!(error.contains("convoy_id"), "{operation}: {error}");
+		assert!(
+			error.to_string().contains("convoy_id"),
+			"{operation}: {error}"
+		);
 	}
 	let error = handle_action(args(json!({
 		"action": "scheduler", "scheduler_action": "pause", "convoy_id": "missing"
 	})))
 	.await
 	.unwrap_err();
-	assert!(error.contains("unknown convoy"), "{error}");
+	assert!(error.to_string().contains("unknown convoy"), "{error}");
 	let error = handle_action(args(json!({
 		"action": "scheduler", "convoy_id": "   "
 	})))
 	.await
 	.unwrap_err();
-	assert!(error.contains("convoy_id"), "{error}");
+	assert!(error.to_string().contains("convoy_id"), "{error}");
 }
 
 #[tokio::test]
@@ -185,7 +191,7 @@ async fn scheduler_health_gate_only_rejects_mutating_and_json_requests() {
 		let error = handle_with_health(args(payload), || sample_health(false, 0, None))
 			.await
 			.expect_err("controls and JSON status require durable persistence");
-		assert!(error.contains("MEMORY-ONLY"), "{error}");
+		assert!(error.to_string().contains("MEMORY-ONLY"), "{error}");
 	}
 	assert_eq!(convoy_supervisor_status(&convoy.id).as_str(), "running");
 }

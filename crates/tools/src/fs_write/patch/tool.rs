@@ -39,7 +39,7 @@ impl rig::tool::Tool for PatchLines {
 	type Output = String;
 
 	fn description(&self) -> String {
-		"Surgically edit, micro-substitute (`op: 'sub'`), insert into, append to (`op: 'append'`), or delete line ranges in a workspace file using `LINE#HASH` anchors. Multiple non-overlapping edits can be batched atomically, returning compact post-edit `LINE#HASH` anchors so follow-up edits do not need `read_file`. Optional `expected_rev` guards against stale reads; every result reports old->new revisions.".to_string()
+		"Edit line ranges of a workspace file with `LINE#HASH` anchors: replace, micro-substitute ('sub'), insert, append or delete. Edits are batched atomically and every result reports fresh anchors and old->new revs, so follow-up edits need no `read_file`.".to_string()
 	}
 
 	fn parameters(&self) -> Value {
@@ -48,27 +48,27 @@ impl rig::tool::Tool for PatchLines {
 			"properties": {
 				"file": {
 					"type": "string",
-					"description": "Workspace-relative path to the file to edit"
+					"description": "Workspace-relative path"
 				},
 				"expected_rev": {
 					"type": "string",
-					"description": "Optional full-content rev from the read that produced the anchors; on mismatch the edit is rejected with a narrow-reread hint (empty = omitted)"
+					"description": "Rev from the read that produced the anchors; a mismatch rejects the edit with a narrow-reread hint"
 				},
 				"verify": {
 					"type": "boolean",
-					"description": "Optional flag to run an inline pre-flight `cargo check` on Rust edits before concluding (default: false). Rolls back on compiler error."
+					"description": "Run a pre-flight `cargo check` on Rust edits; a compiler error rolls the edit back"
 				},
 				"rollback_on_failure": {
 					"type": "boolean",
-					"description": "When `verify: true`, automatically revert the edit if `cargo check` fails (default: true)."
+					"description": "With `verify`, false keeps the edit when the check fails; the default reverts it"
 				},
 				"compact": {
 					"type": "boolean",
-					"description": "Optional flag to return a minimal 1-line confirmation with no preview (default: false). The normal preview already shows only changed lines with fresh anchors"
+					"description": "One-line confirmation, no preview"
 				},
 				"dry_run": {
 					"type": "boolean",
-					"description": "Preview affected line changes and diff without modifying the file on disk (default: false)"
+					"description": "Preview the edits and diff without writing"
 				},
 				"edits": {
 					"type": "array",
@@ -79,7 +79,7 @@ impl rig::tool::Tool for PatchLines {
 							"op": {
 								"type": "string",
 								"enum": ["replace", "sub", "insert_after", "insert_before", "append", "delete"],
-								"description": "Edit mode (defaults to 'replace'). Use 'sub' with `find` + `replace` for inline/substring micro-edits without re-emitting full lines; 'insert_after'/'insert_before' to insert relative to `start`; 'append' to append `replacement` at EOF without needing `start`; 'delete' to remove `start..=end`."
+								"description": "'sub': `find` -> `replace` inside `start..=end`; 'insert_after'/'insert_before': `replacement` beside `start`; 'append': `replacement` at EOF, no `start`; 'delete': remove `start..=end`; 'replace' (default): rewrite it with `replacement`"
 							},
 							"start": {
 								"type": "string",
@@ -87,23 +87,23 @@ impl rig::tool::Tool for PatchLines {
 							},
 							"end": {
 								"type": "string",
-								"description": "Optional inclusive end anchor `LINE#HASH` for 'replace', 'sub', or 'delete' (defaults to `start`)"
+								"description": "Inclusive end anchor for replace, sub or delete (defaults to `start`)"
 							},
 							"replacement": {
 								"type": "string",
-								"description": "Full replacement or inserted line(s) separated by `\\n` for 'replace', 'insert_after', 'insert_before', or 'append'"
+								"description": "Line(s) for replace, insert_after, insert_before or append, separated by `\\n`"
 							},
 							"find": {
 								"type": "string",
-								"description": "Exact substring (or multi-line snippet) to match inside `start..=end` when `op` is 'sub'"
+								"description": "Substring (or multi-line snippet) inside `start..=end` that 'sub' matches"
 							},
 							"replace": {
 								"type": "string",
-								"description": "Replacement substring when `op` is 'sub' (pass \"\" to delete `find`)"
+								"description": "Replacement for 'sub' (\"\" deletes `find`)"
 							},
 							"all": {
 								"type": "boolean",
-								"description": "When `op` is 'sub', replace every occurrence of `find` in `start..=end` (defaults to false, which requires a single unambiguous match)"
+								"description": "With 'sub', replace every occurrence; otherwise one unambiguous match is required"
 							}
 						}
 					}

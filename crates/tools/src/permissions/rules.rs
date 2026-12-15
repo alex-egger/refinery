@@ -1,8 +1,10 @@
 //! What the user has answered this run: for a tool, for a whole class, or for everything. An
-//! answer holds until it is taken back, and is never written to disk.
+//! answer holds until it is taken back, and is never written to disk. Beside the answers sit
+//! the grants a workspace keeps, which [`super::store`] reads from and writes to its file: an
+//! allow that outlives the run, keyed by tool name and by nothing else.
 
 use std::{
-	collections::BTreeMap,
+	collections::{BTreeMap, BTreeSet},
 	sync::{LazyLock, RwLock},
 };
 
@@ -44,6 +46,10 @@ struct Rules {
 	tools: BTreeMap<String, Rule>,
 	/// Answers for a whole class, which a tool of ours and an MCP tool share.
 	classes: BTreeMap<PermissionClass, Rule>,
+	/// Tools granted "always in this workspace", kept in [`super::store`]'s file between runs.
+	/// A kept grant is a tool's own answer, so it wins over a class answer, and it is an allow
+	/// and nothing else: `shell` is never in it, and no argument is.
+	kept: BTreeSet<String>,
 }
 
 static RULES: LazyLock<RwLock<Rules>> = LazyLock::new(|| RwLock::new(Rules::default()));
@@ -61,6 +67,7 @@ pub fn rule_for(tool: &str, class: PermissionClass) -> Rule {
 	rules
 		.tools
 		.get(tool)
+		.or_else(|| rules.kept.contains(tool).then_some(&Rule::Allow))
 		.or_else(|| rules.classes.get(&class))
 		.copied()
 		.unwrap_or(Rule::Ask)
@@ -127,6 +134,17 @@ pub fn answered() -> Vec<(String, Rule)> {
 				.map(|(class, rule)| (class.label().to_string(), *rule)),
 		)
 		.collect()
+}
+
+/// The tools granted "always in this workspace", sorted by name.
+pub fn kept() -> Vec<String> {
+	let rules = RULES.read().unwrap_or_else(|error| error.into_inner());
+	rules.kept.iter().cloned().collect()
+}
+
+/// Read the grants a workspace keeps into the rules, as startup does.
+pub fn apply_kept(grants: Vec<String>) {
+	rules().kept = grants.into_iter().collect();
 }
 
 #[cfg(test)]

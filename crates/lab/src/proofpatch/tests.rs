@@ -165,5 +165,9 @@ expect_success = false
 "#;
 	let error = run_contract_bench_from_raw(&suite_root(), raw)
 		.expect_err("an unrestricted expected failure must be rejected");
-	assert!(error.contains("requires non-empty error_contains"));
+	assert!(
+		error
+			.to_string()
+			.contains("requires non-empty error_contains")
+	);
 }

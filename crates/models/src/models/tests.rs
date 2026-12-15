@@ -69,7 +69,7 @@ fn serve(body: Arc<Vec<u8>>) -> (String, Arc<AtomicUsize>) {
 }
 
 fn sha256(body: &[u8]) -> String {
-	hex(ring::digest::digest(&SHA256, body).as_ref())
+	refinery_base::sha256_hex(body)
 }
 
 /// `body` as a pinned file of a model, served on this machine.
@@ -258,8 +258,12 @@ async fn what_does_not_match_its_checksum_is_not_kept() {
 	)
 	.await
 	.err()
+	.map(|error| error.to_string())
 	.unwrap_or_default();
-	assert!(error.contains("did not match the checksum"), "{error}");
+	assert!(
+		error.to_string().contains("did not match the checksum"),
+		"{error}"
+	);
 	assert!(!dir.join("model.bin").exists());
 }
 

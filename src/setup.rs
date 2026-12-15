@@ -13,7 +13,9 @@ use crate::{
 	cli::SetupArgs,
 	doctor::{self, USER_CONFIG_PLACE},
 };
+use refinery_base::Error;
 use refinery_base::dotenv;
+use refinery_base::error::Context as _;
 use refinery_models::models::{self, Model};
 
 /// Save a key, and say what the next start will do with it.
@@ -21,7 +23,7 @@ pub(crate) fn save(
 	key: &str,
 	base_url: Option<&str>,
 	provider: Option<&str>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let saved = dotenv::save_api_key(key, base_url, provider)?;
 	println!(
 		"The key is saved in {} as {}.",
@@ -63,10 +65,10 @@ pub(crate) fn beside_a_key(
 	base_url: Option<&str>,
 	provider: Option<&str>,
 	key_given: bool,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	if (base_url.is_some() || provider.is_some()) && !key_given {
 		return Err(
-			"--base-url and --provider go with a key: pass --key or --key-stdin".to_string(),
+			"--base-url and --provider go with a key: pass --key or --key-stdin".into(),
 		);
 	}
 	Ok(())
@@ -75,9 +77,8 @@ pub(crate) fn beside_a_key(
 /// The engine that serves the models on this machine, and each of `wanted` after it, telling how
 /// far each file has come down: what `--local` and `doctor --fetch` bring, so that the next
 /// start answers with nothing left to download.
-pub(crate) fn fetch_with_engine(wanted: &[&'static Model]) -> Result<(), String> {
-	let runtime = tokio::runtime::Runtime::new()
-		.map_err(|e| format!("could not start the runtime: {e}"))?;
+pub(crate) fn fetch_with_engine(wanted: &[&'static Model]) -> Result<(), Error> {
+	let runtime = tokio::runtime::Runtime::new().context("could not start the runtime")?;
 	refinery_base::install_tls_provider();
 	runtime.block_on(async {
 		refinery_models::local::fetch_engine().await?;
@@ -86,7 +87,7 @@ pub(crate) fn fetch_with_engine(wanted: &[&'static Model]) -> Result<(), String>
 }
 
 /// Each of `wanted` that is not here yet, fetched.
-async fn fetch_each(wanted: &[&'static Model]) -> Result<(), String> {
+async fn fetch_each(wanted: &[&'static Model]) -> Result<(), Error> {
 	for model in wanted {
 		if models::installed(model) {
 			println!("{} is here already.", model.title);
@@ -153,17 +154,17 @@ pub fn run_setup(args: &SetupArgs) -> ExitCode {
 }
 
 /// The key from the flags, or the first line of standard input.
-fn read_key(args: &SetupArgs) -> Result<String, String> {
+fn read_key(args: &SetupArgs) -> Result<String, Error> {
 	if let Some(key) = &args.key {
 		return Ok(key.clone());
 	}
 	let mut key = String::new();
 	stdin()
 		.read_line(&mut key)
-		.map_err(|e| format!("could not read the key from standard input: {e}"))?;
+		.context("could not read the key from standard input")?;
 	let key = key.trim().to_string();
 	if key.is_empty() {
-		return Err("no key came in on standard input".to_string());
+		return Err("no key came in on standard input".into());
 	}
 	Ok(key)
 }
@@ -283,12 +284,11 @@ fn ask_yes_no(question: &str, default: bool) -> bool {
 
 /// Read a line on the terminal without echoing it. Nothing is drawn in its place: the terminal
 /// is taken raw, so what is typed never reaches the screen.
-fn read_secret(prompt: &str) -> Result<Option<String>, String> {
+fn read_secret(prompt: &str) -> Result<Option<String>, Error> {
 	use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, read};
 	print!("{prompt}");
 	let _ = std::io::stdout().flush();
-	crossterm::terminal::enable_raw_mode()
-		.map_err(|e| format!("could not take the terminal: {e}"))?;
+	crossterm::terminal::enable_raw_mode().context("could not take the terminal")?;
 	let mut typed = String::new();
 	let answer = loop {
 		match read() {
@@ -308,7 +308,7 @@ fn read_secret(prompt: &str) -> Result<Option<String>, String> {
 			Ok(_) => {}
 			Err(error) => {
 				let _ = crossterm::terminal::disable_raw_mode();
-				return Err(format!("could not read the key: {error}"));
+				return Err(format!("could not read the key: {error}").into());
 			}
 		}
 	};

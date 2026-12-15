@@ -1,15 +1,9 @@
 use super::*;
-
-/// The answers are one table for the whole process, so the tests that change it take turns.
-static TAKE_TURNS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn turn() -> std::sync::MutexGuard<'static, ()> {
-	TAKE_TURNS.lock().unwrap_or_else(|error| error.into_inner())
-}
+use crate::permissions::rules_turn;
 
 #[test]
 fn an_answer_for_one_tool_wins_over_its_class() {
-	let _turn = turn();
+	let _turn = rules_turn();
 	answer(&Group::Class(PermissionClass::Read), Rule::Allow);
 	assert_eq!(
 		rule_for("grep", PermissionClass::Read),
@@ -35,7 +29,7 @@ fn an_answer_for_one_tool_wins_over_its_class() {
 
 #[test]
 fn answers_are_listed_tools_first() {
-	let _turn = turn();
+	let _turn = rules_turn();
 	assert!(answered().is_empty());
 	answer(&Group::Tool("delete_file".into()), Rule::Block);
 	answer(&Group::Class(PermissionClass::Read), Rule::Allow);
@@ -48,4 +42,34 @@ fn answers_are_listed_tools_first() {
 	);
 	forget(&Group::All);
 	assert!(answered().is_empty());
+}
+
+#[test]
+fn a_kept_grant_allows_its_tool_and_wins_over_its_class_until_taken_back() {
+	let _turn = rules_turn();
+	rules_for_test_reset();
+	apply_kept(vec!["grep".to_string()]);
+	assert_eq!(
+		rule_for("grep", PermissionClass::Read),
+		Rule::Allow,
+		"a kept grant is a tool's own answer, so it wins over a class answer"
+	);
+	answer(&Group::Class(PermissionClass::Read), Rule::Block);
+	assert_eq!(
+		rule_for("grep", PermissionClass::Read),
+		Rule::Allow,
+		"a kept grant survives a class answer"
+	);
+	// The store takes a grant back by rewriting the kept set without the tool, the way a
+	// `/permissions ask <tool>` does.
+	apply_kept(Vec::new());
+	assert_eq!(rule_for("grep", PermissionClass::Read), Rule::Block);
+	rules_for_test_reset();
+}
+
+/// Wipe the answers a test left behind, so the next one starts from the default.
+fn rules_for_test_reset() {
+	forget(&Group::All);
+	apply_kept(Vec::new());
+	assert!(answered().is_empty() && kept().is_empty());
 }

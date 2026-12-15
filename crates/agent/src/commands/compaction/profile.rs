@@ -13,7 +13,7 @@ use refinery_compaction::{
 };
 use refinery_tui::cards::{accent, body, dim, muted, ok};
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{ACCENT_OK, ACCENT_WARN},
 };
 
@@ -144,7 +144,7 @@ pub(super) fn compaction_result_lines(
 }
 
 pub(super) fn commit_prune_result(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	title: &str,
 	message_count: usize,
 	before_tok: usize,
@@ -172,7 +172,7 @@ pub(super) fn compact_to_target_and_report(
 	messages: &mut Vec<Message>,
 	target: usize,
 	base_cfg: &CompactionConfig,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 ) -> Result<()> {
 	let before = messages.len();
 	let before_tok = estimate_messages_tokens(messages);

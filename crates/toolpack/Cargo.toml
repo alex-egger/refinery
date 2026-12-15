@@ -17,3 +17,4 @@ refinery-memory = { path = "../memory" }
 
 [dev-dependencies]
 refinery-base = { path = "../base", features = ["test-support"] }
+refinery-tools = { path = "../tools", features = ["test-support"] }

@@ -1,6 +1,7 @@
 //! Parameterized workflow templates (`formulas`) expanding into Convoy DAG waves over Git worktrees.
 
 use super::convoy::ConvoyTaskSpec;
+use refinery_base::Error;
 
 /// Metadata describing a built-in swarm formula.
 #[derive(Debug, Clone)]
@@ -34,17 +35,17 @@ pub fn instantiate_formula(
 	goal: &str,
 	targets: &[String],
 	acceptance_filter: Option<String>,
-) -> Result<Vec<ConvoyTaskSpec>, String> {
+) -> Result<Vec<ConvoyTaskSpec>, Error> {
 	let goal_trimmed = goal.trim();
 	if goal_trimmed.is_empty() {
-		return Err("formula `goal` must not be empty".to_string());
+		return Err("formula `goal` must not be empty".into());
 	}
 	// Every formula below creates at least one mutation-capable task, and such a task must name
 	// the paths it owns.
 	if targets.iter().all(|target| target.trim().is_empty()) {
 		return Err(format!(
 			"formula `{formula}` requires non-empty `targets`: the tasks it creates change files, so each must name the paths it owns"
-		));
+		).into());
 	}
 
 	match formula.trim().to_ascii_lowercase().as_str() {
@@ -159,7 +160,7 @@ pub fn instantiate_formula(
 			Err(format!(
 				"unknown formula `{other}` (available: {})",
 				valid.join(", ")
-			))
+			).into())
 		}
 	}
 }

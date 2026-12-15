@@ -12,7 +12,7 @@ use crate::{
 use refinery_base::Result;
 use refinery_swarm::delegate::SubagentNotification;
 use refinery_tools::approval::{ApprovalEvent, pending_approvals};
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 use refinery_wargame::tabs::TabNotice;
 
 use super::state::LoopState;
@@ -20,7 +20,7 @@ use super::state::LoopState;
 /// A subagent lifecycle notification, or the stream saying it broke.
 pub(super) fn subagent(
 	maybe_sub: std::result::Result<SubagentNotification, RecvError>,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	state: &mut LoopState,
 ) -> Result<()> {
@@ -54,7 +54,7 @@ pub(super) fn subagent(
 /// leaves the workbench taking the broker's word for what is still pending.
 pub(super) fn approval(
 	maybe_approval: std::result::Result<ApprovalEvent, RecvError>,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	state: &mut LoopState,
 ) {
 	match maybe_approval {
@@ -83,7 +83,7 @@ pub(super) fn approval(
 pub(super) fn swarm_job(
 	job: swarm_commands::SwarmJobMessage,
 	swarm_session: u64,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 	state: &mut LoopState,
 ) -> Result<()> {
@@ -95,7 +95,7 @@ pub(super) fn swarm_job(
 			if let Some(tab) = sessions.iter_mut().find(|tab| tab.id == origin) {
 				tab.record_usage(tokens, cost);
 			}
-			mark_unread_if_background(tui, origin);
+			mark_unread_if_background(tui, origin)?;
 		} else {
 			let active_id = tui.workbench().active_id();
 			tui.set_output_session(active_id);
@@ -127,7 +127,7 @@ pub(super) fn watch_tick(first: &mut bool, watch_tx: &mpsc::UnboundedSender<Stri
 }
 
 /// A watch that ran says what it found, in the tab that is on screen.
-pub(super) fn watch_card(card: String, tui: &mut InlineTui) -> Result<()> {
+pub(super) fn watch_card(card: String, tui: &mut dyn FrontEnd) -> Result<()> {
 	tui.set_output_session(tui.workbench().active_id());
 	tui.commit_system_note(
 		"watch",
@@ -140,6 +140,6 @@ pub(super) fn watch_card(card: String, tui: &mut InlineTui) -> Result<()> {
 
 /// A tab's game says something: its table, its ask for a ruling, or the white cell standing
 /// down. It draws in the tab that plays it.
-pub(super) fn game_notice(tui: &mut InlineTui, notice: TabNotice) -> Result<()> {
+pub(super) fn game_notice(tui: &mut dyn FrontEnd, notice: TabNotice) -> Result<()> {
 	crate::commands::game::render_notice(tui, notice)
 }

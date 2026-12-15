@@ -17,8 +17,11 @@ fn host_write_lease_exclusion_release_and_dirty_host_baseline_diff() {
 	// Second concurrent in-process lease must fail with actionable conflict error.
 	let conflict = acquire_host_write_lease(&repo_root, 102, "polecat")
 		.expect_err("second host writer must fail");
-	assert!(conflict.contains("#101"), "conflict={conflict}");
-	assert!(conflict.contains("worktree"), "conflict={conflict}");
+	assert!(conflict.to_string().contains("#101"), "conflict={conflict}");
+	assert!(
+		conflict.to_string().contains("worktree"),
+		"conflict={conflict}"
+	);
 
 	// Baseline snapshot attributes only post-baseline edits to the host worker.
 	let baseline = capture_host_baseline(&repo_root).expect("capture dirty host baseline");
@@ -49,7 +52,9 @@ fn host_write_lease_exclusion_release_and_dirty_host_baseline_diff() {
 		let ext_conflict = acquire_host_write_lease(&repo_root, 103, "polecat")
 			.expect_err("cross-process file lock must block");
 		assert!(
-			ext_conflict.contains("another process holds exclusive host checkout write lock"),
+			ext_conflict
+				.to_string()
+				.contains("another process holds exclusive host checkout write lock"),
 			"ext_conflict={ext_conflict}"
 		);
 		let _ = ext_file.unlock();
@@ -192,7 +197,7 @@ fn host_patch_preserves_unrelated_staged_sibling_and_refuses_workspace_overlap()
 		|_plan| panic!("checkpoint must not run for pre-staged overlap"),
 	)
 	.expect_err("refuse pre-staged overlap");
-	assert!(err.contains("pre-staged overlap"), "{err}");
+	assert!(err.to_string().contains("pre-staged overlap"), "{err}");
 	assert_eq!(head_commit_sha(&repo_root).unwrap(), head_before_refusal);
 	assert_eq!(
 		run_git(&repo_root, &["diff", "--cached", "--name-only"]).unwrap(),
@@ -211,7 +216,7 @@ fn host_patch_refuses_empty_patch_and_bad_messages() {
 			panic!("checkpoint must not run for an empty patch")
 		})
 		.expect_err("refuse empty patch");
-	assert!(err.contains("no changes"), "{err}");
+	assert!(err.to_string().contains("no changes"), "{err}");
 
 	assert!(validate_host_patch_message("").is_err());
 	assert!(validate_host_patch_message("one\ntwo").is_err());
@@ -228,7 +233,7 @@ fn host_patch_refuses_empty_patch_and_bad_messages() {
 			panic!("checkpoint must not run for a bad message")
 		})
 		.expect_err("refuse multiline message");
-	assert!(err.contains("single line"), "{err}");
+	assert!(err.to_string().contains("single line"), "{err}");
 	assert_eq!(head_commit_sha(&repo_root).unwrap(), head_before);
 
 	let _ = fs::remove_dir_all(&repo_root);
@@ -248,7 +253,7 @@ fn host_patch_refuses_detached_head() {
 		|_plan| panic!("checkpoint must not run on detached HEAD"),
 	)
 	.expect_err("refuse detached HEAD");
-	assert!(err.contains("attached HEAD"), "{err}");
+	assert!(err.to_string().contains("attached HEAD"), "{err}");
 	assert_eq!(head_commit_sha(&repo_root).unwrap(), head_before);
 	assert!(
 		run_git(&repo_root, &["status", "--porcelain"])
@@ -269,7 +274,7 @@ fn host_patch_refuses_secret_and_symlink_dirty_paths() {
 			panic!("checkpoint must not run for secret paths")
 		})
 		.expect_err("refuse secret path");
-	assert!(err.contains("secret/suspect"), "{err}");
+	assert!(err.to_string().contains("secret/suspect"), "{err}");
 	fs::remove_file(crate_dir.join(".env")).unwrap();
 
 	#[cfg(unix)]
@@ -283,7 +288,7 @@ fn host_patch_refuses_secret_and_symlink_dirty_paths() {
 			|_plan| panic!("checkpoint must not run for symlink paths"),
 		)
 		.expect_err("refuse symlink path");
-		assert!(err.contains("symlink"), "{err}");
+		assert!(err.to_string().contains("symlink"), "{err}");
 	}
 
 	assert_eq!(head_commit_sha(&repo_root).unwrap(), head_before);
@@ -323,7 +328,7 @@ fn host_patch_refuses_head_movement_and_dirty_race_before_commit() {
 		},
 	)
 	.expect_err("refuse HEAD race");
-	assert!(err.contains("HEAD moved"), "{err}");
+	assert!(err.to_string().contains("HEAD moved"), "{err}");
 	assert_ne!(head_commit_sha(&repo_root).unwrap(), head_before);
 	assert!(
 		run_git(&repo_root, &["status", "--porcelain"])
@@ -350,7 +355,7 @@ fn host_patch_refuses_head_movement_and_dirty_race_before_commit() {
 		},
 	)
 	.expect_err("refuse dirty state race");
-	assert!(err.contains("state changed"), "{err}");
+	assert!(err.to_string().contains("state changed"), "{err}");
 	assert_eq!(head_commit_sha(&repo_root).unwrap(), head_before);
 
 	let _ = fs::remove_dir_all(&repo_root);
@@ -382,8 +387,8 @@ fn host_patch_reports_postcommit_postcondition_failure_honestly() {
 		test_checkpoint,
 	)
 	.expect_err("postcondition must be reported as failure");
-	assert!(err.contains("still dirty"), "{err}");
-	assert!(err.contains("treating as failure"), "{err}");
+	assert!(err.to_string().contains("still dirty"), "{err}");
+	assert!(err.to_string().contains("treating as failure"), "{err}");
 	assert_ne!(head_commit_sha(&repo_root).unwrap(), head_before);
 	assert!(crate_dir.join("after_commit.rs").is_file());
 
@@ -422,7 +427,7 @@ fn landing_rejects_real_source_fingerprint_drift_before_commit() {
 		},
 	)
 	.expect_err("source drift must refuse the commit");
-	assert!(err.contains("source drift"), "{err}");
+	assert!(err.to_string().contains("source drift"), "{err}");
 	assert_eq!(head_commit_sha(&repo_root).unwrap(), head_before);
 	let _ = fs::remove_dir_all(&repo_root);
 }

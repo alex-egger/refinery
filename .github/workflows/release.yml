@@ -111,8 +111,8 @@ jobs:
         if: runner.os == 'macOS'
         run: echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV"
 
-      # The runner's own `cc` cannot link against musl, and the C in `ring` and SQLite would be
-      # compiled for glibc: both the compiler and the linker are named for the target.
+      # The runner's own `cc` cannot link against musl, and the C in `aws-lc` and SQLite would
+      # be compiled for glibc: both the compiler and the linker are named for the target.
       - name: Install the musl compiler
         if: matrix.musl
         run: |

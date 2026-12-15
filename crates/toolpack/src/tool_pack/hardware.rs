@@ -4,6 +4,9 @@
 /// hardware, the web for a part and its price, and a picture of the board it reads about.
 pub(super) const HARDWARE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	"grep",
 	"csv_profile",
 	"pdf_read",
@@ -23,6 +26,9 @@ pub(super) const SMALL_ARMS_TOOLS: &[&str] = super::defense::DEFENSE_TOOLS;
 /// and open solicitations.
 pub(super) const MUNITIONS_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	WEB_SOURCES,
 	"pdf_read",

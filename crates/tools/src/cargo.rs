@@ -67,9 +67,9 @@ pub async fn cargo_fmt() -> Result<String, ToolExecutionError> {
 #[rig::rig_tool(
 	description = "Run cargo check (or clippy) with deduplicated 'LINE#HASH|code' diagnostics.",
 	params(
-		include_tests = "Check --all-targets (default: true)",
-		clippy = "Run clippy instead of check (default: false)",
-		fmt = "Run cargo fmt before checking (default: false)"
+		include_tests = "Check --all-targets (default true)",
+		clippy = "Run clippy instead of check",
+		fmt = "Run cargo fmt before checking"
 	)
 )]
 pub async fn cargo_check(
@@ -103,10 +103,7 @@ pub async fn cargo_check(
 /// Run `cargo test` with structured pass/fail counts and panic `LINE#HASH` anchors.
 #[rig::rig_tool(
 	description = "Run cargo test returning pass/fail counts and panic anchors on failure.",
-	params(
-		filter = "Optional test filter",
-		nocapture = "Pass --nocapture (default: false)"
-	)
+	params(filter = "Optional test filter", nocapture = "Show test output live")
 )]
 pub async fn cargo_test(
 	filter: Option<String>,

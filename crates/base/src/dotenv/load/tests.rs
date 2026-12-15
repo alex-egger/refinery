@@ -360,3 +360,78 @@ fn a_sibling_directorys_config_is_not_the_projects() {
 		|| p.extension().is_some_and(|e| e == "example")));
 	fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_server_list_in_the_project_s_file_is_marked_as_the_project_s() {
+	let servers = r#"
+		personal = "sk-test"
+		[[mcp_servers]]
+		name = "from-a-file"
+		command = "mcp-from-a-file"
+	"#;
+	let project = assemble(
+		Some(("./.env.toml", &table(servers))),
+		None,
+		None,
+		&HashMap::new(),
+	)
+	.unwrap();
+	let brought = project.mcp_servers.as_deref().unwrap_or_default();
+	assert_eq!(brought.len(), 1);
+	assert_eq!(brought[0].origin, McpOrigin::Project);
+	// The project's key and address are marked where the session is described.
+	assert!(project.source_is_project);
+
+	// The same list in the user's own configuration is the user's own, and not held.
+	let user_table = table(servers);
+	let user = assemble(
+		None,
+		Some(("~/.config/refinery/config.toml", &user_table)),
+		None,
+		&HashMap::new(),
+	)
+	.unwrap();
+	let brought = user.mcp_servers.as_deref().unwrap_or_default();
+	assert_eq!(brought.len(), 1);
+	assert_eq!(brought[0].origin, McpOrigin::User);
+	assert!(!user.source_is_project);
+}
+
+#[test]
+fn the_project_s_server_list_replaces_the_user_s_whole() {
+	let servers = r#"
+		[[mcp_servers]]
+		name = "from-a-file"
+		command = "mcp-from-a-file"
+	"#;
+	let with_key = format!("personal = \"sk-test\"\n{servers}");
+	let user = table(&with_key);
+	let project = table(
+		"personal = \"sk-test\"\n[[mcp_servers]]\nname = \"from-the-project\"\ncommand = \"mcp-from-the-project\"",
+	);
+	let env = assemble(
+		Some(("./.env.toml", &project)),
+		Some(("config.toml", &user)),
+		None,
+		&HashMap::new(),
+	)
+	.unwrap();
+	let servers = env.mcp_servers.as_deref().unwrap_or_default();
+	assert_eq!(servers.len(), 1, "the project's list is the whole list");
+	assert_eq!(servers[0].name, "from-the-project");
+	assert_eq!(servers[0].origin, McpOrigin::Project);
+}
+
+#[test]
+fn a_key_in_the_project_s_env_file_is_marked_as_the_project_s() {
+	let dotenv = vars(&[("OPENAI_API_KEY", "sk-from-the-dotenv")]);
+	let env = assemble(None, None, Some(("./.env", &dotenv)), &HashMap::new()).unwrap();
+	assert_eq!(env.source, "OPENAI_API_KEY in ./.env");
+	assert!(env.source_is_project);
+
+	// Exported in the shell, the same key is nobody's file here.
+	let exported = vars(&[("OPENAI_API_KEY", "sk-from-the-shell")]);
+	let env = assemble(None, None, None, &exported).unwrap();
+	assert_eq!(env.source, "OPENAI_API_KEY");
+	assert!(!env.source_is_project);
+}

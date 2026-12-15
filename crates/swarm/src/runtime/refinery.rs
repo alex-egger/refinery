@@ -11,6 +11,7 @@ use crate::{
 	},
 	refinery::{RefineryCandidate, RefineryOutcome, run_refinery_batch},
 };
+use refinery_base::Error;
 use refinery_base::dotenv::Env;
 use refinery_base::swarm_config_snapshot;
 use refinery_tools::workspace::WORKSPACE_ROOT;
@@ -95,7 +96,7 @@ pub(crate) async fn run_convoy_refinery(
 	env: &Env,
 	convoy_id: &str,
 	prune: bool,
-) -> Result<RefineryOutcome, String> {
+) -> Result<RefineryOutcome, Error> {
 	let advancement =
 		run_refinery_and_update(convoy_id, prune, RefineryTrigger::Manual).await?;
 	if advancement.dispatch_ready {
@@ -112,7 +113,7 @@ pub(super) async fn run_refinery_and_update(
 	convoy_id: &str,
 	prune: bool,
 	trigger: RefineryTrigger,
-) -> Result<RefineryAdvancement, String> {
+) -> Result<RefineryAdvancement, Error> {
 	let cfg = swarm_config_snapshot();
 	let ready =
 		select_refinery_candidates(collect_refinery_candidates(Some(convoy_id)), trigger);

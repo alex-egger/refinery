@@ -124,10 +124,7 @@ pub(super) async fn network(
 	let mut url = under(&endpoints.ripestat, "")?;
 	url.query_pairs_mut()
 		.append_pair("resource", &ip.to_string());
-	let answer = http::get(&url, "application/json", &[]).await?;
-	if !answer.ok() {
-		return Err(http::refused(&answer));
-	}
+	let answer = http::ask(&url, "application/json", &[]).await?;
 	let value = http::json(&answer)?;
 	serde_json::from_value::<Network>(value["data"].clone()).map_err(|error| {
 		ToolExecutionError::other(format!("the answer is not RIPEstat's shape: {error}"))

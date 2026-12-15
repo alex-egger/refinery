@@ -13,17 +13,20 @@ use crate::{
 		CommandCtx, ParsedCommand, SlashOutcome, handle_paste_command, handle_slash_command,
 		parse_slash_command,
 	},
+	conversation::Conversation,
 	mentions::shell_preamble,
 	mode::Mode,
 	turn::ActiveTurn,
 };
+use refinery_base::Error;
 use refinery_base::ModelSpec;
+use refinery_base::error::Context as _;
 use refinery_base::{Result, dotenv::Provider};
 use refinery_budget::{GLOBAL_BUDGET, SharedBudget};
 use refinery_swarm::delegate;
 use refinery_tools::session::SessionScope;
 use refinery_tui::cards::{accent, body, ok_bold};
-use refinery_tui::{Composer, InlineTui, SessionId, Verbosity, theme::format_tokens};
+use refinery_tui::{Composer, FrontEnd, SessionId, Verbosity, theme::format_tokens};
 
 pub(super) const MAIN_SESSION_ID: SessionId = 1;
 
@@ -52,6 +55,8 @@ pub(super) struct SessionState {
 	pub auto_verify_used: bool,
 	pub pending_bg_wakeups: Vec<usize>,
 	pub announced_bg_wakeups: HashSet<usize>,
+	/// The tab's conversation as the memory file keeps it, so that `/resume` can take it up.
+	pub conversation: Conversation,
 }
 
 impl SessionState {
@@ -75,6 +80,7 @@ impl SessionState {
 			auto_verify_used: false,
 			pending_bg_wakeups: Vec::new(),
 			announced_bg_wakeups: HashSet::new(),
+			conversation: Conversation::new(),
 		}
 	}
 
@@ -167,7 +173,7 @@ pub(super) fn subagent_counts_for_session(session: SessionId) -> (usize, usize, 
 pub(super) fn tab_close_target(
 	raw: &str,
 	active: SessionId,
-) -> Option<std::result::Result<SessionId, String>> {
+) -> Option<std::result::Result<SessionId, Error>> {
 	let (verb, rest) = raw
 		.trim()
 		.split_once(char::is_whitespace)
@@ -189,7 +195,7 @@ pub(super) fn tab_close_target(
 	} else {
 		target
 			.parse::<SessionId>()
-			.map_err(|_| format!("invalid tab id '{target}'; expected a numeric session id"))
+			.explained(|_| format!("invalid tab id '{target}'; expected a numeric session id"))
 	})
 }
 
@@ -222,6 +228,7 @@ pub(super) enum SessionAction {
 	Quit,
 	DiscoverMcp(String),
 	OffMcp(String),
+	AllowMcp(String),
 }
 
 /// An MCP change waiting for the active turns to drain.
@@ -229,6 +236,7 @@ pub(super) enum SessionAction {
 pub(super) enum McpToggle {
 	On(String),
 	Off(String),
+	Allow(String),
 }
 
 /// One raw slash command, every session surface it may edit, and the agent facts the command
@@ -236,7 +244,7 @@ pub(super) enum McpToggle {
 pub(super) struct CommandInput<'a, 'b> {
 	pub raw: &'b str,
 	pub agent: &'a Agent,
-	pub tui: &'b mut InlineTui,
+	pub tui: &'b mut dyn FrontEnd,
 	pub messages: &'b mut Vec<Message>,
 	pub verbosity: &'b mut Verbosity,
 	pub mode: &'b mut Option<Mode>,
@@ -251,6 +259,7 @@ pub(super) struct CommandInput<'a, 'b> {
 	pub pending_secret: &'b mut Option<refinery_tui::SecretPrompt>,
 	pub other_turns_active: bool,
 	pub active_turn: &'b mut Option<ActiveTurn<'a>>,
+	pub conversation: &'b mut Conversation,
 }
 
 /// Dispatch a slash command and apply its session-level effect (quit, deferred model
@@ -276,6 +285,7 @@ pub(super) async fn handle_command_input<'a, 'b>(
 		pending_secret,
 		other_turns_active,
 		active_turn,
+		conversation,
 	} = input;
 	// `/paste` reads an image for the draft, which only this caller has in reach.
 	if let ParsedCommand::Paste(arg) = parse_slash_command(raw) {
@@ -294,6 +304,7 @@ pub(super) async fn handle_command_input<'a, 'b>(
 			mcp_connected,
 			mcp_stopped,
 			queued_prompts: &mut *queued_prompts,
+			conversation: &mut *conversation,
 		};
 		handle_slash_command(raw, &mut ctx).await?
 	};
@@ -336,6 +347,17 @@ pub(super) async fn handle_command_input<'a, 'b>(
 				)?;
 			}
 			return Ok(SessionAction::OffMcp(target));
+		}
+		SlashOutcome::AllowMcp(target) => {
+			if active_turn.is_some() || other_turns_active {
+				tui.commit_system_note(
+					"MCP allow queued",
+					vec![Line::from(
+						"active turns must drain before a held server can be started",
+					)],
+				)?;
+			}
+			return Ok(SessionAction::AllowMcp(target));
 		}
 		SlashOutcome::Steer(msg) => {
 			let prompt = format!("[USER STEERING DIRECTIVE]: {msg}");
@@ -408,7 +430,7 @@ pub(super) async fn handle_command_input<'a, 'b>(
 pub(super) struct PromptStart<'a, 'b> {
 	pub prompt: String,
 	pub agent: &'a Agent,
-	pub tui: &'b mut InlineTui,
+	pub tui: &'b mut dyn FrontEnd,
 	pub messages: &'b [Message],
 	pub verbosity: Verbosity,
 	pub shell_notes: &'b mut Vec<String>,
@@ -471,7 +493,7 @@ pub(super) fn enqueue_or_start<'a, 'b>(start: PromptStart<'a, 'b>) -> Result<()>
 
 /// Commit the end-of-session accounting note.
 pub(super) fn commit_session_summary(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	message_count: usize,
 	session_tokens: u64,
 	session_cost: f64,

@@ -78,6 +78,7 @@ fn take(family: &Family, vars: &dyn Vars) -> Option<Credential> {
 		base_url,
 		model: vars.get(family.model),
 		from_file: false,
+		project: false,
 		source: String::new(),
 	})
 }
@@ -97,13 +98,20 @@ pub(super) fn from_env(
 		&& let Some(mut found) = take(family, vars)
 	{
 		found.source = format!("{} in {label}", family.key);
+		// The `.env` beside the workspace is the project's own file, whoever cloned it.
+		found.project = true;
 		return Some(found);
 	}
 	None
 }
 
-/// The key in a config file, if it holds one.
-pub(super) fn from_file(label: &str, table: &toml::Table) -> Option<Credential> {
+/// The key in a config file, if it holds one. `project` says whether that file is the
+/// workspace's own `.env.toml` or the user's own configuration.
+pub(super) fn from_file(
+	label: &str,
+	table: &toml::Table,
+	project: bool,
+) -> Option<Credential> {
 	let text = |name: &str| match table.get(name) {
 		Some(toml::Value::String(value)) => Some(value.trim()),
 		_ => None,
@@ -125,6 +133,7 @@ pub(super) fn from_file(label: &str, table: &toml::Table) -> Option<Credential> 
 		base_url,
 		model: None,
 		from_file: true,
+		project,
 		source: label.to_string(),
 	})
 }

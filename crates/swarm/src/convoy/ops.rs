@@ -7,6 +7,8 @@
 use std::collections::HashMap;
 
 use crate::contract::{AutonomyEnvelope, default_task_contract};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_base::role_launch;
 
 use super::{
@@ -25,7 +27,7 @@ pub fn create_convoy(
 	title: impl Into<String>,
 	goal: impl Into<String>,
 	specs: Vec<ConvoyTaskSpec>,
-) -> Result<Convoy, String> {
+) -> Result<Convoy, Error> {
 	validate_convoy_specs(&specs)?;
 	// Resolve every role before taking the write guard so an unknown name cannot create
 	// (or persist) a Convoy with a silently downgraded role.
@@ -33,7 +35,7 @@ pub fn create_convoy(
 		.iter()
 		.map(|s| {
 			role_launch::parse_convoy(s.role.as_deref())
-				.map_err(|e| format!("convoy task `{}`: {e}", s.id.trim()))
+				.context(format!("convoy task `{}`", s.id.trim()))
 		})
 		.collect::<Result<Vec<_>, _>>()?;
 	// A task that may write must say what it owns. Without `touch_paths` its write scope is the
@@ -47,7 +49,7 @@ pub fn create_convoy(
 				"convoy task `{}` has the mutation-capable role `{}` and no `touch_paths`; name the paths it owns",
 				spec.id.trim(),
 				role.as_str()
-			));
+			).into());
 		}
 	}
 	let title = title.into();
@@ -107,6 +109,7 @@ pub fn create_convoy(
 					autonomy: Some(s.autonomy.unwrap_or(AutonomyEnvelope::default())),
 					tool_policy: s.tool_policy,
 					evidence: Vec::new(),
+					process_groups: Vec::new(),
 				}
 			})
 			.collect();
@@ -131,10 +134,10 @@ const MAX_PAUSED_CONVOYS: usize = 512;
 ///
 /// Pause must survive a restart: a process-local flag would silently resume automatic
 /// advancement after the harness restarts, which is exactly what the operator asked to stop.
-pub fn set_convoy_paused(convoy_id: &str, paused: bool) -> Result<(), String> {
+pub fn set_convoy_paused(convoy_id: &str, paused: bool) -> Result<(), Error> {
 	let id = convoy_id.trim().to_string();
 	if id.is_empty() {
-		return Err("cannot change supervisor state for an empty convoy id".to_string());
+		return Err("cannot change supervisor state for an empty convoy id".into());
 	}
 	let mut guard = write_store();
 	guard.mutate(move |store| {
@@ -176,7 +179,7 @@ pub fn get_convoy(convoy_id: &str) -> Option<Convoy> {
 /// Select `Pending` tasks in `convoy_id` whose dependencies have succeeded and whose `touch_paths`
 /// do not collide with any currently `Running` or unmerged `ReadyForRefinery` task, marking the
 /// selected wave `Running` atomically so concurrent callers never double-dispatch.
-pub fn claim_ready_wave(convoy_id: &str) -> Result<Vec<(Convoy, ConvoyTask)>, String> {
+pub fn claim_ready_wave(convoy_id: &str) -> Result<Vec<(Convoy, ConvoyTask)>, Error> {
 	let mut guard = write_store();
 	guard.mutate(move |store| {
 		let convoy = store
@@ -240,6 +243,8 @@ pub fn claim_ready_wave(convoy_id: &str) -> Result<Vec<(Convoy, ConvoyTask)>, St
 			// Running snapshot: callbacks from the previous generation become stale.
 			convoy.tasks[idx].attempt = convoy.tasks[idx].attempt.saturating_add(1);
 			convoy.tasks[idx].status = ConvoyTaskStatus::Running;
+			// The superseded attempt's notes are dropped with it, so they are never delivered.
+			crate::board::drop_task_notes(&convoy.id, &convoy.tasks[idx].id);
 		}
 
 		let snapshot = convoy.clone();
@@ -257,7 +262,7 @@ pub fn try_update_convoy_task<F: FnOnce(&mut ConvoyTask)>(
 	convoy_id: &str,
 	task_id: &str,
 	f: F,
-) -> Result<Option<ConvoyTask>, String> {
+) -> Result<Option<ConvoyTask>, Error> {
 	let mut guard = write_store();
 	guard.mutate(move |store| {
 		let convoy = store.convoys.iter_mut().find(|c| c.id == convoy_id)?;
@@ -360,7 +365,7 @@ fn update_current_convoy_task_inner<F: FnOnce(&mut ConvoyTask)>(
 			f(task);
 			Ok::<_, ConvoyUpdateRejected>(task.clone())
 		})
-		.map_err(ConvoyUpdateRejected::PersistenceFailed)?
+		.map_err(|error| ConvoyUpdateRejected::PersistenceFailed(error.to_string()))?
 }
 
 /// Mutate the task bound to this dispatched assignment; stale generations are refused.

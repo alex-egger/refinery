@@ -77,7 +77,7 @@ impl rig::tool::Tool for FindSymbol {
 				},
 				"exact": {
 					"type": "boolean",
-					"description": "Require exact match (default: false)"
+					"description": "Require an exact match"
 				},
 				"limit": {
 					"type": "integer",

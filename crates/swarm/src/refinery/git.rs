@@ -3,11 +3,12 @@
 use std::path::Path;
 
 use crate::worktree::run_git;
+use refinery_base::Error;
 
 pub(super) fn try_git_merge_branch(
 	refinery_git_root: &Path,
 	branch: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let msg = format!("loop(refinery): integrate {branch}");
 	match run_git(
 		refinery_git_root,
@@ -27,13 +28,13 @@ pub(super) fn try_git_merge_branch(
 		Ok(_) => Ok(()),
 		Err(err) => {
 			let _ = run_git(refinery_git_root, &["merge", "--abort"]);
-			Err(format!("Git merge conflict integrating `{branch}`:\n{err}"))
+			Err(format!("Git merge conflict integrating `{branch}`:\n{err}").into())
 		}
 	}
 }
 
 /// Commit any auto-fmt tweaks produced during verification.
-pub(super) fn commit_auto_fmt_changes(refinery_git_root: &Path) -> Result<(), String> {
+pub(super) fn commit_auto_fmt_changes(refinery_git_root: &Path) -> Result<(), Error> {
 	let status = run_git(refinery_git_root, &["status", "--porcelain"])?;
 	if !status.trim().is_empty() {
 		run_git(refinery_git_root, &["add", "-A"])?;

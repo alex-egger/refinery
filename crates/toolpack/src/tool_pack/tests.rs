@@ -30,6 +30,72 @@ fn every_specialist_reads_the_kept_sources_and_none_writes() {
 	assert!(!collector.iter().any(|name| name == "library_add"));
 }
 
+/// The run's own tools - the scratchpad and the loop log - are not a role's instruments:
+/// every pack carries both, whatever the role reads or writes.
+#[test]
+fn every_pack_carries_the_run_memory_tools() {
+	for role in SwarmRole::EVERY.iter() {
+		let names = compiled_names(&pack(role.as_str(), 0, 4));
+		for wanted in ["scratchpad", "ooda"] {
+			assert!(
+				names.iter().any(|name| name == wanted),
+				"{} carries no {wanted}",
+				role.as_str()
+			);
+		}
+	}
+}
+
+/// `recall` is the read half of the notes: a bounded read with no key in its path, so every
+/// hosted agent may look a decision or a method up, while `remember` stays with the session.
+#[test]
+fn every_pack_carries_the_read_half_of_the_notes() {
+	for role in SwarmRole::EVERY.iter() {
+		let names = compiled_names(&pack(role.as_str(), 0, 4));
+		assert!(
+			names.iter().any(|name| name == "recall"),
+			"{} carries no recall",
+			role.as_str()
+		);
+	}
+}
+
+/// The board is how a convoy talks: every pack carries `post` and `board`, whatever the role
+/// reads or writes, so any worker can put a finding up and read what the others left.
+#[test]
+fn the_board_reaches_every_pack() {
+	for role in SwarmRole::EVERY.iter() {
+		let names = compiled_names(&pack(role.as_str(), 0, 4));
+		for wanted in ["post", "board"] {
+			assert!(
+				names.iter().any(|name| name == wanted),
+				"{} carries no {wanted}",
+				role.as_str()
+			);
+		}
+	}
+}
+
+/// `ask_worker` is a lead's instrument, beside the delegation tools it sits beside: the lead
+/// pack carries it, and no worker's or specialist's does.
+#[test]
+fn the_ask_goes_to_the_lead_pack_only() {
+	assert!(pack("lead", 0, 4).names.contains(&"ask_worker"));
+	for role in ["polecat", "research"] {
+		assert!(
+			!pack(role, 0, 4).names.contains(&"ask_worker"),
+			"{role} carries ask_worker"
+		);
+	}
+	for role in SwarmRole::EVERY.iter().filter(|role| role.is_specialist()) {
+		assert!(
+			!pack(role.as_str(), 0, 4).names.contains(&"ask_worker"),
+			"{} carries ask_worker",
+			role.as_str()
+		);
+	}
+}
+
 #[test]
 fn the_lookups_join_the_packs_they_were_built_for() {
 	let has = |role: &str, name: &str| pack(role, 1, 4).names.contains(&name);

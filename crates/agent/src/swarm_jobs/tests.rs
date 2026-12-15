@@ -57,7 +57,7 @@ async fn spawned_job_broadcasts_completion_and_failure() {
 	);
 	tokio::spawn(swarm_job_future(
 		"convoy convoy-2".to_string(),
-		async { Err("dispatch failed".to_string()) },
+		async { Err("dispatch failed".into()) },
 		7,
 		Some(17),
 		tx.clone(),

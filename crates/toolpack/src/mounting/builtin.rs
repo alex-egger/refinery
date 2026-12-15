@@ -10,7 +10,7 @@
 use rig::tool::server::ToolServer;
 
 /// The tools the registry above adds, which nothing below can know the type of: the swarm's
-/// four, the `skill` tool and `decide`.
+/// own four and its three board tools, the `skill` tool and `decide`.
 pub const ABOVE_TOOL_NAMES: &[&str] = &[
 	"delegate_task",
 	"swarm_orchestrate",
@@ -18,6 +18,9 @@ pub const ABOVE_TOOL_NAMES: &[&str] = &[
 	"commit_host_patch",
 	"skill",
 	"decide",
+	"post",
+	"board",
+	"ask_worker",
 ];
 
 /// Every native tool built in a crate below this one, by type, in the name list's order, each
@@ -78,8 +81,10 @@ macro_rules! native_tools {
 			root(refinery_tools::feeds::FlightTrack),
 			root(refinery_tools::feeds::ShipTrack),
 			root(refinery_tools::sam::SamLookup),
-			root_only(refinery_memory::Recall),
+			root(refinery_memory::Recall),
 			root_only(refinery_memory::Remember),
+			root(refinery_tools::scratchpad::Scratchpad),
+			root(refinery_tools::ooda::Ooda),
 			root(refinery_memory::SourceSearch),
 			root(refinery_memory::SourceOpen),
 			root(refinery_tools::ach::Ach),

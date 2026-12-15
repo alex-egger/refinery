@@ -64,13 +64,13 @@ impl rig::tool::Tool for WorkspaceDiff {
 				},
 				"stat": {
 					"type": "boolean",
-					"description": "Summary only with line counts (default: false)"
+					"description": "Summary only with line counts"
 				},
 				"context": {
 					"type": "integer",
 					"minimum": 0,
 					"maximum": 10,
-					"description": "Context lines (default: 3)"
+					"description": "Context lines"
 				}
 			}
 		})
@@ -166,6 +166,10 @@ async fn run_git_diff(
 	let mut cmd = Command::new("git");
 	cmd.current_dir(workspace_root());
 	cmd.kill_on_drop(true);
+	// git diff runs no hook, and still gets the filtered environment like every other child
+	// the tools start.
+	cmd.env_clear();
+	cmd.envs(refinery_base::keys::child_environment());
 	cmd.arg("diff");
 
 	if stat {

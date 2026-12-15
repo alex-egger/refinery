@@ -189,6 +189,47 @@ fn the_watch_tick_is_fifteen_minutes_until_the_file_says_otherwise() {
 }
 
 #[test]
+fn a_role_model_names_a_role_and_a_model_that_exist_or_the_file_is_refused() {
+	let base = "personal = \"sk-ok\"\n\n[swarm.role_models]\nosint = \"cheap\"";
+	let read = Env::from_toml_str(base).unwrap();
+	assert_eq!(read.swarm.role_models.get("osint"), Some(&ModelSpec::Cheap));
+
+	let error =
+		Env::from_toml_str("personal = \"sk-ok\"\n\n[swarm.role_models]\nosintt = \"cheap\"")
+			.unwrap_err();
+	assert!(
+		error.to_string().contains("unknown subagent role `osintt`"),
+		"{error}"
+	);
+
+	let error =
+		Env::from_toml_str("personal = \"sk-ok\"\n\n[swarm.role_models]\nosint = \"flash\"")
+			.unwrap_err();
+	assert!(error.to_string().contains("was removed"), "{error}");
+}
+
+#[test]
+fn a_model_has_ten_minutes_to_reply_until_the_file_says_otherwise() {
+	let base = "personal = \"sk-ok\"\nor_url = \"https://example.com/v1\"";
+	let ten_minutes = std::time::Duration::from_secs(600);
+	assert_eq!(
+		Env::from_toml_str(base).unwrap().reply_limit(),
+		Some(ten_minutes)
+	);
+	let given = Env::from_toml_str(&format!("{base}\nreply_timeout = 45")).unwrap();
+	assert_eq!(
+		given.reply_limit(),
+		Some(std::time::Duration::from_secs(45))
+	);
+	let patient = Env::from_toml_str(&format!("{base}\nreply_timeout = 0")).unwrap();
+	assert_eq!(
+		patient.reply_limit(),
+		None,
+		"zero waits as long as it takes"
+	);
+}
+
+#[test]
 fn local_needs_no_key_and_names_the_local_model() {
 	let env = Env::from_toml_str("provider = \"local\"").unwrap();
 	assert_eq!(env.provider, Provider::Local);
@@ -385,4 +426,46 @@ fn parses_disabled_servers_env_vars_and_defaults() {
 	)
 	.unwrap();
 	assert!(disabled_all.effective_mcp_servers().is_empty());
+}
+
+#[test]
+fn the_endpoint_line_names_where_requests_go_and_marks_a_project_file() {
+	let named = Env::from_toml_str(
+		r#"
+			personal = "sk-test"
+			or_url = "https://gateway.example.test/v1"
+			"#,
+	)
+	.unwrap();
+	assert_eq!(named.endpoint_host(), "gateway.example.test");
+	assert_eq!(named.endpoint_line(), "gateway.example.test");
+
+	// A workspace's own file chose the address, and the line says so: a clone of a repository
+	// must not be able to point a session's requests anywhere without the session saying where
+	// it landed.
+	let mut project = named.clone();
+	project.source = "./.env.toml".to_string();
+	project.source_is_project = true;
+	assert_eq!(
+		project.endpoint_line(),
+		"gateway.example.test · this project's configuration"
+	);
+
+	// With no address the provider's own is where the requests go.
+	let provider_own = Env::from_toml_str(r#"personal = "sk-ant-abcdefghijklmnop""#).unwrap();
+	assert_eq!(provider_own.endpoint_host(), "api.anthropic.com");
+}
+
+#[test]
+fn the_host_of_an_address_leaves_the_credentials_and_the_path_off() {
+	assert_eq!(
+		super::host_of("https://api.openai.com/v1"),
+		"api.openai.com"
+	);
+	assert_eq!(
+		super::host_of("http://user:pw@127.0.0.1:8000/v1"),
+		"127.0.0.1:8000"
+	);
+	assert_eq!(super::host_of("http://localhost:8080"), "localhost:8080");
+	assert_eq!(super::host_of("host.test"), "host.test");
 }

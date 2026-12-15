@@ -9,17 +9,29 @@ fn payload(value: Value) -> SwarmOrchestrateArgs {
 async fn create_requires_title_and_goal() {
 	let base = json!({"action": "create", "tasks": [{"id": "t", "title": "Task", "prompt": "do it"}]});
 	let mut args = payload(base.clone());
-	assert!(run(&args).await.unwrap_err().contains("`title`"));
+	assert!(
+		run(&args)
+			.await
+			.unwrap_err()
+			.to_string()
+			.contains("`title`")
+	);
 	args = payload(
 		json!({"action": "create", "title": "T", "tasks": [{"id": "t", "title": "Task", "prompt": "do it"}]}),
 	);
-	assert!(run(&args).await.unwrap_err().contains("`goal`"));
+	assert!(run(&args).await.unwrap_err().to_string().contains("`goal`"));
 }
 
 #[tokio::test]
 async fn create_without_tasks_or_formula_is_rejected() {
 	let args = payload(json!({"action": "create", "title": "T", "goal": "G"}));
-	assert!(run(&args).await.unwrap_err().contains("`formula`"));
+	assert!(
+		run(&args)
+			.await
+			.unwrap_err()
+			.to_string()
+			.contains("`formula`")
+	);
 }
 
 #[tokio::test]
@@ -91,7 +103,8 @@ async fn parent_without_delegation_refuses_convoy_creation() {
 		.await
 		.expect_err("non-delegating parent cannot create a Convoy");
 	assert!(
-		err.contains("parent autonomy forbids Convoy creation"),
+		err.to_string()
+			.contains("parent autonomy forbids Convoy creation"),
 		"{err}"
 	);
 }
@@ -110,7 +123,10 @@ async fn convoy_creation_rejects_amplified_autonomy_and_turns_and_inherits_paren
 	let err = with_task_workspace(parent(), run(&widened_depth))
 		.await
 		.expect_err("child cannot widen parent depth");
-	assert!(err.contains("exceeds parent max_depth"), "{err}");
+	assert!(
+		err.to_string().contains("exceeds parent max_depth"),
+		"{err}"
+	);
 
 	let widened_turns = create_args(json!({
 		"id": "a", "title": "A", "prompt": "do it",
@@ -119,7 +135,7 @@ async fn convoy_creation_rejects_amplified_autonomy_and_turns_and_inherits_paren
 	let err = with_task_workspace(parent(), run(&widened_turns))
 		.await
 		.expect_err("child cannot widen parent turn cap");
-	assert!(err.contains("exceeds autonomy cap 5"), "{err}");
+	assert!(err.to_string().contains("exceeds autonomy cap 5"), "{err}");
 
 	let narrowed = create_args(json!({
 		"id": "a", "title": "A", "prompt": "do it",
@@ -185,7 +201,10 @@ async fn legacy_parent_context_persists_max_depth_and_blocks_ceiling_reset() {
 	let reset =
 		validate_no_amplification(Some(&persisted), Some(&AutonomyEnvelope::default()))
 			.expect_err("a later request cannot reset to the default ceiling");
-	assert!(reset.contains("exceeds parent max_depth"), "{reset}");
+	assert!(
+		reset.to_string().contains("exceeds parent max_depth"),
+		"{reset}"
+	);
 
 	// The same legacy depth is applied as a real validation gate at creation time.
 	let widened = create_args(json!({
@@ -195,7 +214,10 @@ async fn legacy_parent_context_persists_max_depth_and_blocks_ceiling_reset() {
 	let err = with_task_workspace(legacy(), run(&widened))
 		.await
 		.expect_err("legacy depth must not be amplifiable");
-	assert!(err.contains("exceeds parent max_depth"), "{err}");
+	assert!(
+		err.to_string().contains("exceeds parent max_depth"),
+		"{err}"
+	);
 }
 #[tokio::test]
 async fn convoy_creation_inherits_and_narrows_parent_tool_policy() {

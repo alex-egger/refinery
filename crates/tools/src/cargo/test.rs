@@ -13,6 +13,64 @@ use super::run::{combine_raw_streams, env_timeout, run_cargo_command};
 
 const DEFAULT_TEST_TIMEOUT_SECS: u64 = 300;
 
+/// Judges a `cargo test` filter at the one place it reaches a cargo command line.
+///
+/// The filter is the only model-chosen text that cargo parses as an argument of its own: a value
+/// like `--config=target.'cfg(all())'.runner="<command>"` is taken as an option and rewrites what
+/// runs the tests. A filter may only name tests — the name of a test, or part of one, as
+/// `cargo test` takes it after `--` — so anything else is refused before cargo is started. A
+/// leading or trailing `::` is a name fragment cargo accepts, so it passes unchanged.
+pub(super) fn checked_test_filter(filter: &str) -> Result<&str, ToolExecutionError> {
+	let trimmed = filter.trim();
+	let refuse = |why: &str| {
+		ToolExecutionError::permission_denied(format!(
+			"refused test filter '{trimmed}': {why}. A filter is the name of a test, or part of \
+			 one, as `cargo test` takes it after `--`; it cannot carry cargo options"
+		))
+	};
+	if trimmed.starts_with('-') {
+		return Err(refuse(
+			"it begins with `-`, which cargo would take as one of its own options",
+		));
+	}
+	if trimmed.chars().any(char::is_whitespace) {
+		return Err(refuse("it carries whitespace"));
+	}
+	if trimmed
+		.chars()
+		.any(|ch| ch.is_control() || matches!(ch, '=' | '"' | '\''))
+	{
+		return Err(refuse(
+			"it carries a character a test's name never has (`=`, a quote, or a control character)",
+		));
+	}
+	Ok(trimmed)
+}
+
+/// The acceptance decision about a filtered test run, taken where its result is read.
+///
+/// `cargo test <filter>` exits 0 when the filter matches nothing — every binary reports
+/// `running 0 tests` — so a green exit proves nothing on its own: a renamed test, a typo, or
+/// a moved test would read as a pass. Where the result decides an acceptance (the Refinery's
+/// held-out check, and `cargo_verify` with a filter), a green exit that executed no test is
+/// failed with the reason instead. A run with no filter is not judged here: the full suite
+/// proves itself.
+pub(super) fn judge_filtered_test_run(
+	filter: &str,
+	ok: bool,
+	summary: &TestRunSummary,
+) -> Result<(), ToolExecutionError> {
+	if ok && summary.ran == 0 {
+		return Err(ToolExecutionError::other(format!(
+			"cargo test: the filter '{filter}' matched no test: {} suite(s) reported, 0 tests \
+			 executed. A run that executes no test is not a pass; the filter names no test any \
+			 more (renamed, moved, or a typo), so fix the filter or drop it.",
+			summary.suites
+		)));
+	}
+	Ok(())
+}
+
 pub(super) async fn run_test_unlocked(
 	filter: Option<&str>,
 	nocapture: bool,
@@ -27,7 +85,9 @@ pub(super) async fn run_test_unlocked(
 	];
 	let trimmed_filter = filter.map(str::trim).filter(|s| !s.is_empty());
 	if let Some(f) = trimmed_filter {
-		args.push(f);
+		// Judged before the command is assembled: cargo is never started with a filter that
+		// is not a test's name.
+		args.push(checked_test_filter(f)?);
 	}
 	if nocapture {
 		args.extend(["--", "--nocapture"]);

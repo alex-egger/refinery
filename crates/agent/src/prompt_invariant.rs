@@ -99,10 +99,10 @@ pub(crate) fn withheld<'a>(
 }
 
 /// Tools the Mayor contract names as belonging to someone else. `orchestrator_system_prompt`
-/// appends that contract in both modes and it describes the whole swarm: what a Polecat runs in
-/// its worktree, what the Refinery runs, what a specialist may reach for. Those mentions are not
-/// instructions to the reader, so they are exempt. Anything else the contract names must be a
-/// tool the Mayor is actually given.
+/// appends that contract to a mayor session's prompt and it describes the whole swarm: what a
+/// Polecat runs in its worktree, what the Refinery runs, what a specialist may reach for. Those
+/// mentions are not instructions to the reader, so they are exempt. Anything else the contract
+/// names must be a tool the Mayor is actually given.
 const MAYOR_CONTRACT_FOREIGN_TOOLS: &[&str] = &[
 	"cargo_test",   // the Refinery's per-task acceptance filter
 	"cargo_verify", // a Polecat's verification, and the Refinery's
@@ -186,6 +186,27 @@ fn every_exposed_name_is_a_mounted_native_tool() {
 					"{mode:?}/{model:?} exposes `{name}`, which the root registry never mounts"
 				);
 			}
+		}
+	}
+}
+
+#[test]
+fn no_prompt_names_a_model_of_a_provider() {
+	// Which model a role runs on is the configuration's to say. A prompt that names one is
+	// wrong for everyone configured otherwise, and wrong again when a preset is retired.
+	let presets = [
+		ModelSpec::Cheap,
+		ModelSpec::Hy4,
+		ModelSpec::Glm,
+		ModelSpec::Kimi,
+	];
+	for prompt in [SYSTEM_PROMPT, LOCAL_SYSTEM_PROMPT, MAYOR_SYSTEM_PROMPT] {
+		for model in &presets {
+			let id = model.as_str();
+			assert!(!prompt.contains(id), "a prompt names the model `{id}`");
+			// The name under the provider's slash, so a prompt cannot name it half way.
+			let bare = id.rsplit('/').next().unwrap_or(id);
+			assert!(!prompt.contains(bare), "a prompt names the model `{bare}`");
 		}
 	}
 }

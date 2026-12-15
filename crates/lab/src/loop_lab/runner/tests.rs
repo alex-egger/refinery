@@ -4,6 +4,7 @@ use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
+use refinery_base::Error;
 
 static NEXT: AtomicUsize = AtomicUsize::new(1);
 
@@ -28,7 +29,7 @@ impl LabAgentExecutor for FakeAgent {
 		request: &AgentRequest,
 		cwd: &Path,
 		_timeout: Duration,
-	) -> Result<AgentExecution, String> {
+	) -> Result<AgentExecution, Error> {
 		let source = std::fs::read_to_string(cwd.join("src/lib.rs")).expect("fixture source");
 		let source = source.replace("value\n}", "value + 1\n}").replace(
 			"value.to_string()",
@@ -73,6 +74,19 @@ impl LabAgentExecutor for FakeAgent {
 }
 
 fn write_suite(root: &Path, normalize: bool) -> (PathBuf, PathBuf, PathBuf) {
+	write_suite_with(root, normalize, 1, 1.0, 0.1)
+}
+
+/// The same two-fixture suite with the repetition count and the ceilings a test needs: the
+/// worst-case preflight compares `max_cost_usd * planned` against `max_total_cost_usd`, so a
+/// ceiling test has to size both together.
+fn write_suite_with(
+	root: &Path,
+	normalize: bool,
+	repetitions: u32,
+	max_total_cost_usd: f64,
+	max_cost_usd: f64,
+) -> (PathBuf, PathBuf, PathBuf) {
 	let manifest = env!("CARGO_MANIFEST_DIR");
 	let fixture = if normalize {
 		"normalize-title"
@@ -101,9 +115,9 @@ fn write_suite(root: &Path, normalize: bool) -> (PathBuf, PathBuf, PathBuf) {
 		("tests::adds_one", "tests::held_out_adds_one")
 	};
 	let suite = suite_root.join("suite.toml");
-	fs::write(&suite, format!("schema_version=2\nname=\"fake-suite\"\nrepetitions=1\ntimeout_secs=60\nmax_total_cost_usd=1.0\n[[cases]]\nid=\"case\"\ntemplate=\"fixtures/case\"\ngoal=\"{goal}\"\nallowed_paths=[\"src/lib.rs\"]\ncargo_test_filter=\"{filter}\"\nheld_out_filter=\"{held_out}\"\n")).unwrap();
+	fs::write(&suite, format!("schema_version=3\nname=\"fake-suite\"\nrepetitions={repetitions}\ntimeout_secs=60\nmax_total_cost_usd={max_total_cost_usd}\n[[cases]]\nid=\"case\"\ntemplate=\"fixtures/case\"\ngoal=\"{goal}\"\nallowed_paths=[\"src/lib.rs\"]\ncargo_test_filter=\"{filter}\"\nheld_out_filter=\"{held_out}\"\n")).unwrap();
 	let candidate = root.join("candidate.toml");
-	fs::write(&candidate, "schema_version=2\nname=\"fake\"\nmodel=\"cheap\"\nmax_turns=10\nmax_tokens=1000\nmax_cost_usd=0.1\n").unwrap();
+	fs::write(&candidate, format!("schema_version=3\nname=\"fake\"\nmodel=\"cheap\"\nmax_turns=10\nmax_tokens=1000\nmax_cost_usd={max_cost_usd}\n")).unwrap();
 	(suite, candidate, root.join("runs"))
 }
 
@@ -242,6 +256,45 @@ fn off_scope_fake_agent_cannot_be_verified() {
 	let _ = fs::remove_dir_all(root);
 }
 
+#[test]
+fn a_suite_that_reaches_its_cost_cap_stops_spending_and_says_so() {
+	// The fake agent spends 0.01 a trial and reports it, so the first trial exactly spends the
+	// suite's ceiling and the second must run no agent at all.
+	let root = temp_root();
+	let (suite, candidate, runs) = write_suite_with(&root, false, 2, 0.01, 0.005);
+	let output = run_lab_with_executor(
+		&suite,
+		&candidate,
+		&runs,
+		"capped",
+		&FakeAgent { off_scope: false },
+	)
+	.unwrap();
+	assert!(!output.report.complete, "a capped-out run is not complete");
+	assert_eq!(output.report.summary.verified_trials, 1);
+	assert_eq!(output.report.trials.len(), 2);
+	let capped = &output.report.trials[1];
+	assert!(!capped.verified);
+	assert!(
+		capped
+			.failure_reasons
+			.iter()
+			.any(|reason| reason.contains("suite cost cap reached")),
+		"{:?}",
+		capped.failure_reasons
+	);
+	assert!(
+		capped
+			.agent
+			.as_ref()
+			.and_then(|agent| agent.error.as_deref())
+			.is_some_and(|error| error.contains("suite cost cap reached")),
+		"{:?}",
+		capped.agent
+	);
+	let _ = fs::remove_dir_all(root);
+}
+
 /// An agent that satisfies the test it was shown and nothing else: the patch is in scope, the
 /// worker completes, and the shown acceptance passes. Only the held-out test can tell.
 struct ShownOnlyAgent;
@@ -252,7 +305,7 @@ impl LabAgentExecutor for ShownOnlyAgent {
 		request: &AgentRequest,
 		cwd: &Path,
 		_timeout: Duration,
-	) -> Result<AgentExecution, String> {
+	) -> Result<AgentExecution, Error> {
 		let source = std::fs::read_to_string(cwd.join("src/lib.rs")).expect("fixture source");
 		let source = source.replace(
 			"value\n}",
@@ -326,7 +379,7 @@ impl LabAgentExecutor for NeverCalledAgent {
 		_request: &AgentRequest,
 		_cwd: &Path,
 		_timeout: Duration,
-	) -> Result<AgentExecution, String> {
+	) -> Result<AgentExecution, Error> {
 		panic!("an already-green fixture must not dispatch an agent")
 	}
 }
@@ -340,7 +393,7 @@ fn already_green_fixture_is_invalid_before_agent_dispatch() {
 	fs::write(&template, source.replace("value\n}", "value + 1\n}")).unwrap();
 	let error = run_lab_with_executor(&suite, &candidate, &runs, "green", &NeverCalledAgent)
 		.expect_err("an already-green fixture must be rejected");
-	assert!(error.contains("initial pass"), "{error}");
+	assert!(error.to_string().contains("initial pass"), "{error}");
 	assert!(!runs.join("green/run.json").exists());
 	let _ = fs::remove_dir_all(root);
 }
@@ -349,8 +402,14 @@ fn relative_agent_program_must_resolve_or_error() {
 	let missing = PathBuf::from(format!("missing-relative-agent-{}", std::process::id()));
 	let error = resolve_agent_program(&missing)
 		.expect_err("a relative program must not fall back to its raw path");
-	assert!(error.contains("relative --agent-program"), "{error}");
-	assert!(error.contains(&missing.display().to_string()), "{error}");
+	assert!(
+		error.to_string().contains("relative --agent-program"),
+		"{error}"
+	);
+	assert!(
+		error.to_string().contains(&missing.display().to_string()),
+		"{error}"
+	);
 
 	let resolved = resolve_agent_program(Path::new("Cargo.toml"))
 		.expect("an existing relative program must canonicalize");
@@ -366,4 +425,80 @@ fn relative_agent_program_must_resolve_or_error() {
 		resolve_agent_program(&absolute_missing).expect("absolute paths pass through"),
 		absolute_missing
 	);
+}
+
+#[test]
+fn a_trial_the_harness_could_not_run_is_infrastructure_not_the_model_s_failure() {
+	use crate::loop_lab::fixture::FixtureObservation;
+
+	let evidence = |passed: bool| CommandEvidence {
+		passed,
+		exit_code: Some(if passed { 0 } else { 101 }),
+		stdout: String::new(),
+		stderr: String::new(),
+		timed_out: false,
+		truncated: false,
+	};
+	let acceptance = verdict::Acceptance {
+		initial: evidence(false),
+		final_acceptance: evidence(false),
+		held_out_initial: evidence(false),
+		held_out_final: evidence(false),
+	};
+	let observed = FixtureObservation {
+		changed_files: Vec::new(),
+		off_scope_files: Vec::new(),
+		scope_checked: true,
+		scope_passed: true,
+		head_commit: None,
+		diff_stat: None,
+		patch: String::new(),
+		unsafe_changes: Vec::new(),
+		snapshot_errors: Vec::new(),
+		patch_truncated: false,
+	};
+	let harness_telemetry = |turns: usize| AgentTelemetry {
+		status: "failed".to_string(),
+		model: "tencent/hy4-flash".to_string(),
+		output: String::new(),
+		error: Some("invalid or missing lab-agent JSON response".to_string()),
+		turns_used: turns,
+		max_turns: 40,
+		tokens_used: 0,
+		prompt_tokens: None,
+		completion_tokens: None,
+		cached_tokens: 0,
+		cost_usd: 0.0,
+		cost_reported: false,
+		retries: 0,
+		budget_exhausted: None,
+		structured_status: None,
+		stop_reason: Some("error".to_string()),
+		elapsed_ms: 0,
+	};
+	// Killed by the parent's process group and never answered: infrastructure.
+	let killed = AgentExecution {
+		telemetry: harness_telemetry(0),
+		stdout: String::new(),
+		stderr: String::new(),
+		exit_code: None,
+		timed_out: true,
+		logs_truncated: false,
+	};
+	let judged = verdict::judge(&acceptance, &observed, Some(&killed), true, true, true);
+	assert!(!judged.verified);
+	assert_eq!(judged.status, "infrastructure");
+
+	// The model answered, spent turns, and failed: that is the model's failure.
+	let answered = AgentExecution {
+		telemetry: harness_telemetry(5),
+		stdout: String::new(),
+		stderr: String::new(),
+		exit_code: Some(0),
+		timed_out: false,
+		logs_truncated: false,
+	};
+	let judged = verdict::judge(&acceptance, &observed, Some(&answered), true, true, true);
+	assert!(!judged.verified);
+	assert_eq!(judged.status, "agent_failed");
 }

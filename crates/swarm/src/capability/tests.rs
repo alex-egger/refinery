@@ -27,7 +27,7 @@ impl CapabilityProber for ScriptedProber {
 		let (filed, wrote, fails) = (self.filed, self.wrote, self.fails);
 		Box::pin(async move {
 			if fails {
-				return Err("the provider refused the probe".to_string());
+				return Err("the provider refused the probe".into());
 			}
 			Ok(ProbeReport {
 				filed,
@@ -96,9 +96,18 @@ async fn a_model_that_files_nothing_refuses_the_wave_and_names_what_it_wrote() {
 	let error = ensure_models_call_tools(&[ModelSpec::Glm], &test_env())
 		.await
 		.expect_err("a silent model must refuse the wave");
-	assert!(error.contains("the wave cannot be dispatched"), "{error}");
-	assert!(error.contains("filed no capability answer"), "{error}");
-	assert!(error.contains("I would be happy to help."), "{error}");
+	assert!(
+		error.to_string().contains("the wave cannot be dispatched"),
+		"{error}"
+	);
+	assert!(
+		error.to_string().contains("filed no capability answer"),
+		"{error}"
+	);
+	assert!(
+		error.to_string().contains("I would be happy to help."),
+		"{error}"
+	);
 
 	set_test_prober(Arc::new(AlwaysFiledProber));
 }
@@ -139,7 +148,7 @@ async fn a_probe_that_cannot_run_refuses_rather_than_dispatching() {
 	let error = ensure_models_call_tools(&[ModelSpec::Glm], &test_env())
 		.await
 		.expect_err("a model that cannot be probed must refuse the wave");
-	assert!(error.contains("could not be probed"), "{error}");
+	assert!(error.to_string().contains("could not be probed"), "{error}");
 
 	set_test_prober(Arc::new(AlwaysFiledProber));
 }

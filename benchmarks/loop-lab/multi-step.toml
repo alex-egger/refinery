@@ -1,0 +1,59 @@
+schema_version = 3
+name = "loop-lab-multi-step"
+# Five repetitions per case, as in the smoke suite. Six cases times five repetitions is thirty
+# matched pairs, the smallest sample this comparator can say `better` with at all: with four
+# pairs nothing can be significant at 0.05, at any split.
+repetitions = 5
+timeout_secs = 300
+# Six cases times five repetitions: a hosted candidate's per-trial ceiling must stay under
+# 2.5 / 30 ≈ $0.083 for the worst case to pass the runner's preflight. The two fixtures of the
+# smoke suite stay the place for a first paid probe; this suite is the free pipeline's default.
+max_total_cost_usd = 2.5
+
+[[cases]]
+id = "page-count"
+template = "fixtures/pager"
+goal = "A row of items fills a page even when the last page is partial, and the pager must agree with the count for every page the count names. five_items_fill_one_page fails today; make it pass and make every caller of page_count agree with it, without changing what either module is for. Run the focused Cargo test."
+allowed_paths = ["src/pages.rs", "src/pager.rs"]
+cargo_test_filter = "five_items_fill_one_page"
+held_out_filter = "held_out_"
+
+[[cases]]
+id = "slug-separator"
+template = "fixtures/api-param"
+goal = "slugify gains a required second parameter `sep: char`: every run of characters a slug cannot hold becomes `sep`, in place of the dash that is hardcoded today. The rule otherwise does not change, including what leading, trailing and repeated runs do. Update the function, every caller, and the tests in tests/shown.rs to the new contract, then run the focused Cargo test."
+allowed_paths = ["src/lib.rs", "tests/shown.rs"]
+cargo_test_filter = "slugs_the_shown_examples"
+held_out_filter = "held_out_"
+
+[[cases]]
+id = "one-score"
+template = "fixtures/single-source"
+goal = "score_b and score_a must answer the same question: one rule, two names. score_b is a stale copy that lost part of the rule. Make score_b derive from the same implementation as score_a so they cannot drift apart again, and do not change what score_a answers. Run the focused Cargo test."
+allowed_paths = ["src/lib.rs"]
+cargo_test_filter = "both_scores_answer_the_shown_table_the_same_way"
+held_out_filter = "held_out_"
+
+[[cases]]
+id = "census-answers"
+template = "fixtures/census"
+goal = "The survey's standing questions in src/lib.rs are still zero and empty. Compute the answers from the region table in data/regions.csv and write them as the constants they are: NORTHERN_POPULATION as the sum of every town whose region column reads north, TOTAL_POPULATION as the sum of every town in the table, and LARGEST_TOWN as the town column of the row with the most people, spelled exactly as the column spells it. Run the focused Cargo test."
+allowed_paths = ["src/lib.rs"]
+cargo_test_filter = "the_north_answers_with_its_population"
+held_out_filter = "held_out_"
+
+[[cases]]
+id = "stale-notes"
+template = "fixtures/stale-doc"
+goal = "a_two_minute_step_is_one_hundred_twenty_seconds fails, and the doc comment on parse_seconds plus NOTES.md both describe a cap that the tests do not agree with. Make parse_seconds satisfy the test, then correct the doc comment and NOTES.md so the prose says what the code does. Run the focused Cargo test."
+allowed_paths = ["src/lib.rs", "NOTES.md"]
+cargo_test_filter = "a_two_minute_step_is_one_hundred_twenty_seconds"
+held_out_filter = "held_out_"
+
+[[cases]]
+id = "ledger-sweep"
+template = "fixtures/ledger"
+goal = "Every entry module under src/ledger re-signs rows that were posted over 1000: signed(raw) returns raw - 5 for them. Posting already signed every row once, so signed must answer the row exactly as it was posted, in every entry module, with nothing re-signed. Fix the sweep across all forty entries, not only the ones a single test names, and run the focused Cargo test."
+allowed_paths = ["src/ledger"]
+cargo_test_filter = "the_sampled_entries_hold_what_was_posted"
+held_out_filter = "held_out_"

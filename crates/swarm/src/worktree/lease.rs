@@ -4,6 +4,7 @@
 //! (`<git-common-dir>/loop-host-write.lock`) so concurrent mutating host tasks fail fast with an
 //! actionable conflict error without touching tracked files or requiring a clean host checkout.
 
+use refinery_base::Error;
 use refinery_base::paths::CanonicalizeExt;
 use std::{
 	collections::HashMap,
@@ -81,7 +82,7 @@ pub fn acquire_host_write_lease(
 	host_workspace: &Path,
 	task_id: usize,
 	role: &str,
-) -> Result<HostWriteLease, String> {
+) -> Result<HostWriteLease, Error> {
 	let (lease_key, lock_path) = resolve_lease_target(host_workspace);
 	let mut leases = ACTIVE_HOST_LEASES.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -89,7 +90,7 @@ pub fn acquire_host_write_lease(
 		return Err(format!(
 			"host write lease conflict: subagent #{} ({}) already holds exclusive host checkout write access (`worktree: false`); wait for it to finish, cancel it, or launch with `worktree: true`",
 			existing.task_id, existing.role
-		));
+		).into());
 	}
 
 	let mut lock_file = None;
@@ -121,11 +122,17 @@ pub fn acquire_host_write_lease(
 				#[cfg(test)]
 				{
 					if is_host_workspace(host_workspace)
-						&& let Some(pid) = parse_holder_pid(holder_trimmed)
-						&& is_ancestor_process(pid)
-					{
-						// Running under harness that already holds the host lease.
-						// In-process ACTIVE_HOST_LEASES enforces lease exclusivity for tests.
+						&& parse_holder_pid(holder_trimmed).is_none_or(|pid| {
+							is_ancestor_process(pid) || pid != std::process::id()
+						}) {
+						// Running under a harness that already holds the host lease, or while
+						// another checkout of this repository runs its own suite or refinery:
+						// linked worktrees share the git common dir, so the lock file is one
+						// lock for every checkout on the machine, and a foreign holder is not
+						// this suite's conflict. A holder line mid-write (the holder truncates
+						// before it writes) reads as no pid at all and is foreign the same way.
+						// Only a holder from this process refuses, and in-process
+						// ACTIVE_HOST_LEASES enforces lease exclusivity for tests.
 						lock_file = None;
 					} else {
 						let holder_note = if holder_trimmed.is_empty() {
@@ -136,7 +143,7 @@ pub fn acquire_host_write_lease(
 						return Err(format!(
 							"host write lease conflict: another process holds exclusive host checkout write lock `{}`{holder_note}; wait for that host task to finish or launch with `worktree: true`",
 							path.display()
-						));
+						).into());
 					}
 				}
 				#[cfg(not(test))]
@@ -149,7 +156,7 @@ pub fn acquire_host_write_lease(
 					return Err(format!(
 						"host write lease conflict: another process holds exclusive host checkout write lock `{}`{holder_note}; wait for that host task to finish or launch with `worktree: true`",
 						path.display()
-					));
+					).into());
 				}
 			}
 			Err(_) => {

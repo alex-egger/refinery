@@ -4,12 +4,12 @@ use ratatui::text::Line;
 
 use refinery_base::Result;
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	cards::{accent_bold, body, err, muted, ok, warn},
 };
 
 /// Show one subagent's record: what it was asked, what it cost, and its output or its error.
-pub(super) fn run(sub: &str, tui: &mut InlineTui) -> Result<()> {
+pub(super) fn run(sub: &str, tui: &mut dyn FrontEnd) -> Result<()> {
 	let rest = if sub.starts_with("result") {
 		sub.strip_prefix("result").unwrap_or("").trim()
 	} else {

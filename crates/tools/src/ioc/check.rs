@@ -177,10 +177,7 @@ async fn engines(
 	};
 	let url = under(&endpoints.virustotal, tail)?;
 	let answered = async {
-		let answer = http::get(&url, "application/json", &[("x-apikey", key)]).await?;
-		if !answer.ok() {
-			return Err(http::refused(&answer));
-		}
+		let answer = http::ask(&url, "application/json", &[("x-apikey", key)]).await?;
 		http::json(&answer)
 	}
 	.await

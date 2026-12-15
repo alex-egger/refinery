@@ -29,6 +29,7 @@ use cases::compare_cases;
 use compat::check_compatible;
 use cost::cost_gate;
 use identity::build_identity;
+use refinery_base::Error;
 pub(crate) use significance::DEFAULT_ALPHA;
 use significance::{exact_mcnemar_p, pair_up};
 
@@ -188,7 +189,7 @@ fn group_by_case(report: &LabRunReport) -> BTreeMap<&str, Vec<&TrialRecord>> {
 fn check_internal_fixture_identity(
 	label: &str,
 	grouped: &BTreeMap<&str, Vec<&TrialRecord>>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	for (case_id, trials) in grouped {
 		let Some(first) = trials.first() else {
 			continue;
@@ -200,7 +201,7 @@ fn check_internal_fixture_identity(
 				return Err(format!(
 					"{label}: fixture identity drift within case `{case_id}` repetition {} (digest/base_commit differ)",
 					trial.repetition
-				));
+				).into());
 			}
 		}
 	}
@@ -211,7 +212,7 @@ fn check_internal_fixture_identity(
 fn check_cross_fixture_identity(
 	baseline: &BTreeMap<&str, Vec<&TrialRecord>>,
 	candidate: &BTreeMap<&str, Vec<&TrialRecord>>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	for (case_id, baseline_trials) in baseline {
 		let candidate_trials = candidate
 			.get(case_id)
@@ -236,7 +237,7 @@ fn check_cross_fixture_identity(
 					baseline_trial.fixture.base_commit,
 					candidate_trial.fixture.digest,
 					candidate_trial.fixture.base_commit
-				));
+				).into());
 			}
 		}
 	}
@@ -266,7 +267,7 @@ pub(crate) fn compare_reports(
 	baseline: &LabRunReport,
 	candidate: &LabRunReport,
 	options: CompareOptions,
-) -> Result<LabComparison, String> {
+) -> Result<LabComparison, Error> {
 	let grouped = check_compatible(baseline, candidate, options)?;
 
 	let mut failures = Vec::new();

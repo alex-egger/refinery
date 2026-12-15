@@ -8,12 +8,13 @@ use std::{
 };
 
 use crate::Result;
+use crate::error::Context as _;
 
 use super::super::config::normalize_table;
 pub(super) fn read_table(path: PathBuf) -> Result<(PathBuf, toml::Table)> {
 	let text = read_text(&path)?;
-	let table = toml::from_str(&text)
-		.map_err(|e| format!("invalid config at '{}': {e}", path.display()))?;
+	let table =
+		toml::from_str(&text).context(format!("invalid config at '{}'", path.display()))?;
 	Ok((path, normalize_table(table)))
 }
 
@@ -22,8 +23,8 @@ pub(super) fn read_dotenv(path: &Path) -> Result<HashMap<String, String>> {
 }
 
 fn read_text(path: &Path) -> Result<String> {
-	let raw = fs::read_to_string(path)
-		.map_err(|e| format!("failed to read '{}': {e}", path.display()))?;
+	let raw =
+		fs::read_to_string(path).context(format!("failed to read '{}'", path.display()))?;
 	// Notepad leaves a byte-order mark at the top of the file.
 	Ok(raw.trim_start_matches('\u{feff}').to_string())
 }

@@ -9,7 +9,7 @@ use refinery_base::{
 use refinery_swarm::worktree::{head_commit_sha, resolve_repo_layout};
 use refinery_toolpack::NATIVE_TOOL_COUNT;
 use refinery_tools::workspace::WORKSPACE_ROOT;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 
 fn unknown(value: Option<&str>) -> &str {
 	value.unwrap_or("unknown")
@@ -44,7 +44,7 @@ fn render_report(report: &BuildProvenance) -> String {
 	)
 }
 
-pub(super) fn handle_status_command(tui: &mut InlineTui) -> Result<()> {
+pub(super) fn handle_status_command(tui: &mut dyn FrontEnd) -> Result<()> {
 	// This is the only Git read needed by /status. Swarm status instead reuses its existing
 	// HostGitFacts HEAD and does not call this helper.
 	let current_head = resolve_repo_layout(&WORKSPACE_ROOT)

@@ -14,6 +14,7 @@ use crate::{
 	convoy::{Convoy, ConvoyTask, ConvoyTaskStatus, get_convoy, list_escalations},
 	delegate::{active_subagent_count, queued_subagent_count},
 };
+use refinery_base::Error;
 use refinery_base::dotenv::Env;
 use refinery_base::swarm_config_snapshot;
 
@@ -152,7 +153,7 @@ pub fn run_convoy<'a>(
 	env: &'a Env,
 	convoy_id: &'a str,
 	options: RunOptions,
-) -> refinery_base::BoxedFuture<'a, Result<RunReport, String>> {
+) -> refinery_base::BoxedFuture<'a, Result<RunReport, Error>> {
 	std::boxed::Box::pin(run_convoy_chain(env, convoy_id, options))
 }
 
@@ -160,9 +161,9 @@ async fn run_convoy_chain(
 	env: &Env,
 	convoy_id: &str,
 	options: RunOptions,
-) -> Result<RunReport, String> {
+) -> Result<RunReport, Error> {
 	if get_convoy(convoy_id).is_none() {
-		return Err(format!("unknown convoy `{convoy_id}`"));
+		return Err(format!("unknown convoy `{convoy_id}`").into());
 	}
 	let started = Instant::now();
 	let start_report = resume_convoy(env, convoy_id).await?;
@@ -173,7 +174,7 @@ async fn run_convoy_chain(
 			break;
 		}
 		let Some(convoy) = get_convoy(convoy_id) else {
-			return Err(format!("convoy `{convoy_id}` disappeared during the run"));
+			return Err(format!("convoy `{convoy_id}` disappeared during the run").into());
 		};
 		if is_busy(convoy_id, &convoy) {
 			tokio::time::sleep(options.poll).await;
@@ -184,7 +185,7 @@ async fn run_convoy_chain(
 		// leaves the Convoy just as quiet, nothing will move it again and the run is over.
 		let _ = dispatch_ready_wave_automatic(env, convoy_id).await?;
 		let Some(convoy) = get_convoy(convoy_id) else {
-			return Err(format!("convoy `{convoy_id}` disappeared during the run"));
+			return Err(format!("convoy `{convoy_id}` disappeared during the run").into());
 		};
 		if is_busy(convoy_id, &convoy) {
 			tokio::time::sleep(options.poll).await;

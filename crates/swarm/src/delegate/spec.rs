@@ -54,6 +54,10 @@ pub struct SubagentSpec {
 	/// Internal Convoy binding; populated by `swarm_orchestrate`, not direct tool callers.
 	#[serde(default, skip)]
 	pub convoy_assignment: Option<ConvoyAssignment>,
+	/// Internal Convoy goal this task serves; the budget hook says it again in a nudge and
+	/// every `goal_restate_turns`, so a long worker does not drift from it.
+	#[serde(default, skip)]
+	pub goal: Option<String>,
 	/// Internal frozen launch envelope; excluded from the tool JSON shape.
 	#[serde(default, skip)]
 	pub autonomy: Option<AutonomyEnvelope>,

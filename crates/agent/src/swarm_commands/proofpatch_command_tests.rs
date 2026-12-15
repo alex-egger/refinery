@@ -22,10 +22,16 @@ fn proofpatch_run_compiles_to_deferred_create() {
 
 #[test]
 fn proofpatch_rejects_ambiguous_invocation() {
-	assert!(proofpatch_payload("").unwrap_err().contains("Usage"));
+	assert!(
+		proofpatch_payload("")
+			.unwrap_err()
+			.to_string()
+			.contains("Usage")
+	);
 	assert!(
 		proofpatch_payload("create anything.toml")
 			.unwrap_err()
+			.to_string()
 			.contains("Usage")
 	);
 }

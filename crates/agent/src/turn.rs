@@ -39,7 +39,7 @@ use refinery_image::clipboard::ClipboardImage;
 use refinery_tools::shell::{self, OwnCommandOutput};
 use refinery_tui::cards::{body, dim, warn_bold};
 use refinery_tui::{
-	ActiveTool, InlineTui, LivePart, TurnFooter, TurnUiState, Verbosity,
+	ActiveTool, FrontEnd, LivePart, TurnFooter, TurnUiState, Verbosity,
 	format_tool_result_lines, theme::ACCENT_WARN,
 };
 
@@ -120,7 +120,7 @@ impl<'a> ActiveTurn<'a> {
 	/// commands run since the last turn. `images` were read from the clipboard and go along.
 	pub fn start(
 		agent: &'a Agent,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		user_prompt: String,
 		preamble: String,
 		verbosity: Verbosity,
@@ -310,7 +310,7 @@ impl<'a> ActiveTurn<'a> {
 	pub fn handle_stream_error(
 		&mut self,
 		raw_err: &str,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<StreamErrorDisposition> {
 		let _ = self.flush_live_to_scrollback(tui, verbosity);
@@ -427,7 +427,7 @@ impl<'a> ActiveTurn<'a> {
 
 	pub fn finish(
 		&mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		messages: &mut Vec<Message>,
 		verbosity: Verbosity,
 	) -> Result<()> {
@@ -470,7 +470,7 @@ impl<'a> ActiveTurn<'a> {
 	/// or end the turn there when the command was the whole of it.
 	pub fn finish_own_shell(
 		&mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<OwnShellOutcome> {
 		let Some(run) = self.own_shell.take() else {
@@ -524,7 +524,7 @@ impl<'a> ActiveTurn<'a> {
 
 	pub fn cancel(
 		&mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		messages: &mut Vec<Message>,
 		verbosity: Verbosity,
 	) -> Result<()> {
@@ -550,7 +550,7 @@ impl<'a> ActiveTurn<'a> {
 
 	pub fn abort_with_formatted_error(
 		mut self,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		messages: &mut Vec<Message>,
 		formatted_err: &str,
 	) -> Result<()> {
@@ -601,7 +601,7 @@ fn build_stream<'a>(
 			.prompt(prompt)
 			.history(history)
 			.stream()
-			.map(|item| item.map_err(|e| -> refinery_base::AnyError { Box::new(e) })),
+			.map(|item| item.map_err(refinery_base::Error::of)),
 	)
 }
 

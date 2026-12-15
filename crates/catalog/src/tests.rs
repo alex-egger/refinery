@@ -458,13 +458,13 @@ fn servers_on_and_off_are_listed_apart() {
 
 /// The new shape: the counts and every native tool on the list have a schema size and a
 /// mount. The list's markers say where each tool mounts: `escalate_blocker` is mounted at
-/// the root and in the packs since the mayor's prompt began naming it, the four a pack never
+/// the root and in the packs since the mayor's prompt began naming it, the three a pack never
 /// names are mounted at the root alone, and nothing is pack-only, exactly as at base.
 #[test]
 fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
-	assert_eq!(NATIVE_TOOL_COUNT, 76);
-	assert_eq!(NATIVE_TOOL_SCHEMA_BYTES.len(), 76);
-	assert_eq!(root_tool_server(Vec::new()).snapshot().names().count(), 76);
+	assert_eq!(NATIVE_TOOL_COUNT, 81);
+	assert_eq!(NATIVE_TOOL_SCHEMA_BYTES.len(), 81);
+	assert_eq!(root_tool_server(Vec::new()).snapshot().names().count(), 81);
 	for name in ROOT_NATIVE_TOOL_NAMES {
 		assert!(
 			native_tool_schema_bytes(name).is_some(),
@@ -473,9 +473,9 @@ fn every_listed_native_tool_has_a_size_and_the_markers_say_where_it_mounts() {
 	}
 	assert!(ROOT_NATIVE_TOOL_NAMES.contains(&"escalate_blocker"));
 
-	const ROOT_ONLY: [&str; 4] = ["commit_host_patch", "recall", "remember", "image_gen"];
+	const ROOT_ONLY: [&str; 3] = ["commit_host_patch", "remember", "image_gen"];
 	let pack_mountable: &[&str] = native_tools!(pack_names, _, _);
-	assert_eq!(pack_mountable.len(), 72);
+	assert_eq!(pack_mountable.len(), 78);
 	for name in &ROOT_ONLY {
 		assert!(!pack_mountable.contains(name), "{name} has a mount arm");
 		assert!(ROOT_NATIVE_TOOL_NAMES.contains(name));
@@ -545,7 +545,9 @@ use refinery_base::SwarmRole;
 use refinery_swarm::delegate;
 use refinery_swarm::{EscalateBlocker, orchestrate::SwarmOrchestrate};
 use refinery_toolpack::{CompiledToolPack, ToolPackRequest, compile};
-use refinery_tools::{code_context, find_symbol, fs_read, grep, outline, pdf, web};
+use refinery_tools::{
+	code_context, find_symbol, fs_read, grep, ooda, outline, pdf, scratchpad, web,
+};
 
 fn pack(role: &str, depth: usize, max_depth: usize) -> CompiledToolPack {
 	compile(&ToolPackRequest::new(role, depth, max_depth))
@@ -581,12 +583,18 @@ fn compiled_names_match_server_snapshot_for_each_kind() {
 	let lead = [
 		fs_read::ReadDirectory::NAME,
 		fs_read::ReadFile::NAME,
+		scratchpad::Scratchpad::NAME,
+		ooda::Ooda::NAME,
+		refinery_memory::Recall::NAME,
+		refinery_swarm::board::Post::NAME,
+		refinery_swarm::board::BoardTool::NAME,
 		outline::FileOutline::NAME,
 		code_context::CodeContext::NAME,
 		grep::Grep::NAME,
 		find_symbol::FindSymbol::NAME,
 		delegate::DelegateTask::NAME,
 		SwarmOrchestrate::NAME,
+		refinery_swarm::board::AskWorker::NAME,
 		EscalateBlocker::NAME,
 		web::WebFetch::NAME,
 		web::DocsSearch::NAME,

@@ -171,15 +171,13 @@ pub async fn datasheet_lookup_in(
 	}
 	let failures: Vec<String> = failures.iter().map(|line| keys.redact(line)).collect();
 	let shown = read.as_ref().map(|(url, _, _)| url.to_string());
-	if let Some((url, page, read)) = read {
-		let Read::Pdf(pages) = &read else {
-			unreachable!("a PDF was read")
-		};
+	// Only a PDF with text is kept above; anything else was not read, and is said so below.
+	if let Some((url, page, read @ Read::Pdf(pages))) = read.as_ref() {
 		let title = read.title(&page.final_url).to_string();
-		if web::whole(&page)
+		if web::whole(page)
 			&& let Some(id) = web::keep(&web::source(
 				url.as_str(),
-				&page,
+				page,
 				Origin::Web,
 				"",
 				"",

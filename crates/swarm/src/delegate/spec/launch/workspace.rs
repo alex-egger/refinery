@@ -48,10 +48,7 @@ pub(super) fn reserve(
 	)?;
 
 	let task_worktree = if uses_worktree {
-		Some(
-			create_task_worktree(&WORKSPACE_ROOT, &task_id.to_string())
-				.map_err(ToolExecutionError::other)?,
-		)
+		Some(create_task_worktree(&WORKSPACE_ROOT, &task_id.to_string())?)
 	} else {
 		None
 	};

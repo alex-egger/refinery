@@ -164,7 +164,12 @@ static BASE_RUSTC_IDENTITY: LazyLock<String> = LazyLock::new(|| {
 		.ok()
 		.filter(|s| !s.trim().is_empty())
 		.unwrap_or_else(|| "rustc".to_string());
-	let output = Command::new(&rustc_bin)
+	let mut rustc = Command::new(&rustc_bin);
+	// rustc is asked for its version only, and gets the filtered environment like any other
+	// child of the tools.
+	rustc.env_clear();
+	rustc.envs(refinery_base::keys::child_environment());
+	let output = rustc
 		.arg("-vV")
 		.stdin(Stdio::null())
 		.stdout(Stdio::piped())

@@ -1,6 +1,7 @@
 //! `contract_lookup`: USAspending's federal contract awards, by recipient, awarding agency or
 //! NAICS code, largest first.
 
+use refinery_base::Error;
 use refinery_base::tool_impl;
 use rig::tool::ToolExecutionError;
 use serde::Deserialize;
@@ -27,14 +28,14 @@ pub struct ContractLookupArgs {
 
 /// The window asked of USAspending: a fiscal year, or the last 365 days. A fiscal year that has
 /// not ended is cut at today.
-fn window(year: Option<u16>, today: &str) -> Result<(String, String), String> {
+fn window(year: Option<u16>, today: &str) -> Result<(String, String), Error> {
 	let Some(year) = year else {
 		return Ok((day(365), today.to_string()));
 	};
 	if year < 2008 || format!("{}-10-01", year - 1).as_str() > today {
-		return Err(format!(
-			"year must be a fiscal year from 2008 to this one, not {year}"
-		));
+		return Err(
+			format!("year must be a fiscal year from 2008 to this one, not {year}").into(),
+		);
 	}
 	let start = format!("{}-10-01", year - 1);
 	let end = format!("{year}-09-30");
@@ -78,7 +79,7 @@ pub async fn contract_lookup_in(
 			"naics must be a code of two to six digits, not {naics:?}"
 		)));
 	}
-	let (start, end) = window(args.year, today).map_err(ToolExecutionError::other)?;
+	let (start, end) = window(args.year, today)?;
 	let limit = limit_of(args.limit)?;
 
 	let mut filters = json!({

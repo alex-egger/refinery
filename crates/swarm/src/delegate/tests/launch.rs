@@ -28,6 +28,33 @@ fn child_model_resolution_preserves_configured_role_defaults_and_overrides() {
 }
 
 #[test]
+fn a_task_model_beats_the_role_table_and_the_table_beats_the_tier_default() {
+	let mut config = SwarmConfig {
+		worker_model: ModelSpec::Custom("acme/worker".to_string()),
+		lead_model: ModelSpec::Hy4,
+		..SwarmConfig::default()
+	};
+	config
+		.role_models
+		.insert("research".to_string(), ModelSpec::Kimi);
+	// The table answers before the tier default: this Scout runs where the table sends it.
+	assert_eq!(
+		resolve_subagent_model(None, SwarmRole::Research, &config).unwrap(),
+		ModelSpec::Kimi
+	);
+	// A role the table does not name keeps the tier default it would have had.
+	assert_eq!(
+		resolve_subagent_model(None, SwarmRole::Polecat, &config).unwrap(),
+		config.worker_model
+	);
+	// A task that names a model of its own is answered by it, whatever the table says.
+	assert_eq!(
+		resolve_subagent_model(Some("glm"), SwarmRole::Research, &config).unwrap(),
+		ModelSpec::Glm
+	);
+}
+
+#[test]
 fn child_usage_caps_prefer_task_overrides_then_subagent_defaults() {
 	let config = BudgetConfig {
 		subagent_max_tokens: Some(100_000),

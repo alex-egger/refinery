@@ -1,8 +1,14 @@
 use super::*;
 use refinery_mcp::publish_shared_mcp_catalog;
-use refinery_toolpack::{root_set::root_allowed_tool_names, root_tools};
+use refinery_toolpack::{root_set::root_allowed_tool_names, root_tools, switches};
 use rig::tool::DynamicTool;
 use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+// The switches a lab run installs are process state: the plan and list tests here run beside
+// the switch test below in this same binary, and every one of them takes this lock, so no
+// list is ever built under the other's switches.
+static SERIES: Mutex<()> = Mutex::new(());
 
 fn mock_dynamic_tool(name: &str) -> DynamicTool {
 	DynamicTool::new(
@@ -31,6 +37,7 @@ fn setup_mock_catalog() {
 
 #[test]
 fn native_narrowing_cannot_widen_role_ceiling() {
+	let _serial = SERIES.lock().unwrap();
 	// Research role is read-only. Attempting to add mutating or ungranted tools fails closed.
 	let policy = TaskToolPolicy {
 		native_tools: Some(vec![
@@ -48,6 +55,7 @@ fn native_narrowing_cannot_widen_role_ceiling() {
 
 #[test]
 fn native_narrowing_cannot_grant_delegate_task_to_polecat() {
+	let _serial = SERIES.lock().unwrap();
 	let policy = TaskToolPolicy {
 		native_tools: Some(vec!["delegate_task".into(), "cargo_verify".into()]),
 		mcp_tools: None,
@@ -58,6 +66,7 @@ fn native_narrowing_cannot_grant_delegate_task_to_polecat() {
 
 #[test]
 fn mcp_cannot_widen_configured_worker_ceiling() {
+	let _serial = SERIES.lock().unwrap();
 	setup_mock_catalog();
 
 	// Case 1: Ceiling is empty (default). Requesting MCP tools yields nothing.
@@ -140,6 +149,7 @@ fn nested_policies_cannot_amplify_mcp_tools() {
 
 #[test]
 fn absent_policy_preserves_legacy_behavior() {
+	let _serial = SERIES.lock().unwrap();
 	let plan_polecat = compile_exposure_plan("polecat", 1, 4, false, None, &[]);
 	assert!(plan_polecat.mcp_tools.is_empty());
 	assert!(plan_polecat.native_tools.contains(&"read_file".to_string()));
@@ -220,6 +230,7 @@ fn root_mcp_selector_validation() {
 
 #[test]
 fn mayor_mode_intersects_root_mcp_and_never_widens() {
+	let _serial = SERIES.lock().unwrap();
 	setup_mock_catalog();
 	let cfg = refinery_base::SwarmConfig {
 		mayor_mcp_allowlist: vec!["time".to_string()],
@@ -251,6 +262,7 @@ fn mayor_mode_intersects_root_mcp_and_never_widens() {
 
 #[test]
 fn root_defaults_legacy_expose_all() {
+	let _serial = SERIES.lock().unwrap();
 	setup_mock_catalog();
 	let cfg = refinery_base::SwarmConfig::default();
 	// Inside a git repository, on a machine that can draw an image.
@@ -268,7 +280,9 @@ fn root_defaults_legacy_expose_all() {
 	assert!(allowed.contains(&"read_file".to_string()));
 	assert!(allowed.contains(&"image_gen".to_string()));
 	assert!(allowed.contains(&"image_read".to_string()));
-	assert_eq!(allowed.len(), 39);
+	assert!(allowed.contains(&"scratchpad".to_string()));
+	assert!(allowed.contains(&"ooda".to_string()));
+	assert_eq!(allowed.len(), 41);
 
 	// With nothing to draw with, the image tool goes and nothing else does: reading a
 	// picture needs no engine.
@@ -280,7 +294,52 @@ fn root_defaults_legacy_expose_all() {
 		true,
 		false,
 	);
-	assert_eq!(no_images.len(), 38);
+	assert_eq!(no_images.len(), 40);
 	assert!(!no_images.contains(&"image_gen".to_string()));
 	assert!(no_images.contains(&"image_read".to_string()));
+}
+
+#[test]
+fn a_worker_list_leaves_out_what_the_run_switched_out() {
+	let _serial = SERIES.lock().unwrap();
+	switches::set(Some(
+		switches::ToolSwitches::new(
+			Some(&["grep".to_string(), "web_fetch".to_string()]),
+			None,
+		)
+		.expect("valid switches"),
+	));
+
+	// A hosted worker's plan, for a hosted model and for the model on this machine alike.
+	for model in [
+		refinery_base::ModelSpec::Glm,
+		refinery_base::ModelSpec::Local,
+	] {
+		let plan = compile_exposure_plan_for_model("polecat", 1, 4, false, None, &[], &model);
+		assert!(
+			!plan.native_tools.contains(&"grep".to_string()),
+			"{model:?} was still offered grep"
+		);
+		assert!(
+			!plan.native_tools.contains(&"web_fetch".to_string()),
+			"{model:?} was still offered web_fetch"
+		);
+		assert!(
+			plan.native_tools.contains(&"read_file".to_string()),
+			"{model:?} lost a tool no switch named"
+		);
+	}
+	switches::set(None);
+
+	// With nothing installed, the polecat pack is what it was before.
+	let plan = compile_exposure_plan_for_model(
+		"polecat",
+		1,
+		4,
+		false,
+		None,
+		&[],
+		&refinery_base::ModelSpec::Glm,
+	);
+	assert!(plan.native_tools.contains(&"grep".to_string()));
 }

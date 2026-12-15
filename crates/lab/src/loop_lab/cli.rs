@@ -10,7 +10,7 @@ use std::{
 use serde_json::{Value, json};
 
 use super::{
-	agent::{AgentRequest, run_lab_agent},
+	agent::{AgentRequest, install_request_switches, run_lab_agent},
 	compare::{CompareOptions, compare_reports},
 	ledger,
 	model::{LabRunReport, parse_lab_run_report_json, validate_report},
@@ -86,8 +86,8 @@ fn run_command(args: &[String]) -> Result<(i32, Value), (i32, String)> {
 		Some(dir) => run_lab_at(suite, &candidate, &program, &dir),
 		None => run_lab(suite, &candidate, Some(&program)),
 	}
-	.map_err(|error| (1, error))?;
-	validate_report(&output.report).map_err(|error| (1, error))?;
+	.map_err(|error| (1, error.to_string()))?;
+	validate_report(&output.report).map_err(|error| (1, error.to_string()))?;
 	let success = output.report.complete
 		&& output.report.host_unchanged
 		&& output.report.summary.failed_trials == 0;
@@ -196,8 +196,8 @@ fn compare_command(args: &[String]) -> Result<(i32, Value), (i32, String)> {
 		}
 		(None, _) => return Err((2, COMPARE_USAGE.to_string())),
 	};
-	let comparison =
-		compare_reports(&baseline, &candidate, options).map_err(|error| (2, error))?;
+	let comparison = compare_reports(&baseline, &candidate, options)
+		.map_err(|error| (2, error.to_string()))?;
 	let passed = comparison.passed;
 	let value = serde_json::to_value(comparison).map_err(|error| (1, error.to_string()))?;
 	Ok((if passed { 0 } else { 1 }, value))
@@ -222,6 +222,11 @@ pub fn run_lab_agent_cli() -> i32 {
 		Ok(request) => request,
 		Err(error) => return cli_error((2, format!("invalid agent request: {error}"))),
 	};
+	// The switches go in before anything else runs, so no offer list this process builds —
+	// the root's, a hosted worker's, the model on this machine's — is ever unswitched.
+	if let Err(error) = install_request_switches(&request) {
+		return cli_error((2, format!("invalid agent request: {error}")));
+	}
 	match run_lab_agent(request) {
 		Ok(telemetry) => match serde_json::to_string_pretty(&telemetry) {
 			Ok(json) => {
@@ -230,7 +235,7 @@ pub fn run_lab_agent_cli() -> i32 {
 			}
 			Err(error) => cli_error((1, error.to_string())),
 		},
-		Err(error) => cli_error((1, error)),
+		Err(error) => cli_error((1, error.to_string())),
 	}
 }
 
@@ -242,7 +247,7 @@ fn load_named_baseline(
 	let path = ledger_path
 		.map(Path::to_path_buf)
 		.unwrap_or_else(ledger::default_ledger_path);
-	let entry = ledger::resolve(&path, name).map_err(|error| (2, error))?;
+	let entry = ledger::resolve(&path, name).map_err(|error| (2, error.to_string()))?;
 	load_report(Path::new(&entry.report_path))
 }
 
@@ -289,7 +294,7 @@ fn ledger_command(args: &[String]) -> Result<(i32, Value), (i32, String)> {
 	let shown = path.to_string_lossy().into_owned();
 	match positional.as_slice() {
 		["list"] => {
-			let entries = ledger::entries(&path).map_err(|error| (2, error))?;
+			let entries = ledger::entries(&path).map_err(|error| (2, error.to_string()))?;
 			Ok((
 				0,
 				json!({"schema_version": 1, "ledger": shown, "entries": entries}),
@@ -308,8 +313,9 @@ fn ledger_command(args: &[String]) -> Result<(i32, Value), (i32, String)> {
 				)
 			})?;
 			let entry = ledger::entry_from_report(&loaded, &name, &absolute.to_string_lossy())
-				.map_err(|error| (2, error))?;
-			ledger::record(&path, entry.clone(), replace).map_err(|error| (2, error))?;
+				.map_err(|error| (2, error.to_string()))?;
+			ledger::record(&path, entry.clone(), replace)
+				.map_err(|error| (2, error.to_string()))?;
 			Ok((
 				0,
 				json!({"schema_version": 1, "ledger": shown, "entry": entry}),
@@ -327,8 +333,8 @@ fn load_report(path: &Path) -> Result<LabRunReport, (i32, String)> {
 	}
 	let raw = String::from_utf8(bytes)
 		.map_err(|error| (2, format!("report is not UTF-8: {error}")))?;
-	let report = parse_lab_run_report_json(&raw).map_err(|error| (2, error))?;
-	validate_report(&report).map_err(|error| (2, error))?;
+	let report = parse_lab_run_report_json(&raw).map_err(|error| (2, error.to_string()))?;
+	validate_report(&report).map_err(|error| (2, error.to_string()))?;
 	Ok(report)
 }
 

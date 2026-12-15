@@ -9,6 +9,8 @@
 
 use std::path::Path;
 
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 use refinery_tools::workspace::read_bounded_utf8;
 
 /// The most turns a scenario may ask for. A game spends on every turn and the table it argues
@@ -55,7 +57,7 @@ pub struct Side {
 }
 
 /// Read `wargames/<name>.toml` under `root`. The name is one word, never a path.
-pub fn load(root: &Path, name: &str) -> Result<Scenario, String> {
+pub fn load(root: &Path, name: &str) -> Result<Scenario, Error> {
 	if name.is_empty()
 		|| !name
 			.chars()
@@ -63,7 +65,7 @@ pub fn load(root: &Path, name: &str) -> Result<Scenario, String> {
 	{
 		return Err(format!(
 			"`{name}` is not a scenario's name: it is the file's name without `.toml`, letters, digits, hyphens"
-		));
+		).into());
 	}
 	let file = root.join("wargames").join(format!("{name}.toml"));
 	let text = read_bounded_utf8(&file, MAX_FILE_BYTES).map_err(|error| {
@@ -77,10 +79,10 @@ pub fn load(root: &Path, name: &str) -> Result<Scenario, String> {
 
 /// Parse the TOML text of a scenario, refusing a bad one with a sentence that says what is wrong
 /// and where.
-pub fn parse(text: &str) -> Result<Scenario, String> {
+pub fn parse(text: &str) -> Result<Scenario, Error> {
 	let table: toml::Table = text
 		.parse()
-		.map_err(|error| format!("the scenario is not TOML that parses ({error})"))?;
+		.explained(|error| format!("the scenario is not TOML that parses ({error})"))?;
 
 	let title = text_field(&table, "title")?;
 	let turns = turns_field(&table)?;
@@ -107,12 +109,13 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
 			"the scenario names {} sides: a game plays with {} at most",
 			sides.len(),
 			MAX_SIDES
-		));
+		)
+		.into());
 	}
 	let mut parsed: Vec<Side> = Vec::with_capacity(sides.len());
 	for (id, value) in sides {
 		let toml::Value::Table(side) = value else {
-			return Err(format!("`sides.{id}` is not a table of the side's fields"));
+			return Err(format!("`sides.{id}` is not a table of the side's fields").into());
 		};
 		let where_ = format!("sides.{id}");
 		let name = side_text_field(side, &where_, "name")?;
@@ -159,7 +162,8 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
 			"the scenario names {} side{}: a game plays with at least two, arguing against each other",
 			parsed.len(),
 			if parsed.len() == 1 { "" } else { "s" }
-		));
+		)
+		.into());
 	}
 
 	Ok(Scenario {
@@ -174,7 +178,7 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
 }
 
 /// A required top-level string that must not be empty once trimmed.
-fn text_field(table: &toml::Table, field: &str) -> Result<String, String> {
+fn text_field(table: &toml::Table, field: &str) -> Result<String, Error> {
 	table
 		.get(field)
 		.and_then(toml::Value::as_str)
@@ -184,20 +188,22 @@ fn text_field(table: &toml::Table, field: &str) -> Result<String, String> {
 		.ok_or_else(|| {
 			format!("the scenario has no `{field}` that is a piece of text: give it one")
 		})
+		.map_err(Error::from)
 }
 
-fn optional_text(table: &toml::Table, field: &str) -> Result<Option<String>, String> {
+fn optional_text(table: &toml::Table, field: &str) -> Result<Option<String>, Error> {
 	match table.get(field) {
 		None => Ok(None),
 		Some(value) => value
 			.as_str()
 			.map(|text| Some(text.trim().to_string()))
-			.ok_or_else(|| format!("the scenario's `{field}` is not a piece of text")),
+			.ok_or_else(|| format!("the scenario's `{field}` is not a piece of text"))
+			.map_err(Error::from),
 	}
 }
 
 /// A turn count, 1 to [`MAX_TURNS`].
-fn turns_field(table: &toml::Table) -> Result<usize, String> {
+fn turns_field(table: &toml::Table) -> Result<usize, Error> {
 	let turns = table
 		.get("turns")
 		.and_then(toml::Value::as_integer)
@@ -205,13 +211,14 @@ fn turns_field(table: &toml::Table) -> Result<usize, String> {
 	if turns < 1 || turns as usize > MAX_TURNS {
 		return Err(format!(
 			"the scenario's `turns` is {turns}: a game runs 1 to {MAX_TURNS} turns"
-		));
+		)
+		.into());
 	}
 	Ok(turns as usize)
 }
 
 /// A cost cap in dollars, when the file names one. Zero and less is not a cap.
-fn cost_field(table: &toml::Table) -> Result<Option<f64>, String> {
+fn cost_field(table: &toml::Table) -> Result<Option<f64>, Error> {
 	match table.get("max_cost_usd") {
 		None => Ok(None),
 		Some(value) => {
@@ -224,7 +231,8 @@ fn cost_field(table: &toml::Table) -> Result<Option<f64>, String> {
 			if !cost.is_finite() || cost <= 0.0 {
 				return Err(format!(
 					"the scenario's `max_cost_usd` is {cost}: a cap is more than zero"
-				));
+				)
+				.into());
 			}
 			Ok(Some(cost))
 		}
@@ -232,7 +240,7 @@ fn cost_field(table: &toml::Table) -> Result<Option<f64>, String> {
 }
 
 /// A token cap, when the file names one. Zero and less is not a cap.
-fn tokens_field(table: &toml::Table) -> Result<Option<u64>, String> {
+fn tokens_field(table: &toml::Table) -> Result<Option<u64>, Error> {
 	match table.get("max_tokens") {
 		None => Ok(None),
 		Some(value) => {
@@ -242,7 +250,8 @@ fn tokens_field(table: &toml::Table) -> Result<Option<u64>, String> {
 			if tokens <= 0 {
 				return Err(format!(
 					"the scenario's `max_tokens` is {tokens}: a cap is more than zero"
-				));
+				)
+				.into());
 			}
 			Ok(Some(tokens as u64))
 		}
@@ -250,7 +259,7 @@ fn tokens_field(table: &toml::Table) -> Result<Option<u64>, String> {
 }
 
 /// A required field of one side, non-empty once trimmed.
-fn side_text_field(side: &toml::Table, where_: &str, field: &str) -> Result<String, String> {
+fn side_text_field(side: &toml::Table, where_: &str, field: &str) -> Result<String, Error> {
 	side.get(field)
 		.and_then(toml::Value::as_str)
 		.map(str::trim)
@@ -259,6 +268,7 @@ fn side_text_field(side: &toml::Table, where_: &str, field: &str) -> Result<Stri
 		.ok_or_else(|| {
 			format!("{where_} has no `{field}` that is a piece of text: give it one")
 		})
+		.map_err(Error::from)
 }
 
 #[cfg(test)]

@@ -77,14 +77,14 @@ tool_impl! {
 	SamLookup {
 		name: "sam_lookup",
 		args: SamLookupArgs,
-		description: "SAM.gov's public record: federal opportunities posted in a window, by words of the title, a NAICS code, a product or service code, a state and a kind of notice; who is registered, by UEI or by name; and who is excluded from federal work. It needs the `sam_gov` key, whose personal allowance is about ten calls a day, so each answer is kept for a day and served again without a call. No exclusion found is not a clearance.",
+		description: "SAM.gov's public record: opportunities by words of the title, a NAICS or PSC code, a state and a notice kind; who is registered, by UEI or name; who is excluded from federal work. Needs the `sam_gov` key, about ten calls a day, so each answer is kept a day and served again without a call. No exclusion found is not a clearance.",
 		parameters: json!({"type":"object","required":["action"],"properties":{
 					"action":{"type":"string","description":"opportunity, entity or exclusion"},
 					"query":{"type":"string","description":"For an opportunity: words of its title. For an entity or an exclusion: a name or a twelve-character UEI"},
-					"naics":{"type":"string","description":"A NAICS code of two to six digits (opportunities)"},
+					"naics":{"type":"string","description":"Two to six digits (opportunities)"},
 					"psc":{"type":"string","description":"A product or service code, as J015 (opportunities)"},
-					"state":{"type":"string","description":"A state's two letters, as the place of performance (opportunities)"},
-					"notice_type":{"type":"string","description":"Kinds of notice as k,o: k combined synopsis and solicitation, o solicitation, p presolicitation, s special notice, r sources sought, a award notice (opportunities)"},
+					"state":{"type":"string","description":"Two letters, the place of performance (opportunities)"},
+					"notice_type":{"type":"string","description":"Letters k,o: k synopsis and solicitation, o solicitation, p presolicitation, s special notice, r sources sought, a award notice (opportunities)"},
 					"days":{"type":"integer","description":"Posted in the last N days, 1 to 366; 30 when omitted (opportunities)"},
 					"limit":{"type":"integer","description":"How many records to show, 1 to 50; 10 when omitted"}
 				}}),

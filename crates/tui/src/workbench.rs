@@ -410,6 +410,12 @@ impl Workbench {
 		true
 	}
 
+	/// Turns that finished in tabs not taken up since, over the whole strip. This is what a
+	/// window title raised by a notice carries.
+	pub fn unread_total(&self) -> usize {
+		self.tabs.iter().map(|tab| tab.unread).sum()
+	}
+
 	/// Route a key before `Composer::handle_key`: palette input first, then a call waiting for
 	/// an answer, then global bindings.
 	pub fn route_key(&mut self, key: KeyEvent) -> KeyRoute {

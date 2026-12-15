@@ -27,10 +27,7 @@ pub(super) async fn duckduckgo(
 	if let Some(window) = days.and_then(window) {
 		url.query_pairs_mut().append_pair("df", window);
 	}
-	let answer = http::get(&url, "text/html, */*;q=0.5", &[]).await?;
-	if !answer.ok() {
-		return Err(http::refused(&answer));
-	}
+	let answer = http::ask(&url, "text/html, */*;q=0.5", &[]).await?;
 	Ok(
 		web::parse_search_results(&String::from_utf8_lossy(&answer.body), limit)
 			.into_iter()

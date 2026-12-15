@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 use super::super::convoy::ConvoyTaskSpec;
+use refinery_base::Error;
 
 #[derive(Debug, Deserialize)]
 pub struct SwarmOrchestrateArgs {
@@ -67,9 +68,10 @@ pub struct SwarmOrchestrateArgs {
 	pub worker_mcp_ceiling: Option<Vec<String>>,
 }
 
-pub(super) fn required<'a>(value: Option<&'a str>, name: &str) -> Result<&'a str, String> {
+pub(super) fn required<'a>(value: Option<&'a str>, name: &str) -> Result<&'a str, Error> {
 	value
 		.map(str::trim)
 		.filter(|s| !s.is_empty())
 		.ok_or_else(|| format!("`{name}` is required for this action"))
+		.map_err(Error::from)
 }

@@ -8,6 +8,7 @@ use std::{
 
 use rig::tool::DynamicTool;
 
+use refinery_base::Error;
 use refinery_base::Result;
 
 use super::sanitize_id;
@@ -133,9 +134,10 @@ fn validate_mcp_selectors(
 
 /// Validate root MCP selectors against the process-wide shared MCP catalog.
 pub fn validate_root_mcp_selectors(selectors: &[String]) -> Result<()> {
+	// A poisoned lock's error holds the guard, which is not `Send`: it cannot be kept, only said.
 	let catalog = SHARED_MCP_CATALOG
 		.read()
-		.map_err(|e| format!("catalog lock poisoned: {e}"))?;
+		.map_err(|poison| Error::from(format!("catalog lock poisoned: {poison}")))?;
 	validate_mcp_selectors(selectors, &catalog)
 }
 

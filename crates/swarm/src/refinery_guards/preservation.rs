@@ -10,7 +10,9 @@ use std::{
 };
 
 use crate::worktree::{REFINERY_BRANCH, RepoLayout, host_tree_status, run_git};
+use refinery_base::Error;
 use refinery_base::Result as CoreResult;
+use refinery_base::error::Context as _;
 
 const BACKUP_REF_PREFIX: &str = "refs/loop/refinery-backups/";
 const REFINERY_WORKTREE_DIR: &str = "_refinery";
@@ -44,7 +46,7 @@ pub(crate) fn ensure_refinery_branch_is_landable(
 }
 
 /// Current `loop/refinery` tip, or `None` when the branch does not exist yet.
-pub(crate) fn refinery_tip(layout: &RepoLayout) -> Result<Option<String>, String> {
+pub(crate) fn refinery_tip(layout: &RepoLayout) -> Result<Option<String>, Error> {
 	match run_git(
 		&layout.git_root,
 		&[
@@ -60,7 +62,7 @@ pub(crate) fn refinery_tip(layout: &RepoLayout) -> Result<Option<String>, String
 }
 
 /// Read-only validation of the dedicated Refinery worktree before any reset/backup.
-pub(crate) fn ensure_refinery_worktree_clean(layout: &RepoLayout) -> Result<(), String> {
+pub(crate) fn ensure_refinery_worktree_clean(layout: &RepoLayout) -> Result<(), Error> {
 	let wt = layout.worktrees_base.join(REFINERY_WORKTREE_DIR);
 	if !wt.exists() {
 		return Ok(());
@@ -69,7 +71,8 @@ pub(crate) fn ensure_refinery_worktree_clean(layout: &RepoLayout) -> Result<(), 
 		return Err(format!(
 			"refusing to reset Refinery tip: unexpected directory at {} (not a Git worktree)",
 			wt.display()
-		));
+		)
+		.into());
 	}
 	let status = host_tree_status(&wt).map_err(|e| {
 		format!(
@@ -82,7 +85,8 @@ pub(crate) fn ensure_refinery_worktree_clean(layout: &RepoLayout) -> Result<(), 
 			"refusing to reset Refinery tip: worktree {} is dirty (preserved): {}",
 			wt.display(),
 			status.lines().take(4).collect::<Vec<_>>().join("; ")
-		));
+		)
+		.into());
 	}
 	let branch =
 		run_git(&wt, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
@@ -90,7 +94,8 @@ pub(crate) fn ensure_refinery_worktree_clean(layout: &RepoLayout) -> Result<(), 
 		return Err(format!(
 			"refusing to reset Refinery tip: worktree {} is on unexpected branch `{branch}`",
 			wt.display()
-		));
+		)
+		.into());
 	}
 	Ok(())
 }
@@ -101,7 +106,7 @@ pub(crate) fn ensure_refinery_worktree_clean(layout: &RepoLayout) -> Result<(), 
 pub(crate) fn backup_refinery_tip(
 	layout: &RepoLayout,
 	phase_tag: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Error> {
 	let Some(tip) = refinery_tip(layout)? else {
 		return Ok(None);
 	};
@@ -119,17 +124,18 @@ pub(crate) fn backup_refinery_tip(
 		&layout.git_root,
 		&["rev-parse", "--verify", &format!("{backup_ref}^{{commit}}")],
 	)
-	.map_err(|e| format!("backup ref `{backup_ref}` was not created durably: {e}"))?;
+	.context("backup ref `{backup_ref}` was not created durably")?;
 	if verified.trim() != tip {
 		return Err(format!(
 			"backup ref `{backup_ref}` points to `{verified}` instead of preserved tip `{tip}`"
-		));
+		)
+		.into());
 	}
 	Ok(Some(backup_ref))
 }
 
 /// Reset the Refinery branch to `target` after the caller has backed it up and validated state.
-pub(crate) fn reset_refinery_tip(layout: &RepoLayout, target: &str) -> Result<(), String> {
+pub(crate) fn reset_refinery_tip(layout: &RepoLayout, target: &str) -> Result<(), Error> {
 	let wt = layout.worktrees_base.join(REFINERY_WORKTREE_DIR);
 	if wt.join(".git").exists() {
 		// Moving a checked-out branch with `update-ref` would leave the worktree index dirty;
@@ -155,7 +161,7 @@ pub(crate) fn reset_refinery_tip(layout: &RepoLayout, target: &str) -> Result<()
 
 /// List backup refs, newest first. For the recovery tests.
 #[cfg(test)]
-pub(crate) fn list_backup_refs(layout: &RepoLayout) -> Result<Vec<(String, String)>, String> {
+pub(crate) fn list_backup_refs(layout: &RepoLayout) -> Result<Vec<(String, String)>, Error> {
 	let raw = run_git(
 		&layout.git_root,
 		&[

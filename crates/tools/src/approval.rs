@@ -15,6 +15,7 @@ use std::{
 use tokio::sync::{broadcast, oneshot};
 
 use super::permissions::PermissionClass;
+use refinery_base::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovalRequest {
@@ -69,6 +70,16 @@ pub enum ApprovalEvent {
 	Resolved { request_id: u64, session_id: u64 },
 }
 
+/// Whether a request is the call the user read on the prompt: the same tool, and the same
+/// arguments as shown. The summary line is what the answer stood on, so it is what an "always"
+/// is matched against. Only a tool can match: a shell command is arbitrary and asks every time.
+fn is_the_same_call(request: &ApprovalRequest, tool: &str, about: &str) -> bool {
+	matches!(
+		&request.subject,
+		ApprovalSubject::Tool { name, summary, .. } if name == tool && summary == about
+	)
+}
+
 #[derive(Debug)]
 pub struct ApprovalResolution {
 	pub(crate) decision: ApprovalDecision,
@@ -109,7 +120,7 @@ impl Inner {
 		pending: Pending,
 		decision: ApprovalDecision,
 		reason: Option<String>,
-	) -> Result<ApprovalRequest, String> {
+	) -> Result<ApprovalRequest, Error> {
 		pending
 			.tx
 			.send(ApprovalResolution { decision, reason })
@@ -130,7 +141,7 @@ impl Inner {
 		request_id: u64,
 		decision: ApprovalDecision,
 		reason: Option<String>,
-	) -> Result<ApprovalRequest, String> {
+	) -> Result<ApprovalRequest, Error> {
 		let pending = self
 			.lock()
 			.pending
@@ -141,14 +152,16 @@ impl Inner {
 		self.settle(pending, decision, reason)
 	}
 
-	/// Answer every pending request whose tool is `tool`, and say how many.
-	fn approve_tool(&self, tool: &str) -> usize {
+	/// Answer every pending request that is the same call the user answered, and say how many.
+	/// A call of the same tool with other arguments is a call nobody saw in that shape, so it
+	/// keeps waiting for its own answer.
+	fn approve_tool(&self, tool: &str, about: &str) -> usize {
 		let pending: Vec<Pending> = {
 			let mut state = self.lock();
 			let keys: Vec<(u64, u64)> = state
 				.pending
 				.iter()
-				.filter(|(_, entry)| entry.request.tool_name() == tool)
+				.filter(|(_, entry)| is_the_same_call(&entry.request, tool, about))
 				.map(|(key, _)| *key)
 				.collect();
 			keys.into_iter()
@@ -231,7 +244,7 @@ impl Broker {
 		&self,
 		session_id: u64,
 		subject: ApprovalSubject,
-	) -> Result<ApprovalWait, String> {
+	) -> Result<ApprovalWait, Error> {
 		let (tx, rx) = oneshot::channel();
 		let request = {
 			let mut state = self.inner.lock();
@@ -304,14 +317,16 @@ pub fn resolve_approval(
 	session_id: u64,
 	request_id: u64,
 	decision: ApprovalDecision,
-) -> Result<ApprovalRequest, String> {
+) -> Result<ApprovalRequest, Error> {
 	GLOBAL.inner.resolve(session_id, request_id, decision, None)
 }
 
-/// Run every request still waiting on `tool`. Called once the user has said "always" for it, so
-/// the same call queued behind it on another tab does not ask again.
-pub fn approve_tool_requests(tool: &str) -> usize {
-	GLOBAL.inner.approve_tool(tool)
+/// Run every request still waiting that is the same call as the one the user answered "always"
+/// for: the same tool, and the same arguments as the user saw them. A call of the same tool with
+/// other arguments keeps waiting for its own answer; the tool itself is allowed for the rest of
+/// the run by the rule the answer wrote.
+pub fn approve_tool_requests(tool: &str, about: &str) -> usize {
+	GLOBAL.inner.approve_tool(tool, about)
 }
 
 pub struct ApprovalWait {
@@ -323,7 +338,7 @@ pub struct ApprovalWait {
 }
 
 impl ApprovalWait {
-	pub async fn wait(mut self) -> Result<ApprovalResolution, String> {
+	pub async fn wait(mut self) -> Result<ApprovalResolution, Error> {
 		let rx = self
 			.rx
 			.take()
@@ -361,7 +376,7 @@ pub fn request_shell_approval(
 	command: String,
 	cwd: String,
 	timeout_secs: u64,
-) -> Result<ApprovalWait, String> {
+) -> Result<ApprovalWait, Error> {
 	GLOBAL.request(
 		session_id,
 		ApprovalSubject::Shell {
@@ -377,7 +392,7 @@ pub fn request_tool_approval(
 	name: &str,
 	class: PermissionClass,
 	summary: String,
-) -> Result<ApprovalWait, String> {
+) -> Result<ApprovalWait, Error> {
 	GLOBAL.request(
 		session_id,
 		ApprovalSubject::Tool {

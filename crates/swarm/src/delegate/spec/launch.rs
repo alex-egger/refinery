@@ -55,6 +55,8 @@ pub(crate) struct PreparedSubagent {
 	pub(crate) task_worktree: Option<TaskWorktree>,
 	pub(crate) reservation: Option<WorkerReservationGuard>,
 	pub(crate) convoy_assignment: Option<ConvoyAssignment>,
+	/// The Convoy goal this task serves, handed to the budget hook for its restatements.
+	pub(crate) goal: Option<String>,
 	pub(crate) depth: usize,
 	/// Depth limit frozen at launch so nested children share one stable policy.
 	pub(crate) max_depth: usize,
@@ -128,22 +130,18 @@ pub(super) fn resolve_effective_scope(
 	let mut scope = if let Some(parent) = parent_ctx {
 		let inherit_owns = swarm_role.mutates_workspace()
 			|| matches!(swarm_role, SwarmRole::ConvoyLead | SwarmRole::RigLead);
-		parent
-			.scope
-			.resolve_child_scope(
-				host_ws,
-				spec.owns.as_deref(),
-				spec.reads.as_deref(),
-				inherit_owns,
-			)
-			.map_err(ToolExecutionError::other)?
+		parent.scope.resolve_child_scope(
+			host_ws,
+			spec.owns.as_deref(),
+			spec.reads.as_deref(),
+			inherit_owns,
+		)?
 	} else {
 		TaskScope::from_optional_for_workspace(
 			host_ws,
 			spec.owns.as_deref(),
 			spec.reads.as_deref(),
-		)
-		.map_err(ToolExecutionError::other)?
+		)?
 	};
 	if !swarm_role.mutates_workspace() {
 		scope.read_only = true;
@@ -192,8 +190,7 @@ pub(super) fn resolve_launch_policy(
 		swarm_role,
 		depth,
 		effective_config_depth,
-	)
-	.map_err(ToolExecutionError::other)?;
+	)?;
 
 	let cap = autonomy.max_turns;
 	if cap == Some(0) {
@@ -241,8 +238,7 @@ pub(crate) fn prepare_subagent_launch(
 			"subagent prompt must not be empty",
 		));
 	}
-	let (role, swarm_role) = refinery_base::role_launch::parse(spec.role.as_deref())
-		.map_err(ToolExecutionError::other)?;
+	let (role, swarm_role) = refinery_base::role_launch::parse(spec.role.as_deref())?;
 
 	// Skills are checked here, before a worker ID, a worktree or a lease is taken.
 	let skills = skills::resolve(&spec)?;
@@ -319,6 +315,7 @@ pub(crate) fn prepare_subagent_launch(
 		task_worktree: placement.task_worktree,
 		reservation: Some(placement.reservation),
 		convoy_assignment: spec.convoy_assignment,
+		goal: spec.goal,
 		depth: policy.depth,
 		max_depth: policy.max_depth,
 		autonomy: policy.autonomy,

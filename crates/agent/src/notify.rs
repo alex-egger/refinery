@@ -1,13 +1,13 @@
 //! Routing a background subagent's notification to the tab that owns it.
 
 use refinery_base::Result;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 
 use super::{events, session, workbench_sync::mark_unread_if_background};
 
 pub(super) fn route_subagent_notification(
 	notif: refinery_swarm::delegate::SubagentNotification,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	sessions: &mut [session::SessionState],
 ) -> Result<()> {
 	use refinery_swarm::delegate::SubagentNotification;
@@ -43,7 +43,7 @@ pub(super) fn route_subagent_notification(
 		&mut state.session_cached_tokens,
 	)?;
 	if renders {
-		mark_unread_if_background(tui, origin);
+		mark_unread_if_background(tui, origin)?;
 	}
 	Ok(())
 }

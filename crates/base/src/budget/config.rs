@@ -109,7 +109,13 @@ pub struct SharedBudget {
 	pub(super) config: RwLock<BudgetConfig>,
 	pub session_cost_bits: AtomicU64,
 	pub session_tokens: AtomicU64,
+	/// Model calls of this session whose cost the provider never reported. The dollar total
+	/// leaves them out, so whoever prints the total says how many it is missing.
+	pub session_unpriced: AtomicU64,
 	pub last_exhausted_note: RwLock<Option<String>>,
+	/// The one sentence a run says about its unpriced calls, set once and shown where the
+	/// budget notice is shown.
+	pub unpriced_notice: RwLock<Option<String>>,
 	pub(super) effective_active_tools: RwLock<Option<Vec<String>>>,
 }
 
@@ -125,7 +131,9 @@ impl SharedBudget {
 			config: RwLock::new(config.sanitized()),
 			session_cost_bits: AtomicU64::new(0.0_f64.to_bits()),
 			session_tokens: AtomicU64::new(0),
+			session_unpriced: AtomicU64::new(0),
 			last_exhausted_note: RwLock::new(None),
+			unpriced_notice: RwLock::new(None),
 			effective_active_tools: RwLock::new(None),
 		}
 	}

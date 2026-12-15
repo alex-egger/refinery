@@ -13,7 +13,8 @@ fn prepare_refinery_worktree_refuses_dirty_existing_worktree() {
 	let err = prepare_refinery_worktree(&layout, &target)
 		.expect_err("dirty refinery worktree must be preserved");
 	assert!(
-		err.contains("refusing to reset dirty refinery worktree"),
+		err.to_string()
+			.contains("refusing to reset dirty refinery worktree"),
 		"{err}"
 	);
 	assert_eq!(fs::read_to_string(&sentinel).unwrap(), "keep me");
@@ -42,7 +43,8 @@ fn prepare_refinery_worktree_refuses_unexpected_directory() {
 	let err = prepare_refinery_worktree(&layout, &target)
 		.expect_err("unexpected directory must be preserved");
 	assert!(
-		err.contains("refusing to remove unexpected directory"),
+		err.to_string()
+			.contains("refusing to remove unexpected directory"),
 		"{err}"
 	);
 	assert_eq!(fs::read_to_string(&sentinel).unwrap(), "do not delete");

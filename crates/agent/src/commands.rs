@@ -6,9 +6,9 @@ use rig::message::Message;
 
 use refinery_base::ModelSpec;
 use refinery_base::{Result, dotenv::Provider};
-use refinery_tui::{InlineTui, Verbosity};
+use refinery_tui::{FrontEnd, Verbosity};
 
-use crate::mode::Mode;
+use crate::{conversation::Conversation, mode::Mode};
 mod ach;
 mod audit;
 mod budget;
@@ -54,7 +54,7 @@ pub(super) use self::{
 
 /// The session state a slash command may read or change while it runs.
 pub(super) struct CommandCtx<'a> {
-	pub tui: &'a mut InlineTui,
+	pub tui: &'a mut dyn FrontEnd,
 	pub messages: &'a mut Vec<Message>,
 	pub verbosity: &'a mut Verbosity,
 	pub current_model: &'a ModelSpec,
@@ -63,6 +63,8 @@ pub(super) struct CommandCtx<'a> {
 	pub mcp_connected: &'a [(String, usize)],
 	pub mcp_stopped: &'a [String],
 	pub queued_prompts: &'a mut VecDeque<String>,
+	/// The tab's conversation as the memory file keeps it. `/clear` starts a new one.
+	pub conversation: &'a mut Conversation,
 }
 
 /// A handler that only writes to the terminal leaves the session running.
@@ -86,6 +88,8 @@ pub(super) async fn handle_slash_command(
 		ParsedCommand::Skills => done(skills::handle_skills_command(ctx.tui)),
 		ParsedCommand::Memory(arg) => done(memory::handle_memory_command(ctx.tui, arg).await),
 		ParsedCommand::Usage => done(memory::handle_usage_command(ctx.tui).await),
+		// Answered before this is reached, where every tab is in reach.
+		ParsedCommand::Resume(_) => Ok(SlashOutcome::Continue),
 		ParsedCommand::Sources(arg) => {
 			done(sources::handle_sources_command(ctx.tui, arg).await)
 		}
@@ -146,11 +150,18 @@ pub(super) async fn handle_slash_command(
 		}
 		ParsedCommand::Swarm(command, arg) => {
 			// Convoys, worktrees and the Refinery all land through git. Outside a repository
-			// there is nothing for these to act on.
-			if !refinery_swarm::worktree::workspace_is_git_repo() {
-				ctx.tui.commit_error(&format!(
-					"/{command} needs a git repository, and this directory is not in one"
-				))?;
+			// there is nothing for these to act on, and a session whose convoy state could not
+			// be opened has none to act on either.
+			if !refinery_tools::workspace::repo::git_backed_features_available() {
+				let why = match refinery_tools::workspace::repo::session_degraded() {
+					Some(reason) => {
+						format!("convoys are off for this session: {reason}")
+					}
+					None => {
+						"needs a git repository, and this directory is not in one".to_string()
+					}
+				};
+				ctx.tui.commit_error(&format!("/{command} {why}"))?;
 				Ok(SlashOutcome::Continue)
 			} else {
 				done(super::swarm_commands::handle_swarm_command(command, arg, ctx.tui).await)

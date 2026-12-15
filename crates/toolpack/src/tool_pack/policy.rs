@@ -5,6 +5,9 @@
 /// and keeps who it read about in the dossier.
 pub(super) const GEOPOLITICS_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	"csv_profile",
 	WEB,
 	"pdf_read",
@@ -24,6 +27,9 @@ pub(super) const GEOPOLITICS_TOOLS: &[&str] = pack![
 /// published documents and CRS reports.
 pub(super) const LEGAL_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	"grep",
 	"csv_profile",
 	"pdf_read",
@@ -40,6 +46,9 @@ pub(super) const LEGAL_TOOLS: &[&str] = pack![
 /// against the sanctions lists, and a bill or a regulation by keyword.
 pub(super) const INFRASTRUCTURE_TOOLS: &[&str] = pack![
 	FILESYSTEM,
+	RUN_MEMORY,
+	NOTES,
+	BOARD,
 	TABLES,
 	"web_search",
 	WEB,

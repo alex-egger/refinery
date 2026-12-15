@@ -6,14 +6,14 @@ use super::*;
 fn parse_cli_payload_missing_args() {
 	let args: Vec<String> = vec![];
 	let err = parse_cli_payload(&args).unwrap_err();
-	assert!(err.contains("missing payload argument"));
+	assert!(err.to_string().contains("missing payload argument"));
 }
 
 #[test]
 fn parse_cli_payload_extra_args() {
 	let args = vec!["{}".to_string(), "extra".to_string()];
 	let err = parse_cli_payload(&args).unwrap_err();
-	assert!(err.contains("unexpected extra arguments"));
+	assert!(err.to_string().contains("unexpected extra arguments"));
 }
 
 #[test]
@@ -27,7 +27,7 @@ fn parse_cli_payload_direct_string() {
 fn parse_cli_payload_empty_string() {
 	let args = vec!["   ".to_string()];
 	let err = parse_cli_payload(&args).unwrap_err();
-	assert!(err.contains("empty JSON payload argument"));
+	assert!(err.to_string().contains("empty JSON payload argument"));
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn parse_cli_payload_stdin_reader() {
 fn parse_cli_payload_stdin_empty() {
 	let mut cursor = Cursor::new("   \n\t  ");
 	let err = parse_cli_payload_from_reader(&mut cursor).unwrap_err();
-	assert!(err.contains("empty JSON payload from stdin"));
+	assert!(err.to_string().contains("empty JSON payload from stdin"));
 }
 
 #[tokio::test]
@@ -196,13 +196,22 @@ async fn allowlist_formulas() {
 	assert!(arr.iter().any(|f| f["name"] == "recon-plan-execute"));
 }
 
+/// The health report runs everywhere: with no durable store under it, it answers with what
+/// it can see and says which parts need the repository and are skipped. The other read-only
+/// answers still refuse, for a caller that reads JSON must not take a memory-only list for
+/// the durable state.
 #[tokio::test]
-async fn memory_only_health_returns_structured_error() {
+async fn memory_only_health_reports_the_parts_that_are_skipped() {
 	let (out, ok) = execute_headless_str(r#"{"action": "health"}"#).await;
-	assert!(!ok);
+	assert!(ok, "the health report answers everywhere: {out}");
 	let val: Value = serde_json::from_str(&out).expect("valid JSON object");
-	assert_eq!(val["action"], "health");
-	assert!(val["error"].as_str().unwrap().contains("MEMORY-ONLY"));
+	assert_eq!(val["durable"], false);
+	let note = val["note"]
+		.as_str()
+		.expect("the report says what is skipped");
+	assert!(note.contains("memory-only"), "{note}");
+	assert!(note.contains("repository"), "{note}");
+	assert!(note.contains("skipped"), "{note}");
 }
 
 #[tokio::test]

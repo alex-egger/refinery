@@ -15,7 +15,9 @@ use crate::{
 	scenario::Scenario,
 	tools::{MakeMove, MoveSlot},
 };
+use refinery_base::Error;
 use refinery_base::ModelSpec;
+use refinery_base::error::Context as _;
 use refinery_memory::{NewGame, NewMove, NewSide, RulingWord, Store, StoredMove, WatchKind};
 use refinery_tools::workspace::workspace_root;
 
@@ -232,7 +234,7 @@ impl Engine {
 	/// `Idle -> Running { turn 1 }`. The methods the scenario names are read first, and so is
 	/// every side's model: a game whose side names a method that is not installed, or a model
 	/// this game cannot reach, refuses before any row is written.
-	async fn begin(&mut self) -> Result<(), String> {
+	async fn begin(&mut self) -> Result<(), Error> {
 		if self.phase != Phase::Idle {
 			return Err("the game has already begun".into());
 		}
@@ -294,7 +296,7 @@ impl Engine {
 					&new_sides,
 				)
 				.await
-				.map_err(|error| format!("the game's row could not be written ({error})"))?;
+				.explained(|error| format!("the game's row could not be written ({error})"))?;
 			self.game_id = Some(game_id);
 		}
 		self.stand_in(Phase::Running { turn: 1 });
@@ -314,11 +316,7 @@ impl Engine {
 	}
 
 	/// One turn: every side runs in parallel, the moves land, and the table is committed.
-	async fn play_turn(
-		&mut self,
-		runner: &impl SideRunner,
-		turn: usize,
-	) -> Result<(), String> {
+	async fn play_turn(&mut self, runner: &impl SideRunner, turn: usize) -> Result<(), Error> {
 		let Phase::Running { turn: standing } = &self.phase else {
 			return Ok(());
 		};
@@ -397,7 +395,7 @@ impl Engine {
 		turn: usize,
 		runs: Vec<(String, MoveSlot, SideRun)>,
 		outcomes: Vec<SideOutcome>,
-	) -> Result<(), String> {
+	) -> Result<(), Error> {
 		let mut no_moves: Vec<String> = Vec::new();
 		let mut turn_moves: Vec<StoredMove> = Vec::new();
 		for ((side_id, slot, _), outcome) in runs.into_iter().zip(outcomes) {
@@ -473,7 +471,7 @@ impl Engine {
 		&mut self,
 		rulings: &mut mpsc::UnboundedReceiver<ParsedRuling>,
 		turn: usize,
-	) -> Result<(), String> {
+	) -> Result<(), Error> {
 		// The referee answers as the lines come; the table is asked for again by staying here
 		// until nothing is unruled or the referee stops answering.
 		loop {
@@ -515,7 +513,7 @@ impl Engine {
 	/// Write one ruling into the moves and the store, and tell the listener it landed. A ruling
 	/// for a move that does not want one is dropped: the table names the moves that want ruling,
 	/// and nothing else takes one.
-	async fn apply(&mut self, turn: usize, ruling: ParsedRuling) -> Result<(), String> {
+	async fn apply(&mut self, turn: usize, ruling: ParsedRuling) -> Result<(), Error> {
 		let Some(play) = self
 			.moves
 			.iter_mut()
@@ -707,7 +705,7 @@ impl Engine {
 		&mut self,
 		runner: &impl SideRunner,
 		rulings: &mut mpsc::UnboundedReceiver<ParsedRuling>,
-	) -> Result<(), String> {
+	) -> Result<(), Error> {
 		self.begin().await?;
 		loop {
 			match self.phase.clone() {
@@ -733,12 +731,12 @@ pub(crate) async fn play(
 	runner: impl SideRunner,
 	mut rulings: mpsc::UnboundedReceiver<ParsedRuling>,
 	events: mpsc::UnboundedSender<GameEvent>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
 	let mut game = Engine::new(seed, store, events);
 	match game.walk(&runner, &mut rulings).await {
 		Ok(()) => Ok(()),
 		Err(error) => {
-			game.fail(&error).await;
+			game.fail(&error.to_string()).await;
 			Err(error)
 		}
 	}

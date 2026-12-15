@@ -58,10 +58,7 @@ pub fn create_directory(dir: String) -> Result<String, ToolExecutionError> {
 /// Create or overwrite a full file inside the workspace, creating parent directories if needed.
 #[rig::rig_tool(
 	description = "Create or overwrite a file inside the workspace (prefer patch_lines for edits).",
-	params(
-		file = "Workspace file path to write",
-		content = "Full UTF-8 content to write"
-	)
+	params(file = "Workspace file path", content = "Full UTF-8 content to write")
 )]
 pub fn write_file(file: String, content: String) -> Result<String, ToolExecutionError> {
 	let resolved = resolve_workspace_write_path(&file)?;
@@ -90,10 +87,10 @@ pub fn write_file(file: String, content: String) -> Result<String, ToolExecution
 #[rig::rig_tool(
 	description = "Append UTF-8 text to EOF without reading first. Returns updated line count.",
 	params(
-		file = "Workspace file path to append to",
+		file = "Workspace file path",
 		content = "UTF-8 text to append",
-		ensure_newline = "Insert newline before content if missing (default: true)",
-		compact = "Skip post-edit preview in confirmation (default: false)"
+		ensure_newline = "Insert a newline before content when missing",
+		compact = "Skip the post-edit preview"
 	)
 )]
 pub fn append_file(
@@ -195,7 +192,7 @@ fn destination_revision_note(path: &Path) -> String {
 	params(
 		from = "Source path",
 		to = "Destination path",
-		overwrite = "Allow overwriting existing destination file (default: false)"
+		overwrite = "Allow overwriting an existing destination file"
 	)
 )]
 pub fn move_file(
@@ -264,7 +261,7 @@ pub fn move_file(
 	description = "Delete a file or directory inside the workspace.",
 	params(
 		path = "Path to delete",
-		recursive = "Recursively remove non-empty directory (default: false)"
+		recursive = "Recursively remove a non-empty directory"
 	)
 )]
 pub fn delete_file(

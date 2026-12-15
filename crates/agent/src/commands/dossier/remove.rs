@@ -9,13 +9,13 @@ use ratatui::{
 use refinery_base::Result;
 use refinery_memory::{cited_number, resolve_entity};
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{TEXT_DIM, TEXT_MUTED},
 };
 
 /// `/dossier remove <name> <[S#]>`.
 pub(super) async fn remove(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	store: &std::sync::Arc<refinery_memory::Store>,
 	rest: &str,
 ) -> Result<()> {
@@ -42,7 +42,7 @@ pub(super) async fn remove(
 	};
 	let said = match store.dossier_remove_checked(start.entity.id, number).await {
 		Ok(said) => said,
-		Err(sentence) => return tui.commit_error(&sentence),
+		Err(sentence) => return tui.commit_error(&sentence.to_string()),
 	};
 	let mut lines = Vec::new();
 	for (at, row) in said.lines().enumerate() {

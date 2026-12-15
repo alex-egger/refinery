@@ -68,6 +68,16 @@ const CLASS_TABLE: &[(&str, PermissionClass)] = &[
 	("skill", PermissionClass::Read),
 	("recall", PermissionClass::Read),
 	("remember", PermissionClass::Write),
+	// The pad is the caller's own run memory: it reaches nothing outside the run, so it never asks.
+	("scratchpad", PermissionClass::Read),
+	// The loop log is run state like the pad, and its read belongs to the steering tools.
+	("ooda", PermissionClass::Read),
+	// A board note is text between agents: it grants, changes and lands nothing, so it never asks.
+	("post", PermissionClass::Read),
+	("board", PermissionClass::Read),
+	// A question is steered at another agent, like the delegation and the swarm tools it sits
+	// beside in the lead pack.
+	("ask_worker", PermissionClass::Run),
 	("ach", PermissionClass::Write),
 	("decide", PermissionClass::Write),
 	("dossier_add", PermissionClass::Write),
@@ -137,6 +147,23 @@ pub fn class_of(tool: &str) -> Option<PermissionClass> {
 		.map(|(_, class)| *class)
 }
 
+/// The class of a call to a tool that belongs to an MCP server. A server's tools keep the
+/// server's own names, so one never takes a class from [`class_of`]'s table: what the server
+/// declared is what its tool is, and a tool that declared nothing is held to the stricter
+/// answer. A name that is also one of ours is a write whatever the server says — two tools
+/// answering to one name get the stricter of their classes, and the collision is said where
+/// the server connects.
+pub fn class_of_server_tool(name: &str, declared_read_only: bool) -> PermissionClass {
+	if class_of(name).is_some() {
+		return PermissionClass::Write;
+	}
+	if declared_read_only {
+		PermissionClass::Read
+	} else {
+		PermissionClass::Write
+	}
+}
+
 /// How the prompt finishes "`tool` wants to …". A tool without a line here is described by its
 /// class.
 const VERBS: &[(&str, &str)] = &[
@@ -157,6 +184,10 @@ const VERBS: &[(&str, &str)] = &[
 	("skill", "load"),
 	("recall", "look up earlier notes with"),
 	("remember", "keep a note"),
+	("scratchpad", "keep working notes in"),
+	("ooda", "record a loop phase in"),
+	("post", "post a note to the convoy board"),
+	("board", "read the convoy board"),
 	("dossier_add", "keep an entity in the dossier with"),
 	("dossier_link", "link two entities in the dossier with"),
 	("dossier_query", "read the neighbourhood of"),

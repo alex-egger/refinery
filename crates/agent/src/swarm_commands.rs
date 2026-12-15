@@ -8,10 +8,12 @@ pub(super) use super::swarm_jobs::{
 	session_has_live_swarm_jobs, set_job_sink, shutdown_swarm_jobs, spawn_swarm_job,
 };
 
+use refinery_base::Error;
 use refinery_base::Result;
+use refinery_base::error::Context as _;
 use refinery_swarm::change_spec::{ChangeSpec, compile_change_spec, load_change_spec};
 use refinery_swarm::orchestrate::execute_swarm_action_json;
-use refinery_tui::InlineTui;
+use refinery_tui::FrontEnd;
 
 /// Dispatch/Refinery and scheduler resume/start may run long-lived work outside the TUI loop.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +46,7 @@ fn classify_swarm_work(command: &str, payload: Value) -> SwarmWork {
 
 /// The payload of `/proofpatch run <spec.toml>`: the contract read from the path, compiled into
 /// the dispatch the swarm is asked for.
-fn proofpatch_payload(arg: &str) -> std::result::Result<Value, String> {
+fn proofpatch_payload(arg: &str) -> std::result::Result<Value, Error> {
 	proofpatch_payload_with(arg, load_change_spec)
 }
 
@@ -53,21 +55,21 @@ fn proofpatch_payload(arg: &str) -> std::result::Result<Value, String> {
 /// rather than a path.
 fn proofpatch_payload_with(
 	arg: &str,
-	load: impl Fn(&str) -> std::result::Result<ChangeSpec, String>,
-) -> std::result::Result<Value, String> {
+	load: impl Fn(&str) -> std::result::Result<ChangeSpec, Error>,
+) -> std::result::Result<Value, Error> {
 	let path = arg.strip_prefix("run ").map(str::trim).filter(|path| !path.is_empty()).ok_or_else(|| "Usage: /proofpatch run <spec.toml> (then /refinery <convoy-id> to approve landing)".to_string())?;
 	let spec = load(path)?;
 	compile_change_spec(&spec, true)
 }
-fn parse_bool(raw: &str) -> std::result::Result<bool, String> {
+fn parse_bool(raw: &str) -> std::result::Result<bool, Error> {
 	match raw.trim().to_ascii_lowercase().as_str() {
 		"on" | "true" | "yes" | "1" => Ok(true),
 		"off" | "false" | "no" | "0" => Ok(false),
-		_ => Err(format!("expected on/off, got `{raw}`")),
+		_ => Err(format!("expected on/off, got `{raw}`").into()),
 	}
 }
 
-fn swarm_payload(arg: &str) -> std::result::Result<Value, String> {
+fn swarm_payload(arg: &str) -> std::result::Result<Value, Error> {
 	let mut parts = arg.split_whitespace();
 	let sub = parts.next().unwrap_or("status");
 	let rest = parts.collect::<Vec<_>>();
@@ -83,7 +85,7 @@ fn swarm_payload(arg: &str) -> std::result::Result<Value, String> {
 				.first()
 				.ok_or("usage: /swarm depth <1..=8>")?
 				.parse::<usize>()
-				.map_err(|e| e.to_string())?;
+				.kept()?;
 			Ok(json!({"action": "config", "max_depth": depth}))
 		}
 		"witness" | "auto-worktree" | "auto-refinery" | "local-orchestration" => {
@@ -101,37 +103,37 @@ fn swarm_payload(arg: &str) -> std::result::Result<Value, String> {
 			[id] => Ok(json!({
 				"action": "scheduler", "scheduler_action": "status", "convoy_id": id
 			})),
-			_ => Err("usage: /swarm scheduler [convoy-id]".to_string()),
+			_ => Err("usage: /swarm scheduler [convoy-id]".into()),
 		},
 		"pause" | "resume" | "start" => match rest.as_slice() {
 			[id] => Ok(json!({
 				"action": "scheduler", "scheduler_action": sub, "convoy_id": id
 			})),
-			_ => Err(format!("usage: /swarm {sub} <convoy-id>")),
+			_ => Err(format!("usage: /swarm {sub} <convoy-id>").into()),
 		},
 		"help" => Err(
 			"/swarm [status|scheduler [ID]|pause ID|resume ID|start ID|mode mayor|standard|depth N|witness on|off|auto-worktree on|off|auto-refinery on|off|local-orchestration on|off]"
-				.to_string(),
+				.into(),
 		),
-		_ => Err(format!("unknown /swarm subcommand `{sub}`")),
+		_ => Err(format!("unknown /swarm subcommand `{sub}`").into()),
 	}
 }
 
-fn convoy_payload(arg: &str) -> std::result::Result<Value, String> {
+fn convoy_payload(arg: &str) -> std::result::Result<Value, Error> {
 	let arg = arg.trim();
 	if arg.is_empty() || arg == "list" {
 		return Ok(json!({"action": "list"}));
 	}
 	if let Some(raw) = arg.strip_prefix("new ") {
-		let mut value: Value = serde_json::from_str(raw.trim())
-			.map_err(|e| format!("/convoy new expects a JSON object: {e}"))?;
+		let mut value: Value =
+			serde_json::from_str(raw.trim()).context("/convoy new expects a JSON object")?;
 		value["action"] = json!("create");
 		return Ok(value);
 	}
 	if let Some(raw) = arg.strip_prefix("formula ") {
 		let raw = raw.trim();
 		if raw.starts_with('{') {
-			let mut value: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+			let mut value: Value = serde_json::from_str(raw)?;
 			value["action"] = json!("formula");
 			return Ok(value);
 		}
@@ -148,15 +150,15 @@ fn convoy_payload(arg: &str) -> std::result::Result<Value, String> {
 	let id = parts.next().map(str::trim).unwrap_or_default();
 	match sub {
 		"show" | "dispatch" if !id.is_empty() => Ok(json!({"action": sub, "convoy_id": id})),
-		"show" | "dispatch" => Err(format!("usage: /convoy {sub} <convoy-id>")),
+		"show" | "dispatch" => Err(format!("usage: /convoy {sub} <convoy-id>").into()),
 		_ => Err(
 			"usage: /convoy [list|show ID|dispatch ID|new JSON|formula NAME [TITLE GOAL]]"
-				.to_string(),
+				.into(),
 		),
 	}
 }
 
-async fn commit_payload(tui: &mut InlineTui, title: &str, payload: Value) -> Result<()> {
+async fn commit_payload(tui: &mut dyn FrontEnd, title: &str, payload: Value) -> Result<()> {
 	match execute_swarm_action_json(payload).await {
 		Ok(output) => render_swarm_job_result(
 			tui,
@@ -169,7 +171,7 @@ async fn commit_payload(tui: &mut InlineTui, title: &str, payload: Value) -> Res
 			tui,
 			SwarmJobResult::Failed {
 				title: title.to_string(),
-				error,
+				error: error.to_string(),
 			},
 		)?,
 	}
@@ -178,7 +180,7 @@ async fn commit_payload(tui: &mut InlineTui, title: &str, payload: Value) -> Res
 
 /// Called exclusively from the main TUI event loop; never from a spawned job.
 pub(super) fn render_swarm_job_result(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	result: SwarmJobResult,
 ) -> Result<()> {
 	match result {
@@ -196,7 +198,7 @@ pub(super) fn render_swarm_job_result(
 	Ok(())
 }
 
-fn escalations_payload(arg: &str) -> std::result::Result<Value, String> {
+fn escalations_payload(arg: &str) -> std::result::Result<Value, Error> {
 	let arg = arg.trim();
 	let Some(rest) = arg.strip_prefix("resolve ") else {
 		return Ok(json!({
@@ -207,14 +209,14 @@ fn escalations_payload(arg: &str) -> std::result::Result<Value, String> {
 	let (id, remainder) = rest
 		.split_once(char::is_whitespace)
 		.ok_or("usage: /escalations resolve <id> [--requeue] <resolution>")?;
-	let id = id.parse::<usize>().map_err(|e| e.to_string())?;
+	let id = id.parse::<usize>().kept()?;
 	let remainder = remainder.trim();
 	let (requeue, resolution) = remainder
 		.strip_prefix("--requeue")
 		.map(|rest| (true, rest.trim()))
 		.unwrap_or((false, remainder));
 	if resolution.is_empty() {
-		return Err("an escalation resolution is required".to_string());
+		return Err("an escalation resolution is required".into());
 	}
 	Ok(json!({
 		"action": "resolve_escalation",
@@ -227,7 +229,7 @@ fn escalations_payload(arg: &str) -> std::result::Result<Value, String> {
 pub(super) async fn handle_swarm_command(
 	command: &str,
 	arg: &str,
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 ) -> Result<()> {
 	let payload = match command {
 		"proofpatch" => proofpatch_payload(arg),
@@ -237,7 +239,7 @@ pub(super) async fn handle_swarm_command(
 			let mut parts = arg.split_whitespace();
 			let id = parts.next().unwrap_or_default();
 			if id.is_empty() {
-				Err("usage: /refinery <convoy-id> [--no-prune]".to_string())
+				Err("usage: /refinery <convoy-id> [--no-prune]".into())
 			} else {
 				Ok(json!({
 					"action": "refinery", "convoy_id": id,
@@ -253,12 +255,12 @@ pub(super) async fn handle_swarm_command(
 				Ok(json!({"action": "worktrees"}))
 			}
 		}
-		_ => Err(format!("unsupported swarm command `{command}`")),
+		_ => Err(format!("unsupported swarm command `{command}`").into()),
 	};
 	let payload = match payload {
 		Ok(payload) => payload,
 		Err(error) => {
-			tui.commit_error(&error)?;
+			tui.commit_error(&error.to_string())?;
 			return Ok(());
 		}
 	};

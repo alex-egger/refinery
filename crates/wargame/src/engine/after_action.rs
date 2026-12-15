@@ -13,6 +13,8 @@ use crate::{
 use refinery_memory::{Analysis, GameRow, Store};
 
 use super::side::{EndTool, SideRun, SideRunner, Spend};
+use refinery_base::Error;
+use refinery_base::error::Context as _;
 
 /// The after-action leaf: one briefed run over the whole log that writes the analysis and the
 /// indicators through its `write_analysis` tool. `slot` is made by the caller, so a test can
@@ -25,7 +27,7 @@ pub(crate) async fn run_after_action<R: SideRunner>(
 	runner: &R,
 	max_cost_usd: Option<f64>,
 	max_tokens: Option<u64>,
-) -> Result<(Analysis, Spend), String> {
+) -> Result<(Analysis, Spend), Error> {
 	let sides = store.game_sides(game.id).await.unwrap_or_default();
 	let moves = store.game_moves(game.id).await.unwrap_or_default();
 	let log = moves_table(&moves);
@@ -72,6 +74,6 @@ pub(crate) async fn run_after_action<R: SideRunner>(
 	store
 		.store_analysis(game.id, &analysis)
 		.await
-		.map_err(|error| format!("the analysis could not be kept ({error})"))?;
+		.explained(|error| format!("the analysis could not be kept ({error})"))?;
 	Ok((analysis, outcome.spend))
 }

@@ -1,3 +1,5 @@
+use std::sync::{Mutex, MutexGuard};
+
 use super::*;
 
 fn a_cloud(model: &str) -> cloud::Cloud {
@@ -19,6 +21,15 @@ impl Drop for Unconfigured {
 	fn drop(&mut self) {
 		*SETUP.write().unwrap_or_else(|error| error.into_inner()) = None;
 	}
+}
+
+/// The session's configuration is one global for the whole process, so the tests that configure
+/// or read it take turns on this lock: tests run side by side, and two of them holding the
+/// session at once would assert against each other's setup.
+static SETUP_TURN: Mutex<()> = Mutex::new(());
+
+fn a_setup_turn() -> MutexGuard<'static, ()> {
+	SETUP_TURN.lock().unwrap_or_else(|error| error.into_inner())
 }
 
 #[test]
@@ -52,6 +63,7 @@ fn each_provider_gets_the_image_model_it_can_have() {
 
 #[test]
 fn configuring_keeps_what_the_provider_has() {
+	let _turn = a_setup_turn();
 	let _unconfigured = Unconfigured;
 	assert!(
 		!available() || local::SUPPORTED,
@@ -67,6 +79,20 @@ fn configuring_keeps_what_the_provider_has() {
 	assert_eq!(setup().cloud, None);
 	// With nothing from a provider, an image can be drawn only where the engine has a build.
 	assert_eq!(available(), local::SUPPORTED);
+}
+
+#[test]
+fn each_configuring_test_sees_only_its_own_setup() {
+	let _turn = a_setup_turn();
+	let _unconfigured = Unconfigured;
+	configure(
+		&Env::from_toml_str("personal = \"sk-ok\"\nimage_model = \"some-image-model\"")
+			.unwrap(),
+	);
+	assert_eq!(
+		setup().cloud.map(|cloud| cloud.model),
+		Some("some-image-model".to_string())
+	);
 }
 
 #[test]
@@ -86,7 +112,7 @@ fn the_engine_is_which_was_asked_or_whichever_is_there() {
 		Engine::Local
 	);
 	let refused = planned(None, true, 0, "cloud", "").unwrap_err();
-	assert!(refused.contains("image_model"), "{refused}");
+	assert!(refused.to_string().contains("image_model"), "{refused}");
 
 	// With a cloud model, that is the default, and the machine is asked for by name.
 	let gpt = a_cloud(GPT_IMAGE);
@@ -101,18 +127,27 @@ fn the_engine_is_which_was_asked_or_whichever_is_there() {
 
 	// A platform with no build of the engine draws in the cloud only.
 	let refused = planned(Some(&gpt), false, 0, "local", "").unwrap_err();
-	assert!(refused.contains("no build for this platform"), "{refused}");
+	assert!(
+		refused.to_string().contains("no build for this platform"),
+		"{refused}"
+	);
 	assert_eq!(
 		planned(Some(&gpt), false, 0, "", "").unwrap().engine,
 		Engine::Cloud
 	);
 	// With neither, there is no way to draw, and it is said which one is missing.
 	let refused = planned(None, false, 0, "local", "").unwrap_err();
-	assert!(refused.contains("no build for this platform"), "{refused}");
+	assert!(
+		refused.to_string().contains("no build for this platform"),
+		"{refused}"
+	);
 	let refused = planned(None, false, 0, "", "").unwrap_err();
-	assert!(refused.contains("no build for this platform"), "{refused}");
+	assert!(
+		refused.to_string().contains("no build for this platform"),
+		"{refused}"
+	);
 	let refused = planned(None, false, 0, "cloud", "").unwrap_err();
-	assert!(refused.contains("image_model"), "{refused}");
+	assert!(refused.to_string().contains("image_model"), "{refused}");
 }
 
 #[test]
@@ -165,6 +200,7 @@ fn a_plan_says_what_draws_how_big_and_what_it_costs() {
 	assert!(
 		planned(None, true, 0, "", "round")
 			.unwrap_err()
+			.to_string()
 			.contains("square, landscape and portrait")
 	);
 }
@@ -254,3 +290,39 @@ fn the_size_is_read_from_the_png_header() {
 	assert_eq!(png_size(b"\x89PNG\r\n\x1a\n"), None);
 	assert_eq!(png_size(b"not a png"), None);
 }
+
+#[test]
+fn a_drawn_price_is_published_on_the_call_and_an_unpriced_one_publishes_nothing() {
+	let priced = Drawing {
+		png: Vec::new(),
+		width: 1024,
+		height: 1024,
+		cost_usd: Some(0.010),
+		square: false,
+		seconds: 1.0,
+	};
+	let mut ctx = ToolContext::new();
+	generate::publish_price(&mut ctx, &priced);
+	assert_eq!(
+		ctx.result::<ToolCostUsd>().unwrap(),
+		Some(ToolCostUsd(0.010)),
+		"what the service charged rides on the call"
+	);
+
+	// The local engine charges nothing and nothing prices it: no cost is published, and the
+	// ledger's row for the call keeps none.
+	let unpriced = Drawing {
+		png: Vec::new(),
+		width: 512,
+		height: 512,
+		cost_usd: None,
+		square: false,
+		seconds: 1.0,
+	};
+	let mut ctx = ToolContext::new();
+	generate::publish_price(&mut ctx, &unpriced);
+	assert!(ctx.result::<ToolCostUsd>().unwrap().is_none());
+}
+
+use refinery_base::ToolCostUsd;
+use rig::tool::ToolContext;

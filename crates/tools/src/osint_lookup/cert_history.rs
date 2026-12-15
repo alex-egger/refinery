@@ -92,10 +92,7 @@ pub async fn cert_history_in(
 		.append_pair("include_subdomains", "true")
 		.append_pair("expand", "dns_names")
 		.append_pair("expand", "issuer");
-	let answer = http::get(&url, "application/json", &[]).await?;
-	if !answer.ok() {
-		return Err(http::refused(&answer));
-	}
+	let answer = http::ask(&url, "application/json", &[]).await?;
 	if answer.truncated {
 		return Err(ToolExecutionError::other(format!(
 			"Cert Spotter's answer for {domain} was longer than the {} MiB this tool reads: the name has more \

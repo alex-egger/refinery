@@ -17,6 +17,7 @@ pub(crate) enum SlashOutcome {
 	SwitchModel(ModelSpec),
 	DiscoverMcp(String),
 	OffMcp(String),
+	AllowMcp(String),
 	Steer(String),
 	QueueEdit,
 	/// The prompt that takes an API key, which the loop shows until it is answered.
@@ -36,6 +37,7 @@ pub(crate) enum ParsedCommand<'a> {
 	Tools,
 	Skills,
 	Memory(&'a str),
+	Resume(&'a str),
 	Usage,
 	Sources(&'a str),
 	Ach(&'a str),
@@ -84,6 +86,7 @@ fn parsed(id: CommandId, arg: &str) -> Option<ParsedCommand<'_>> {
 		CommandId::Tools => ParsedCommand::Tools,
 		CommandId::Skills => ParsedCommand::Skills,
 		CommandId::Memory => ParsedCommand::Memory(arg),
+		CommandId::Resume => ParsedCommand::Resume(arg),
 		CommandId::Usage => ParsedCommand::Usage,
 		CommandId::Sources => ParsedCommand::Sources(arg),
 		CommandId::Ach => ParsedCommand::Ach(arg),

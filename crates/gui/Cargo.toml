@@ -1,0 +1,80 @@
+[package]
+name = "refinery-gui"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+# Blitz, the Dioxus native renderer behind the window, is an optional dependency: the `blitz`
+# feature is what the binary requires, so the gate every checkout runs compiles this crate
+# without it, and a build of the window is a command of its own (`just gui`). Everything only the
+# window needs rides on the same switch. The window's model of the conversation does not: it is
+# plain data built from the terminal crate's own types, and its tests run with no feature, no
+# window and no GPU.
+[features]
+blitz = [
+  "dep:dioxus-native",
+  "dep:refinery-agent",
+  "dep:refinery-base",
+  "dep:refinery-compaction",
+  "dep:refinery-tools",
+  "dep:crossterm",
+  "dep:tokio",
+  "dep:futures-channel",
+  "dep:futures-util",
+  "dep:refinery-memory",
+  "dep:blitz-traits",
+]
+
+[dependencies]
+refinery-tui = { path = "../tui" }
+ratatui = "0.30.2"
+serde_json = "1.0.154"
+# The model's text is Markdown, and the page draws it as that: the same parser the terminal
+# renders Markdown with, so nothing new is built.
+pulldown-cmark = "0.13.6"
+
+# Pinned with `=` on purpose: the alpha line moves fast, so a bump is a change someone makes
+# on purpose (docs/BLITZ.md). `default-features` stays off because the crate's `net` feature
+# turns on the rustls features of `reqwest` for the whole dependency graph; the features kept
+# are the set the probe measured with on 2026-12-14, and two more found the same day, which
+# bring nothing new into the build: `font-embolden` thickens the stems of light text the way a
+# desktop's own smoothing does, and `scrollbars` gives a scrolling list the thumb a desktop's
+# lists have.
+dioxus-native = { version = "=0.8.0-alpha.4", optional = true, default-features = false, features = [
+  "prelude",
+  "accessibility",
+  "html",
+  "svg",
+  "system-fonts",
+  "vello-gpu",
+  "font-embolden",
+  "scrollbars",
+  "woff",
+] }
+refinery-agent = { path = "../agent", optional = true }
+refinery-base = { path = "../base", optional = true }
+refinery-compaction = { path = "../compaction", optional = true }
+refinery-tools = { path = "../tools", optional = true }
+# The conversations saved for this workspace, for the window's list of them.
+refinery-memory = { path = "../memory", optional = true }
+# The window answers the loop with the events a terminal would have produced, so it names the
+# terminal's event type; nothing here reads a keyboard.
+crossterm = { version = "0.29.0", optional = true }
+# The loop's input is a tokio channel, because the loop reads it on its own runtime; the
+# window asks that runtime for work of its own, a list of the saved conversations, and that
+# ask waits a moment first, so it needs the runtime's clock.
+tokio = { version = "1.54.1", features = ["rt", "sync", "time"], optional = true }
+# What the loop's thread tells the window: the receiver is polled by the page, so it is the
+# futures channel a Dioxus coroutine takes.
+futures-channel = { version = "0.3.34", optional = true }
+# The events a keypress and a click bring, as the renderer names them: a check with nobody at
+# the window hands them to the page, the way the renderer's own shell does.
+blitz-traits = { version = "=0.3.0-beta.6", optional = true }
+futures-util = { version = "0.3.34", default-features = false, features = [
+  "std",
+], optional = true }
+
+[[bin]]
+name = "refinery-gui"
+path = "src/main.rs"
+required-features = ["blitz"]

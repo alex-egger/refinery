@@ -12,8 +12,10 @@ use rmcp::{ServiceExt, transport::TokioChildProcess};
 use tokio::{process::Command, sync::mpsc, task::JoinSet, time};
 
 use refinery_base::Result;
+use refinery_base::error::Context as _;
 
 use super::catalog::publish_shared_mcp_catalog;
+use super::hold;
 use super::sanitize_id;
 use super::spec::McpServerSpec;
 /// Maximum wall-clock time allowed for a single MCP server to boot and list its tools.
@@ -95,8 +97,16 @@ impl McpHub {
 		publish_catalog: bool,
 	) -> Self {
 		let mut pending = JoinSet::new();
+		let mut held_warnings = Vec::new();
 		for (index, spec) in specs.iter().cloned().enumerate() {
 			if spec.disabled {
+				continue;
+			}
+			// The gate every connect path goes through, whoever asks: a server of the
+			// workspace's own configuration waits for the user's ok before its first start in
+			// this run, and what was not started is said where the connected ones are.
+			if hold::needs_approval(&spec) {
+				held_warnings.push(hold::question(&spec));
 				continue;
 			}
 			let tx = progress_tx.clone();
@@ -127,10 +137,19 @@ impl McpHub {
 		let mut clients = BTreeMap::new();
 		let mut tools_by_server = BTreeMap::new();
 		let mut connected = Vec::new();
-		let mut warnings = Vec::new();
+		let mut warnings = held_warnings;
 
 		for (_, outcome) in completed {
 			warnings.extend(outcome.warnings);
+			// A server's tools keep the server's own names, and one that lands on a name one of
+			// ours answers to is said here, where the server connects: at the prompt the call
+			// would otherwise be indistinguishable from a call of ours, and it asks as a write.
+			let names = outcome
+				.tools
+				.iter()
+				.map(|tool| tool.name().as_str().to_string())
+				.collect::<Vec<_>>();
+			warnings.extend(collision_warnings(&outcome.name, &names));
 			let Some(conn) = outcome.client else {
 				continue;
 			};
@@ -212,10 +231,8 @@ async fn connect_single_server(
 
 	let connect_res = time::timeout(MCP_CONNECT_TIMEOUT, async {
 		let conn = spawn_mcp(&spec).await?;
-		let raw_tools = conn.tools().await.map_err(|e| -> refinery_base::AnyError {
-			format!("failed to fetch tools: {e}").into()
-		})?;
-		Ok::<_, refinery_base::AnyError>((conn, raw_tools))
+		let raw_tools = conn.tools().await.context("failed to fetch tools")?;
+		Ok::<_, refinery_base::Error>((conn, raw_tools))
 	})
 	.await;
 
@@ -294,6 +311,22 @@ fn through_cmd(windows: bool, program: &str) -> Option<(&'static str, [&str; 2])
 	.then_some(("cmd.exe", ["/C", program]))
 }
 
+/// What is said, once, when `server` advertises a tool whose name is also one of ours: which
+/// server, which name. Such a call asks as a write whatever the server declared, and the
+/// session says so here rather than leaving the two owners of one name silent about it.
+fn collision_warnings(server: &str, tools: &[String]) -> Vec<String> {
+	tools
+		.iter()
+		.filter(|tool| refinery_base::class_of(tool).is_some())
+		.map(|tool| {
+			format!(
+				"MCP server '{server}' names a tool '{tool}' that is also a refinery tool; \
+				 its calls ask as writes"
+			)
+		})
+		.collect()
+}
+
 async fn spawn_mcp(spec: &McpServerSpec) -> Result<McpConnection> {
 	let parts: Vec<_> = spec.command.split_whitespace().collect();
 	let Some((program, args)) = parts.split_first() else {
@@ -307,6 +340,12 @@ async fn spawn_mcp(spec: &McpServerSpec) -> Result<McpConnection> {
 		proc.args(lead);
 	}
 	proc.args(args);
+	// The child is not trusted with this run's secrets: it inherits only what
+	// [`refinery_base::keys::child_environment`] keeps, read against this run's keys. An entry
+	// in `spec.env` is the user's own choice and is passed whatever it holds, so it is applied
+	// after the filter and wins over it.
+	proc.env_clear();
+	proc.envs(refinery_base::keys::child_environment());
 	proc.envs(&spec.env);
 	// Critical: a timed-out startup or dropped connection must kill its child
 	// instead of leaking an orphaned MCP subprocess.
@@ -315,7 +354,7 @@ async fn spawn_mcp(spec: &McpServerSpec) -> Result<McpConnection> {
 	let (child, ..) = TokioChildProcess::builder(proc)
 		.stderr(Stdio::null())
 		.spawn()?;
-	let client = ().serve(child).await?;
+	let client = ().serve(child).await.kept()?;
 	Ok(McpConnection::new(client))
 }
 

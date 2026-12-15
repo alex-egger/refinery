@@ -53,7 +53,7 @@ tool_impl! {
 		description: "Fetch a URL and read it as text. What is read is kept as a dated source with a number, to cite as [S12]. A copy fetched in the last day is served again unless refresh is true.",
 		parameters: json!({"type":"object","required":["url"],"properties":{
 					"url":{"type":"string","description":"Absolute http/https URL"},
-					"max_chars":{"type":"integer","description":"Body cap (default 24000, max 60000)"},
+					"max_chars":{"type":"integer","description":"Output cap (default 24000, max 60000)"},
 					"format":{"type":"string","enum":["text","raw"],"description":"Default text; raw preserves markup"},
 					"refresh":{"type":"boolean","description":"Ask the site again, though a copy fetched in the last day is stored"}
 				}}),
@@ -491,11 +491,7 @@ fn may_be_pdf(content_type: &str, path: &str) -> bool {
 }
 
 pub fn hex(bytes: &[u8]) -> String {
-	ring::digest::digest(&ring::digest::SHA256, bytes)
-		.as_ref()
-		.iter()
-		.map(|byte| format!("{byte:02x}"))
-		.collect()
+	refinery_base::sha256_hex(bytes)
 }
 #[cfg(test)]
 mod tests;

@@ -10,7 +10,9 @@ use serde_json::json;
 use tokio::runtime::Runtime;
 
 use refinery_agent::context_estimate::estimate_context_accounting;
+use refinery_base::Error;
 use refinery_base::ModelSpec;
+use refinery_base::error::Context as _;
 use refinery_catalog::ToolRegistry;
 use refinery_compaction::{PruneOptions, prune_messages_with_options};
 use refinery_memory::{
@@ -36,14 +38,14 @@ const BENCH_RENDER_WIDTH: u16 = 110;
 
 /// One `recall` over a thousand notes. Two hold every word of the search and four hundred hold
 /// two of them, so what it returns is ranked twice: by every word, then by pairs.
-pub(super) fn bench_recall(rt: &Runtime, quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_recall(rt: &Runtime, quick: bool) -> Result<BenchRun, Error> {
 	let dir =
 		std::env::temp_dir().join(format!("refinery-bench-memory-{}", std::process::id()));
 	let _ = std::fs::remove_dir_all(&dir);
 	let filled = rt.block_on(async {
 		let store = Store::open(&dir.join("memory.db"), "/bench")
 			.await
-			.map_err(|error| format!("memory file: {error}"))?;
+			.context("memory file")?;
 		for index in 0..1_000_u32 {
 			let text = match index {
 				500 | 501 => format!("run cargo test before every commit {index}"),
@@ -61,9 +63,9 @@ pub(super) fn bench_recall(rt: &Runtime, quick: bool) -> Result<BenchRun, String
 			store
 				.remember(Scope::Workspace, Kind::Fact, &text, "bench")
 				.await
-				.map_err(|error| format!("a note: {error}"))?;
+				.context("a note")?;
 		}
-		Ok::<_, String>(store)
+		Ok::<_, Error>(store)
 	});
 	let store = filled?;
 	let args = RecallArgs {
@@ -90,14 +92,14 @@ pub(super) fn bench_recall(rt: &Runtime, quick: bool) -> Result<BenchRun, String
 
 /// One `source_search` over a thousand stored pages. Each is one unit of a sentence; eight hold
 /// every word of the search and three hundred hold one or two, so the best have to be ranked.
-pub(super) fn bench_source_search(rt: &Runtime, quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_source_search(rt: &Runtime, quick: bool) -> Result<BenchRun, Error> {
 	let dir =
 		std::env::temp_dir().join(format!("refinery-bench-sources-{}", std::process::id()));
 	let _ = std::fs::remove_dir_all(&dir);
 	let filled = rt.block_on(async {
 		let store = Store::open(&dir.join("memory.db"), "/bench")
 			.await
-			.map_err(|error| format!("memory file: {error}"))?;
+			.context("memory file")?;
 		for index in 0..1_000_u32 {
 			let text = match index {
 				500..=507 => {
@@ -132,9 +134,9 @@ pub(super) fn bench_source_search(rt: &Runtime, quick: bool) -> Result<BenchRun,
 					}],
 				})
 				.await
-				.map_err(|error| format!("a page: {error}"))?;
+				.context("a page")?;
 		}
-		Ok::<_, String>(store)
+		Ok::<_, Error>(store)
 	});
 	let store = filled?;
 	let args = SourceSearchArgs {
@@ -164,7 +166,7 @@ pub(super) fn bench_source_search(rt: &Runtime, quick: bool) -> Result<BenchRun,
 /// `ioc_extract` over 200 KB of text in which every kind of indicator is scattered: addresses
 /// from the blocks kept for documentation, hosts under `.test`, URLs, three kinds of hash and
 /// CVE identifiers, so each pattern meets what it is for.
-pub(super) fn bench_ioc_extract(quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_ioc_extract(quick: bool) -> Result<BenchRun, Error> {
 	let text = indicator_text();
 	let bytes = text.len() as u64;
 	let (found, iterations, samples) =
@@ -217,7 +219,7 @@ fn hex_of(seed: u64, width: usize) -> String {
 
 /// An ACH matrix of twenty rows of evidence against six hypotheses, every cell rated: laid out
 /// as the panel draws it and read for the rows and the cells that would change the leader.
-pub(super) fn bench_ach(quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_ach(quick: bool) -> Result<BenchRun, Error> {
 	let matrix = ach_matrix();
 	let cells = matrix.cells();
 	let (lines, iterations, samples) = measure(
@@ -273,7 +275,7 @@ fn ach_matrix() -> AchMatrix {
 }
 
 /// Building the native-only registry: no MCP servers, no child process, thirty-seven tool mounts.
-pub(super) fn bench_mount(quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_mount(quick: bool) -> Result<BenchRun, Error> {
 	let mounted = ToolRegistry::new_lazy(&[]).server.snapshot().len() as u64;
 	let (_, iterations, samples) = measure(
 		|| {
@@ -292,7 +294,7 @@ pub(super) fn bench_mount(quick: bool) -> Result<BenchRun, String> {
 
 /// Compact grep for `fn ` over the workspace's `src` directory, at the tool's cap of 200 matches:
 /// the most one call can return, so the walk is stopped by the cap and by nothing else.
-pub(super) fn bench_grep(quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_grep(quick: bool) -> Result<BenchRun, Error> {
 	let warm = grep_compact(
 		"fn ".to_string(),
 		Some("src".to_string()),
@@ -303,7 +305,7 @@ pub(super) fn bench_grep(quick: bool) -> Result<BenchRun, String> {
 		Some(200),
 		Some(true),
 	)
-	.map_err(|error| format!("grep over src: {error}"))?;
+	.context("grep over src")?;
 	let (matches, files) = parse_grep_header(&warm);
 	let (_, iterations, samples) = measure(
 		|| {
@@ -356,16 +358,16 @@ pub(super) fn bench_read_file(
 	rel: &str,
 	total_lines: usize,
 	quick: bool,
-) -> Result<BenchRun, String> {
+) -> Result<BenchRun, Error> {
 	let args: ReadFileArgs = serde_json::from_value(json!({
 		"file": rel,
 		"ranges": [[1, total_lines]],
 	}))
-	.map_err(|error| format!("read_file arguments: {error}"))?;
+	.context("read_file arguments")?;
 	let warm = {
 		let mut ctx = ToolContext::default();
 		rt.block_on(ReadFile.call(&mut ctx, args.clone()))
-			.map_err(|error| format!("read_file on {rel}: {error}"))?
+			.context("read_file on {rel}")?
 	};
 	let (_, iterations, samples) = measure(
 		|| {
@@ -390,13 +392,13 @@ pub(super) fn bench_file_outline(
 	rt: &Runtime,
 	rel: &str,
 	quick: bool,
-) -> Result<BenchRun, String> {
-	let args: FileOutlineArgs = serde_json::from_value(json!({ "file": rel }))
-		.map_err(|error| format!("file_outline arguments: {error}"))?;
+) -> Result<BenchRun, Error> {
+	let args: FileOutlineArgs =
+		serde_json::from_value(json!({ "file": rel })).context("file_outline arguments")?;
 	let warm = {
 		let mut ctx = ToolContext::default();
 		rt.block_on(FileOutline.call(&mut ctx, args.clone()))
-			.map_err(|error| format!("file_outline on {rel}: {error}"))?
+			.context("file_outline on {rel}")?
 	};
 	let outline_lines = warm.lines().count() as u64;
 	let (_, iterations, samples) = measure(
@@ -424,7 +426,7 @@ pub(super) fn bench_diff(
 	old_lines: &[&str],
 	rel: &str,
 	quick: bool,
-) -> Result<BenchRun, String> {
+) -> Result<BenchRun, Error> {
 	let new_lines: Vec<String> = old_lines
 		.iter()
 		.enumerate()
@@ -475,7 +477,7 @@ pub(super) fn bench_diff(
 
 /// One-byte FNV line hashes over every line of every workspace Rust file; the lines are
 /// collected once, outside the timed section.
-pub(super) fn bench_anchors(lines: &[&str], quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_anchors(lines: &[&str], quick: bool) -> Result<BenchRun, Error> {
 	let (_, iterations, samples) = measure(
 		|| {
 			let mut acc = 0u8;
@@ -495,7 +497,7 @@ pub(super) fn bench_anchors(lines: &[&str], quick: bool) -> Result<BenchRun, Str
 }
 
 /// The standard pruning pass over a synthetic history of about 400 messages.
-pub(super) fn bench_prune(history: &[Message], quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_prune(history: &[Message], quick: bool) -> Result<BenchRun, Error> {
 	let opts = PruneOptions::standard(4);
 	let (_, iterations, samples) = measure(
 		|| {
@@ -513,10 +515,9 @@ pub(super) fn bench_prune(history: &[Message], quick: bool) -> Result<BenchRun, 
 }
 
 /// DAG and `touch_paths` validation over 200 tasks with pairwise-disjoint path scopes.
-pub(super) fn bench_convoy(quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_convoy(quick: bool) -> Result<BenchRun, Error> {
 	let specs = synthetic_convoy_specs();
-	validate_convoy_specs(&specs)
-		.map_err(|error| format!("convoy fixture invalid: {error}"))?;
+	validate_convoy_specs(&specs).context("convoy fixture invalid")?;
 	let (_, iterations, samples) =
 		measure(|| black_box(validate_convoy_specs(&specs).is_ok()), quick);
 	Ok(finish_run(
@@ -543,7 +544,7 @@ fn synthetic_convoy_specs() -> Vec<ConvoyTaskSpec> {
 }
 
 /// Markdown-to-lines flattening plus row wrapping of a ~200-line fixture document.
-pub(super) fn bench_render(quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_render(quick: bool) -> Result<BenchRun, Error> {
 	let md = synthetic_markdown();
 	let (warm_rows, iterations, samples) = measure(
 		|| {
@@ -585,7 +586,7 @@ fn synthetic_markdown() -> String {
 
 /// Full context accounting (history analysis, active tool schemas, system prompt) over the
 /// synthetic history. The system-prompt cost itself is reported once as a fixed number.
-pub(super) fn bench_tokens(history: &[Message], quick: bool) -> Result<BenchRun, String> {
+pub(super) fn bench_tokens(history: &[Message], quick: bool) -> Result<BenchRun, Error> {
 	let model = ModelSpec::default();
 	let (warm_tokens, iterations, samples) = measure(
 		|| {

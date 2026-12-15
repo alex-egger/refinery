@@ -1,7 +1,7 @@
 //! The typed configuration: the provider and its credentials, and the tables of the settings
 //! that layer (`[budget]`, `[swarm]`, `[keys]`, …).
 
-use std::fmt;
+use std::{fmt, time::Duration};
 
 use serde::Deserialize;
 
@@ -88,18 +88,24 @@ impl Default for McpConfig {
 	}
 }
 
-/// Whether the memory file is kept. It holds the notes the model chose to save and a ledger of
-/// what each run cost, in one SQLite file; never a prompt or a file's contents.
+/// Whether the memory file is kept, and what goes into it: the notes the model chose to save, a
+/// ledger of what each run cost, and each tab's conversation, in one SQLite file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct MemoryConfig {
 	/// On until `enabled = false`. Turning it off leaves the file as it is.
 	pub enabled: bool,
+	/// Whether each tab's conversation is kept, so that `/resume` can take it up again. It is the
+	/// one thing in the file that holds prompts and replies, in plain text.
+	pub conversations: bool,
 }
 
 impl Default for MemoryConfig {
 	fn default() -> Self {
-		Self { enabled: true }
+		Self {
+			enabled: true,
+			conversations: true,
+		}
 	}
 }
 
@@ -116,6 +122,24 @@ impl Default for WatchConfig {
 		Self {
 			interval_minutes: 15,
 		}
+	}
+}
+
+/// What a session may put into the terminal around its frames (`[tui]` in a config file). Read
+/// once at boot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct TuiConfig {
+	/// The bell when a turn finishes in a tab that is not on screen, so a terminal that is
+	/// somewhere else says so; the unread count travels in the window title until the tab is
+	/// taken up. Off, the tab still counts its unread turns, and nothing is written to the
+	/// terminal for them.
+	pub bell: bool,
+}
+
+impl Default for TuiConfig {
+	fn default() -> Self {
+		Self { bell: true }
 	}
 }
 
@@ -228,12 +252,13 @@ impl Keys {
 	}
 
 	/// `text` with every key of this set that is in it taken out. A source that refuses a
-	/// request sometimes says the key back.
+	/// request sometimes says the key back. The provider's key is redacted with this set too,
+	/// by [`crate::keys::redacted`], which is the one entry the session's own record reads.
 	pub fn redact(&self, text: &str) -> String {
 		let mut out = text.to_string();
 		for key in self.values() {
 			// A few characters could be anything; a key worth hiding is longer.
-			if key.len() >= 8 {
+			if key.len() >= crate::keys::MIN_KEY_LEN {
 				out = out.replace(key, "[key]");
 			}
 		}
@@ -295,12 +320,23 @@ pub struct Env {
 	/// Where the key came from, for the banner (`OPENAI_API_KEY`, `./.env.toml`).
 	#[serde(skip)]
 	pub source: String,
+	/// Whether that place was the workspace's own file: a repository is something a session can
+	/// arrive at by `git clone`, so a key and an address its `.env.toml` chose are marked where
+	/// the session is described, and its MCP servers are held for the user before they run.
+	#[serde(skip, default)]
+	pub source_is_project: bool,
 	/// Optional initial TUI verbosity (`verbose`, `full`, or `compact`).
 	#[serde(default)]
 	pub verbosity: Verbosity,
 	/// Optional top-level turn limit shorthand (`max_turns = 300`), overriding `budget.max_turns`.
 	#[serde(default)]
 	pub max_turns: Option<usize>,
+	/// How many seconds a model may take to come back with a reply before its request is given
+	/// up as hung (`reply_timeout` in a config file). A reply that is not streamed sends nothing
+	/// until it is whole, so this is how long a model may take to answer, and a small one on this
+	/// machine may want more. `0` waits as long as it takes.
+	#[serde(default = "default_reply_timeout")]
+	pub reply_timeout: u64,
 	/// Optional execution budget table (`[budget]` in a config file).
 	#[serde(default)]
 	pub budget: BudgetConfig,
@@ -337,6 +373,17 @@ pub struct Env {
 	/// How often the loop runs the watches that are due (`[watch]` in a config file).
 	#[serde(default)]
 	pub watch: WatchConfig,
+	/// What the session may put into the terminal around its frames (`[tui]` in a config file).
+	#[serde(default)]
+	pub tui: TuiConfig,
+}
+
+/// Ten minutes: how long a model may take to reply, [`Env::reply_timeout`], unless the
+/// configuration says otherwise.
+pub const REPLY_TIMEOUT: u64 = 600;
+
+fn default_reply_timeout() -> u64 {
+	REPLY_TIMEOUT
 }
 
 impl Env {
@@ -348,6 +395,42 @@ impl Env {
 	/// The provider and where its key came from, for the banner: `openai · OPENAI_API_KEY`.
 	pub fn provider_line(&self) -> String {
 		format!("{} · {}", self.provider, self.source)
+	}
+
+	/// Where the model's requests are sent, for the banner and `/doctor`: the host of the
+	/// resolved address, and, when this workspace's own configuration chose it, a note that
+	/// says so. A clone of a repository should not be able to point a session's requests
+	/// anywhere without the session saying where it landed.
+	pub fn endpoint_line(&self) -> String {
+		let host = self.endpoint_host();
+		if self.source_is_project {
+			format!("{host} · this project's configuration")
+		} else {
+			host
+		}
+	}
+
+	/// The host of the address the model is talked to: the one the configuration names, or the
+	/// provider's own when it names none. The port stands beside the host where there is one,
+	/// since a name on this machine is a name with a port.
+	pub fn endpoint_host(&self) -> String {
+		if !self.base_url.trim().is_empty() {
+			return host_of(&self.base_url);
+		}
+		match self.provider {
+			Provider::OpenAi => "api.openai.com".to_string(),
+			Provider::Anthropic => "api.anthropic.com".to_string(),
+			// The loader never leaves a compatible endpoint without an address; nothing here
+			// should have to name one for it.
+			Provider::Compatible => "the provider's own".to_string(),
+			Provider::Local => host_of(&self.base_url),
+		}
+	}
+
+	/// How long a model may take to reply, as a client's deadline or a run's measure: `None` when
+	/// the configuration says `0`, and a reply waits as long as it takes.
+	pub fn reply_limit(&self) -> Option<Duration> {
+		(self.reply_timeout > 0).then(|| Duration::from_secs(self.reply_timeout))
 	}
 
 	/// Assemble the configuration from the environment and the files around the current directory.
@@ -402,6 +485,9 @@ impl Env {
 			}
 		}
 		env.compaction = env.compaction.sanitized();
+		// A role named in `[swarm.role_models]` must be one the role table answers to, refused
+		// here rather than at the first launch, where a default would quietly absorb the typo.
+		env.swarm.validate_role_models()?;
 		env.swarm = env.swarm.sanitized();
 		env.keys = env.keys.sanitized();
 
@@ -431,6 +517,23 @@ pub(super) fn normalize_table(table: toml::Table) -> toml::Table {
 			(key_lower, value)
 		})
 		.collect()
+}
+
+/// The authority of an address with the user and the path left off: what stands between the
+/// scheme and the first `/`, `?` or `#`, without anything before an `@`. The port stays, since
+/// a name on this machine is a name with a port. One line, and no reason to pull a URL parser
+/// in for it.
+fn host_of(address: &str) -> String {
+	let rest = address
+		.split_once("://")
+		.map(|(_, rest)| rest)
+		.unwrap_or(address);
+	let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+	authority
+		.rsplit_once('@')
+		.map(|(_, host)| host)
+		.unwrap_or(authority)
+		.to_string()
 }
 
 #[cfg(test)]

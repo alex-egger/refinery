@@ -25,7 +25,7 @@ pub(super) fn handle_mcp_command(ctx: &mut CommandCtx<'_>, arg: &str) -> Result<
 				lines.push(Line::from(format!("off: {}", ctx.mcp_stopped.join(", "))));
 			}
 			lines.push(Line::from(
-				"turn on: /mcp on [server|*] · turn off: /mcp off [server|*]",
+				"turn on: /mcp on [server|*] · turn off: /mcp off [server|*] · allow a held one: /mcp allow [server|*]",
 			));
 			ctx.tui.commit_system_note("mcp status", lines)?;
 		}
@@ -35,9 +35,12 @@ pub(super) fn handle_mcp_command(ctx: &mut CommandCtx<'_>, arg: &str) -> Result<
 		"off" | "stop" => {
 			return Ok(SlashOutcome::OffMcp(target.unwrap_or("*").to_string()));
 		}
+		"allow" => {
+			return Ok(SlashOutcome::AllowMcp(target.unwrap_or("*").to_string()));
+		}
 		_ => {
 			ctx.tui.commit_error(
-				"usage: /mcp [status] | /mcp on [server|*] | /mcp off [server|*]",
+				"usage: /mcp [status] | /mcp on [server|*] | /mcp off [server|*] | /mcp allow [server|*]",
 			)?;
 		}
 	}

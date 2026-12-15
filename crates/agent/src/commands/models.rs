@@ -23,7 +23,7 @@ use refinery_tools::{
 };
 use refinery_tui::cards::{body, dim};
 use refinery_tui::{
-	InlineTui,
+	FrontEnd,
 	theme::{ACCENT_OK, TEXT_DIM},
 };
 
@@ -32,7 +32,7 @@ use super::parsing::SlashOutcome;
 /// `/models` on its own is the list; `install`, `use` and `remove` take an id; anything else is
 /// the usage, the way `/mcp` gives its own.
 pub(super) async fn handle_models_command(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	arg: &str,
 	provider: Provider,
 ) -> Result<SlashOutcome> {
@@ -206,7 +206,7 @@ fn fetching_lines(model: &models::Model) -> Vec<Line<'static>> {
 
 /// `install <id>`: choose the model, so it is fetched again without asking if it is ever
 /// missing, and start the download as a background job.
-async fn install(tui: &mut InlineTui, id: &str) -> Result<SlashOutcome> {
+async fn install(tui: &mut dyn FrontEnd, id: &str) -> Result<SlashOutcome> {
 	let Some(model) = models::find(id) else {
 		tui.commit_error(&unknown_model(id))?;
 		return Ok(SlashOutcome::Continue);
@@ -224,7 +224,7 @@ async fn install(tui: &mut InlineTui, id: &str) -> Result<SlashOutcome> {
 /// `use <id>`: name the chat model that answers. This session's server was started with the one
 /// it runs on, so the switch takes effect at the next start; a model that is not here yet is
 /// fetched now, as `install` fetches one.
-async fn use_model(tui: &mut InlineTui, id: &str) -> Result<SlashOutcome> {
+async fn use_model(tui: &mut dyn FrontEnd, id: &str) -> Result<SlashOutcome> {
 	let Some(model) = models::find_chat(id) else {
 		tui.commit_error(&not_a_chat_model(id))?;
 		return Ok(SlashOutcome::Continue);
@@ -252,7 +252,7 @@ async fn use_model(tui: &mut InlineTui, id: &str) -> Result<SlashOutcome> {
 /// The download of `model` as a background job, the way `/audit` starts its run. One download
 /// runs at a time.
 async fn fetch_job(
-	tui: &mut InlineTui,
+	tui: &mut dyn FrontEnd,
 	model: &'static models::Model,
 ) -> Result<SlashOutcome> {
 	if let Some(progress) = models::downloading() {
@@ -291,7 +291,7 @@ async fn fetch_job(
 
 /// `remove <id>`: unchoose the model and take its directory off this machine, whole or half
 /// come down.
-fn remove(tui: &mut InlineTui, id: &str, provider: Provider) -> Result<SlashOutcome> {
+fn remove(tui: &mut dyn FrontEnd, id: &str, provider: Provider) -> Result<SlashOutcome> {
 	let Some(model) = models::find(id) else {
 		tui.commit_error(&unknown_model(id))?;
 		return Ok(SlashOutcome::Continue);

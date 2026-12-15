@@ -6,6 +6,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::osint::cut;
+use refinery_base::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Kind {
@@ -93,7 +94,7 @@ fn plain(text: &str, max: usize) -> String {
 
 /// Every object of the bundle's `objects` array, as a slice of the whole. The bundle is read
 /// for its objects one at a time, so a file of 55 MB is never held as a tree.
-pub(super) fn objects(bundle: &str) -> Result<Vec<&str>, String> {
+pub(super) fn objects(bundle: &str) -> Result<Vec<&str>, Error> {
 	let at = bundle
 		.find("\"objects\"")
 		.ok_or("the bundle holds no objects")?;
@@ -142,7 +143,7 @@ pub(super) fn objects(bundle: &str) -> Result<Vec<&str>, String> {
 	}
 	// A download that was cut short is not read as if it were whole.
 	if !closed {
-		return Err("the bundle ends before its list of objects does".to_string());
+		return Err("the bundle ends before its list of objects does".into());
 	}
 	Ok(out)
 }
@@ -227,7 +228,7 @@ fn entry_of(kind: &str, value: &Value) -> Option<Entry> {
 }
 
 /// The bundle as a small index.
-pub(super) fn attack(bundle: &str) -> Result<Attack, String> {
+pub(super) fn attack(bundle: &str) -> Result<Attack, Error> {
 	let mut version = String::new();
 	let mut modified = String::new();
 	let mut entries: Vec<Entry> = Vec::new();

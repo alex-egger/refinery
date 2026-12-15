@@ -6,14 +6,14 @@ use rig::message::{ToolCall, ToolResult};
 
 use crate::turn::ActiveTurn;
 use refinery_base::Result;
-use refinery_tui::{ActiveTool, InlineTui, LivePart, Verbosity, format_tool_result_lines};
+use refinery_tui::{ActiveTool, FrontEnd, LivePart, Verbosity, format_tool_result_lines};
 
 impl<'a> ActiveTurn<'a> {
 	/// A tool call is about to run: commit the live region and put the call on the board.
 	pub(super) fn on_tool_call(
 		&mut self,
 		tool_call: ToolCall,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<bool> {
 		self.flush_live_to_scrollback(tui, verbosity)?;
@@ -39,7 +39,7 @@ impl<'a> ActiveTurn<'a> {
 	pub(super) fn on_tool_result(
 		&mut self,
 		tool_result: ToolResult,
-		tui: &mut InlineTui,
+		tui: &mut dyn FrontEnd,
 		verbosity: Verbosity,
 	) -> Result<bool> {
 		self.retry_attempt = 0;

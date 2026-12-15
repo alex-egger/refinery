@@ -14,6 +14,7 @@ pub mod generate;
 pub(crate) mod local;
 pub mod read;
 pub mod vision;
+use refinery_base::Error;
 pub(crate) use refinery_base::zip;
 
 use std::{
@@ -57,14 +58,15 @@ pub(crate) enum Aspect {
 impl Aspect {
 	/// `square`, `landscape` (also `wide`, `16:9`) or `portrait` (also `tall`, `9:16`). Empty is
 	/// square.
-	fn parse(word: &str) -> Result<Self, String> {
+	fn parse(word: &str) -> Result<Self, Error> {
 		match word.trim().to_ascii_lowercase().as_str() {
 			"" | "square" | "1:1" => Ok(Self::Square),
 			"landscape" | "wide" | "16:9" => Ok(Self::Landscape),
 			"portrait" | "tall" | "9:16" => Ok(Self::Portrait),
 			other => Err(format!(
 				"aspect {other:?} is not one of square, landscape and portrait"
-			)),
+			)
+			.into()),
 		}
 	}
 
@@ -206,7 +208,7 @@ pub(crate) fn planned(
 	left: u64,
 	engine: &str,
 	aspect: &str,
-) -> Result<Plan, String> {
+) -> Result<Plan, Error> {
 	let aspect = Aspect::parse(aspect)?;
 	let engine = Engine::parse(engine).unwrap_or(if cloud.is_some() {
 		Engine::Cloud
@@ -218,14 +220,14 @@ pub(crate) fn planned(
 			return Err(
 				"no image model is configured for this provider. Name one with `image_model` in a \
 				 config file, or draw with engine \"local\""
-					.to_string(),
+					.into(),
 			);
 		}
 		Engine::Local if !engine_here => {
 			return Err(
 				"stable-diffusion.cpp has no build for this platform, so an image can only be \
 				 drawn in the cloud"
-					.to_string(),
+					.into(),
 			);
 		}
 		_ => {}
@@ -238,7 +240,7 @@ pub(crate) fn planned(
 				return Err(
 					"no image model is configured for this provider. Name one with `image_model` in \
 					 a config file, or draw with engine \"local\""
-						.to_string(),
+						.into(),
 				);
 			};
 			(cloud.named(), cloud.estimate((width, height)), 0)
@@ -256,7 +258,7 @@ pub(crate) fn planned(
 }
 
 /// The same, for this session and this machine.
-pub(crate) fn plan(engine: &str, aspect: &str) -> Result<Plan, String> {
+pub(crate) fn plan(engine: &str, aspect: &str) -> Result<Plan, Error> {
 	let setup = setup();
 	planned(
 		setup.cloud.as_ref(),
@@ -282,7 +284,7 @@ pub(crate) struct Drawing {
 }
 
 /// Draw `prompt` as `plan` says.
-pub(crate) async fn draw(plan: &Plan, prompt: &str) -> Result<Drawing, String> {
+pub(crate) async fn draw(plan: &Plan, prompt: &str) -> Result<Drawing, Error> {
 	let started = Instant::now();
 	let (png, cost_usd, square) = match plan.engine {
 		Engine::Local => (
