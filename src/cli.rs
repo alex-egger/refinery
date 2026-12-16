@@ -22,7 +22,7 @@ use clap::{ArgGroup, Args, CommandFactory, Parser, Subcommand};
 use crate::AgentLoop;
 use refinery_base::Error;
 use refinery_base::error::Context as _;
-use refinery_wargame::scenario::MAX_TURNS;
+use refinery_legacy_matrix_wargame::scenario::MAX_TURNS;
 
 /// The command line: what `refinery` is asked to do when it starts.
 #[derive(Debug, Parser)]

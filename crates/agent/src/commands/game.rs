@@ -5,15 +5,15 @@
 use ratatui::text::Line;
 
 use refinery_base::Result;
-use refinery_memory::{GameRow, Opened, open, take_notice};
-use refinery_tools::workspace::{resolve_workspace_write_path, workspace_root};
-use refinery_tui::cards::{body, dim, muted, warn};
-use refinery_tui::{FrontEnd, SessionId};
-use refinery_wargame::{
+use refinery_legacy_matrix_wargame::{
 	engine::{GameEvent, Spend},
 	log,
 	tabs::{self, NoticeKind, TabNotice},
 };
+use refinery_memory::{GameRow, Opened, open, take_notice};
+use refinery_tools::workspace::{resolve_workspace_write_path, workspace_root};
+use refinery_tui::cards::{body, dim, muted, warn};
+use refinery_tui::{FrontEnd, SessionId};
 
 /// `/game auto` hands every table from here on to the white cell; `/game end` finishes the game
 /// where it stands; `/game log` shows the moves, or names the log once it has ended; `/game
@@ -80,13 +80,17 @@ pub(crate) fn render_notice(tui: &mut dyn FrontEnd, notice: TabNotice) -> Result
 			} => {
 				tui.commit_system_note(
 					"wargame",
-					refinery_wargame::transcript::started_lines(&title, &sides, turns),
+					refinery_legacy_matrix_wargame::transcript::started_lines(
+						&title, &sides, turns,
+					),
 				)?;
 			}
 			GameEvent::MovesTable { turn, moves, notes } => {
 				tui.commit_system_note(
 					&format!("wargame · turn {turn}"),
-					refinery_wargame::transcript::moves_lines(turn, &moves, &notes),
+					refinery_legacy_matrix_wargame::transcript::moves_lines(
+						turn, &moves, &notes,
+					),
 				)?;
 			}
 			GameEvent::AwaitingRuling {
@@ -94,8 +98,11 @@ pub(crate) fn render_notice(tui: &mut dyn FrontEnd, notice: TabNotice) -> Result
 				moves,
 				unruled,
 			} => {
-				let mut lines = refinery_wargame::transcript::moves_lines(turn, &moves, &[]);
-				lines.push(refinery_wargame::transcript::ruling_ask(&unruled));
+				let mut lines =
+					refinery_legacy_matrix_wargame::transcript::moves_lines(turn, &moves, &[]);
+				lines.push(refinery_legacy_matrix_wargame::transcript::ruling_ask(
+					&unruled,
+				));
 				tui.commit_system_note(
 					&format!("wargame · turn {turn} · awaiting your ruling"),
 					lines,
@@ -112,15 +119,17 @@ pub(crate) fn render_notice(tui: &mut dyn FrontEnd, notice: TabNotice) -> Result
 			} => {
 				tui.commit_system_note(
 					&format!("wargame · turn {turn}"),
-					vec![refinery_wargame::transcript::ruling_taken_line(
-						move_id, word, &reason, left,
-					)],
+					vec![
+						refinery_legacy_matrix_wargame::transcript::ruling_taken_line(
+							move_id, word, &reason, left,
+						),
+					],
 				)?;
 			}
 			GameEvent::Ruled { turn, moves } => {
 				tui.commit_system_note(
 					&format!("wargame · turn {turn} · ruled"),
-					refinery_wargame::transcript::moves_lines(turn, &moves, &[]),
+					refinery_legacy_matrix_wargame::transcript::moves_lines(turn, &moves, &[]),
 				)?;
 			}
 			GameEvent::Finished {
@@ -135,7 +144,7 @@ pub(crate) fn render_notice(tui: &mut dyn FrontEnd, notice: TabNotice) -> Result
 			} => {
 				tui.commit_system_note(
 					"wargame",
-					refinery_wargame::transcript::finished_lines(
+					refinery_legacy_matrix_wargame::transcript::finished_lines(
 						&reason,
 						&note,
 						turns_played,
@@ -236,7 +245,7 @@ async fn log_(tui: &mut dyn FrontEnd, tab: SessionId) -> Result<()> {
 					.filter(|move_| move_.turn == turn)
 					.cloned()
 					.collect();
-				lines.extend(refinery_wargame::transcript::moves_lines(
+				lines.extend(refinery_legacy_matrix_wargame::transcript::moves_lines(
 					turn as usize,
 					&same_turn,
 					&[],

@@ -29,7 +29,7 @@ refinery-swarm = { path = "../swarm" }
 refinery-toolpack = { path = "../toolpack" }
 refinery-tools = { path = "../tools" }
 refinery-tui = { path = "../tui" }
-refinery-wargame = { path = "../wargame" }
+refinery-legacy-matrix-wargame = { path = "../legacy-matrix-wargame" }
 
 [dev-dependencies]
 refinery-base = { path = "../base", features = ["test-support"] }

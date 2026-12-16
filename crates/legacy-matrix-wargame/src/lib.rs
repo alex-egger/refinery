@@ -1,5 +1,10 @@
 #![forbid(unsafe_code)]
 
+//! This crate is the legacy matrix game, and it is frozen since 2026-12-15: nothing more is
+//! built on it. A test under `tests/` holds every file under `src/` to a manifest of hashes, so
+//! an edit here fails the gate rather than landing quietly; its successor is the `usmc` family
+//! under `crates/usmc/`, and new work goes there.
+//!
 //! The wargame: a scenario read from `wargames/<name>.toml`, its sides run as briefed runs, a
 //! state machine the referee rules move by move, and the log the whole thing leaves behind.
 //!

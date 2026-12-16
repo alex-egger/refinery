@@ -14,6 +14,12 @@ use refinery_base::{
 	Result,
 	dotenv::{Env, Provider},
 };
+use refinery_legacy_matrix_wargame::{
+	engine::{Ledger, RealRunner, probe_models, spawn_game},
+	game_model,
+	scenario::{self, MAX_TURNS, Scenario},
+	tabs,
+};
 use refinery_memory::{Opened, open, take_notice};
 use refinery_tools::{
 	session::SessionScope,
@@ -24,12 +30,6 @@ use refinery_tools::{
 };
 use refinery_tui::FrontEnd;
 use refinery_tui::cards::{body, body_bold, muted, warn};
-use refinery_wargame::{
-	engine::{Ledger, RealRunner, probe_models, spawn_game},
-	game_model,
-	scenario::{self, MAX_TURNS, Scenario},
-	tabs,
-};
 
 /// How much of a scenario file outside `wargames/` is read.
 const MAX_SCENARIO_BYTES: u64 = 256 * 1024;
@@ -103,7 +103,7 @@ pub(super) async fn handle_wargame_command(tui: &mut dyn FrontEnd, arg: &str) ->
 	{
 		return tui.commit_error(&sentence.to_string());
 	}
-	let seed = refinery_wargame::engine::machine::GameSeed {
+	let seed = refinery_legacy_matrix_wargame::engine::machine::GameSeed {
 		scenario: scenario.clone(),
 		slug,
 		max_cost_usd: cap,

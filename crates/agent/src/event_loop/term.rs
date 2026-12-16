@@ -184,10 +184,12 @@ async fn submit_input<'a>(
 		return dispatch(agent, &input, tui, sessions, active_turns, state).await;
 	}
 	let active_id = sessions[session_index].id;
-	if refinery_wargame::tabs::hint_for(active_id).is_some() {
+	if refinery_legacy_matrix_wargame::tabs::hint_for(active_id).is_some() {
 		// The tab's game waits on its table, so the line is a ruling and not a prompt: it goes
 		// to the game, and nothing reaches the model.
-		let handed = refinery_wargame::tabs::with_game(active_id, |game| game.handle.clone());
+		let handed = refinery_legacy_matrix_wargame::tabs::with_game(active_id, |game| {
+			game.handle.clone()
+		});
 		match handed.map(|handle| handle.submit_rulings(&input)) {
 			Some(Ok(_)) => {}
 			Some(Err(sentence)) => {

@@ -34,7 +34,7 @@ impl HostFacts for Runtime {
 	}
 
 	fn waiting_in(&self, session: SessionId) -> Option<String> {
-		refinery_wargame::tabs::hint_for(session)
+		refinery_legacy_matrix_wargame::tabs::hint_for(session)
 	}
 }
 
