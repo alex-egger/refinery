@@ -22,9 +22,11 @@ date is not something that can be committed to in advance.
 - **Path confinement.** Every filesystem tool resolves through the canonical workspace root. A way
   to read or write outside it — through symlinks, not-yet-created targets, or a path the resolver
   mishandles — is in scope.
-- **Secret handling.** Keys are read from the environment, `.env`, the project's `.env.toml` and
-  the user config. A path that prints one, sends one somewhere it did not belong, or lets a tool
-  read a credential file is in scope.
+- **Secret handling.** Keys are read from the environment, the env files in the current directory
+  and its parents (`.env`, `.env.local`, `env.toml`, `.env.yaml`, …), the project's `.env.toml`
+  and the user config — under refinery's own names and under providers' own (`GROQ_API_KEY` and
+  the like). A path that prints one, sends one somewhere it did not belong, or lets a tool read
+  a credential file is in scope.
 - **The approval gate.** A tool call that runs without the answer it was supposed to wait for is in
   scope.
 - **The cargo command line.** The `filter` of `cargo_test` and `cargo_verify` is the only

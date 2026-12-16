@@ -3,6 +3,7 @@
 
 use std::{fmt, time::Duration};
 
+use rig::providers::openai::wire::Dialect;
 use serde::Deserialize;
 
 use crate::{
@@ -25,7 +26,9 @@ pub enum Provider {
 	OpenAi,
 	/// Anthropic's Messages API (`ANTHROPIC_API_KEY`).
 	Anthropic,
-	/// Any endpoint that speaks the OpenAI API: `personal` and `or_url` in a config file.
+	/// Any endpoint that speaks the OpenAI API: `personal` and `or_url` in a config file, or
+	/// a provider's own key (`GROQ_API_KEY`) with the dialect rig knows it by, in
+	/// [`Env::dialect`].
 	#[default]
 	#[serde(alias = "openai-compatible")]
 	Compatible,
@@ -314,6 +317,12 @@ pub struct Env {
 	/// completions, a hosted gateway on the endpoint its API leads with.
 	#[serde(default)]
 	pub route: Option<CompletionRoute>,
+	/// The provider's dialect in rig, when the key was found under a provider's own name
+	/// (`GROQ_API_KEY`): the client is built on it, so the endpoint, the route and the shape
+	/// of the request are that provider's. `None` for a key found under `REFINERY_API_KEY`,
+	/// `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, or read from a config file.
+	#[serde(skip)]
+	pub dialect: Option<&'static Dialect>,
 	/// Startup model preset or custom model ID (`kimi`, `glm`, `cheap`, or `provider/model`).
 	#[serde(default)]
 	pub model: ModelSpec,

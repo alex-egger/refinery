@@ -245,7 +245,14 @@ pub(crate) fn warnings(facts: &Facts) -> Vec<String> {
 		));
 	}
 	if let Some(chosen) = facts.chosen {
-		for place in facts.places.iter().skip(chosen + 1).filter(|p| p.holds) {
+		for place in facts
+			.places
+			.iter()
+			.skip(chosen + 1)
+			// One variable can answer in two places, when what is exported stands over a
+			// file's: it is one key, and does not lose to itself.
+			.filter(|place| place.holds && place.detail != facts.places[chosen].detail)
+		{
 			out.push(format!(
 				"the key in {} is not used: {} comes first",
 				place.detail, facts.places[chosen].name

@@ -20,6 +20,12 @@ pub use config::{CompletionRoute, Env, Keys, Provider};
 pub use load::{KeyPlace, KeyProbe, key_lookup_message, probe};
 pub use save::{Saved, save_api_key, save_in};
 
+/// The names an env file is read under in a directory, in the order they are read there.
+/// The workspace confinement keeps each of them from the model's tools.
+pub fn env_file_names() -> &'static [&'static str] {
+	&load::VARIABLE_FILES
+}
+
 /// Where this OS keeps the user's refinery configuration: `%APPDATA%\refinery`,
 /// `~/Library/Application Support/refinery`, or `$XDG_CONFIG_HOME/refinery`.
 pub fn user_config_dir() -> Option<PathBuf> {

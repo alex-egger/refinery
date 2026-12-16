@@ -64,10 +64,11 @@ cargo test --workspace --locked  # offline; no credentials needed
 ```
 
 To use a provider, give it a key: `refinery setup` saves one in your own config file, where only you
-can read it (`--key-stdin` keeps it out of your shell history), or `export OPENAI_API_KEY=...` or
-`ANTHROPIC_API_KEY`, or put one in a `.env.toml`. It finds keys on its own, in the order listed in
-[docs/CONFIGURATION.md](docs/CONFIGURATION.md), and `refinery doctor` says which one it found and
-what is missing.
+can read it (`--key-stdin` keeps it out of your shell history), or export one — `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY`, or a provider's own (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, …) — or put one in a
+`.env.toml` or an env file (`env.toml`, `.env.local`, `.env`, …). It finds keys on its own, in the
+order listed in [docs/CONFIGURATION.md](docs/CONFIGURATION.md), and `refinery doctor` says which one
+it found and what is missing.
 
 The model on this machine is small. It lists, reads, writes and patches files, runs a shell command
 and draws an image. It loses the thread on anything that needs arithmetic or counting, the first
@@ -120,11 +121,12 @@ approval gate's blind spot under a subagent.
 
 ## Local first
 
-- **No key, no problem.** refinery looks for an API key on its own: the environment, a `.env`, the
-  project's `.env.toml`, your config file. If there is none anywhere, it carries on. The first
-  run asks which models to put on the machine — one of four chat models, the smallest ticked to
-  begin with, and the one that reads pictures beside it — shows how far each download has got
-  under the splash, and remembers the answer.
+- **No key, no problem.** refinery looks for an API key on its own: the environment, an env file
+  (`.env`, `.env.local`, `env.toml`, …), the project's `.env.toml`, your config file — and a
+  provider's own key under its own name, `GROQ_API_KEY` and the like. If there is none anywhere,
+  it carries on. The first run asks which models to put on the machine — one of four chat models,
+  the smallest ticked to begin with, and the one that reads pictures beside it — shows how far
+  each download has got under the splash, and remembers the answer.
   [mistral.rs](https://github.com/EricLBuehler/mistral.rs) (36 MB) serves the chat model that
   answers: Liquid's LFM2.5-1.2B-Instruct (731 MB) unless you name Qwen3-1.7B (1.1 GB),
   Llama-3.2-3B-Instruct (2.0 GB, under Meta's community licence) or Qwen3-4B (2.5 GB) instead,

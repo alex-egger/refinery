@@ -78,6 +78,31 @@ fn secret_guard_blocks_credentials_and_allows_templates() {
 	assert!(!is_secret_path(Path::new(".env.sample")));
 	assert!(!is_secret_path(Path::new("src/dotenv.rs")));
 
+	// Every name an env file is read under is kept from the tools, and its templates are not.
+	for name in refinery_base::dotenv::env_file_names() {
+		assert!(is_secret_path(Path::new(name)), "{name}");
+		assert!(
+			is_secret_path(Path::new(&format!("config/{name}"))),
+			"{name}"
+		);
+		assert!(
+			is_secret_path(Path::new(&name.to_ascii_uppercase())),
+			"{name}"
+		);
+		for suffix in [".example", ".sample", ".template"] {
+			assert!(
+				!is_secret_path(Path::new(&format!("{name}{suffix}"))),
+				"{name}{suffix}"
+			);
+		}
+		assert!(resolve_workspace_path(name).is_err(), "{name}");
+	}
+	// A name that merely holds one of them is something else's.
+	assert!(!is_secret_path(Path::new("my_env.toml")));
+	assert!(!is_secret_path(Path::new("environment.md")));
+	assert!(!is_secret_path(Path::new("env.txt")));
+	assert!(!is_secret_path(Path::new("ENVIRONMENT_TEST.md")));
+
 	assert!(resolve_workspace_path(".env.toml").is_err());
 	assert!(resolve_workspace_path(".env").is_err());
 }

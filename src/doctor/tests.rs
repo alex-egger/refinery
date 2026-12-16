@@ -12,7 +12,7 @@ fn place(name: &str, detail: &str, holds: bool) -> KeyPlace {
 fn no_key() -> Vec<KeyPlace> {
 	vec![
 		place(
-			"REFINERY_API_KEY in the environment, then in a .env file",
+			"REFINERY_API_KEY in the environment, then in an env file",
 			"not set",
 			false,
 		),
@@ -22,8 +22,8 @@ fn no_key() -> Vec<KeyPlace> {
 			false,
 		),
 		place(
-			"OPENAI_API_KEY or ANTHROPIC_API_KEY in the project's .env",
-			"no .env here",
+			"OPENAI_API_KEY, ANTHROPIC_API_KEY or a provider's own key, in the project's env files",
+			"no env file here",
 			false,
 		),
 		place(
@@ -32,7 +32,7 @@ fn no_key() -> Vec<KeyPlace> {
 			false,
 		),
 		place(
-			"OPENAI_API_KEY or ANTHROPIC_API_KEY exported",
+			"OPENAI_API_KEY, ANTHROPIC_API_KEY or a provider's own key, exported",
 			"not exported",
 			false,
 		),
@@ -121,7 +121,9 @@ fn a_key_in_hand_is_ready_and_the_report_says_where_it_came_from() {
 	let shown = text(&facts);
 	assert!(shown.contains("answering"), "{shown}");
 	// The place in use is marked, and the four before it are named with what is there instead.
-	assert!(shown.contains("→ OPENAI_API_KEY or ANTHROPIC_API_KEY exported — OPENAI_API_KEY"));
+	assert!(shown.contains(
+		"→ OPENAI_API_KEY, ANTHROPIC_API_KEY or a provider's own key, exported — OPENAI_API_KEY"
+	));
 	assert!(
 		shown.contains("· .env.toml in this directory or its parents — no .env.toml here")
 	);
@@ -143,6 +145,31 @@ fn a_machine_with_the_model_here_and_no_key_is_ready_too() {
 	assert!(shown.contains("○ SD-Turbo"), "{shown}");
 	assert!(shown.contains("not here"), "{shown}");
 	assert!(warnings(&facts).is_empty(), "{:?}", warnings(&facts));
+}
+
+#[test]
+fn the_same_key_in_two_places_is_not_said_to_lose_to_itself() {
+	let mut facts = with_a_key();
+	// The same exported variable answers among the project's env files and in the
+	// environment.
+	facts.chosen = Some(2);
+	facts.places[2].holds = true;
+	facts.places[2].detail = "OPENAI_API_KEY".to_string();
+	facts.places[3].holds = false;
+	facts.places[4].holds = true;
+	facts.places[4].detail = "OPENAI_API_KEY".to_string();
+	let said = warnings(&facts);
+	assert!(
+		said.iter().all(|line| !line.contains("is not used")),
+		"{said:?}"
+	);
+	// Another key behind it is still said.
+	facts.places[4].detail = "ANTHROPIC_API_KEY".to_string();
+	assert!(
+		warnings(&facts)
+			.iter()
+			.any(|line| line.contains("is not used"))
+	);
 }
 
 #[test]

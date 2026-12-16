@@ -40,22 +40,10 @@ pub fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 				.completion(model_spec.as_str())
 				.erase()
 		}
-		Provider::OpenAi | Provider::Compatible => {
-			let config = OpenAIConfig::new(&env.api_key);
-			let config = if env.base_url.is_empty() {
-				config
-			} else {
-				config.with_base_url(&env.base_url)
-			};
-			let config = match completion_route(env) {
-				Some(route) => config.with_route(route),
-				None => config,
-			};
-			config
-				.connect(transport(wait))
-				.completion(model_spec.as_str())
-				.erase()
-		}
+		Provider::OpenAi | Provider::Compatible => openai_config(env)
+			.connect(transport(wait))
+			.completion(model_spec.as_str())
+			.erase(),
 		// The server on this machine is talked to on chat completions: it is the one route on
 		// which the small model comes back from a tool call. It serves one model, whatever a
 		// subagent's role asked for, and needs no key.
@@ -65,6 +53,27 @@ pub fn client(env: &Env, model_spec: &ModelSpec) -> DynModel<Completion> {
 			.connect(local::http_client(wait))
 			.completion(local::wire_model_id())
 			.erase(),
+	}
+}
+
+/// The client's configuration for an OpenAI-shaped provider. One whose own key was found
+/// (`GROQ_API_KEY`) is spoken to as the dialect rig knows it by, which says what its
+/// address is when none is named, which endpoint it leads with, and what its requests look
+/// like; anything else is spoken to as OpenAI is, at the address named.
+pub(crate) fn openai_config(env: &Env) -> OpenAIConfig {
+	// An empty base URL leaves the provider's own address in place.
+	let config = match env.dialect {
+		Some(dialect) => OpenAIConfig::with_key(dialect, &env.api_key),
+		None => OpenAIConfig::new(&env.api_key),
+	};
+	let config = if env.base_url.is_empty() {
+		config
+	} else {
+		config.with_base_url(&env.base_url)
+	};
+	match completion_route(env) {
+		Some(route) => config.with_route(route),
+		None => config,
 	}
 }
 
@@ -262,6 +271,66 @@ mod tests {
 			Some(Route::Responses),
 			"a word in the configuration wins over the address"
 		);
+	}
+
+	#[test]
+	fn a_provider_whose_own_key_was_found_is_spoken_to_as_its_dialect() {
+		use rig::providers::openai::wire as dialects;
+		use rig::providers::xai::DIALECT as XAI;
+
+		let base = Env::from_toml_str(
+			"personal = \"k\"\nprovider = \"compatible\"\nor_url = \"https://named.test/v1\"",
+		)
+		.expect("a minimal configuration");
+		assert_eq!(base.dialect, None, "a file's key brings no dialect");
+
+		// On the dialect's address, and on the endpoint the dialect leads with: xAI's is
+		// Responses, and every other provider's here is Chat Completions.
+		let providers = [
+			(&dialects::OPENROUTER, Route::Chat),
+			(&dialects::DEEPSEEK, Route::Chat),
+			(&dialects::GROQ, Route::Chat),
+			(&dialects::MINIMAX, Route::Chat),
+			(&dialects::MISTRAL, Route::Chat),
+			(&dialects::MOONSHOT, Route::Chat),
+			(&dialects::TOGETHER, Route::Chat),
+			(&XAI, Route::Responses),
+			(&dialects::ZAI, Route::Chat),
+		];
+		for (dialect, leads_with) in providers {
+			let env = Env {
+				base_url: dialect.base_url.to_string(),
+				dialect: Some(dialect),
+				..base.clone()
+			};
+			let config = openai_config(&env);
+			assert_eq!(config.dialect, *dialect, "{}", dialect.name);
+			assert_eq!(config.base_url, dialect.base_url, "{}", dialect.name);
+			assert_eq!(config.completion_route(), leads_with, "{}", dialect.name);
+		}
+		// Without a dialect it is OpenAI's, at the address named.
+		let config = openai_config(&base);
+		assert_eq!(config.dialect, dialects::OPENAI);
+		assert_eq!(config.base_url, "https://named.test/v1");
+
+		// A word in the configuration, and an address on this machine, stand over the dialect.
+		let mut env = Env {
+			dialect: Some(&dialects::GROQ),
+			..base.clone()
+		};
+		assert_eq!(
+			openai_config(&env).completion_route(),
+			Route::Chat,
+			"the address named is used, and it is the provider's own"
+		);
+		env.route = Some(CompletionRoute::Responses);
+		assert_eq!(openai_config(&env).completion_route(), Route::Responses);
+		env.route = None;
+		env.base_url = "http://127.0.0.1:8000/v1".to_string();
+		let config = openai_config(&env);
+		assert_eq!(config.completion_route(), Route::Chat);
+		assert_eq!(config.base_url, "http://127.0.0.1:8000/v1");
+		assert_eq!(config.dialect, dialects::GROQ, "the dialect stays");
 	}
 
 	/// A server on this machine that takes a connection, and answers it `delay` later, or never
