@@ -4,10 +4,11 @@
 # every push, since `cargo test` compiles the dev profile only and release.yml builds what
 # ships on a `v*` tag alone. The last job checks the two Linux targets
 # the release builds and nothing else here touches, so one that stopped compiling fails on the
-# push rather than on the tag; the Mac job checks Apple silicon on the runner it already has. A
-# run that a newer push to the same ref has superseded is cancelled, not left to finish. The
-# `gui` job is the window, which no job above builds: Blitz reaches its crate only through the
-# `blitz` feature the binary requires.
+# push rather than on the tag; the Mac job checks Apple silicon on the runner it already has. The
+# `crates` job checks each crate on its own, which over the whole workspace the features unite
+# too much to show. A run that a newer push to the same ref has superseded is cancelled, not left
+# to finish. The `gui` job is the window, which no job above builds: Blitz reaches its crate only
+# through the `blitz` feature the binary requires.
 name: CI
 
 on:
@@ -136,6 +137,31 @@ jobs:
       # rust-fontconfig, a C library, which would break the "only aws-lc and SQLite are C" build.
       - name: Audit
         run: cargo audit --ignore RUSTSEC-2026-0187
+
+  # Each crate on its own. Over the whole workspace the features unite, so a helper or a feature
+  # that reaches a crate only through another crate's manifest is invisible to the `check` job
+  # above, and shows when the crate stands by itself (docs/DEVELOPMENT.md, "Where a test runs").
+  # The window is checked without its feature here, as it is in the rest of the gate.
+  crates:
+    name: crates alone (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: crates
+
+      - name: Check every crate alone
+        run: |
+          set -euo pipefail
+          for package in $(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[].name'); do
+            echo "== $package"
+            cargo check -p "$package" --all-targets --locked
+          done
 
   desktop:
     name: test (${{ matrix.os }})

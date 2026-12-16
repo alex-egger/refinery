@@ -128,13 +128,35 @@ fn the_child_environment_is_whole_but_for_the_keys() {
 	reset_for_tests();
 }
 
-/// [`child_environment`] reads the process; this reads `from` instead, so the test needs no
-/// process and no other test's environment.
+/// The function a child's environment is made by, over a map instead of the process: the test
+/// needs no process and no other test's environment, and it runs the real one.
 fn child_environment_from(from: HashMap<String, String>) -> Vec<(String, String)> {
-	let secrets = secret_values();
-	from.into_iter()
-		.filter(|(name, value)| child_env_keeps(&secrets, name, value))
-		.collect()
+	child_environment_of(
+		from.into_iter()
+			.map(|(name, value)| (name.into(), value.into())),
+		&secret_values(),
+	)
+}
+
+/// A variable that is not text is not passed on at all, whole or in part.
+#[cfg(unix)]
+#[test]
+fn a_variable_that_is_not_text_stays_out_of_a_child_s_environment() {
+	use std::os::unix::ffi::OsStringExt;
+
+	let _turn = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
+	reset_for_tests();
+	let not_text = std::ffi::OsString::from_vec(vec![b'f', b'o', 0xff, b'o']);
+	let child = child_environment_of(
+		[
+			(std::ffi::OsString::from("PATH"), "/usr/bin".into()),
+			(not_text.clone(), "value".into()),
+			(std::ffi::OsString::from("NOTE"), not_text),
+		],
+		&secret_values(),
+	);
+	assert_eq!(child, vec![("PATH".to_string(), "/usr/bin".to_string())]);
+	reset_for_tests();
 }
 
 #[test]
@@ -159,4 +181,26 @@ fn the_provider_s_key_is_redacted_like_any_lookup_key_s() {
 		"sk-provider-000000007 stands"
 	);
 	reset_for_tests();
+}
+
+/// The entry point reads this process's environment and hands a child what
+/// [`child_environment_of`] keeps of it: every pair it returns is one of this process's own
+/// variables, with its value, and `PATH`, which every test runs with, is among them. Without
+/// this the wrapper could hand a child nothing, and only a child that found no command would
+/// say.
+#[test]
+fn the_environment_a_child_gets_is_this_process_s_own() {
+	let own: HashMap<std::ffi::OsString, std::ffi::OsString> = std::env::vars_os().collect();
+	let child = child_environment();
+	assert!(
+		child.iter().any(|(name, _)| name == "PATH"),
+		"a child without `PATH` finds no command: {child:?}"
+	);
+	for (name, value) in &child {
+		let its = own.get(std::ffi::OsStr::new(name));
+		assert!(
+			its.is_some_and(|its| its.as_os_str() == std::ffi::OsStr::new(value)),
+			"`{name}` is not a variable of this process with this value"
+		);
+	}
 }

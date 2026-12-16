@@ -14,6 +14,7 @@ use super::streaming_json_preview;
 use super::{compact_json_summary, first_line, markdown_to_owned_lines, sanitize_text};
 use crate::{
 	cards::tool,
+	host::SubagentRow,
 	state::{LivePart, TurnUiState, format_duration},
 	theme::{
 		ACCENT_WARN, FLAME, TEXT_BODY, TEXT_BRIGHT, TEXT_DIM, TEXT_MUTED, THINK_VIOLET,
@@ -51,7 +52,7 @@ impl Styles {
 pub(super) fn live_lines(turn: &TurnUiState, width: u16) -> Option<LiveLines> {
 	let styles = Styles::new();
 	match &turn.live {
-		LivePart::None => subagent_lines(width, &styles),
+		LivePart::None => subagent_lines(&crate::host::subagents(), width, &styles),
 		LivePart::Reasoning { text } => Some(reasoning_lines(text, &styles)),
 		LivePart::ToolArgs { name, json } => Some(tool_args_lines(name, json, &styles)),
 		LivePart::Text { markdown } => text_lines(markdown, width),
@@ -80,9 +81,9 @@ pub(super) fn live_lines(turn: &TurnUiState, width: u16) -> Option<LiveLines> {
 }
 
 /// With no live part of its own, the turn's subagents are what there is to show: a head that
-/// counts them, then one telemetry row and the first line of the prompt for each.
-fn subagent_lines(width: u16, styles: &Styles) -> Option<LiveLines> {
-	let records = crate::host::subagents();
+/// counts them, then one telemetry row and the first line of the prompt for each. The rows are
+/// given, so this is what a source's rows become and not where they come from.
+fn subagent_lines(records: &[SubagentRow], width: u16, styles: &Styles) -> Option<LiveLines> {
 	let live: Vec<_> = records
 		.iter()
 		.filter(|r| matches!(r.status.as_str(), "running" | "queued"))
@@ -240,3 +241,6 @@ fn backoff_lines(backoff: Backoff<'_>, width: u16, styles: &Styles) -> LiveLines
 		],
 	)
 }
+
+#[cfg(test)]
+mod tests;

@@ -535,6 +535,89 @@ fn take_tail_notice(state: &mut RunScratchState) -> Option<String> {
 	state.pending_tail_notice.take()
 }
 
+/// What a model call is judged against: the caps in force for its run, where the call stands,
+/// and what the session has spent.
+pub(crate) struct CallUnderCaps<'a> {
+	pub(crate) max_turns: usize,
+	pub(crate) max_tokens: Option<u64>,
+	pub(crate) max_cost_usd: Option<f64>,
+	pub(crate) max_session_cost_usd: Option<f64>,
+	pub(crate) soft_landing: bool,
+	/// The call's number in the run, one-based.
+	pub(crate) turn: usize,
+	/// The call's number in the task, which a retried attempt adds its own to: a fresh run's
+	/// is the run's own.
+	pub(crate) this_call: usize,
+	/// What the session has spent, this run's own spend so far included.
+	pub(crate) session_spent: f64,
+	/// Steering that arrived while a backoff ran, which a last call's notice repeats.
+	pub(crate) steered: &'a [String],
+}
+
+/// What the caps say of a model call that is allowed to go ahead.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CallVerdict {
+	/// It goes ahead as any other.
+	Proceed,
+	/// It is the run's last call (`soft_landing`): it goes ahead to wrap up, with the reason.
+	LandSoftly(String),
+}
+
+/// Judge a model call against the caps, and record in `state` what a later call must find. A
+/// run that stopped, or landed softly, says so on every call after. `Err` is a run that stops.
+pub(crate) fn judge_call(
+	state: &mut RunScratchState,
+	caps: &CallUnderCaps,
+) -> Result<CallVerdict, String> {
+	if state.synthesis_dispatched {
+		return Err(state
+			.exhausted_reason
+			.clone()
+			.unwrap_or_else(|| "execution budget exhausted".to_string()));
+	}
+
+	// A run's first call is stopped by the session's spend alone, which earlier calls ran up:
+	// it has spent nothing of its own yet.
+	if caps.turn == 1
+		&& let Some(cap) = caps.max_session_cost_usd
+		&& caps.session_spent >= cap
+	{
+		return Err(notify::session_start_reason(caps.session_spent, cap));
+	}
+
+	let reached = if caps.this_call > caps.max_turns {
+		Some(notify::turn_reason(caps.max_turns))
+	} else if caps.this_call > 1
+		&& let Some(tok_cap) = caps.max_tokens
+		&& state.tokens_used >= tok_cap
+	{
+		Some(notify::token_reason(state.tokens_used, tok_cap))
+	} else if caps.this_call > 1
+		&& let Some(cost_cap) = caps.max_cost_usd
+		&& state.cost_usd >= cost_cap
+	{
+		Some(notify::turn_spend_reason(state.cost_usd, cost_cap))
+	} else if caps.this_call > 1
+		&& let Some(sess_cap) = caps.max_session_cost_usd
+		&& caps.session_spent >= sess_cap
+	{
+		Some(notify::session_spend_reason(caps.session_spent, sess_cap))
+	} else {
+		None
+	};
+
+	let Some(reason) = reached else {
+		return Ok(CallVerdict::Proceed);
+	};
+	state.exhausted_reason = Some(reason.clone());
+	if !caps.soft_landing {
+		return Err(reason);
+	}
+	state.synthesis_dispatched = true;
+	state.pending_tail_notice = Some(notify::synthesis_notice(&reason, caps.steered));
+	Ok(CallVerdict::LandSoftly(reason))
+}
+
 impl AgentHook for BudgetEnforcementHook {
 	fn name(&self) -> Option<String> {
 		Some("loop_budget_enforcement".to_string())
@@ -629,14 +712,6 @@ impl AgentHook for BudgetEnforcementHook {
 		let is_orchestrator = matches!(self.scope, HookScope::Orchestrator { .. });
 
 		let decision = ctx.scratchpad().update(|state: &mut RunScratchState| {
-			if state.synthesis_dispatched {
-				let reason = state
-					.exhausted_reason
-					.clone()
-					.unwrap_or_else(|| "execution budget exhausted".to_string());
-				return Err(reason);
-			}
-
 			// For orchestrator runs, `shared.session_cost_usd()` is updated at end-of-turn,
 			// so live session spend during an active turn is `base + state.cost_usd`.
 			// Subagents record each step directly to `shared`.
@@ -646,13 +721,6 @@ impl AgentHook for BudgetEnforcementHook {
 				session_spent_base
 			};
 
-			if event.turn == 1
-				&& let Some(cap) = max_session_cost_usd
-				&& live_session_cost >= cap
-			{
-				return Err(notify::session_start_reason(live_session_cost, cap));
-			}
-
 			// The call's number in the task: what every finished attempt completed, one past
 			// it. A fresh run's is the run's own, and reads exactly as it did before.
 			let this_call = if is_subagent {
@@ -661,35 +729,21 @@ impl AgentHook for BudgetEnforcementHook {
 				event.turn
 			};
 
-			let triggered = if this_call > max_turns {
-				Some(notify::turn_reason(max_turns))
-			} else if this_call > 1
-				&& let Some(tok_cap) = max_tokens
-				&& state.tokens_used >= tok_cap
-			{
-				Some(notify::token_reason(state.tokens_used, tok_cap))
-			} else if this_call > 1
-				&& let Some(cost_cap) = max_cost_usd
-				&& state.cost_usd >= cost_cap
-			{
-				Some(notify::turn_spend_reason(state.cost_usd, cost_cap))
-			} else if this_call > 1
-				&& let Some(sess_cap) = max_session_cost_usd
-				&& live_session_cost >= sess_cap
-			{
-				Some(notify::session_spend_reason(live_session_cost, sess_cap))
-			} else {
-				None
+			let caps = CallUnderCaps {
+				max_turns,
+				max_tokens,
+				max_cost_usd,
+				max_session_cost_usd,
+				soft_landing,
+				turn: event.turn,
+				this_call,
+				session_spent: live_session_cost,
+				steered: &steered,
 			};
-
-			if let Some(reason) = triggered {
-				state.exhausted_reason = Some(reason.clone());
-				if !soft_landing {
-					return Err(reason);
-				}
-				state.synthesis_dispatched = true;
-				state.pending_tail_notice = Some(notify::synthesis_notice(&reason, &steered));
-				return Ok(Some((reason, true)));
+			match judge_call(state, &caps) {
+				Err(reason) => return Err(reason),
+				Ok(CallVerdict::LandSoftly(reason)) => return Ok(Some((reason, true))),
+				Ok(CallVerdict::Proceed) => {}
 			}
 
 			if !steered.is_empty() || !board_notes.is_empty() {

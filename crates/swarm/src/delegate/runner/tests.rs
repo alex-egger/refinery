@@ -214,6 +214,11 @@ const MARKER_TURN: &str = concat!(
 /// A server error the classifier calls transient, so the runner begins the prompt again.
 const OVERLOADED: &str = r#"{"error":{"message":"the upstream is overloaded","code":500}}"#;
 
+/// How long a cancel test gives its stand-in model to be asked enough times before it cancels.
+/// The asks come in well under a second; the bound is for a stand-in that never gets there, which
+/// would otherwise leave the test waiting for a cancel that never comes.
+const CANCEL_WAIT: Duration = Duration::from_secs(30);
+
 /// One HTTP response for the stand-in server to send.
 fn reply(status: &str, body: &str) -> String {
 	format!(
@@ -669,12 +674,19 @@ async fn a_cancelled_retry_leaves_the_counters_as_they_were() {
 	);
 	let (cancel_tx, cancel_rx) = watch::channel(false);
 	let watcher = tokio::spawn(async move {
-		while asks.load(SeqCst) < 2 {
-			tokio::time::sleep(Duration::from_millis(10)).await;
-		}
+		// Bounded, and the cancel goes out either way: a stand-in that is never asked enough
+		// times fails the test on the answer here instead of leaving it waiting for ever.
+		let asked = tokio::time::timeout(CANCEL_WAIT, async {
+			while asks.load(SeqCst) < 2 {
+				tokio::time::sleep(Duration::from_millis(10)).await;
+			}
+		})
+		.await
+		.is_ok();
 		// The failed attempt has settled and its spend is kept; the next one is on its backoff.
 		tokio::time::sleep(Duration::from_millis(250)).await;
 		let _ = cancel_tx.send(true);
+		asked
 	});
 
 	let outcome = prompt_with_retries(
@@ -686,7 +698,10 @@ async fn a_cancelled_retry_leaves_the_counters_as_they_were() {
 		Arc::clone(&carry),
 	)
 	.await;
-	let _ = watcher.await;
+	assert!(
+		watcher.await.unwrap(),
+		"the model was not asked enough times before the cancel"
+	);
 	server.abort();
 
 	assert!(
@@ -957,12 +972,18 @@ async fn a_cancel_during_a_resumed_retry_still_ends_the_run() {
 	);
 	let (cancel_tx, cancel_rx) = watch::channel(false);
 	let watcher = tokio::spawn(async move {
-		while asks.load(SeqCst) < 4 {
-			tokio::time::sleep(Duration::from_millis(10)).await;
-		}
+		// Bounded, and the cancel goes out either way, as in the test above.
+		let asked = tokio::time::timeout(CANCEL_WAIT, async {
+			while asks.load(SeqCst) < 4 {
+				tokio::time::sleep(Duration::from_millis(10)).await;
+			}
+		})
+		.await
+		.is_ok();
 		// The resumed attempt has settled and the next one is on its backoff.
 		tokio::time::sleep(Duration::from_millis(250)).await;
 		let _ = cancel_tx.send(true);
+		asked
 	});
 
 	let outcome = prompt_with_retries(
@@ -974,7 +995,10 @@ async fn a_cancel_during_a_resumed_retry_still_ends_the_run() {
 		Arc::clone(&carry),
 	)
 	.await;
-	let _ = watcher.await;
+	assert!(
+		watcher.await.unwrap(),
+		"the model was not asked enough times before the cancel"
+	);
 	server.abort();
 
 	assert!(

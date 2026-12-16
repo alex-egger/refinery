@@ -1,16 +1,24 @@
 //! Tests for the offer-list switches.
 
-use std::sync::Mutex;
-
 use refinery_base::{ModelSpec, OrchestratorMode, SwarmConfig};
 
 use super::{ToolSwitches, apply, set, validate_names};
 use crate::root_set;
 
 // The installed switches are process state, and the list-building tests of `root_set` run in
-// this same binary; every test here and every list test there takes this lock, so no list is
-// ever built under the other's switches.
-static SERIES: Mutex<()> = Mutex::new(());
+// this same binary; every test here and every list test there takes the one lock, so no list is
+// ever built under another test's switches.
+use crate::LIST_TESTS as SERIES;
+
+/// Takes the switches a test installed out again when it ends, by success or by a panic, so the
+/// next test starts from none.
+struct UninstallOnDrop;
+
+impl Drop for UninstallOnDrop {
+	fn drop(&mut self) {
+		set(None);
+	}
+}
 
 fn switches(leave_out: &[&str], keep_only: Option<&[&str]>) -> ToolSwitches {
 	let owned = |names: &[&str]| {
@@ -28,7 +36,8 @@ fn switches(leave_out: &[&str], keep_only: Option<&[&str]>) -> ToolSwitches {
 
 #[test]
 fn a_left_out_tool_is_absent_from_every_offer_list_of_the_run() {
-	let _serial = SERIES.lock().unwrap();
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
+	let _uninstall = UninstallOnDrop;
 	set(Some(switches(&["grep", "web_fetch"], None)));
 	let swarm = SwarmConfig::default();
 
@@ -66,7 +75,8 @@ fn a_left_out_tool_is_absent_from_every_offer_list_of_the_run() {
 
 #[test]
 fn keep_only_offers_exactly_the_tools_the_run_named() {
-	let _serial = SERIES.lock().unwrap();
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
+	let _uninstall = UninstallOnDrop;
 	set(Some(switches(
 		&[],
 		Some(&["read_file", "write_file", "patch_lines", "cargo_verify"]),
@@ -93,7 +103,8 @@ fn keep_only_offers_exactly_the_tools_the_run_named() {
 
 #[test]
 fn applying_the_same_switches_twice_is_the_same_subtraction() {
-	let _serial = SERIES.lock().unwrap();
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
+	let _uninstall = UninstallOnDrop;
 	set(Some(switches(&["grep"], None)));
 	let once = apply(vec!["grep".to_string(), "read_file".to_string()]);
 	assert_eq!(once, vec!["read_file".to_string()]);

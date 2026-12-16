@@ -1,9 +1,9 @@
 use super::*;
 
-// The switches a lab run installs are process state: these list tests and the switch tests of
-// `switches` run in this same binary, and every one of them takes this lock, so no list is
-// ever built under the other's switches.
-static SERIES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+// The switches a lab run installs are process state, and so is a degraded session. These list
+// tests and the switch tests of `switches` run in this same binary, and every one of them takes
+// the one lock, so no list is ever built under another test's switches or session.
+use crate::LIST_TESTS as SERIES;
 
 /// The analysis tools the registry mounts at the root are root tools: `/ach` tells the user
 /// to ask for the `ach` tool, the docs tell a run of the model's own to weigh a decision
@@ -12,7 +12,7 @@ static SERIES: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// stays as it was designed, and the Mayor list keeps its own.
 #[test]
 fn the_standard_root_list_offers_ach_decide_and_watch_to_the_ceilings_that_hold_them() {
-	let _serial = SERIES.lock().unwrap();
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
 	let swarm = SwarmConfig::default();
 	let models = [
 		ModelSpec::Kimi,
@@ -52,7 +52,7 @@ fn the_standard_root_list_offers_ach_decide_and_watch_to_the_ceilings_that_hold_
 /// `image_read` sat mounted and in the ceilings without being offered.
 #[test]
 fn every_tool_the_model_on_this_machine_may_be_offered_is_on_the_root_list() {
-	let _serial = SERIES.lock().unwrap();
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
 	for name in profiles::LOCAL {
 		assert!(
 			ROOT_STANDARD_TOOL_NAMES.contains(name),
@@ -95,6 +95,7 @@ fn every_tool_the_model_on_this_machine_may_be_offered_is_on_the_root_list() {
 /// keeps its ceiling exactly as it was.
 #[test]
 fn the_run_memory_tools_are_offered_to_the_roots_and_withheld_from_the_local_model() {
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
 	let swarm = SwarmConfig::default();
 	let models = [
 		ModelSpec::Kimi,
@@ -139,6 +140,7 @@ fn the_run_memory_tools_are_offered_to_the_roots_and_withheld_from_the_local_mod
 /// model on this machine still does not.
 #[test]
 fn the_notes_read_is_offered_where_it_always_was_and_now_in_every_pack_too() {
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
 	let swarm = SwarmConfig::default();
 	for model in [ModelSpec::Kimi, ModelSpec::Cheap, ModelSpec::Local] {
 		let tools = root_tools(OrchestratorMode::Standard, &swarm, &[], &model, true, true);
@@ -157,6 +159,7 @@ fn the_notes_read_is_offered_where_it_always_was_and_now_in_every_pack_too() {
 /// sake and in no root list, and the model on this machine holds neither it nor them.
 #[test]
 fn the_board_tools_reach_every_ceiling_and_no_root_list() {
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
 	let swarm = SwarmConfig::default();
 	for model in [ModelSpec::Kimi, ModelSpec::Cheap, ModelSpec::Local] {
 		let tools = root_tools(OrchestratorMode::Standard, &swarm, &[], &model, true, true);
@@ -189,6 +192,7 @@ fn the_board_tools_reach_every_ceiling_and_no_root_list() {
 
 #[test]
 fn mayor_allowlist_excludes_direct_write_and_heavy_cargo_tools() {
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
 	let cfg = SwarmConfig::default();
 	let tools = mayor_allowed_tool_names(&cfg);
 	assert!(tools.contains(&"swarm_orchestrate".to_string()));
@@ -213,6 +217,7 @@ fn mayor_allowlist_excludes_direct_write_and_heavy_cargo_tools() {
 /// without them cannot drift apart.
 #[test]
 fn a_degraded_session_is_offered_no_convoy_tool() {
+	let _serial = SERIES.lock().unwrap_or_else(|error| error.into_inner());
 	let _cleared = ClearOnDrop;
 	let swarm = SwarmConfig::default();
 	refinery_tools::workspace::repo::degrade_session("test".to_string());

@@ -38,7 +38,8 @@ const MAX_HOPS: usize = 5;
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Whether this build's guarded client is guarded. A test of these tools binds a source on
 /// loopback and asks a tool for it, so the guard is left out of that build; a test that wants the
-/// guard builds its own client with [`guarded`].
+/// guard builds its own client with [`guarded`], and one builds the shared client the way a
+/// release does, through [`public_client_build`], so the two are the same code.
 const GUARDED: bool = !cfg!(test);
 
 /// The one client, built the first time a tool asks.
@@ -50,15 +51,20 @@ static CLIENT: LazyLock<Result<Client, Error>> = LazyLock::new(|| {
 });
 
 /// The client for a URL whose host the model named, built the first time one is asked for.
-static PUBLIC_CLIENT: LazyLock<Result<Client, Error>> = LazyLock::new(|| {
+static PUBLIC_CLIENT: LazyLock<Result<Client, Error>> =
+	LazyLock::new(|| public_client_build(GUARDED));
+
+/// [`public_client`]'s client for a build that guards it or that does not: guarded, it reaches
+/// the public internet only ([`guarded`]); not, it follows at most [`MAX_HOPS`] redirects.
+fn public_client_build(guarded_build: bool) -> Result<Client, Error> {
 	let builder = builder()?;
-	let builder = if GUARDED {
+	let builder = if guarded_build {
 		guarded(builder)
 	} else {
 		builder.redirect(Policy::limited(MAX_HOPS))
 	};
 	builder.build().context("HTTP client setup failed")
-});
+}
 
 /// An HTTP client as the tools build it, before it is told where it may go.
 pub fn builder() -> Result<ClientBuilder, ToolExecutionError> {
@@ -195,9 +201,10 @@ pub(crate) fn is_public(ip: IpAddr) -> bool {
 			// Site-local (fec0::/10) is deprecated, but still routed on some networks.
 			let octets = v6.octets();
 			let site_local = (octets[0] == 0xfe) && (octets[1] & 0xc0) == 0xc0;
-			// 2001:db8::/32 and 3fff::/20 are for documentation.
+			// 2001:db8::/32 and 3fff::/20 are for documentation. The /20 fixes the top nibble of
+			// the third group to zero, so the range runs to 3fff:0fff and no further.
 			let documented = (octets[..4] == [0x20, 0x01, 0x0d, 0xb8])
-				|| (octets[..2] == [0x3f, 0xff] && (octets[2] & 0xf0) == 0xf0);
+				|| (octets[..2] == [0x3f, 0xff] && (octets[2] & 0xf0) == 0x00);
 			!(v6.is_loopback()
 				|| v6.is_unspecified()
 				|| v6.is_multicast()
