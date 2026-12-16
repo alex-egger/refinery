@@ -100,12 +100,5 @@ fn guard() -> MutexGuard<'static, Option<ToolSwitches>> {
 	SWITCHES.lock().unwrap_or_else(|error| error.into_inner())
 }
 
-/// The tests run in one binary and the switches are process state, so a list built by one test
-/// is narrowed by the switches another test has installed at that moment. Every test that
-/// installs switches and every test that builds a list through [`apply`], whatever module it is
-/// in, takes this one lock: two locks, one per module, narrowed the lists just the same.
-#[cfg(test)]
-pub(crate) static SERIES: Mutex<()> = Mutex::new(());
-
 #[cfg(test)]
 mod tests;

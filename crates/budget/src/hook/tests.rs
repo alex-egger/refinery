@@ -3,9 +3,11 @@ use std::sync::Arc;
 use refinery_base::{ModelSpec, witness::WitnessVerdict};
 
 use super::{
-	BudgetEnforcementHook, BudgetStepEvent, RunScratchState, SharedBudget, SubagentRunLimits,
-	append_cost_warnings, append_deliveries, append_goal_restatement, take_tail_notice,
+	BudgetEnforcementHook, BudgetStepEvent, CallUnderCaps, CallVerdict, RunScratchState,
+	SharedBudget, SubagentRunLimits, append_cost_warnings, append_deliveries,
+	append_goal_restatement, judge_call, take_tail_notice,
 };
+use crate::notify;
 use refinery_tools::session::{SessionScope, with_session_scope};
 
 /// A subagent hook carrying `goal`, with the defaults a run starts on. Its model is the one on
@@ -314,4 +316,181 @@ fn both_caps_over_ninety_say_both_and_the_task_s_first() {
 		.expect("the session's warning");
 	assert!(task_at < session_at, "{notice}");
 	assert!(state.task_cost_warned && state.session_cost_warned);
+}
+
+/// The caps a run is under: turns, tokens, spend for the run, spend for the session, and whether
+/// the call that reaches one lands softly.
+type Caps = (usize, Option<u64>, Option<f64>, Option<f64>, bool);
+
+/// Judge the run's `turn`th call on a scratchpad that has spent `tokens` and `cost` so far.
+fn judge(
+	caps: Caps,
+	turn: usize,
+	(tokens, cost, session_spent): (u64, f64, f64),
+) -> Result<CallVerdict, String> {
+	judge_call(
+		&mut RunScratchState {
+			tokens_used: tokens,
+			cost_usd: cost,
+			..Default::default()
+		},
+		&CallUnderCaps {
+			max_turns: caps.0,
+			max_tokens: caps.1,
+			max_cost_usd: caps.2,
+			max_session_cost_usd: caps.3,
+			soft_landing: caps.4,
+			turn,
+			this_call: turn,
+			session_spent,
+			steered: &[],
+		},
+	)
+}
+
+/// A run capped at three turns makes its third call and not its fourth: with no soft landing the
+/// fourth is refused, with the cap's reason.
+#[test]
+fn a_run_capped_at_three_turns_makes_three_calls_and_the_fourth_is_refused() {
+	let caps: Caps = (3, None, None, None, false);
+	for turn in 1..=3 {
+		assert_eq!(
+			judge(caps, turn, (0, 0.0, 0.0)),
+			Ok(CallVerdict::Proceed),
+			"call {turn}"
+		);
+	}
+	assert_eq!(
+		judge(caps, 4, (0, 0.0, 0.0)),
+		Err(notify::turn_reason(3)),
+		"the fourth call"
+	);
+}
+
+/// With a soft landing the call over the cap is the run's last: it goes ahead, the scratchpad
+/// says why and that nothing else may be called, and the call after it is refused with the same
+/// reason.
+#[test]
+fn with_a_soft_landing_the_call_over_the_cap_is_the_last_and_the_one_after_is_refused() {
+	let caps: Caps = (3, None, None, None, true);
+	let mut state = RunScratchState::default();
+	let reason = notify::turn_reason(3);
+	let mut call = CallUnderCaps {
+		max_turns: caps.0,
+		max_tokens: caps.1,
+		max_cost_usd: caps.2,
+		max_session_cost_usd: caps.3,
+		soft_landing: caps.4,
+		turn: 4,
+		this_call: 4,
+		session_spent: 0.0,
+		steered: &[],
+	};
+	assert_eq!(
+		judge_call(&mut state, &call),
+		Ok(CallVerdict::LandSoftly(reason.clone()))
+	);
+	assert!(state.synthesis_dispatched);
+	assert_eq!(state.exhausted_reason.as_deref(), Some(reason.as_str()));
+	assert_eq!(
+		state.pending_tail_notice.as_deref(),
+		Some(notify::synthesis_notice(&reason, &[]).as_str())
+	);
+	call.this_call = 5;
+	call.turn = 5;
+	assert_eq!(judge_call(&mut state, &call), Err(reason));
+}
+
+/// Tokens and spend stop a run at the cap and not one past it, from its second call on: the
+/// first call is spent nothing, and is never stopped by the run's own count.
+#[test]
+fn tokens_and_spend_stop_a_run_at_the_cap_from_its_second_call_on() {
+	let tokens: Caps = (100, Some(10_000), None, None, false);
+	assert_eq!(
+		judge(tokens, 1, (10_000, 0.0, 0.0)),
+		Ok(CallVerdict::Proceed),
+		"the first call"
+	);
+	assert_eq!(
+		judge(tokens, 2, (9_999, 0.0, 0.0)),
+		Ok(CallVerdict::Proceed)
+	);
+	assert_eq!(
+		judge(tokens, 2, (10_000, 0.0, 0.0)),
+		Err(notify::token_reason(10_000, 10_000))
+	);
+
+	let spend: Caps = (100, None, Some(1.0), None, false);
+	assert_eq!(judge(spend, 2, (0, 0.999, 0.0)), Ok(CallVerdict::Proceed));
+	assert_eq!(
+		judge(spend, 2, (0, 1.0, 0.0)),
+		Err(notify::turn_spend_reason(1.0, 1.0))
+	);
+}
+
+/// The session's spend is the one cap a run meets before it has spent anything: a run that
+/// starts at it is refused its first call, and one that reaches it later is refused there.
+#[test]
+fn the_session_s_spend_stops_a_run_before_its_first_call_and_at_any_later_one() {
+	let caps: Caps = (100, None, None, Some(5.0), false);
+	assert_eq!(judge(caps, 1, (0, 0.0, 4.99)), Ok(CallVerdict::Proceed));
+	assert_eq!(
+		judge(caps, 1, (0, 0.0, 5.0)),
+		Err(notify::session_start_reason(5.0, 5.0))
+	);
+	assert_eq!(
+		judge(caps, 3, (0, 0.0, 5.0)),
+		Err(notify::session_spend_reason(5.0, 5.0))
+	);
+}
+
+/// Of the caps a call has reached, the first is the one said: turns, then tokens, then the
+/// run's spend.
+#[test]
+fn the_first_cap_a_call_has_reached_is_the_one_said() {
+	let (_, tokens, spend, session, soft) = (3, Some(10), Some(1.0), Some(1.0), false);
+	let spent = (50, 9.0, 9.0);
+	assert_eq!(
+		judge((3, tokens, spend, session, soft), 4, spent),
+		Err(notify::turn_reason(3))
+	);
+	assert_eq!(
+		judge((100, tokens, spend, session, soft), 2, spent),
+		Err(notify::token_reason(50, 10))
+	);
+	assert_eq!(
+		judge((100, None, spend, session, soft), 2, spent),
+		Err(notify::turn_spend_reason(9.0, 1.0))
+	);
+}
+
+/// A retried attempt's calls are numbered with the ones the attempts before it made, so a retry
+/// does not buy the turns back: the second call of a second attempt can be the task's fourth.
+#[test]
+fn a_retried_attempt_s_calls_are_numbered_with_the_ones_before_them() {
+	let caps = CallUnderCaps {
+		max_turns: 3,
+		max_tokens: None,
+		max_cost_usd: None,
+		max_session_cost_usd: None,
+		soft_landing: false,
+		turn: 2,
+		this_call: 4,
+		session_spent: 0.0,
+		steered: &[],
+	};
+	assert_eq!(
+		judge_call(&mut RunScratchState::default(), &caps),
+		Err(notify::turn_reason(3))
+	);
+}
+
+/// With no cap in force no call is stopped.
+#[test]
+fn with_no_cap_in_force_no_call_is_stopped() {
+	let none: Caps = (usize::MAX, None, None, None, false);
+	assert_eq!(
+		judge(none, 1_000, (u64::MAX, f64::MAX, f64::MAX)),
+		Ok(CallVerdict::Proceed)
+	);
 }

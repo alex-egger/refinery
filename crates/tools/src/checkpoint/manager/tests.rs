@@ -198,38 +198,63 @@ fn checkpoint_save_list_and_restore_cycle() {
 	assert!(!cp.is_full);
 }
 
-#[test]
-fn checkpoint_full_snapshot_reuses_arc_buffers_and_bounds_ring() {
-	let mgr = CheckpointManager::new();
+/// A whole snapshot of a tree of known shape: every file of it, the secret file left out, one
+/// buffer shared by two snapshots of an unchanged file, and a ring that keeps its size with the
+/// turn's own checkpoint in it. The tree is made here: a snapshot of the real checkout would be
+/// whole or not with whatever that checkout held, and would crawl every build folder in it.
+#[tokio::test]
+async fn checkpoint_full_snapshot_reuses_arc_buffers_and_bounds_ring() {
+	let root = temp_package("full-snapshot");
+	let cleanup_root = root.clone();
+	fs::write(
+		root.join(".env.toml"),
+		"personal = \"sk-is-not-captured\"\n",
+	)
+	.unwrap();
+	with_task_workspace(
+		SwarmTaskContext::new_root(0, 1).with_worktree(root.clone()),
+		async move {
+			let mgr = CheckpointManager::new();
 
-	let cp1 = mgr.save(Some("auto:last-turn"), None, None).unwrap();
-	let cp2 = mgr.save(Some("second-cp"), None, None).unwrap();
-	assert!(cp1.is_full);
-	assert!(cp2.is_full);
-	assert!(cp1.files.len() > 1);
-	assert!(
-		!cp1.files.contains_key(".env.toml"),
-		"secret files must never be captured in checkpoints"
-	);
+			let cp1 = mgr.save(Some("auto:last-turn"), None, None).unwrap();
+			let cp2 = mgr.save(Some("second-cp"), None, None).unwrap();
+			assert!(cp1.is_full);
+			assert!(cp2.is_full);
+			for file in ["Cargo.toml", "src/lib.rs", "crates/base/build.rs"] {
+				assert!(
+					cp1.files.contains_key(file),
+					"{file} is not in the snapshot: {:?}",
+					cp1.files.keys().collect::<Vec<_>>()
+				);
+			}
+			assert!(
+				!cp1.files.contains_key(".env.toml"),
+				"secret files must never be captured in checkpoints"
+			);
 
-	// Unchanged Cargo.toml must share the exact same Arc<[u8]> allocation!
-	let b1 = cp1.files.get("Cargo.toml").unwrap().as_ref().unwrap();
-	let b2 = cp2.files.get("Cargo.toml").unwrap().as_ref().unwrap();
-	assert!(Arc::ptr_eq(b1, b2));
+			// Unchanged Cargo.toml must share the exact same Arc<[u8]> allocation!
+			let b1 = cp1.files.get("Cargo.toml").unwrap().as_ref().unwrap();
+			let b2 = cp2.files.get("Cargo.toml").unwrap().as_ref().unwrap();
+			assert!(Arc::ptr_eq(b1, b2));
 
-	// Ring-buffer cap enforcement while keeping `auto:last-turn`
-	for idx in 0..(MAX_SAVED_CHECKPOINTS + 5) {
-		mgr.save(
-			Some(&format!("ring-{idx}")),
-			None,
-			Some(&["Cargo.toml".to_string()]),
-		)
-		.unwrap();
-	}
-	let list = mgr.list();
-	assert_eq!(list.len(), MAX_SAVED_CHECKPOINTS);
-	assert!(list.iter().any(|(name, ..)| name == "auto:last-turn"));
+			// Ring-buffer cap enforcement while keeping `auto:last-turn`
+			for idx in 0..(MAX_SAVED_CHECKPOINTS + 5) {
+				mgr.save(
+					Some(&format!("ring-{idx}")),
+					None,
+					Some(&["Cargo.toml".to_string()]),
+				)
+				.unwrap();
+			}
+			let list = mgr.list();
+			assert_eq!(list.len(), MAX_SAVED_CHECKPOINTS);
+			assert!(list.iter().any(|(name, ..)| name == "auto:last-turn"));
+		},
+	)
+	.await;
+	let _ = fs::remove_dir_all(cleanup_root);
 }
+
 #[test]
 fn restore_skips_identical_files_and_reverts_only_changes() {
 	use std::{

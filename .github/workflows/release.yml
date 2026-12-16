@@ -3,8 +3,9 @@
 # holding the archives and a SHA256SUMS file. Running the workflow by hand from the Actions tab
 # builds the same artifacts and publishes nothing: the release job runs for a tag only.
 #
-# CI runs on a tag push as well (`on: push` in ci.yml covers tags), so the gate has been through
-# the same commit by the time anything is published.
+# CI starts on the same push (`on: push` in ci.yml covers tags), so it has not finished when this
+# workflow starts. The `gate` job waits for its answer on the commit being built: nothing is built,
+# let alone published, from a commit whose gate is red, was cancelled, or never ran.
 name: Release
 
 on:
@@ -51,9 +52,61 @@ jobs:
             exit 1
           fi
 
+  # CI is a workflow of its own, so `needs` cannot reach it: its answer is waited for instead. The
+  # newest run pushed for the commit is the one that counts, and any end but success stops the
+  # release here, before a minute is spent on building it.
+  gate:
+    name: gate (CI passed on this commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # A run is listed under the commit it was pushed for. `github.sha` is that commit, unless
+      # the tag is an annotated one, which has an object of its own; a checkout of the tag has the
+      # commit at HEAD. Both are asked for.
+      - name: Wait for CI's answer on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          runs="repos/${{ github.repository }}/actions/workflows/ci.yml/runs"
+          newest() {
+            gh api "$runs?head_sha=$1&event=push&per_page=20" --jq '
+              [.workflow_runs[]] | sort_by(.id) | last
+              | if . == null then "none" else .status + "/" + (.conclusion // "pending") end'
+          }
+          commit=$(git rev-parse HEAD)
+          pushed="${{ github.sha }}"
+          shas=("$commit")
+          if [ "$pushed" != "$commit" ]; then shas+=("$pushed"); fi
+          for attempt in $(seq 1 120); do
+            for sha in "${shas[@]}"; do
+              state=$(newest "$sha")
+              if [ "$state" = "completed/success" ]; then
+                echo "CI passed on $sha."
+                exit 0
+              fi
+              case "$state" in
+                completed/*)
+                  echo "::error::CI on $sha ended as ${state#completed/}: nothing is released from it."
+                  exit 1
+                  ;;
+              esac
+            done
+            sleep 45
+          done
+          echo "::error::no CI run for $commit has finished: push the commit to a branch or a tag, so the gate runs for it, before releasing it."
+          exit 1
+
   build:
     name: ${{ matrix.name }}
-    needs: version
+    needs: [version, gate]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -121,10 +174,17 @@ jobs:
           echo "CC_x86_64_unknown_linux_musl=musl-gcc" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc" >> "$GITHUB_ENV"
 
-      # `cross` builds in a container that carries the target's C toolchain and sysroot.
+      # `cross` builds in a container that carries the target's C toolchain and sysroot. The
+      # published binary, checked against its checksum, as ci.yml takes it: `cargo install cross
+      # --locked` spent 36 seconds compiling what a download has ready, and took whatever version
+      # crates.io held. `fallback: none` keeps a gap in the action's manifest a failure here rather
+      # than a quiet fall back to compiling it.
       - name: Install cross
         if: matrix.cross
-        run: cargo install cross --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross@0.2.5
+          fallback: none
 
       - name: Build
         run: ${{ matrix.cross && 'cross' || 'cargo' }} build --release --locked --target ${{ matrix.target }}

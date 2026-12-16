@@ -84,14 +84,23 @@ pub fn child_env_keeps(secrets: &[String], name: &str, value: &str) -> bool {
 /// this run's environment that [`child_env_keeps`] keeps. A caller that starts a child clears
 /// the command's environment, puts these back, and then sets only what it means to set.
 pub fn child_environment() -> Vec<(String, String)> {
-	let secrets = secret_values();
-	env::vars_os()
+	child_environment_of(env::vars_os(), &secret_values())
+}
+
+/// [`child_environment`] over a given environment, which is the whole of it: the tests hand one
+/// in, so they run the function a child's environment is made by and not a copy of it.
+pub(crate) fn child_environment_of(
+	variables: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+	secrets: &[String],
+) -> Vec<(String, String)> {
+	variables
+		.into_iter()
 		.filter_map(
 			|(name, value)| match (name.into_string(), value.into_string()) {
 				// A variable that cannot be read as text stays out: what is in it is not worth
 				// risking for a child that would not read it whole anyway.
 				(Ok(name), Ok(value)) => {
-					child_env_keeps(&secrets, &name, &value).then_some((name, value))
+					child_env_keeps(secrets, &name, &value).then_some((name, value))
 				}
 				_ => None,
 			},

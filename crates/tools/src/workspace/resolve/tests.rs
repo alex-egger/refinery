@@ -513,3 +513,95 @@ async fn a_symlink_and_a_worktree_pointer_into_the_git_directory_are_refused() {
 	.await;
 	let _ = fs::remove_dir_all(&canonical_wt);
 }
+
+/// The workspace root itself is neither moved elsewhere, moved over, nor deleted, recursive or
+/// not: the file tools that could take a whole workspace in one call say so by name, and leave
+/// it standing.
+#[tokio::test]
+async fn the_workspace_root_is_neither_moved_nor_moved_over_nor_deleted() {
+	use crate::fs_write::{delete_file, move_file};
+	use std::time::{SystemTime, UNIX_EPOCH};
+	let nanos = SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.expect("clock")
+		.as_nanos();
+	let temp_root =
+		std::env::temp_dir().join(format!("loop-root-{}-{nanos}", std::process::id()));
+	fs::create_dir_all(temp_root.join("owned")).expect("seed owned");
+	let canonical_root = temp_root.canonicalize_plain().expect("canonical temp root");
+	let ctx = SwarmTaskContext::new_root(1, 4).with_worktree(canonical_root.clone());
+	with_task_workspace(ctx, async {
+		let moved = move_file(".".into(), "owned/moved".into(), Some(false))
+			.expect_err("the root is not moved");
+		assert!(
+			moved
+				.to_string()
+				.contains("refusing to move workspace root"),
+			"{moved}"
+		);
+		let over = move_file("owned".into(), ".".into(), Some(true))
+			.expect_err("nothing is moved over the root");
+		assert!(
+			over.to_string()
+				.contains("refusing to overwrite workspace root"),
+			"{over}"
+		);
+		for recursive in [Some(false), Some(true)] {
+			let deleted =
+				delete_file(".".into(), recursive).expect_err("the root is not deleted");
+			assert!(
+				deleted
+					.to_string()
+					.contains("refusing to delete workspace root"),
+				"{deleted}"
+			);
+		}
+	})
+	.await;
+	assert!(
+		canonical_root.join("owned").is_dir(),
+		"the workspace stands"
+	);
+	let _ = fs::remove_dir_all(&canonical_root);
+}
+
+/// A `.git` that is itself a symlink to a directory inside the workspace. A write that reaches
+/// that directory by its real name has no `.git` in its path, so only the directory behind the
+/// symlink says what it is; the earlier test's symlinks point into `.git` and are refused by
+/// the name alone.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_git_directory_behind_a_symlink_is_refused_by_its_real_name() {
+	use crate::fs_write::write_file;
+	use std::os::unix::fs::symlink;
+	use std::time::{SystemTime, UNIX_EPOCH};
+	let nanos = SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.expect("clock")
+		.as_nanos();
+	let temp_root =
+		std::env::temp_dir().join(format!("loop-git-behind-{}-{nanos}", std::process::id()));
+	fs::create_dir_all(temp_root.join("gitstore/hooks")).expect("seed the real git directory");
+	fs::create_dir_all(temp_root.join("owned")).expect("seed owned");
+	symlink("gitstore", temp_root.join(".git")).expect("seed .git as a symlink to it");
+
+	let canonical_root = temp_root.canonicalize_plain().expect("canonical temp root");
+	let ctx = SwarmTaskContext::new_root(1, 4).with_worktree(canonical_root.clone());
+	with_task_workspace(ctx, async {
+		let planted = write_file("gitstore/hooks/pre-commit".into(), "#!/bin/sh\n".into())
+			.expect_err("a hook is planted in the git directory");
+		assert!(
+			planted
+				.to_string()
+				.contains("the git directory is git's and the harness's to write"),
+			"{planted}"
+		);
+		assert!(write_file("owned/far.rs".into(), "pub fn far() {}\n".into()).is_ok());
+	})
+	.await;
+	assert!(
+		!canonical_root.join("gitstore/hooks/pre-commit").exists(),
+		"no hook was written"
+	);
+	let _ = fs::remove_dir_all(&canonical_root);
+}

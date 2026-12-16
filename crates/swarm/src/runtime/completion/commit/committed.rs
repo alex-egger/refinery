@@ -193,3 +193,6 @@ fn escalate(
 		"[git: committed `{commit_sha}` on `{branch}`, but out-of-scope files blocked Refinery]"
 	)
 }
+
+#[cfg(test)]
+mod tests;

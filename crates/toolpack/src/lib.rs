@@ -253,3 +253,10 @@ pub use root_set::{
 };
 pub use switches::ToolSwitches;
 pub use tool_pack::{CompiledToolPack, ToolPackRequest, compile};
+
+/// The tests of the offer lists and of the switches run in one process with the state they read:
+/// the switches a test installs, and a session one of them degrades, change every list built
+/// meanwhile. Each of those tests holds this lock for its whole body, so no list is ever built
+/// under another test's.
+#[cfg(test)]
+pub(crate) static LIST_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());

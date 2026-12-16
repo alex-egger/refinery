@@ -32,9 +32,11 @@ __pycache__/
 # test fixtures from a fresh clone.
 /prompt*.txt
 
-# The project's direction and its internal agent handoff: local only, never published.
+# The project's direction, its internal agent handoff, and groundwork for what is not built:
+# local only, never published.
 /NORTH_STAR.md
 /docs/RSI_HANDOFF.md
+/docs/LOCAL_SWARM_GROUNDWORK.md
 
 .zcode/
 .minimax/

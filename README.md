@@ -74,10 +74,12 @@ and draws an image. It loses the thread on anything that needs arithmetic or cou
 answer of a session waits a few seconds while the prompt is read, and a long session gets slower as
 its prompt grows.
 
-`refinery --help` lists the subcommands: the TUI (default), `swarm` (a JSON control facade for
-scripting), `proofpatch`, `lab`, `bench`, `memory` (the saved notes and the ledger, from a shell),
-`wargame` (the games that have been played, from a shell), `doctor` (what this machine is set up to
-answer with, and what is missing) and `setup` (save a key, or fetch the model on this machine).
+`refinery --help` lists the subcommands. The TUI is the default, and `swarm`, `wargame`, `build`,
+`design`, `resume`, `kill-chain` and `build-chain` open it in one state. From a shell, without the
+UI, there is `swarm --headless` (a JSON control facade for scripting), `swarm --run` (one convoy,
+unattended), `wargame --list` (the games that have been played), `proofpatch`, `lab`, `bench`,
+`memory` (the saved notes and the ledger), `doctor` (what this machine is set up to answer with,
+and what is missing) and `setup` (save a key, or fetch the model on this machine).
 
 ## What is different here
 
@@ -379,9 +381,8 @@ In the works, none of it with a date:
 - **Images that count and can be seen.** An image's price in the session's spend and under the
   dollar budget, and a picture drawn locally shown in a terminal that can show it.
 - **The Refinery beyond Cargo.** A repository verified by its own test command, not only
-  `cargo test`, and scope checks on by default.
-- **Swarms that outlive the terminal.** Supervisor state that survives a restart, and a daemon to
-  keep a Convoy going with no TUI open.
+  `cargo test`.
+- **Swarms that outlive the terminal.** A daemon to keep a Convoy going with no TUI open.
 - **More machines.** Engine builds for Intel Macs, and Linux on Arm for pictures, and a stronger
   model for the machines that can run one.
 
@@ -404,8 +405,9 @@ This is an early project and these are real:
   and on every redirect; the cloud image download has the same rule. None of them uses a proxy, so
   a proxy cannot hide where they go, and none of them can read a server on your own machine. A tool
   that reads a configured source goes wherever the configuration points, private addresses
-  included. MCP servers are off at launch now, but the built-in set still includes an unpinned
-  `npx …@latest` if you turn it on.
+  included. MCP servers are off at launch now; the built-in set is pinned to exact versions. A
+  configured server runs the command its entry names, wherever that goes, and one named by the
+  repository's own `.env.toml` waits for you before it runs.
 - A saved note is the model's word for it. Nothing checks a note before it goes in front of a later
   prompt beyond the warning that it may be stale, and the file holds the notes in plain text — and
   the conversations too, prompts and answers as they were said, with a key of the run taken out and
@@ -422,7 +424,9 @@ This is an early project and these are real:
   bounded: the tools' two stop at thirty seconds, a download that sends nothing for a minute is
   tried again, and the cloud image call stops at three minutes.
 - The Refinery verifies by running the workspace's own `cargo test`. It cannot verify a non-Cargo
-  repository, and scope checks are off by default.
+  repository. A worker's commit is always checked against its task's `touch_paths`, and one that
+  reaches past them escalates instead of moving on; a subagent that is not a Convoy task has no
+  paths to be checked against.
 - The image engine has builds for Linux on x86_64 (glibc 2.38 or newer), Apple silicon, and Windows
   on x86_64, with none for an Intel Mac or for Linux on Arm; the model engine has none for an Intel
   Mac. Only the Linux builds have been run here; the others come from the same pinned releases,

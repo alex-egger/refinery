@@ -79,7 +79,7 @@ fn shared_budget_tracks_cumulative_spend_and_session_cap() {
 }
 
 #[test]
-fn scratch_budget_evaluation_triggers_soft_landing_then_hard_stops() {
+fn an_orchestrator_s_caps_are_the_configuration_s_own() {
 	let shared = Arc::new(SharedBudget::new(BudgetConfig {
 		max_turns: 3,
 		subagent_max_turns: 120,
@@ -90,48 +90,12 @@ fn scratch_budget_evaluation_triggers_soft_landing_then_hard_stops() {
 		max_session_cost_usd: None,
 		soft_landing: true,
 	}));
-	let (max_turns, max_tokens, _, _, soft_landing) =
+	let (max_turns, max_tokens, max_cost_usd, max_session_cost_usd, soft_landing) =
 		BudgetEnforcementHook::orchestrator(shared).effective_limits();
 	assert_eq!(max_turns, 3);
 	assert_eq!(max_tokens, Some(10_000));
+	assert_eq!((max_cost_usd, max_session_cost_usd), (None, None));
 	assert!(soft_landing);
-
-	let pad = rig::agent::Scratchpad::default();
-
-	// Simulate turns 1..=3 accumulating 3,000 tokens/turn (still under 10,000 token cap on turn 3)
-	for turn in 1..=3 {
-		let triggered = pad.update(|s: &mut RunScratchState| {
-			assert!(!s.synthesis_dispatched);
-			let over_turns = turn > max_turns;
-			let over_tok = turn > 1 && s.tokens_used >= 10_000;
-			over_turns || over_tok
-		});
-		assert!(!triggered, "turn {turn} should run with full tools");
-		pad.update(|s: &mut RunScratchState| {
-			s.tokens_used += 3_000;
-		});
-	}
-
-	// Turn 4 (after 3 completed tool turns): soft-landing triggers!
-	let turn_4_exhausted = pad.update(|s: &mut RunScratchState| {
-		let over_turns = 4 > max_turns;
-		assert!(over_turns);
-		s.synthesis_dispatched = true;
-		s.exhausted_reason = Some("turn budget reached (3/3)".to_string());
-		s.pending_tail_notice = Some("[EXECUTION BUDGET REACHED]".to_string());
-		true
-	});
-	assert!(turn_4_exhausted);
-
-	// Consuming pending_tail_notice on dispatch clears it while keeping synthesis_dispatched = true
-	let dispatched_notice = pad.update(|s: &mut RunScratchState| s.pending_tail_notice.take());
-	assert_eq!(
-		dispatched_notice.as_deref(),
-		Some("[EXECUTION BUDGET REACHED]")
-	);
-	let post_synth_state = pad.get::<RunScratchState>().unwrap();
-	assert!(post_synth_state.synthesis_dispatched);
-	assert!(post_synth_state.pending_tail_notice.is_none());
 }
 
 #[test]

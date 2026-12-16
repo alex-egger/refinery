@@ -140,6 +140,96 @@ fn dag_validation_rejects_cycles_and_missing_dependencies() {
 	assert!(validate_convoy_specs(&cyclic).is_err());
 }
 
+/// No task may own the harness's own gate: the file and directory lists are read at their edges,
+/// and each spelling a path has. A task that could rewrite them could weaken the check that
+/// constrains it, and the scope a commit is judged on would be its own to widen.
+#[test]
+fn a_task_may_not_claim_the_harness_s_own_verification_apparatus() {
+	let claims = |touch_paths: &[&str]| ConvoyTaskSpec {
+		touch_paths: touch_paths.iter().map(|path| path.to_string()).collect(),
+		..role_spec("t", Some("polecat"))
+	};
+
+	for path in [
+		"justfile",
+		" justfile ",
+		"./justfile",
+		".github/workflows/ci.yml",
+		".github/workflows",
+		".github\\workflows\\release.yml",
+		"crates/toolpack/src/profiles.rs",
+		"crates/tools/src/cargo/",
+		"crates/tools/src/workspace/protected.rs",
+	] {
+		let said = validate_convoy_specs(&[claims(&[path])])
+			.expect_err(path)
+			.to_string();
+		assert!(
+			said.contains("part of the harness's own verification apparatus"),
+			"{path}: {said}"
+		);
+		assert!(said.contains("convoy task `t` claims"), "{path}: {said}");
+	}
+	assert!(
+		create_convoy("Claims the gate", "goal", vec![claims(&["justfile"])]).is_err(),
+		"creation is where a task is refused"
+	);
+
+	for path in [
+		"src/lib.rs",
+		"crates/tools/src/workspace.rs",
+		"crates/tools/src/workspace/resolve.rs",
+		"crates/swarm/src/refinery_guards.rs.bak",
+		"crates/toolpack/src/cargo.rs",
+		".github/dependabot.yml",
+		"justfile.d/run.sh",
+	] {
+		validate_convoy_specs(&[claims(&[path])]).expect(path);
+	}
+}
+
+/// A task that may write must say what it owns. Every other scope rule rests on this one: a
+/// worker with no paths is in scope for the whole workspace, and a commit of it is judged against
+/// nothing. A blank path is no path.
+#[test]
+fn a_task_that_may_write_must_name_the_paths_it_owns() {
+	let task = |role: &str, touch_paths: &[&str]| ConvoyTaskSpec {
+		touch_paths: touch_paths.iter().map(|path| path.to_string()).collect(),
+		..role_spec("writer", Some(role))
+	};
+
+	for blank in [&[][..], &[""][..], &[" ", "\t"][..]] {
+		for writer in ["polecat", "engineer"] {
+			let said = create_convoy("No scope", "goal", vec![task(writer, blank)])
+				.expect_err("a writer with no path is refused")
+				.to_string();
+			assert!(
+				said.contains(
+					"has the mutation-capable role `polecat` and no `touch_paths`; name the paths it owns"
+				),
+				"{writer}: {said}"
+			);
+			assert!(said.contains("convoy task `writer`"), "{writer}: {said}");
+		}
+	}
+
+	for role in ["research", "convoy_lead", "rig_lead", "analyst", "rust"] {
+		create_convoy("Reads only", "goal", vec![task(role, &[])])
+			.unwrap_or_else(|error| panic!("{role} edits no file and needs no path: {error}"));
+	}
+	let convoy = create_convoy(
+		"A blank beside a path",
+		"goal",
+		vec![task("polecat", &["", "src/lib.rs"])],
+	)
+	.expect("one named path is a scope");
+	assert_eq!(
+		convoy.tasks[0].touch_paths,
+		vec!["src/lib.rs"],
+		"the blank is dropped on the way in, so a stored writer always names a path"
+	);
+}
+
 #[test]
 fn wave_scheduler_serializes_overlapping_touch_paths_and_unlocks_dependents() {
 	let convoy = create_convoy(
