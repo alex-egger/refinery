@@ -4,21 +4,28 @@
 //! project's `.env.toml` on top of it. The key does not, since only one can be used. The first
 //! place that holds one decides the provider, in this order:
 //!
-//! 1. `REFINERY_API_KEY` in the environment, then in a `.env` file.
+//! 1. `REFINERY_API_KEY` in the environment, then in an env file.
 //! 2. The project's `.env.toml` (`personal` and `or_url`).
-//! 3. `OPENAI_API_KEY`, then `ANTHROPIC_API_KEY`, beside a `.env` file in the project. The same
-//!    variable already exported wins over the file's.
+//! 3. A provider's key in an env file in the project. The nearest file that holds one decides,
+//!    whichever provider it is for; in one file, `OPENAI_API_KEY`, then `ANTHROPIC_API_KEY`,
+//!    then the providers of the table in `sources`, in its order. The same variable already
+//!    exported wins over the file's.
 //! 4. The user's config file: `config.toml` in refinery's config directory, or `~/.env.toml`.
-//! 5. `OPENAI_API_KEY`, then `ANTHROPIC_API_KEY`, already in the environment.
+//! 5. The same keys, already in the environment.
 //! 6. None of those: the model on this machine, which needs no key.
 //!    `provider = "local"` in a file, or `REFINERY_PROVIDER=local`, goes straight there.
 //!
+//! An env file is any of the names the list in `search` holds, and every one of them on the way
+//! up is read, in the format its name asks for. A variable already exported beats every file,
+//! the nearest directory beats a farther one, and in one directory the files are read in the
+//! order the list names them.
+//!
 //! `REFINERY_IMAGE_MODEL` names the image model `image_gen` draws with in the cloud, for one
-//! shell, over the `image_model` of a config file.
+//! shell or in an env file, over the `image_model` of a config file.
 //!
 //! The keys for the lookups are in a `[keys]` table, which layers like any other setting. One
-//! the files leave out can be exported under its own name, `BRAVE_API_KEY` for `brave`, or
-//! stand in the project's `.env`. A key is named in output and never printed.
+//! the files leave out can be exported under its own name, `BRAVE_API_KEY` for `brave`, or stand
+//! in an env file. A key is named in output and never printed.
 //!
 //! The exported keys come last on purpose: they sit in a shell for every tool to share, and
 //! should not quietly replace a provider this one was pointed at. `REFINERY_API_KEY` and a
@@ -33,6 +40,8 @@ use std::{
 	path::{Path, PathBuf},
 };
 
+use rig::providers::openai::wire::Dialect;
+
 use super::{Env, Keys, Provider};
 use crate::paths::CanonicalizeExt;
 use crate::{
@@ -46,12 +55,14 @@ use crate::{
 mod parse;
 mod search;
 mod sources;
+mod yaml;
 
-use parse::{read_dotenv, read_table};
+use parse::{read_table, read_vars};
+pub(super) use search::VARIABLE_FILES;
 pub use search::key_lookup_message;
 use search::{display_path, search_dirs, user_config_path};
 pub(crate) use search::{user_config_dir, user_data_dir};
-use sources::{ANTHROPIC, Exported, Family, OPENAI, REFINERY, Vars, from_env, from_file};
+use sources::{Exported, REFINERY, Vars, ambient, from_file};
 #[cfg(test)]
 mod probe_tests;
 #[cfg(test)]
@@ -67,60 +78,105 @@ const MAX_ANCESTOR_DEPTH: usize = 7;
 /// large one, and every round re-reads the whole prompt.
 const LOCAL_MAX_TURNS: usize = 8;
 
-const DOTENV_FILE_NAME: &str = ".env";
-
-/// A key, with the address and model that were beside it.
+/// A key, with the address and the model that were beside it.
 struct Credential {
 	provider: Provider,
 	api_key: String,
 	/// Empty when the provider's own address is used.
 	base_url: String,
 	/// A model named beside the key. A config file's model is read from the [`Env`] instead.
-	model: Option<String>,
+	model: Option<ModelSpec>,
+	/// The model when neither the key's place nor a file names one, where the key's family
+	/// decides it. `None` leaves it to the provider.
+	default_model: Option<&'static str>,
+	/// Whether the presets of [`ModelSpec`] fit this key. They are OpenRouter's IDs.
+	presets: bool,
 	from_file: bool,
 	/// Whether the place it came from is the workspace's own file, which arrives with whatever
 	/// was cloned.
 	project: bool,
 	/// How the banner names it: `OPENAI_API_KEY`, `./.env.toml`.
 	source: String,
+	/// The provider's dialect in rig, when the key came under a provider's own name.
+	dialect: Option<&'static Dialect>,
+}
+
+/// The variables one env file holds, and how the banner names it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct EnvFile {
+	/// `./.env`, `../env.toml`.
+	label: String,
+	vars: HashMap<String, String>,
 }
 
 /// Find the configuration around the current directory and put it together.
 pub(super) fn load() -> Result<Env> {
 	let cwd = env::current_dir()?.canonicalize_plain()?;
 	let dirs: Vec<PathBuf> = search_dirs(&cwd).collect();
-	let project = dirs.iter().find_map(|dir| file_in(dir, ENV_FILE_NAME));
-	let dotenv = dirs.iter().find_map(|dir| file_in(dir, DOTENV_FILE_NAME));
-
 	// The user's file first, so that a broken one is reported before a project's.
 	let user = user_config_path().map(read_table).transpose()?;
-	let project = project.map(read_table).transpose()?;
-	let dotenv = match dotenv {
-		Some(path) => {
-			let vars = read_dotenv(&path)?;
-			Some((path, vars))
-		}
-		None => None,
-	};
+	let project = dirs
+		.iter()
+		.find_map(|dir| file_in(dir, ENV_FILE_NAME))
+		.map(read_table)
+		.transpose()?;
+	let files = read_env_files(&dirs, &cwd)?;
 	let label = |path: &Path| display_path(path, &cwd);
 	let project = project.map(|(path, table)| (label(&path), table));
 	let user = user.map(|(path, table)| (label(&path), table));
-	let dotenv = dotenv.map(|(path, vars)| (label(&path), vars));
 	assemble(
 		project
 			.as_ref()
 			.map(|(label, table)| (label.as_str(), table)),
 		user.as_ref().map(|(label, table)| (label.as_str(), table)),
-		dotenv.as_ref().map(|(label, vars)| (label.as_str(), vars)),
+		&files,
 		&Exported,
 	)
+}
+
+/// Every env file in `dirs`, nearest directory first and in one directory in the order
+/// [`VARIABLE_FILES`] names them.
+fn read_env_files(dirs: &[PathBuf], cwd: &Path) -> Result<Vec<EnvFile>> {
+	let mut files = Vec::new();
+	for dir in dirs {
+		for name in VARIABLE_FILES {
+			let Some(path) = file_in(dir, name) else {
+				continue;
+			};
+			files.push(EnvFile {
+				label: display_path(&path, cwd),
+				vars: read_vars(&path)?,
+			});
+		}
+	}
+	Ok(files)
+}
+
+/// The ambient key among the project's env files: the nearest file that holds one decides,
+/// whichever provider it is for, and in one file the families in the table's order. Where the
+/// same variable is already exported, that one stands over the file's. Only a family a file
+/// holds a key for is read here: one that is only exported is read where the environment is,
+/// after the user's own file.
+fn in_the_project_s_env_files(files: &[EnvFile], exported: &dyn Vars) -> Option<Credential> {
+	files.iter().find_map(|file| {
+		ambient().find_map(|family| {
+			family
+				.in_file(file)
+				.map(|from_file| family.exported(exported).unwrap_or(from_file))
+		})
+	})
+}
+
+/// The first value for `name` in an env file, nearest first. Whitespace alone is unset.
+fn in_files(files: &[EnvFile], name: &str) -> Option<String> {
+	files.iter().find_map(|file| Vars::get(&file.vars, name))
 }
 
 /// Put a configuration together from what was found, in the order the module docs list.
 fn assemble(
 	project: Option<(&str, &toml::Table)>,
 	user: Option<(&str, &toml::Table)>,
-	dotenv: Option<(&str, &HashMap<String, String>)>,
+	files: &[EnvFile],
 	exported: &dyn Vars,
 ) -> Result<Env> {
 	// Settings layer: the user's file, then the project's on top of it.
@@ -146,28 +202,22 @@ fn assemble(
 			server.origin = McpOrigin::Project;
 		}
 	}
-	// A key the files do not name can be exported, or stand in the project's `.env`.
+	// A key the files do not name can be exported, or stand in an env file.
 	for (name, variable) in Keys::VARIABLES {
 		if env.keys.get(name).is_none()
-			&& let Some(value) = exported
-				.get(variable)
-				.or_else(|| dotenv.and_then(|(_, vars)| vars.get(variable).cloned()))
+			&& let Some(value) = exported.get(variable).or_else(|| in_files(files, variable))
 		{
 			env.keys.set(name, value);
 		}
 	}
-	// The image model can be named for one shell.
-	if let Some(model) = exported.get("REFINERY_IMAGE_MODEL") {
+	// The image model can be named for one shell, or in an env file.
+	if let Some(model) = exported
+		.get("REFINERY_IMAGE_MODEL")
+		.or_else(|| in_files(files, "REFINERY_IMAGE_MODEL"))
+	{
 		env.image_model = Some(model);
 	}
 
-	// The key does not layer: the first place that holds one decides.
-	let file = |found: Option<(&str, &toml::Table)>, project: bool| {
-		found.and_then(|(path, table)| from_file(path, table, project))
-	};
-	let ambient = || {
-		from_env(&OPENAI, exported, dotenv).or_else(|| from_env(&ANTHROPIC, exported, dotenv))
-	};
 	// `provider = "local"` in a file, or `REFINERY_PROVIDER=local`, asks for the model on this
 	// machine whether or not a key turns up.
 	let asked_local = |vars: &dyn Vars| {
@@ -178,20 +228,27 @@ fn assemble(
 		|found: Option<(&str, &toml::Table)>| asked_local(&found.map(|(_, table)| table));
 	let forced_local = env.provider == Provider::Local
 		|| asked_local(exported)
-		|| dotenv.is_some_and(|(_, vars)| asked_local(vars))
+		|| files.iter().any(|file| asked_local(&file.vars))
 		|| in_a_file(project)
 		|| in_a_file(user);
-	let credential = from_env(&REFINERY, exported, dotenv)
+
+	// The key does not layer: the first place that holds one decides.
+	let file = |found: Option<(&str, &toml::Table)>, project: bool| {
+		found.and_then(|(path, table)| from_file(path, table, project))
+	};
+	let in_the_shell = || ambient().find_map(|family| family.exported(exported));
+	let credential = REFINERY
+		.find(exported, files)
 		.or_else(|| file(project, true))
-		.or_else(|| if dotenv.is_some() { ambient() } else { None })
+		.or_else(|| in_the_project_s_env_files(files, exported))
 		.or_else(|| file(user, false))
-		.or_else(ambient)
+		.or_else(in_the_shell)
 		.filter(|_| !forced_local);
 	let Some(credential) = credential else {
 		return Ok(on_this_machine(
 			env,
 			if forced_local {
-				local_was_asked_in(project, user, exported, dotenv)
+				local_was_asked_in(project, user, exported, files)
 			} else {
 				"no API key found".to_string()
 			},
@@ -203,14 +260,16 @@ fn assemble(
 	env.provider = credential.provider;
 	env.api_key = credential.api_key;
 	env.base_url = credential.base_url;
-	env.model = if let Some(id) = credential.model {
-		ModelSpec::Custom(id)
+	env.model = if let Some(model) = credential.model {
+		model
 	} else if credential.from_file
-		|| (model_named && matches!(env.model, ModelSpec::Custom(_)))
+		|| (model_named && (credential.presets || matches!(env.model, ModelSpec::Custom(_))))
 	{
 		// A file's model stands beside its key, and so does a model ID set beside other
 		// settings when the key is the provider's own.
 		env.model.clone()
+	} else if let Some(id) = credential.default_model {
+		ModelSpec::Custom(id.to_string())
 	} else {
 		credential.provider.default_model()
 	};
@@ -218,6 +277,7 @@ fn assemble(
 	// Where the credential came from is where the address came with it, and a project's own
 	// file is marked wherever the session is described.
 	env.source_is_project = credential.project;
+	env.dialect = credential.dialect;
 	Ok(env)
 }
 
@@ -249,7 +309,7 @@ fn local_was_asked_in(
 	project: Option<(&str, &toml::Table)>,
 	user: Option<(&str, &toml::Table)>,
 	exported: &dyn Vars,
-	dotenv: Option<(&str, &HashMap<String, String>)>,
+	files: &[EnvFile],
 ) -> String {
 	let named = |found: Option<(&str, &toml::Table)>| {
 		found
@@ -262,9 +322,10 @@ fn local_was_asked_in(
 		.or_else(|| named(project))
 		.or_else(|| named(user))
 		.or_else(|| {
-			dotenv
-				.filter(|(_, vars)| vars.contains_key("REFINERY_PROVIDER"))
-				.map(|(label, _)| format!("REFINERY_PROVIDER in {label}"))
+			files
+				.iter()
+				.find(|file| file.vars.contains_key("REFINERY_PROVIDER"))
+				.map(|file| format!("REFINERY_PROVIDER in {}", file.label))
 		})
 		.unwrap_or_else(|| "provider = local".to_string())
 }
@@ -336,10 +397,18 @@ pub fn probe() -> KeyProbe {
 	let user = user_config_path()
 		.and_then(|path| read_table(path).ok())
 		.map(|(path, table)| (show(&path), table));
-	let dotenv = dirs
+	// What the probe says about a place is what is there instead of a key, so the walk's files
+	// are read without asking what came out of them.
+	let files: Vec<EnvFile> = dirs
 		.iter()
-		.find_map(|dir| file_in(dir, DOTENV_FILE_NAME))
-		.and_then(|path| read_dotenv(&path).ok().map(|vars| (show(&path), vars)));
+		.flat_map(|dir| VARIABLE_FILES.iter().filter_map(|name| file_in(dir, name)))
+		.filter_map(|path| {
+			read_vars(&path).ok().map(|vars| EnvFile {
+				label: show(&path),
+				vars,
+			})
+		})
+		.collect();
 	let config_dir = user_config_dir()
 		.map(|dir| dir.display().to_string())
 		.unwrap_or_else(|| "<no configuration directory>".to_string());
@@ -348,7 +417,7 @@ pub fn probe() -> KeyProbe {
 			.as_ref()
 			.map(|(label, table)| (label.as_str(), table)),
 		user.as_ref().map(|(label, table)| (label.as_str(), table)),
-		dotenv.as_ref().map(|(label, vars)| (label.as_str(), vars)),
+		&files,
 		&Exported,
 		config_dir,
 	)
@@ -358,7 +427,7 @@ pub fn probe() -> KeyProbe {
 fn probe_in(
 	project: Option<(&str, &toml::Table)>,
 	user: Option<(&str, &toml::Table)>,
-	dotenv: Option<(&str, &HashMap<String, String>)>,
+	files: &[EnvFile],
 	exported: &dyn Vars,
 	config_dir: String,
 ) -> KeyProbe {
@@ -366,32 +435,23 @@ fn probe_in(
 		// The probe only names where a key stands; it never says which file is whose.
 		found.and_then(|(label, table)| from_file(label, table, false))
 	};
-	let in_dotenv =
-		|family: &Family| dotenv.and_then(|(_, vars)| from_env(family, vars, None));
-	let ambient_in_file = || in_dotenv(&OPENAI).or_else(|| in_dotenv(&ANTHROPIC));
-	let ambient_exported =
-		|| from_env(&OPENAI, exported, None).or_else(|| from_env(&ANTHROPIC, exported, None));
 
-	let refinery = from_env(&REFINERY, exported, dotenv);
+	let refinery = REFINERY.find(exported, files);
 	let project_key = in_a_file(project);
-	let file_key = ambient_in_file();
+	let file_key = in_the_project_s_env_files(files, exported);
 	let user_key = in_a_file(user);
-	let exported_key = ambient_exported();
+	let exported_key = ambient().find_map(|family| family.exported(exported));
 
 	let places = vec![
 		place(
-			"REFINERY_API_KEY in the environment, then in a .env file",
+			"REFINERY_API_KEY in the environment, then in an env file",
 			refinery.as_ref(),
-			dotenv.map_or_else(
-				|| "not set".to_string(),
-				|(label, vars)| {
-					if vars.contains_key("REFINERY_API_KEY") {
-						format!("{label} holds an empty one")
-					} else {
-						format!("not set, and {label} holds none")
-					}
-				},
-			),
+			files
+				.iter()
+				.find(|file| file.vars.contains_key("REFINERY_API_KEY"))
+				.map_or_else(refinery_is_not_set(files), |file| {
+					format!("{} holds an empty one", file.label)
+				}),
 		),
 		place(
 			".env.toml in this directory or its parents",
@@ -399,12 +459,13 @@ fn probe_in(
 			"no .env.toml here".to_string(),
 		),
 		place(
-			"OPENAI_API_KEY or ANTHROPIC_API_KEY in the project's .env",
+			"OPENAI_API_KEY, ANTHROPIC_API_KEY or a provider's own key, in the project's env files",
 			file_key.as_ref(),
-			dotenv.map_or_else(
-				|| "no .env here".to_string(),
-				|(label, _)| format!("{label} holds neither"),
-			),
+			if files.is_empty() {
+				"no env file here".to_string()
+			} else {
+				"none of the env files here holds one".to_string()
+			},
 		),
 		place(
 			"config.toml in your configuration directory, or ~/.env.toml",
@@ -412,7 +473,7 @@ fn probe_in(
 			format!("no config.toml in {config_dir}"),
 		),
 		place(
-			"OPENAI_API_KEY or ANTHROPIC_API_KEY exported",
+			"OPENAI_API_KEY, ANTHROPIC_API_KEY or a provider's own key, exported",
 			exported_key.as_ref(),
 			"not exported".to_string(),
 		),
@@ -436,8 +497,8 @@ fn probe_in(
 	let forced = project.is_some_and(|(_, table)| file_asks_local(table))
 		|| user.is_some_and(|(_, table)| file_asks_local(table))
 		|| asked_local(exported)
-		|| dotenv.is_some_and(|(_, vars)| asked_local(vars));
-	let forced_local = forced.then(|| local_was_asked_in(project, user, exported, dotenv));
+		|| files.iter().any(|file| asked_local(&file.vars));
+	let forced_local = forced.then(|| local_was_asked_in(project, user, exported, files));
 	let chosen = if forced_local.is_some() {
 		None
 	} else {
@@ -447,6 +508,17 @@ fn probe_in(
 		places,
 		chosen,
 		forced_local,
+	}
+}
+
+/// What the first place says when it holds nothing: whether any env file is here at all.
+fn refinery_is_not_set(files: &[EnvFile]) -> impl Fn() -> String + '_ {
+	move || {
+		if files.is_empty() {
+			"not set".to_string()
+		} else {
+			"not set, and no env file here holds one".to_string()
+		}
 	}
 }
 

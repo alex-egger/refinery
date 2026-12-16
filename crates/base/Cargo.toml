@@ -17,3 +17,6 @@ regex = { workspace = true }
 rustls = { workspace = true }
 sha2 = "0.10"
 flate2 = "1"
+# `.env.yaml` and its spellings. Pure Rust with no `unsafe` of its own; it brings two small
+# data-structure crates (`arraydeque`, `hashlink`). Its one optional feature is off.
+yaml-rust2 = { version = "0.13", default-features = false }

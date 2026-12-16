@@ -207,10 +207,12 @@ pub fn is_secret_path(path: &Path) -> bool {
 		return false;
 	}
 
+	// An env file without the dot in front is one too: `env.toml` is read for what `.env` is.
 	if lower == ".env"
 		|| lower == ".env.toml"
 		|| lower.starts_with(".env.")
 		|| lower.ends_with(".env")
+		|| refinery_base::dotenv::env_file_names().contains(&lower.as_str())
 	{
 		return true;
 	}

@@ -1,6 +1,11 @@
 # Real credentials/config: never commit. Examples/templates are explicitly allowed below.
 .env
 .env.*
+# The spellings of an env file without the dot in front, which the loader reads the same way.
+env.toml
+env.yaml
+env.yml
+env.json
 config.json
 
 # Safe committed placeholders (kept in git so operators can copy them).
