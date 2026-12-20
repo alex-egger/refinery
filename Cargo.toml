@@ -5,8 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 # Standalone package: never attach to a workspace found higher up the tree. The members are the
-# harness's crates, lowest first as far as the dependencies make one line of them; what each is
-# for is in docs/ARCHITECTURE.md. This package is the application alone: the command line, and
+# harness's crates, lowest first as far as the dependencies make one line of them.
+# This package is the application alone: the command line, and
 # what it starts.
 [workspace]
 members = [
@@ -117,11 +117,10 @@ url = { workspace = true }
 strip = true
 # Optimised for size, not for speed. A model call takes seconds, and the harness's own hot paths
 # take microseconds to milliseconds, so the speed `3` buys is not felt where the time goes, and
-# a third of what people download is. Nothing was measurable on `refinery bench` for it. The
-# dated figures are in docs/BENCHMARKS.md.
+# a third of what people download is. Nothing was measurable on `refinery bench` for it.
 opt-level = "s"
 # One codegen unit and a whole-program link. The binary is what people download, and the
 # cross-crate inlining these buy is most of what a release build can still give. They cost build
-# time; the measured figures are in docs/BENCHMARKS.md.
+# time.
 lto = true
 codegen-units = 1

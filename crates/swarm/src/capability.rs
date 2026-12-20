@@ -234,7 +234,7 @@ pub(crate) async fn ensure_models_call_tools(
 		return Ok(());
 	}
 	Err(format!(
-		"the wave cannot be dispatched: {} — a Convoy run on a model that does not call a tool leaves every task it is given empty. Prove the model with the gate (docs/LOCAL_SWARM.md) and dispatch again",
+		"the wave cannot be dispatched: {} — a Convoy run on a model that does not call a tool leaves every task it is given empty. Prove the model with the gate and dispatch again",
 		refused.join("; ")
 	).into())
 }

@@ -6,7 +6,7 @@
 //! which the binary requires: with the feature off this crate is a small library of plain
 //! data, the gate every checkout runs compiles none of the renderer, and a build of the
 //! window is a command of its own (`just gui`). What the renderer is, and what was measured
-//! before it came into the tree, is in `docs/BLITZ.md`.
+//! before it came into the tree, is kept off-repo.
 //!
 //! Submodules:
 //! - [`items`]: The conversation as the loop commits it: one `Item` per block, plain data.

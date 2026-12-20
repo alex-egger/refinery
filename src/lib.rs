@@ -8,8 +8,7 @@
 //! # Library architecture
 //!
 //! This package is the application: the command line, and what it starts. The harness itself is
-//! eighteen crates under `crates/`, each depending only on the ones below it, and what each is
-//! for is in `docs/ARCHITECTURE.md`. A binary that wants the interactive agent takes
+//! eighteen crates under `crates/`, each depending only on the ones below it. A binary that wants the interactive agent takes
 //! [`AgentLoop`] from the agent crate and needs nothing from here; what is public here is the
 //! command line and the commands, for a binary of its own that starts them.
 //!

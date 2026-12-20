@@ -140,7 +140,7 @@ jobs:
 
   # Each crate on its own. Over the whole workspace the features unite, so a helper or a feature
   # that reaches a crate only through another crate's manifest is invisible to the `check` job
-  # above, and shows when the crate stands by itself (docs/DEVELOPMENT.md, "Where a test runs").
+  # above, and shows when the crate stands by itself.
   # The window is checked without its feature here, as it is in the rest of the gate.
   crates:
     name: crates alone (ubuntu)

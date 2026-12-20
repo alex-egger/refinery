@@ -20,11 +20,11 @@ date is not something that can be committed to in advance.
 ## What is most interesting here
 
 - **Path confinement.** Every filesystem tool resolves through the canonical workspace root. A way
-  to read or write outside it — through symlinks, not-yet-created targets, or a path the resolver
-  mishandles — is in scope.
+  to read or write outside it, through symlinks, not-yet-created targets, or a path the resolver
+  mishandles, is in scope.
 - **Secret handling.** Keys are read from the environment, the env files in the current directory
   and its parents (`.env`, `.env.local`, `env.toml`, `.env.yaml`, …), the project's `.env.toml`
-  and the user config — under refinery's own names and under providers' own (`GROQ_API_KEY` and
+  and the user config, under refinery's own names and under providers' own (`GROQ_API_KEY` and
   the like). A path that prints one, sends one somewhere it did not belong, or lets a tool read
   a credential file is in scope.
 - **The approval gate.** A tool call that runs without the answer it was supposed to wait for is in
@@ -41,7 +41,7 @@ date is not something that can be committed to in advance.
 
 ## Documented limitations, not vulnerabilities
 
-These are published in the README's [Known gaps](README.md#known-gaps) and are known:
+These are published in [Known gaps](docs/KNOWN_GAPS.md) and are known:
 
 - A subagent's own tool calls do not ask; they run under the launch you approved. In a run with no
   interactive session, every tool but `shell` proceeds without asking.
@@ -55,7 +55,7 @@ These are published in the README's [Known gaps](README.md#known-gaps) and are k
 
 `/permissions always <tool>` writes a grant into `<git-common-dir>/loop/permissions.json`, beside
 the Convoy state, and every start there reads it back into the rules. The file holds tool names and
-nothing else — never a key, never an argument, never a path — and a file that cannot be parsed is
+nothing else (never a key, never an argument, never a path), and a file that cannot be parsed is
 refused by name rather than half-applied. `shell` is never kept, in the file or by any other means:
 a command is arbitrary, so no command is greenlit for all time. The file sits inside the git
 directory itself, so it is never part of a clone's tree and never committed, and it never leaves
