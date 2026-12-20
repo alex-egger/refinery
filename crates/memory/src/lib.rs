@@ -270,6 +270,7 @@ impl Store {
 			.await
 			.kept()?;
 		MIGRATOR.run(&pool).await.kept()?;
+		#[cfg(unix)]
 		set_private(path);
 		Ok(Self::on(pool, workspace))
 	}
