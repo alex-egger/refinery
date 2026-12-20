@@ -310,6 +310,7 @@ mod platform {
 				"the clipboard holds no image, or it could not be read as one: {}",
 				String::from_utf8_lossy(&out.stderr).trim()
 			)
+			.into()
 		})
 	}
 }
