@@ -74,9 +74,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       # `unwrap`/`expect` are refused in what ships: a failure there has to say what broke and
-      # what to do about it. `clippy.toml` lets test code use them.
+      # what to do about it. `clippy.toml` lets test code use them. A string that reads like a
+      # formatting argument but is handed to something that does not format is refused too: it
+      # prints the braces instead of the value, and the refusal a user reads names nothing. The
+      # sealed `legacy-matrix-wargame` crate is left out, having two of those and a seal that
+      # says its files do not change; the `crates` job still compiles it. It is a dependency of
+      # the agent crate, so leaving it out of the selection is not enough: `--no-deps` is what
+      # keeps clippy off it.
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+        run: cargo clippy --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
 
   test:
     name: test (ubuntu)
@@ -238,7 +244,7 @@ jobs:
         run: cargo check -p refinery-gui --all-targets --locked
 
       - name: Clippy
-        run: cargo clippy -p refinery-gui --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+        run: cargo clippy -p refinery-gui --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
 
       - name: Test
         if: matrix.test

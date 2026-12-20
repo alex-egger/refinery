@@ -4,7 +4,7 @@ run:
 verify:
 	cargo fmt --all --check
 	cargo check --workspace --all-targets --locked
-	cargo clippy --workspace --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+	cargo clippy --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
 	cargo test --workspace --locked
 
 release: verify
@@ -25,7 +25,7 @@ gui-release:
 
 gui-verify:
 	cargo check -p refinery-gui --features blitz --all-targets --locked
-	cargo clippy -p refinery-gui --features blitz --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+	cargo clippy -p refinery-gui --features blitz --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
 	cargo test -p refinery-gui --features blitz --locked
 
 # The window's check drives the real binary with a session behind it: in a network namespace of
