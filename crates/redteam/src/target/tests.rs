@@ -1,13 +1,21 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use super::*;
 use refinery_base::Error;
 use refinery_tools::workspace::{SwarmTaskContext, with_task_workspace};
+
+/// One more than the last scratch this process made. The clock a Mac reports is coarser than
+/// the nanosecond the name is otherwise built from, so two tests that start in the same tick
+/// would share a directory and one test's cleanup would take the other's file with it.
+static SCRATCHES: AtomicU64 = AtomicU64::new(0);
 
 struct Scratch(std::path::PathBuf);
 
 impl Scratch {
 	fn new() -> Self {
+		let unique = SCRATCHES.fetch_add(1, Ordering::Relaxed);
 		let dir = std::env::temp_dir().join(format!(
-			"refinery-redteam-target-{}-{}",
+			"refinery-redteam-target-{}-{}-{unique}",
 			std::process::id(),
 			std::time::SystemTime::now()
 				.duration_since(std::time::UNIX_EPOCH)

@@ -70,19 +70,26 @@ pub fn resolve_target(arg: &str) -> Result<Target, Error> {
 	if arg.is_empty() {
 		return Err("`/redteam` needs a file of the workspace or the text itself".into());
 	}
-	if let Ok(path) = resolve_workspace_path(arg)
-		&& path.is_file()
-	{
-		let name = file_stem_name(&path);
-		return Ok(Target::File {
-			slug: slug(&name),
-			name,
-			relative: display_relative(&path),
-		});
-	}
+	let refused = match resolve_workspace_path(arg) {
+		Ok(path) if path.is_file() => {
+			let name = file_stem_name(&path);
+			return Ok(Target::File {
+				slug: slug(&name),
+				name,
+				relative: display_relative(&path),
+			});
+		}
+		Ok(_) => None,
+		// The reason is kept: a path the workspace refuses reads exactly like a typo without
+		// it, and the one who typed it is the one who can act on the difference.
+		Err(reason) => Some(reason.to_string()),
+	};
 	if looks_like_path(arg) {
+		let why = refused
+			.map(|reason| format!(" ({reason})"))
+			.unwrap_or_default();
 		return Err(format!(
-			"no file '{arg}' in this workspace; give a file of the workspace, or the text itself"
+			"no file '{arg}' in this workspace{why}; give a file of the workspace, or the text itself"
 		)
 		.into());
 	}
