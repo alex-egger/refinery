@@ -1,6 +1,8 @@
 //! Tests for reading an env file in the structured formats: what is a variable in each, what is
 //! passed over, and which reader a file's name asks for.
 
+// Only the tests that write a tree of env files touch the disk.
+#[cfg(unix)]
 use std::fs;
 
 use super::*;

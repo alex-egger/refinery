@@ -17,7 +17,7 @@ windows:
 	rustup target add x86_64-pc-windows-gnu
 	CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc \
 	CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
-	cargo clippy --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
+	cargo clippy --keep-going --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
 
 # The window: Blitz is an optional dependency behind the `blitz` feature its binary requires,
 # so the gate (`verify`) runs the gui crate without it, and a build of the window is a command

@@ -18,13 +18,16 @@ use super::{
 use super::lock::{LOCK_FILE_NAME, acquire_repo_lock};
 use crate::{
 	convoy::{
-		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, EscalationInput,
-		ProcessGroupRecord, TaskFeedbackKind, claim_ready_wave, collect_refinery_candidates,
-		convoy_paused, create_convoy, current_convoy_task, get_convoy, list_convoys,
-		list_escalations, record_escalation, set_convoy_paused, update_convoy_task,
+		ConvoyAssignment, ConvoyTaskSpec, ConvoyTaskStatus, EscalationInput, TaskFeedbackKind,
+		claim_ready_wave, collect_refinery_candidates, convoy_paused, create_convoy,
+		current_convoy_task, get_convoy, list_convoys, list_escalations, record_escalation,
+		set_convoy_paused, update_convoy_task,
 	},
 	worktree::{resolve_repo_layout, tests::init_temp_git_repo},
 };
+// Only the tests that read /proc record a process group.
+#[cfg(target_os = "linux")]
+use crate::convoy::ProcessGroupRecord;
 
 static TEST_SERIAL: Mutex<()> = Mutex::new(());
 

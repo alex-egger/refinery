@@ -210,7 +210,7 @@ jobs:
       # off it, the agent crate depending on it.
       - name: Clippy
         if: matrix.target
-        run: cargo clippy --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
+        run: cargo clippy --keep-going --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
 
       # `cargo test` compiles the workspace's libraries, binaries and tests, so it is the compile
       # check on Windows as well: a separate `check` spent a minute or two on ground already
@@ -345,4 +345,4 @@ jobs:
           echo "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc" >> "$GITHUB_ENV"
 
       - name: Clippy
-        run: cargo clippy --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
+        run: cargo clippy --keep-going --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
