@@ -44,16 +44,23 @@ pub(super) fn search_dirs(cwd: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 
 /// Whether everyone with an account here can write in `dir`, so that a file in it is anybody's.
 /// Windows keeps no such bit in a file's mode, and there the walk goes on.
+///
+/// Both versions are compiled everywhere, so the one this machine does not run is checked here.
 #[cfg(unix)]
-fn everybody_s(dir: &Path) -> bool {
+fn everybody_s_unix(dir: &Path) -> bool {
 	use std::os::unix::fs::PermissionsExt;
 	fs::metadata(dir).is_ok_and(|meta| meta.permissions().mode() & 0o002 != 0)
 }
 
-#[cfg(not(unix))]
-fn everybody_s(_dir: &Path) -> bool {
+#[allow(dead_code)]
+fn everybody_s_other(_dir: &Path) -> bool {
 	false
 }
+
+#[cfg(not(unix))]
+use self::everybody_s_other as everybody_s;
+#[cfg(unix)]
+use self::everybody_s_unix as everybody_s;
 
 /// The user's config file: `config.toml` in refinery's config directory, or the older `~/.env.toml`.
 pub(super) fn user_config_path() -> Option<PathBuf> {

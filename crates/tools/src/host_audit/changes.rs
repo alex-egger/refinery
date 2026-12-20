@@ -121,16 +121,22 @@ fn changed_since(place: &str, since: i64, layer: &mut Layer) -> usize {
 
 /// Whether a file carries a setuid or setgid bit, where the platform shows a Unix mode.
 #[cfg(unix)]
-fn setuid_setgid(meta: &std::fs::Metadata) -> bool {
+fn setuid_setgid_unix(meta: &std::fs::Metadata) -> bool {
 	use std::os::unix::fs::MetadataExt;
 	meta.mode() & 0o6000 != 0
 }
 
 /// Nowhere on a platform without a Unix mode; the layer is Linux-only and never reaches here.
-#[cfg(not(unix))]
-fn setuid_setgid(_meta: &std::fs::Metadata) -> bool {
+/// Compiled everywhere, so it is checked on the machines that never call it.
+#[allow(dead_code)]
+fn setuid_setgid_other(_meta: &std::fs::Metadata) -> bool {
 	false
 }
+
+#[cfg(not(unix))]
+use self::setuid_setgid_other as setuid_setgid;
+#[cfg(unix)]
+use self::setuid_setgid_unix as setuid_setgid;
 
 /// The setuid and setgid rows: every one found, flagged when its owner is not root or when
 /// the distribution's own list names no owner for it.

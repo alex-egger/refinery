@@ -191,8 +191,12 @@ fn write(path: &Path, grants: &[String]) -> Result<(), Error> {
 /// Create `parent` and any missing parent above it, so only its owner can enter it. A mode is
 /// paid attention to where the directory is created; one that is already there is left as the
 /// user keeps it.
+///
+/// Both versions are compiled on every platform and the name is the platform's own, so the one
+/// this machine does not run is type-checked and linted here rather than on a runner of its own
+/// after a push.
 #[cfg(unix)]
-fn make_private_dir(parent: &Path) -> Result<(), Error> {
+fn make_private_dir_unix(parent: &Path) -> Result<(), Error> {
 	use std::os::unix::fs::DirBuilderExt;
 	std::fs::DirBuilder::new()
 		.recursive(true)
@@ -201,16 +205,21 @@ fn make_private_dir(parent: &Path) -> Result<(), Error> {
 	Ok(())
 }
 
-#[cfg(not(unix))]
-fn make_private_dir(parent: &Path) -> Result<(), Error> {
+#[allow(dead_code)]
+fn make_private_dir_other(parent: &Path) -> Result<(), Error> {
 	fs::create_dir_all(parent)?;
 	Ok(())
 }
 
+#[cfg(not(unix))]
+use self::make_private_dir_other as make_private_dir;
+#[cfg(unix)]
+use self::make_private_dir_unix as make_private_dir;
+
 /// Write `bytes` to `path`, creating it so only its owner can read it. A file that is already
 /// there keeps its mode; the grant file is rewritten, not replaced.
 #[cfg(unix)]
-fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+fn write_private_unix(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 	use std::io::Write as _;
 	use std::os::unix::fs::OpenOptionsExt;
 	let mut file = fs::OpenOptions::new()
@@ -223,11 +232,16 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 	Ok(())
 }
 
-#[cfg(not(unix))]
-fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+#[allow(dead_code)]
+fn write_private_other(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 	fs::write(path, bytes)?;
 	Ok(())
 }
+
+#[cfg(not(unix))]
+use self::write_private_other as write_private;
+#[cfg(unix)]
+use self::write_private_unix as write_private;
 
 /// The 1-based line `needle` first appears on in `text`, for a refusal that names it.
 fn line_of(text: &str, needle: &str) -> usize {

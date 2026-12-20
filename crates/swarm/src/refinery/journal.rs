@@ -277,14 +277,19 @@ pub(super) fn write_journal(path: &Path, entry: &JournalEntry) -> Result<(), Err
 }
 
 #[cfg(unix)]
-fn sync_parent(parent: &Path) {
+fn sync_parent_unix(parent: &Path) {
 	if let Ok(dir) = File::open(parent) {
 		let _ = dir.sync_all();
 	}
 }
 
+#[allow(dead_code)]
+fn sync_parent_other(_parent: &Path) {}
+
 #[cfg(not(unix))]
-fn sync_parent(_parent: &Path) {}
+use self::sync_parent_other as sync_parent;
+#[cfg(unix)]
+use self::sync_parent_unix as sync_parent;
 
 /// Advisory lock held for the lifetime of one Refinery batch.
 pub(super) struct RefineryLock {

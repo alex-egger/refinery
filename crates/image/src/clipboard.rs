@@ -13,7 +13,6 @@ const MAX_BYTES: usize = 12 * 1024 * 1024;
 
 /// The kinds of image asked of the clipboard first, best known first. Only the Linux
 /// clipboard is asked for kinds; the others hand over a PNG.
-#[cfg(target_os = "linux")]
 const PREFERRED: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
 /// An image read from the system clipboard.
@@ -171,8 +170,10 @@ fn child_of_run(mut command: Command) -> Command {
 	command
 }
 
-#[cfg(target_os = "linux")]
-mod platform {
+// Both clipboards below are compiled on every platform and the name is the platform's own, so
+// the one this machine does not run is type-checked and linted here.
+#[allow(dead_code)]
+mod linux {
 	//! Wayland's clipboard through `wl-paste`, or X11's through `xclip`.
 
 	use super::*;
@@ -182,7 +183,7 @@ mod platform {
 		let out = child_of_run(Command::new(program))
 			.args(list_args)
 			.output()
-			.context("{program} could not be started")?;
+			.context(format!("{program} could not be started"))?;
 		if !out.status.success() {
 			return Err(format!(
 				"{program} could not read the clipboard: {}",
@@ -247,16 +248,15 @@ mod platform {
 	}
 }
 
-#[cfg(not(target_os = "linux"))]
-mod platform {
+#[allow(dead_code)]
+mod other {
 	//! The clipboard as a PNG, written to a file by the system's own scripting.
 
 	use super::*;
 
 	/// The script asks for the clipboard as a PNG, writes it to `path`, and fails when it
 	/// holds none.
-	#[cfg(target_os = "macos")]
-	fn script(path: &std::path::Path) -> String {
+	fn script_macos(path: &std::path::Path) -> String {
 		format!(
 			"set png to (the clipboard as «class PNGf»)\n\
 			 set f to open for access (POSIX file \"{}\") with write permission\n\
@@ -266,8 +266,7 @@ mod platform {
 		)
 	}
 
-	#[cfg(not(target_os = "macos"))]
-	fn script(path: &std::path::Path) -> String {
+	fn script_other(path: &std::path::Path) -> String {
 		format!(
 			"Add-Type -AssemblyName System.Windows.Forms; \
 			 Add-Type -AssemblyName System.Drawing; \
@@ -279,8 +278,7 @@ mod platform {
 	}
 
 	/// The program the script runs in, and how it is given one.
-	#[cfg(target_os = "macos")]
-	fn interpreter(script: &str) -> Command {
+	fn interpreter_macos(script: &str) -> Command {
 		child_of_run({
 			let mut command = Command::new("osascript");
 			command.arg("-e").arg(script);
@@ -288,14 +286,22 @@ mod platform {
 		})
 	}
 
-	#[cfg(not(target_os = "macos"))]
-	fn interpreter(script: &str) -> Command {
+	fn interpreter_other(script: &str) -> Command {
 		child_of_run({
 			let mut command = Command::new("powershell");
 			command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
 			command
 		})
 	}
+
+	#[cfg(target_os = "macos")]
+	use self::interpreter_macos as interpreter;
+	#[cfg(not(target_os = "macos"))]
+	use self::interpreter_other as interpreter;
+	#[cfg(target_os = "macos")]
+	use self::script_macos as script;
+	#[cfg(not(target_os = "macos"))]
+	use self::script_other as script;
 
 	pub fn read() -> Result<Vec<u8>, Error> {
 		let path = std::env::temp_dir()
@@ -316,6 +322,11 @@ mod platform {
 		})
 	}
 }
+
+#[cfg(target_os = "linux")]
+use self::linux as platform;
+#[cfg(not(target_os = "linux"))]
+use self::other as platform;
 
 #[cfg(test)]
 mod tests;
