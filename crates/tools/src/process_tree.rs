@@ -12,13 +12,16 @@
 //! task in the harness's durable convoy state, and the next start ends the groups whose
 //! session is gone ([`end_recorded_group`]). A group is only ever ended when what /proc says
 //! now matches the record: the same boot, the same leader start, and a session that is no
-//! longer alive. Everything else is left alone.
+//! longer alive. Everything else is left alone. macOS has no `/proc`, so nothing is recorded
+//! there and nothing is ended; a timeout still ends the tree it started.
 
 use std::process::{Command as StdCommand, Stdio};
+#[cfg(unix)]
 use std::sync::{LazyLock, Mutex};
 
 use tokio::process::{Child, Command};
 
+#[cfg(unix)]
 use crate::workspace::current_task_context;
 
 /// Put `command` in a process group of its own, so a timeout touches nothing else in the session.
@@ -293,7 +296,7 @@ pub fn group_facts_of(_child_pid: u32) -> Option<SpawnGroup> {
 #[cfg(not(unix))]
 pub fn clear_group_recorder_for_tests() {}
 
-// The tests read /proc and signal a process group, so they run where those exist.
+// The tests read /proc and signal a process group, so they run where /proc exists: Linux.
 #[cfg(test)]
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 mod tests;

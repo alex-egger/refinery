@@ -65,3 +65,8 @@ that trimming it for space is never a temptation.
   carries a kind to the model, but one written as a sentence is `other` unless an I/O error
   underneath says otherwise: a timeout of an HTTP client or a database is still known by its words,
   not its type.
+- **A killed run's leftover processes are only cleaned up on Linux.** The process group a task's
+  tool starts is recorded so the next start can end what a killed session left behind, and that
+  record is read from `/proc`. macOS has no `/proc` and Windows has no process group, so on those
+  two nothing is recorded and nothing is ended: a group a killed run left behind stays until it
+  ends on its own. A timeout still ends the tree it started.

@@ -1,10 +1,12 @@
 use std::{
 	fs,
 	path::{Path, PathBuf},
-	process::{Child, Command, Stdio},
 	sync::Mutex,
 	thread,
 };
+// Only the tests that read /proc start a child of their own.
+#[cfg(target_os = "linux")]
+use std::process::{Child, Command, Stdio};
 
 use super::recovery::requeue_running_tasks;
 use super::{
@@ -574,7 +576,7 @@ fn the_snapshot_is_readable_by_its_owner_alone() {
 }
 
 /// A child in a process group of its own, the way a worker's tools spawn one.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn spawn_group_sleeper() -> Child {
 	let mut command = Command::new("sleep");
 	command
@@ -588,14 +590,14 @@ fn spawn_group_sleeper() -> Child {
 }
 
 /// What /proc says about a live process, for a record.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn start_ticks(pid: u32) -> u64 {
 	refinery_tools::process_tree::start_ticks_of(pid).expect("a live process has a start time")
 }
 
 /// A session that is genuinely gone: a process the test started and ended, with the start
 /// time /proc reported while it lived.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn gone_session() -> (u32, u64) {
 	let mut gone = Command::new("true")
 		.stdin(Stdio::null())
@@ -610,7 +612,7 @@ fn gone_session() -> (u32, u64) {
 }
 
 /// Whether /proc still names the child.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn child_alive(child: &Child) -> bool {
 	std::path::Path::new(&format!("/proc/{}", child.id())).exists()
 }
@@ -618,10 +620,10 @@ fn child_alive(child: &Child) -> bool {
 /// Puts the recorder slot back, even when an assert above panicked: the tests that ran an
 /// `initialize` leave it installed, and tests run side by side must not record into each
 /// other's stores.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 struct RecorderCleared;
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 impl Drop for RecorderCleared {
 	fn drop(&mut self) {
 		refinery_tools::process_tree::clear_group_recorder_for_tests();
@@ -630,7 +632,7 @@ impl Drop for RecorderCleared {
 
 /// The group a killed run's worker left behind is ended at the next start, its record leaves
 /// the snapshot, and the report says so.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn a_killed_run_s_group_is_ended_at_the_next_start() {
 	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -678,7 +680,7 @@ fn a_killed_run_s_group_is_ended_at_the_next_start() {
 
 /// A record whose session is still alive — another terminal's workers — is left alone, and
 /// stays on the task for a later start to answer for.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn a_live_session_s_group_is_left_alone() {
 	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -722,7 +724,7 @@ fn a_live_session_s_group_is_left_alone() {
 
 /// A record from before the last boot, and one whose leader start no longer matches, are
 /// left alone: an id the system has given to an unrelated process is never signalled.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn an_earlier_boot_or_a_reused_leader_is_left_alone() {
 	let _serial = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
