@@ -225,7 +225,8 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 
 #[cfg(not(unix))]
 fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-	fs::write(path, bytes)
+	fs::write(path, bytes)?;
+	Ok(())
 }
 
 /// The 1-based line `needle` first appears on in `text`, for a refusal that names it.
