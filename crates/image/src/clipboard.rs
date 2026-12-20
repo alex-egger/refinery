@@ -302,7 +302,9 @@ mod platform {
 			.join(format!("refinery-clipboard-{}.png", std::process::id()));
 		let mut command = interpreter(&script(&path));
 		let name = command.get_program().to_string_lossy().into_owned();
-		let out = command.output().context("{name} could not be started")?;
+		let out = command
+			.output()
+			.context(format!("{name} could not be started"))?;
 		let read = std::fs::read(&path);
 		let _ = std::fs::remove_file(&path);
 		read.map_err(|_| {
