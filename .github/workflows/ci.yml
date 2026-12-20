@@ -2,13 +2,16 @@
 # meant to run on all three. The Linux gate is one job a check, so the four run side by side
 # and a slow test no longer holds up the format check. One job builds the release profile on
 # every push, since `cargo test` compiles the dev profile only and release.yml builds what
-# ships on a `v*` tag alone. The last job checks the two Linux targets
+# ships on a `v*` tag alone. The `cross` job checks the two Linux targets
 # the release builds and nothing else here touches, so one that stopped compiling fails on the
 # push rather than on the tag; the Mac job checks Apple silicon on the runner it already has. The
 # `crates` job checks each crate on its own, which over the whole workspace the features unite
 # too much to show. A run that a newer push to the same ref has superseded is cancelled, not left
 # to finish. The `gui` job is the window, which no job above builds: Blitz reaches its crate only
-# through the `blitz` feature the binary requires.
+# through the `blitz` feature the binary requires. The `windows-gnu` job lints Windows from
+# Linux, which says a line does not compile in a fraction of the time a Windows runner takes
+# to say so, and the Mac leg of `desktop` lints the lines Linux never compiles before it
+# tests them.
 name: CI
 
 on:
@@ -172,7 +175,7 @@ jobs:
   desktop:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -189,6 +192,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          components: clippy
           targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
@@ -199,8 +203,17 @@ jobs:
         if: matrix.target
         run: cargo check --workspace --all-targets --locked --target ${{ matrix.target }}
 
+      # The Mac leg alone, before its tests: the Linux clippy job never compiles a line behind
+      # `target_os = "macos"`, so nothing linted those until a test run had built the workspace
+      # first. The Windows leg's lint is the `windows-gnu` job's, on the cheaper runner. The
+      # sealed crate is left out as it is everywhere else, and `--no-deps` is what keeps clippy
+      # off it, the agent crate depending on it.
+      - name: Clippy
+        if: matrix.target
+        run: cargo clippy --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
+
       # `cargo test` compiles the workspace's libraries, binaries and tests, so it is the compile
-      # check on these two as well: a separate `check` spent a minute or two on ground already
+      # check on Windows as well: a separate `check` spent a minute or two on ground already
       # covered. There are no benches and no examples, so `--all-targets` would add nothing to it.
       - name: Test
         run: cargo test --workspace --locked
@@ -302,3 +315,34 @@ jobs:
 
       - name: Check
         run: ${{ matrix.cross && 'cross' || 'cargo' }} check --workspace --all-targets --locked --target ${{ matrix.target }}
+
+  # Windows, compiled and linted from Linux. The Windows runner spends ten minutes on a full
+  # test run before it says that a line does not compile; this says it in a fraction of that, on
+  # the cheaper runner, and lints as well. The C in `aws-lc` and SQLite is built for the target,
+  # so the mingw compiler is installed for it. What this cannot tell is how Windows behaves at
+  # run time: the `desktop` job's tests still answer that.
+  windows-gnu:
+    name: clippy (windows-gnu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: x86_64-pc-windows-gnu
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-gnu
+
+      - name: Install the mingw compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64
+          echo "CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc" >> "$GITHUB_ENV"
+
+      - name: Clippy
+        run: cargo clippy --workspace --exclude refinery-legacy-matrix-wargame --no-deps --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::literal_string_with_formatting_args
