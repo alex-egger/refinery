@@ -199,10 +199,11 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
-  # The window, which no job above builds: Blitz reaches its crate only through the `blitz`
-  # feature the binary requires, so the gate runs without it. The check and the gate's clippy
-  # line run on the three systems the desktop job runs; the tests on Linux alone, the crate's
-  # tests being pure builders that no window and no GPU serve.
+  # The gui crate without its renderer. Blitz is experimental and reaches the crate only through
+  # the `blitz` feature, which the binary requires and `just gui` turns on; the gate never builds
+  # it, and neither does this job, so a push checks the crate's plain data on the three systems
+  # the desktop job runs. The tests run on Linux alone, being pure builders that no window and no
+  # GPU serve.
   gui:
     name: gui (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -231,17 +232,17 @@ jobs:
       # a broken commit to fail.
       - name: Check Apple silicon
         if: matrix.target
-        run: cargo check -p refinery-gui --features blitz --all-targets --locked --target ${{ matrix.target }}
+        run: cargo check -p refinery-gui --all-targets --locked --target ${{ matrix.target }}
 
       - name: Check
-        run: cargo check -p refinery-gui --features blitz --all-targets --locked
+        run: cargo check -p refinery-gui --all-targets --locked
 
       - name: Clippy
-        run: cargo clippy -p refinery-gui --features blitz --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+        run: cargo clippy -p refinery-gui --all-targets --locked -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 
       - name: Test
         if: matrix.test
-        run: cargo test -p refinery-gui --features blitz --locked
+        run: cargo test -p refinery-gui --locked
 
   # The two Linux targets the release builds that no job above touches: musl for x86_64 and
   # arm64. `check` still compiles the C in `aws-lc` and SQLite for the target, so each needs that
