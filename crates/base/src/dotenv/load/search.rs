@@ -1,8 +1,10 @@
 //! Where the configuration is looked for: the current directory and its parents, and the user's
 //! own config and data directories.
 
+#[cfg(unix)]
+use std::fs;
 use std::{
-	env, fs,
+	env,
 	path::{Path, PathBuf},
 };
 
