@@ -265,5 +265,35 @@ fn record_group(child_pid: u32) {
 	recorder(&convoy_id, &task_id, attempt, &group);
 }
 
+/// Windows records no group and ends none: a plain child has no process group of its own, and
+/// the tree is walked from the parent while it lives. A recorder is accepted and kept by
+/// nothing, and no boot or start time is ever asked for.
+#[cfg(not(unix))]
+pub type GroupRecorder = fn(&str, &str, u64, &SpawnGroup);
+
+#[cfg(not(unix))]
+pub fn install_group_recorder(_recorder: GroupRecorder) {}
+
+#[cfg(not(unix))]
+pub fn boot_id() -> &'static str {
+	""
+}
+
+#[cfg(not(unix))]
+pub fn start_ticks_of(_pid: u32) -> Option<u64> {
+	None
+}
+
+#[cfg(not(unix))]
+pub fn group_facts_of(_child_pid: u32) -> Option<SpawnGroup> {
+	None
+}
+
+#[cfg(any(test, feature = "test-support"))]
+#[cfg(not(unix))]
+pub fn clear_group_recorder_for_tests() {}
+
+// The tests read /proc and signal a process group, so they run where those exist.
 #[cfg(test)]
+#[cfg(unix)]
 mod tests;
