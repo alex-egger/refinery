@@ -185,21 +185,31 @@ fn the_provider_s_key_is_redacted_like_any_lookup_key_s() {
 
 /// The entry point reads this process's environment and hands a child what
 /// [`child_environment_of`] keeps of it: every pair it returns is one of this process's own
-/// variables, with its value, and `PATH`, which every test runs with, is among them. Without
-/// this the wrapper could hand a child nothing, and only a child that found no command would
-/// say.
+/// variables, with its value, and the one that finds commands, which every test runs with, is
+/// among them. Without this the wrapper could hand a child nothing, and only a child that
+/// found no command would say.
 #[test]
 fn the_environment_a_child_gets_is_this_process_s_own() {
-	let own: HashMap<std::ffi::OsString, std::ffi::OsString> = std::env::vars_os().collect();
+	let own: Vec<(std::ffi::OsString, std::ffi::OsString)> = std::env::vars_os().collect();
 	let child = child_environment();
+	// Windows spells it `Path`, so this process's own name for it is the one to look for.
+	let path = own
+		.iter()
+		.find(|(name, _)| name.as_os_str().eq_ignore_ascii_case("PATH"))
+		.map(|(name, _)| name.to_string_lossy().into_owned())
+		.expect("this process has a PATH");
 	assert!(
-		child.iter().any(|(name, _)| name == "PATH"),
-		"a child without `PATH` finds no command: {child:?}"
+		child.iter().any(|(name, _)| *name == path),
+		"a child without `{path}` finds no command"
 	);
+	// A process may hold one name twice, and a map would keep one of the two: the pair itself
+	// is what this process has.
 	for (name, value) in &child {
-		let its = own.get(std::ffi::OsStr::new(name));
 		assert!(
-			its.is_some_and(|its| its.as_os_str() == std::ffi::OsStr::new(value)),
+			own.iter().any(
+				|(its, its_value)| its.as_os_str() == std::ffi::OsStr::new(name)
+					&& its_value.as_os_str() == std::ffi::OsStr::new(value)
+			),
 			"`{name}` is not a variable of this process with this value"
 		);
 	}
