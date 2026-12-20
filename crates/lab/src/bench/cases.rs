@@ -367,7 +367,7 @@ pub(super) fn bench_read_file(
 	let warm = {
 		let mut ctx = ToolContext::default();
 		rt.block_on(ReadFile.call(&mut ctx, args.clone()))
-			.context("read_file on {rel}")?
+			.context(format!("read_file on {rel}"))?
 	};
 	let (_, iterations, samples) = measure(
 		|| {
@@ -398,7 +398,7 @@ pub(super) fn bench_file_outline(
 	let warm = {
 		let mut ctx = ToolContext::default();
 		rt.block_on(FileOutline.call(&mut ctx, args.clone()))
-			.context("file_outline on {rel}")?
+			.context(format!("file_outline on {rel}"))?
 	};
 	let outline_lines = warm.lines().count() as u64;
 	let (_, iterations, samples) = measure(

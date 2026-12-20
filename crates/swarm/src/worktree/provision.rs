@@ -102,7 +102,7 @@ pub fn prepare_refinery_worktree(
 		&layout.git_root,
 		&["rev-parse", "--verify", &format!("{target_sha}^{{commit}}")],
 	)
-	.context("invalid refinery target `{target_sha}`")?;
+	.context(format!("invalid refinery target `{target_sha}`"))?;
 
 	ensure_git_exclude(layout);
 	fs::create_dir_all(&layout.worktrees_base).context(format!(
@@ -166,7 +166,7 @@ pub fn prepare_refinery_worktree(
 			&layout.git_root,
 			&["worktree", "add", "-B", REFINERY_BRANCH, &wt_str, &target],
 		)
-		.context("failed to create refinery worktree at {wt_str}")?;
+		.context(format!("failed to create refinery worktree at {wt_str}"))?;
 	}
 
 	let refinery_git_root = refinery_git_root

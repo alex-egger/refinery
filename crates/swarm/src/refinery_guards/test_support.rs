@@ -24,6 +24,8 @@ pub(super) fn head_sha(repo: &Path) -> String {
 
 /// Point `loop/refinery` at a fresh commit that is not contained in `HEAD`.
 pub(super) fn make_unlanded_refinery_tip(repo: &Path, parent: &str) -> String {
+	// `HEAD^{tree}` is git's own revision syntax, not a formatting argument.
+	#[allow(clippy::literal_string_with_formatting_args)]
 	let tree = git(repo, &["rev-parse", "HEAD^{tree}"]);
 	let tip = git(
 		repo,

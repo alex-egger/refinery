@@ -53,7 +53,8 @@ pub fn validate_convoy_specs(specs: &[ConvoyTaskSpec]) -> Result<(), Error> {
 			return Err(format!("convoy task `{id}` has an empty `prompt`").into());
 		}
 		if let Some(envelope) = &spec.autonomy {
-			validate_no_amplification(None, Some(envelope)).context("convoy task `{id}`")?;
+			validate_no_amplification(None, Some(envelope))
+				.context(format!("convoy task `{id}`"))?;
 		}
 		for path in &spec.touch_paths {
 			if refinery_tools::workspace::is_protected_rel(&normalize_touch_path(path)) {

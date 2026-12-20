@@ -211,7 +211,7 @@ fn line(name: &str, value: &str) -> Result<String, Error> {
 	table.insert(name.to_string(), toml::Value::String(value.to_string()));
 	toml::to_string(&table)
 		.map(|text| text.trim_end().to_string())
-		.context("could not write {name}")
+		.context(format!("could not write {name}"))
 }
 
 /// The key must come back out of the text that is about to be written.

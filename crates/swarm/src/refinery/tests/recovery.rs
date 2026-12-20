@@ -235,6 +235,8 @@ async fn stale_rejected_tip_is_backed_up_before_reset() {
 	.expect("first rejection");
 
 	// Simulate a stale tip left behind after the rejection: same tree as base, different commit.
+	// `HEAD^{tree}` is git's own revision syntax, not a formatting argument.
+	#[allow(clippy::literal_string_with_formatting_args)]
 	let tree = run_git(&repo_root, &["rev-parse", "HEAD^{tree}"]).expect("base tree");
 	let stale = run_git(
 		&repo_root,
@@ -412,6 +414,8 @@ async fn unknown_unlanded_tip_without_journal_still_fails_closed() {
 	let (candidate, _) = candidate_with_file(&repo_root, &crate_dir, "legacy", "legacy.rs");
 	let layout = resolve_repo_layout(&crate_dir).expect("repo layout");
 	let base = head_commit_sha(&repo_root).expect("base head");
+	// `HEAD^{tree}` is git's own revision syntax, not a formatting argument.
+	#[allow(clippy::literal_string_with_formatting_args)]
 	let tree = run_git(&repo_root, &["rev-parse", "HEAD^{tree}"]).expect("base tree");
 	let unlanded = run_git(
 		&repo_root,

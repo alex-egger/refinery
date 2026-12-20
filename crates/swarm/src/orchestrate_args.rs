@@ -35,7 +35,7 @@ fn validate_against_parent(
 		let id = task.id.trim();
 		if let Some(requested) = &task.autonomy {
 			validate_no_amplification(Some(parent), Some(requested))
-				.context("convoy task `{id}`")?;
+				.context(format!("convoy task `{id}`"))?;
 		}
 		let cap = task
 			.autonomy

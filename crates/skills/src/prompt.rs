@@ -98,7 +98,7 @@ pub fn bodies_in(
 			find(&discovery.skills, name).ok_or_else(|| unknown_skill(name, &discovery))?;
 		out.push_str(&format!(
 			"\n\n# Skill: {name}\n{}\n",
-			skill.body().context("skill `{name}`")?
+			skill.body().context(format!("skill `{name}`"))?
 		));
 	}
 	Ok(out)

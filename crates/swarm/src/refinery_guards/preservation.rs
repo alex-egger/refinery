@@ -124,7 +124,7 @@ pub(crate) fn backup_refinery_tip(
 		&layout.git_root,
 		&["rev-parse", "--verify", &format!("{backup_ref}^{{commit}}")],
 	)
-	.context("backup ref `{backup_ref}` was not created durably")?;
+	.context(format!("backup ref `{backup_ref}` was not created durably"))?;
 	if verified.trim() != tip {
 		return Err(format!(
 			"backup ref `{backup_ref}` points to `{verified}` instead of preserved tip `{tip}`"
